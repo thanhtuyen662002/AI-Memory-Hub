@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "Memory Hub · Hội thoại",
+  "version": "2.0.0",
+  "description": "Lưu cuộc trò chuyện được chọn và chuyển yêu cầu về ứng dụng trên máy này.",
+  "permissions": [
+    "contextMenus",
+    "activeTab",
+    "scripting",
+    "nativeMessaging",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Memory Hub"
+  },
+  "background": {
+    "service_worker": "share.js"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtEAp0K7NMhzkt8kJfdy1K20zKjF//NjWiXnLS0NwC1hqPyUWJBscOYxDGwJnUc+dd23w8mAq8yJEnx93r/rzI7L7KuVSoSqAnUAwnLC2Bs4zmjqA626lYgzxs9+wvHkj1Hjr9olfVEntrTK4GB9FNpT0ZYCzZ5yANPCPG46cxa6Mi2PMHiiPzelf1ZP7CPyipNQBT4WqhrVSvtRCVQP9BxJRrbS1HF/2pjO/YmV4lfxBA86j7NWg9a/KvF3WgsUUKdKJ1vLFqbG7PUPAYHvBSBNt1MHrl7LNjWTu3ElV2b32abBfyZOWBGa7PNzDkURk+EGsOKamba+htkNhwr+07QIDAQAB",
+  "optional_host_permissions": [
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://gemini.google.com/*"
+  ]
+}

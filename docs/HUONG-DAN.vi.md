@@ -1,0 +1,144 @@
+# Dùng AI Memory Hub trên Windows
+
+## Hybrid 2.0 trên Windows
+
+Mở **AI Memory Hub** từ Desktop. Bấm tên máy trên thanh chat hoặc vào [Trung tâm Hybrid](http://127.0.0.1:47830/#hybrid). Địa chỉ này mở Hub của chính máy đang dùng. Mỗi máy Windows đã ghép tạo đường SSH riêng tới Oracle. Không mở cổng web Internet.
+
+### Chọn nơi làm việc
+
+1. Chọn hoặc tạo dự án ở đầu thanh bên. Trong **Hybrid → Dự án**, chọn **Gắn thư mục** và dùng hộp thoại Windows. Mục **Đổi quyền** cho phép thay đổi hoặc bỏ liên kết. Quyền gắn thư mục thuộc từng máy. Chỉ cấp quyền cho dự án tin cậy. Các CLI chạy trên máy Windows dùng quyền tài khoản Windows của bạn.
+2. **Máy này** dùng AI đã cài và đăng nhập trên máy. **Oracle VPS** dùng hồ sơ AI riêng trên Oracle và bản sao tệp mà bạn duyệt. **Máy từ xa** dùng AI và thư mục của máy Windows đích. Đổi nơi chạy sẽ ảnh hưởng tới lượt tiếp theo của dự án trên máy đang thao tác.
+3. Trên Oracle, vào **Tài khoản AI → Thêm**, chọn AI, đặt bí danh. Codex và Antigravity có lựa chọn đăng nhập qua trình duyệt. Mở liên kết của nhà cung cấp, hoàn tất xác nhận, nhập mã khi được yêu cầu. Chỉ nhập mật khẩu trên trang của nhà cung cấp. Claude Code và Gemini trên Oracle dùng khóa API của riêng bạn. API có thể tính phí riêng.
+4. Trong **Dự án → AI cho bản VPS**, chọn hồ sơ cho từng AI. Mỗi người có thể lưu tối đa 30 hồ sơ, kể cả nhiều hồ sơ cùng hãng. Bạn đổi hồ sơ cùng hãng bằng tay. **Dự phòng khi hết hạn mức** mặc định dừng. Nếu bạn chọn API của nhà cung cấp khác, khi có tín hiệu hết hạn mức, Hub có thể chuyển cả yêu cầu và ngữ cảnh sang API đó cho bước chỉ đọc. Hub không tự chạy lại bước ghi tệp. Thẻ **Hạn mức** phụ thuộc dữ liệu nhà cung cấp trả về.
+5. Gửi yêu cầu trong chat. Khi Oracle đã nhận cả quy trình, máy Windows có thể tắt. Mở lại **Hoạt động VPS → Xem kết quả** nếu phiên chat bị ngắt. Kiểm tra kết quả và tệp trước khi gửi lại. Việc còn chờ bạn xác nhận trên Windows vẫn cần máy đó mở.
+
+### Làm việc với tệp trên Oracle
+
+- Mở **Đồng bộ tệp → So sánh tệp**. Xem nội dung, đánh dấu từng tệp, chọn **Đẩy lên VPS** rồi xác nhận. Tùy chọn tự đẩy chỉ áp dụng các đường dẫn đã chọn trước mỗi lượt VPS. Để dừng, chọn **Tắt tự đẩy**.
+- Sau khi AI sửa bản trên Oracle, so sánh lại và chọn **Áp dụng về máy**. Hub lưu bản sao cục bộ trước khi ghi. Nếu tệp thay đổi sau khi so sánh, hãy so sánh lại. **Gỡ khỏi VPS** giữ nguyên bản trên máy.
+- Tối đa 600 tệp văn bản được hỗ trợ, 400.000 byte mỗi tệp và 3.000.000 byte mỗi dự án. Tệp ẩn, liên kết và một số định dạng nhạy cảm bị chặn. Kiểm tra lại bí mật trong mã nguồn trước khi gửi. Với dự án lớn hoặc cần đủ môi trường build, chọn máy Windows có sẵn dự án.
+- Oracle giữ phiên CLI theo hồ sơ và lưu khóa API có mã hóa. Máy chủ có thể đọc dữ liệu dùng cho tác vụ. Cần tin cậy người quản trị VPS. Để ngừng dùng một hồ sơ, chọn **Gỡ khỏi VPS** và thu hồi quyền tại nhà cung cấp nếu cần.
+
+### Dùng nhiều máy của cùng một người
+
+1. Đăng ký tài khoản Hub theo mục tiếp theo. Trên máy đã ghép, chọn **Hybrid → Thiết bị → Tạo tệp kết nối**. Quản trị viên tạo mật khẩu riêng cho máy mới. Thành viên dùng mật khẩu thành viên. Giữ tệp và mật khẩu ở hai nơi riêng.
+2. Trên máy Windows mới có Node.js 24 và OpenSSH Client, giải nén gói Windows, mở **Open-Hub.vbs**, chọn tệp kết nối và đăng nhập. Tệp ghép máy cá nhân cho phép vào cùng kho dữ liệu. Với đồng nghiệp, luôn tạo lời mời thành viên riêng.
+3. Nếu muốn nhận việc từ máy khác, trên máy đích hãy gắn thư mục cho cùng dự án rồi bật **Thiết bị → Cho phép các máy của tôi giao việc vào dự án này**. Giữ Hub mở và đăng nhập. Chọn tên máy đó trong **Dự án** trên máy gửi. Ghi tệp và chạy kiểm thử cần xác nhận thêm trên máy đích. Tắt công tắc để ngừng nhận việc mới.
+4. Muốn gửi kiến thức cho đồng nghiệp, dùng mục **Chia sẻ** và chọn ghi chú đã duyệt. Gỡ chia sẻ không xóa bản người nhận đã nhập. Việc ghép máy không tự bật thu nhận lịch sử. Chọn từng nguồn trên từng máy trong **Nguồn & đồng bộ**.
+
+## Mời đồng nghiệp và đăng nhập
+
+1. Trên máy quản trị đã kết nối, bấm biểu tượng người dùng ở góc phải → **Đăng ký quản trị viên**. Nhập email và mật khẩu từ 14 ký tự. Kho hiện có vẫn thuộc bạn. Trước khi đăng ký, máy đã ghép tiếp tục dùng cơ chế xác thực Windows cũ. Hub chưa hỗ trợ đặt lại mật khẩu qua email.
+2. Trong **Thành viên công ty**, nhập email đồng nghiệp, chọn **Tải tệp mời**. Gửi riêng tệp `.aimember` qua kênh tin cậy cùng bản `AI-Memory-Hub-Windows.zip`. Email dùng làm định danh. Ai có tệp trước khi người nhận đăng ký có thể nhận lời mời. Vé đăng ký dùng một lần trong 24 giờ. Có thể hủy lời mời và tạo lại nếu chưa đăng ký.
+3. Đồng nghiệp cần Windows x64, Node.js 24, Windows OpenSSH Client và kết nối SSH tới VPS. Giải nén ZIP vào thư mục riêng, mở **Open-Hub.vbs**, chọn tệp mời và tự đặt mật khẩu. Mỗi hồ sơ Windows chỉ gắn với một kho. Nếu nhiều người dùng chung PC, dùng tài khoản Windows riêng và đóng Hub ở phiên Windows cũ trước khi mở phiên mới. Trên máy thứ hai của cùng thành viên, chọn lại tệp mời gốc và bấm **Đã đăng ký? Đăng nhập**.
+4. Mở **Nguồn & đồng bộ → Kết nối AI → Cài thành phần AI** trên máy mới để tải các thư viện cần cho ZIP, MCP và E5. Trong **Cây kiến thức**, chọn **Tải E5**. Đăng nhập CLI và chọn nguồn riêng trên mỗi máy.
+5. Để ngừng quyền VPS, quản trị viên bấm **Khóa → Xác nhận**. Mở khóa yêu cầu đăng nhập lại. Phiên web tối đa 12 giờ. Quyền đồng bộ nền của thiết bị thành viên có hiệu lực 30 ngày và được cấp mới khi đăng nhập. Đăng xuất thành viên dừng đồng bộ của máy đó. Máy ngoại tuyến có thể giữ dữ liệu và phiên cục bộ đến khi kết nối lại. Khóa tài khoản không xóa các tệp hay bản sao đã tải xuống.
+
+**Phạm vi riêng tư.** Hội thoại, ghi chú, cây kiến thức và khóa mã hóa tách theo tài khoản. “Dùng chung mọi dự án” chỉ chia sẻ trong cùng một kho. Mỗi thành viên dùng thuê bao AI của chính họ. Người có quyền vào hồ sơ Windows có thể truy cập các tệp và công cụ cục bộ. Giữ riêng khóa SSH quản trị, thư mục hồ sơ, bản sao và gói `.aimh`. Không dùng gói ghép máy cá nhân để mời đồng nghiệp.
+
+## Hạn mức, phiên bản và token
+
+- Mở **Hạn mức** ở cột phải. Trên màn hình nhỏ bấm biểu tượng sách trước. Số phần trăm biểu thị phần còn lại của tài khoản CLI trên máy, gồm cả sử dụng ngoài Hub. Dùng nút làm mới hoặc để bảng tự kiểm tra khi đang mở. Thời gian đặt lại theo giờ máy.
+- Codex dùng [account/rateLimits/read](https://developers.openai.com/codex/app-server/). Antigravity dùng [agy usage](https://antigravity.google/docs/cli/reference/) và có thể trả nhiều nhóm mô hình. Hạn mức Claude & GPT trong Antigravity thuộc dịch vụ đó. Với Claude Code, Hub đọc trạng thái đăng nhập và các sự kiện hạn mức do CLI trả trong lượt chạy. Khi thiếu tỷ lệ sẽ hiện trạng thái chờ hoặc chưa rõ. Có thể đối chiếu với [thông tin hạn mức trong Claude Code](https://code.claude.com/docs/en/statusline).
+- **Quản lý CLI** mở phần **Kết nối AI**. Chọn **Tải và cài** hoặc **Cập nhật**, xác nhận phiên bản rồi đợi hoàn tất. Bản riêng của Hub ưu tiên chạy trên máy này. Hub giữ nguyên ứng dụng đã cài trước. Nguồn là npm của OpenAI và Anthropic cùng [trình cập nhật Antigravity](https://antigravity.google/docs/getting-started/). Nút đăng nhập mở quy trình xác thực của nhà cung cấp.
+- Bấm tổng token bên dưới câu trả lời hoặc kế hoạch để xem đầu vào, đầu ra và bộ nhớ đệm khi có. Đầu vào có thể gồm hướng dẫn, công cụ và ngữ cảnh. Một quy trình có thể gồm lượt lập kế hoạch và nhiều câu trả lời riêng. Các tổng này không phải hóa đơn hay phần trăm hạn mức. Bản nhập cũ có thể thiếu số liệu.
+
+## Giao việc bằng tên trong chat
+
+Gõ @ rồi chọn gợi ý bằng chuột hoặc phím mũi tên và Enter. Dùng một tên để giao quyền lập kế hoạch tối đa bốn bước, ví dụ `@Claude hãy chia việc để viết và kiểm tra trang đăng ký`. Dùng nhiều tên để giữ đúng thứ tự, ví dụ `@Codex đề xuất bố cục @Antigravity phản biện các điểm khó dùng`. Các tên khác gồm @Gemini và @Test. Chỉ cho phép sửa tệp hoặc chạy kiểm thử ở dự án Git tin cậy. Xem lại quyền trước khi duyệt. Nếu chưa muốn gửi dữ liệu cho AI khác, hãy chọn một bước thủ công và bỏ tên @.
+
+## Tìm theo nghĩa và đồng bộ tự động
+
+**Cây kiến thức → Tìm theo nghĩa** kết hợp từ khóa và [multilingual E5 small](https://huggingface.co/intfloat/multilingual-e5-small) với [trọng số ONNX](https://huggingface.co/Xenova/multilingual-e5-small) khoảng 135 MB. Chỉ mục được tạo trên từng máy và lưu mã hóa. Có thể tìm bằng cách diễn đạt khác hoặc bằng ngôn ngữ khác. Kiểm tra nguồn trước khi duyệt ghi chú. Nhánh tự gợi ý có thể sai, bấm **Chuyển nhánh** để chỉnh. Khi chưa có mô hình, Hub dùng từ khóa.
+
+**Đồng bộ desktop thử nghiệm.** Bật từng nguồn, sau đó bật **Đọc cửa sổ** nếu muốn. ChatGPT và Claude Desktop cần ở phía trước, có nội dung ổn định và nhãn người nói đọc được bằng [Windows UI Automation](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-overview). Cửa sổ ẩn, phần chưa tải, ứng dụng thiếu nhãn và một số đoạn hội thoại đang phát có thể bị bỏ sót. Đổi tiêu đề hoặc nhập từ nhiều kênh có thể tạo bản trùng. Tắt tùy chọn để ngừng đọc.
+
+**Nhận ZIP mới từ Downloads** chỉ xét tên tệp phù hợp được tạo sau khi bật. Chủ tài khoản vẫn cần yêu cầu và tải bản xuất từ [ChatGPT](https://help.openai.com/en/articles/7260999-how-do-i-export-my-chatgpt-history-and-data) hoặc [Claude](https://support.claude.com/en/articles/9450526-export-your-claude-data). Có thể đặt ZIP vào **Thư mục nhận**. Hub nhận dạng JSON hội thoại tương thích tối đa 128 MiB sau giải nén, bỏ qua tệp đính kèm và không mở ZIP có mật khẩu. Chú ý nguồn này có thể nhận bản xuất từ nhiều tài khoản cùng dùng thư mục Downloads.
+
+## Một việc đi qua nhiều AI
+
+1. Mở **Open-Hub.vbs** hoặc lối tắt **AI Memory Hub** trên Desktop ở thư mục gốc. Đợi trạng thái **Đã kết nối VPS**. Giao diện dùng địa chỉ `http://127.0.0.1:47830/#work` trên chính máy Windows. Sau khi khởi động lại máy, mở lại tệp này.
+2. Chọn tên dự án ở góc trái. Dùng **Cá nhân** cho việc tư vấn. Với mã nguồn, tạo dự án riêng rồi vào **Cài đặt dự án** và gắn thư mục Git. Tên dự án định phạm vi kiến thức. Đường dẫn thư mục và bí danh tài khoản là thiết lập riêng trên mỗi máy.
+3. Nhấn nút số bước dưới ô soạn. Có thể xếp 1–4 bước. Ở bước sau, chọn **Phản biện bước trước** hoặc **Thực hiện tiếp yêu cầu**. Bước phản biện được cung cấp yêu cầu gốc và phần cuối kết quả ngay trước nó.
+4. Kiểm tra ngữ cảnh bằng nút **Bộ nhớ** dưới ô soạn. Chỉ gửi dữ liệu bạn muốn chia sẻ với những nhà cung cấp đã chọn. Có thể đính kèm văn bản tối đa 60 KB.
+5. Theo dõi câu trả lời và mở **Hoạt động** để xem các sự kiện mà từng CLI công bố. Nếu cần thì dừng lượt trên máy đã bấm gửi. Việc dừng có thể để lại những thay đổi đã ghi trên đĩa.
+6. Mở **Bộ nhớ** bên phải, xem nguồn của đề xuất rồi duyệt hoặc bỏ qua. Sửa **Tiến độ** để ghi rõ đã làm gì, điều gì còn vướng và việc tiếp theo. Trên màn hình nhỏ dùng hai biểu tượng lịch sử và quyển sách ở đầu trang.
+
+### Hai quy trình gợi ý
+
+- **Tư vấn** · Codex thực hiện, Antigravity phản biện. Thử yêu cầu “Lập kế hoạch chuyển dự án sang laptop khác. Nêu rủi ro mất dữ liệu và kết thúc bằng một dòng Bài học.”
+- **Bàn giao tệp** · Chọn repo Git tin cậy có `package.json` và bài kiểm thử Node. Chọn Codex thực hiện, Node Test chạy kiểm thử, rồi Antigravity phản biện kết quả kiểm thử. Bật quyền ghi và đọc lại thư mục lúc xác nhận. Yêu cầu Codex đặt tệp vào `hub-output/`. Hub lấy tối đa 6 tệp phù hợp trong lượt, tên ASCII đơn giản, đuôi png, jpg, jpeg, webp, txt hoặc md, mỗi tệp dưới 4.600.000 byte. Tạo ảnh cần công cụ và quyền tương ứng của AI đang dùng.
+
+**Quyền thực thi** · Hub chỉ bật quyền ghi của Codex ở bước thực hiện đã được duyệt. Kiểm thử dùng `node --test --test-reporter=tap` và có thể thực thi mã của dự án với quyền tài khoản Windows. Chỉ duyệt thư mục tin cậy. Tùy chọn sửa lỗi cho phép tối đa hai vòng sửa và chạy lại. Xem trạng thái từng bước và báo cáo kiểm thử trước khi dùng kết quả. Phản biện AI là đánh giá bằng văn bản.
+
+## Lấy hội thoại tự động
+
+Mở [Nguồn & đồng bộ](http://127.0.0.1:47830/#sources) sau khi mở ứng dụng. Chọn dự án đích ở góc trái trước khi bật nguồn. Nếu muốn tách lịch sử nhiều tài khoản khỏi công việc hiện tại, tạo dự án riêng, ví dụ **Kho hội thoại**. Mỗi nguồn tự động trên một máy có một dự án đích tại một thời điểm.
+
+1. Chọn một nguồn. Trước khi bạn bật, Hub chỉ kiểm tra danh sách tệp phù hợp. Không nguồn nào được bật sẵn.
+2. Điền bí danh. Chọn **Lịch sử cũ và tin nhắn mới** hoặc **Chỉ phần mới từ khi bật** cho nhật ký máy này, rồi bấm nút bật đồng bộ. Chế độ chỉ phần mới bắt đầu tại cuối tệp hiện có. Tệp mới xuất hiện được đọc từ đầu.
+3. Theo dõi số tệp, số tin được nhập và lần quét gần nhất. **Quét ngay** kiểm tra phần thay đổi. **Tạm dừng** giữ lịch sử đã nhập. **Tiếp tục** đọc tiếp vị trí cũ. Khi bật lại toàn bộ, giữ nguyên dự án và bí danh để đối soát tin trùng. Đổi bí danh hay dự án tạo phạm vi dữ liệu mới.
+4. Vào **Máy & sao lưu**, bật **Tự chạy Hub khi đăng nhập Windows** nếu muốn nhận tin ngay cả khi chưa mở giao diện. Nếu không bật, mở Hub sau mỗi lần đăng nhập Windows. Khi mất mạng, dữ liệu đã ghi vào kho trên máy sẽ gửi lại sau khi kết nối.
+5. Kiểm tra một cuộc trò chuyện trong từng ứng dụng. Số tệp phát hiện chỉ là số tệp có định dạng được nhận diện. Đối chiếu tin đầu và cuối với ứng dụng gốc trước khi xóa dữ liệu gốc.
+
+### Claude Code, Codex và Antigravity
+
+Bộ đọc kiểm tra định kỳ khoảng 20 giây khi Hub chạy. Claude Code dùng JSONL cấp phiên trong thư mục projects. Codex dùng sessions và archived_sessions. Antigravity dùng transcript văn bản trong brain của các bản CLI, IDE hoặc ứng dụng có xuất tệp tương thích. Hub ưu tiên transcript đầy đủ, bỏ qua nhật ký công cụ, thông điệp hệ thống và suy luận ẩn. Các tệp nhị phân, ảnh gốc, phiên không lưu trên máy hoặc nội dung đã bị ứng dụng cắt có thể thiếu. Máy dùng chung thư mục nhiều tài khoản không thể tự tách danh tính chính xác bằng bí danh.
+
+**Giao việc qua Claude** · Vào **Nguồn & đồng bộ → Kết nối AI**, chọn **Đăng nhập Claude** và xác nhận trong trình duyệt. Với thư mục repo tin cậy đã được gắn trong **Cài đặt dự án**, chọn **Cài MCP và hook đã chọn**. Mở lại dự án và duyệt cấu hình trong ứng dụng. Việc này cập nhật .mcp.json và các tệp cấu hình hook cục bộ nếu đã chọn. Khi bật hook, chỉ nhận khi nguồn cũng bật chế độ toàn bộ lịch sử trong cùng dự án. Bộ đọc tự động vẫn chạy độc lập với hook.
+
+Thử nhờ Claude dùng get_context và delegate_task giao cho Codex soát quy trình sao lưu. Mở liên kết chờ duyệt, chọn bước và gửi. Yêu cầu Claude đọc lại kết quả bằng get_task_status hoặc get_artifact. Công cụ propose_knowledge chỉ tạo đề xuất.
+
+**Gemini API** · Trong **Kết nối AI**, có thể lưu khóa và tên mô hình để gọi Gemini trong quy trình. Khóa nhập ở đây được mã hóa cục bộ. Việc lưu khóa chưa xác minh quyền mô hình hay hạn mức. Phí API và quyền Gemini Web tách biệt.
+
+### ChatGPT, Claude và Gemini trên web
+
+1. Bật nguồn trong Hub. Vào **Tiện ích trình duyệt**, chọn Edge hoặc Chrome và nhấn **Đăng ký và mở thư mục**.
+2. Trong trình duyệt, mở edge://extensions hoặc chrome://extensions, bật chế độ nhà phát triển, chọn **Load unpacked** và chọn thư mục extension mà Hub vừa mở. Tiện ích đã có ID cố định. Nếu từng nạp bản cũ, gỡ bản cũ rồi nạp thư mục hiện tại.
+3. Tại chatgpt.com, claude.ai hoặc gemini.google.com, mở tiện ích và kiểm tra tên dự án, bí danh. Chọn **Tự lưu trên trang này** và cấp quyền. Tải lại các tab đã mở từ trước. Có thể chọn chỉ lưu phiên hiện tại, hoặc bôi đen một đoạn và chuyển sang bản nháp trong Hub.
+4. Mỗi trang và hồ sơ trình duyệt cấp quyền riêng. Dùng hồ sơ trình duyệt khác nhau để tách các tài khoản. Khi chuyển tài khoản trong cùng hồ sơ, dừng lưu rồi chọn lại bí danh. Dấu ✓ báo đã nhận, dấu ! báo lỗi. Giữ Hub chạy và đợi xác nhận trước khi đóng trang.
+
+Tiện ích lưu các tin đang hiển thị trong cuộc trò chuyện bạn mở, có thể gồm tin cũ. Những đoạn chưa được trang tải, tin đang phát dở, tab chưa mở và lịch sử riêng của ứng dụng desktop cần đối soát qua bản xuất. Mỗi tin web trong một lần truyền giới hạn khoảng 350 nghìn ký tự JSON. Thay đổi giao diện của nhà cung cấp có thể ảnh hưởng bộ đọc.
+
+### Bản xuất desktop và lịch sử cũ
+
+Vào nguồn tương ứng, nhấn **Thư mục nhận**, đặt tệp JSON hoặc JSONL đã giải nén tối đa 12 MB mỗi tệp vào đó. Chọn nhập tất cả tệp hay chỉ các tệp mới. Hub theo dõi tự động khi nguồn đang bật. Các tệp gốc trong thư mục nhận là bản xuất do bạn cung cấp và không tự được mã hóa hoặc xóa. Nếu cần xem trước, dùng **Nhập hội thoại** thay cho thư mục nhận. Chia tệp lớn theo từng hội thoại và giữ nguyên mã nguồn. Dữ liệu web và bản xuất được đối chiếu khi cùng mã hội thoại, dự án, nguồn, bí danh và văn bản. Khác mã hoặc khác bản văn có thể tạo mục riêng.
+
+## Cây kiến thức
+
+Mở [Cây kiến thức](http://127.0.0.1:47830/#tree) trong dự án đang dùng. Chọn nhánh để thu gọn, chọn một hội thoại để xem trích đoạn và ghi chú. Có thể tìm tiếng Việt không dấu, lọc mục chờ duyệt hoặc lọc ghi chú đang chia sẻ.
+
+- Hub dùng nhóm từ khóa cục bộ để xếp chủ đề. **Chuyển nhánh** cho phép nhập đường dẫn như **Kỹ thuật / Giao diện / Di động** với tối đa 5 cấp. Nhánh thủ công giữ nguyên khi có tin mới cho đến khi chọn **Xếp tự động**.
+- Đề xuất được rút ra từ nhãn và các cách diễn đạt như “Mình thích…”, “Đã quyết định…” hoặc “Cần tránh…”. Hãy xem nguồn và duyệt. Với nội dung chưa được nhận diện, mở tin gốc và đánh dấu để tự lưu.
+- Ghi chú được duyệt mặc định nằm trong dự án. **Dùng chung mọi dự án** cần xác nhận thêm. **Chỉ dự án này** thu hồi chia sẻ, **Ngừng dùng** loại ghi chú khỏi bộ nhớ tự động. Thu hồi có hiệu lực trên máy khác khi đã đồng bộ. Lịch sử đã gửi tới AI không thể tự thu hồi.
+- Việc tạm dừng nguồn không xóa nhánh hay vô hiệu hóa kiến thức đã duyệt. Xóa cuộc trò chuyện sẽ xóa cả ghi chú gắn với nó sau khi đồng bộ.
+
+## Bộ nhớ và đồng bộ
+
+Hub xếp hạng văn bản cục bộ bằng từ khóa, cụm từ, độ tương đồng của vectơ từ và các nhóm từ đồng nghĩa. Ngữ cảnh tự động gồm tối đa 6 ghi chú phù hợp đã duyệt, thêm tối đa 4 quy tắc gần nhất, tiến độ và trích đoạn tối đa 8 tin gần nhất của việc hiện tại. Ghi chú do bạn tạo được chấp nhận ngay. Các dòng có nhãn như **Bài học**, **Quyết định**, **Quy tắc** hay **Cần tránh** kèm dấu hai chấm có thể thành đề xuất. Phản hồi hữu ích ảnh hưởng thứ tự truy xuất.
+
+- Mở **Đồng bộ & sao lưu** ở góc dưới. Phân biệt số phiên từ hook đang chờ nhập và số mục trong kho Windows đang chờ gửi. Nếu phiên chờ nhập không giảm, kiểm tra cấu hình, định dạng và quyền nhận của dự án. Hàng chờ tự thử lại mỗi 45 giây.
+- Khi mất mạng, dữ liệu đã ghi vẫn ở Windows. Mở lại kết nối để đồng bộ. Việc chạy quy trình mới cần VPS cấp quyền giữ việc. Nếu bị gián đoạn, kiểm tra các máy cũ trước khi đối soát. Máy khác có thể cần đợi 15 phút. Kiểm tra các tệp đã tạo trước khi chạy lại.
+- Khi đổi máy, đồng bộ mã nguồn riêng bằng Git và gắn lại đúng thư mục. Nếu phiên bản nguồn khác tiến độ đã ghi, Hub chặn thao tác ghi và kiểm thử của việc cũ. Kiểm tra khác biệt trước khi tiếp tục. Hub đồng bộ các tệp đã ghi trong hội thoại, không sao chép toàn bộ repo.
+
+## Ghép máy Windows thứ hai bằng giao diện
+
+1. Trên máy cũ, đợi quét xong và hết hàng chờ gửi. Vào **Nguồn & đồng bộ → Máy & sao lưu**, nhập hai lần mật khẩu riêng dài ít nhất 14 ký tự và chọn **Tải gói ghép máy**.
+2. Bảo quản tệp .aimh và mật khẩu ở hai nơi an toàn khác nhau. Gói chứa khóa kho, thông tin VPS, dấu nhận diện máy chủ và khóa dịch vụ. Cần có khóa SSH được cấp quyền riêng trên máy mới.
+3. Máy mới cần Node.js 24 và OpenSSH. Giải nén AI-Memory-Hub-Windows.zip vào thư mục cố định và mở **Open-Hub.vbs**. Trong cửa sổ ghép máy, chọn gói .aimh, điền mật khẩu và đường dẫn đầy đủ đến tệp khóa SSH. Nhấn **Ghép và mở Hub**.
+4. Trong **Kết nối AI**, dùng **Cài thành phần AI** nếu có để tải Claude Code và thư viện MCP. Cài các ứng dụng, CLI khác và Git nếu cần. Gắn lại thư mục dự án trên máy mới. Kiểm tra một hội thoại, một tệp và một ghi chú đồng bộ về máy cũ trước khi bỏ máy cũ.
+
+## Sao lưu và phục hồi
+
+- Hồ sơ Windows nằm ở `%LOCALAPPDATA%\AI-Memory-Hub`. Giữ bí mật toàn bộ thư mục này, đặc biệt là `vault.key`, `start.html` và các tệp xác thực. Người có quyền đọc hồ sơ có thể giải mã dữ liệu. Mất tất cả khóa kho và gói ghép máy có thể khiến lịch sử trên VPS hết khả năng phục hồi.
+- Windows và VPS mỗi bên giữ tối đa 30 bản SQLite theo ngày UTC có hoạt động đồng bộ. Bấm **Sao lưu ngay** để cập nhật bản Windows của ngày hiện tại. Nên cất riêng một bản sao và gói ghép máy được bảo vệ ở thiết bị khác. Xóa hội thoại lan đến các máy trong lần đồng bộ tiếp theo. Bản sao cũ, tệp đã tải và dữ liệu tại nhà cung cấp có vòng đời riêng.
+- Để kiểm tra bản sao Windows, dùng lệnh dưới đây trong repo. Lệnh tạo thư mục mới `recovery-*` bên trong hồ sơ, có chứa bản sao khóa kho. Nó kiểm tra SQLite, áp dụng các dấu xóa còn có ở kho hiện tại và đặt lại vị trí đọc sự kiện. Giữ thư mục này riêng tư.
+
+```powershell
+$base = Join-Path $env:LOCALAPPDATA 'AI-Memory-Hub'
+$copy = Get-ChildItem "$base\backups" -Filter '*.sqlite' | Sort-Object Name -Descending | Select-Object -First 1
+node agent/recover.mjs $copy.FullName
+```
+
+- Dịch vụ VPS là `memory-hub-m0`. Cơ sở dữ liệu và bản sao đặt ở `/var/lib/memory-hub-m0`. Công cụ trong mã nguồn `node ops/restore-relay.mjs <snapshot> <events.db-hiện-tại> <tệp-đích-mới>` dùng để chuẩn bị bản phục hồi riêng, giữ các dấu xóa của dữ liệu hiện tại. Cần cả cơ sở dữ liệu hiện tại đọc được để đối soát. Thử trong môi trường biệt lập, xác minh các thay đổi sau ngày sao lưu và rà lại vị trí đồng bộ từng máy trước khi thay cơ sở dữ liệu đang dùng. Hai công cụ phục hồi đều không tự thay dữ liệu thật.
+

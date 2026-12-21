@@ -1,0 +1,543 @@
+.studio .roomhead .execTarget {
+  border: 1px solid #e1e3ee;
+  padding: 7px 10px;
+  gap: 6px;
+  color: #515771;
+  background: #fcfcff;
+  min-height: 35px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.execTarget b {
+  font-weight: 555;
+}
+.execTarget svg {
+  width: 16px;
+  height: 16px;
+}
+.execTarget svg:first-child {
+  color: #5845cc;
+}
+.execTarget svg:last-child {
+  width: 13px;
+}
+.workDialog:has(.hyRoot) {
+  width: min(975px, 96vw);
+  max-height: 94dvh;
+  overflow: hidden;
+  border-radius: 20px;
+}
+.workDialog:has(.hyRoot) article {
+  height: min(745px, 92dvh);
+  gap: 0;
+  padding: 0;
+}
+.workDialog:has(.hyRoot) article > .flex {
+  padding: 13px 20px 13px 25px;
+  border-bottom: 1px solid var(--edge);
+  flex-shrink: 0;
+  min-height: 60px;
+}
+.hyRoot {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: left;
+}
+.hyRoot svg,
+.pickFolderActions svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.hyNav {
+  padding: 12px 14px;
+  background: #f7f8fc;
+  border-right: 1px solid var(--edge);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.hyNav button,
+.hyProject,
+.hyLine,
+.hyName,
+.hyTop,
+.hyTop b,
+.hyTitle,
+.hyCheck,
+.hyRoot h4,
+.hyRoot .btn,
+.pickFolderActions,
+.hyRoot button.hyLink {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.hyProject {
+  margin: 4px 8px 10px;
+  padding: 8px 3px 16px;
+  border-bottom: 1px solid var(--edge);
+  color: #4b5071;
+}
+.hyProject strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 620;
+}
+.hyNav button {
+  background: transparent;
+  width: 100%;
+  padding: 11px 13px;
+  justify-content: start;
+  font-size: 14px;
+  font-weight: 490;
+  min-height: 43px;
+  margin-block: 3px;
+  color: #343850;
+  text-align: left;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 10px;
+}
+.hyNav button[aria-pressed="true"] {
+  background: #eae7ff;
+  color: #4c37c6;
+  font-weight: 625;
+}
+.hyNav button:last-child {
+  margin-top: 14px;
+  border: 1px dashed #c5c6dd;
+}
+.hyMain {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.hyTop,
+.hyTitle {
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hyTop {
+  margin: 12px 26px 5px;
+  color: #545e7b;
+  font-size: 12px;
+}
+.hyTop b {
+  font-weight: 525;
+}
+.hyTop b svg {
+  color: #147e69;
+}
+.hyMain > [role] {
+  border-radius: 9px;
+  font-size: 13px;
+  background: #e7f7ef;
+  color: #13604b;
+  margin: 0 26px 10px;
+  padding: 10px 13px;
+  max-height: 100px;
+  overflow: auto;
+}
+.hyMain > [role="alert"] {
+  color: #9f243d;
+  background: #fff2f4;
+}
+.hyBody {
+  padding: 5px 26px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 13px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  min-width: 0;
+}
+.hyBody > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.hyRoot h3,
+.hyRoot h4,
+.hyRoot p,
+.hyRoot label,
+.hyRoot small,
+.hyRoot pre {
+  margin: 0;
+}
+.hyRoot h3 {
+  font-size: 19px;
+  letter-spacing: -0.55px;
+}
+.hyRoot h4 {
+  font-size: 14px;
+  letter-spacing: -0.1px;
+}
+.hyRoot p {
+  color: #59627c;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.hyRoot small {
+  display: block;
+  color: #636983;
+  font-size: 12px;
+  padding: 0;
+  background: none;
+  line-height: 1.55;
+}
+.hyRoot label {
+  min-width: 0;
+  font-size: 13px;
+  color: #373f59;
+  font-weight: 555;
+}
+.hyRoot input:not([type="checkbox"]),
+.workDialog .hyRoot select {
+  display: flex;
+  margin: 6px 0 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 41px;
+  line-height: 1.5;
+  font-weight: 450;
+  font-size: 14px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background-color: white;
+}
+.hyRoot select:disabled {
+  background: #f7f8fc;
+  opacity: 0.8;
+}
+.hyRoot .btn,
+.pickFolderActions .btn {
+  font-size: 13px;
+  min-height: 38px;
+  padding: 7px 13px;
+  justify-content: center;
+  white-space: normal;
+  width: auto;
+  gap: 7px;
+}
+.hyBody > .btn,
+.hyBox > .btn {
+  align-self: start;
+}
+.hyLine,
+.pickFolderActions {
+  flex-wrap: wrap;
+}
+.hyLine {
+  gap: 8px 14px;
+}
+.hyName {
+  font-weight: 620;
+  white-space: nowrap;
+}
+.hyRoot button.hyLink,
+.hyRoot a:not(.btn) {
+  color: #503cc4;
+  font-size: 13px;
+  font-weight: 535;
+  gap: 5px;
+}
+.hyRoot button.hyLink {
+  width: fit-content;
+  min-height: 36px;
+  padding: 5px 7px;
+  margin: 0;
+  background: transparent;
+}
+.hyRoot a svg {
+  vertical-align: middle;
+}
+.hyTargets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.hyTargets button {
+  padding: 16px;
+  min-height: 75px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 12px;
+  border: 1px solid #dce0ed;
+  border-radius: 13px;
+  color: #333957;
+  min-width: 0;
+  background: #fff;
+}
+.hyTargets button > svg:first-child {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  background: #f0f1fa;
+  border-radius: 9px;
+}
+.hyTargets button[aria-pressed="true"] {
+  color: #4731bd;
+  background: #f6f5ff;
+  border-color: #8171ec;
+}
+.hyTargets button[aria-pressed="true"] svg:first-child {
+  color: white;
+  background: #6350d8;
+}
+.hyTargets span {
+  flex: 1;
+  min-width: 0;
+}
+.hyTargets b {
+  font-weight: 610;
+  font-size: 14px;
+}
+.hyBox,
+.hyProfile,
+.hyRoute,
+.hyAuth {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.hyBox,
+.hyProfile {
+  border: 1px solid #e1e4f0;
+  padding: 16px;
+  border-radius: 13px;
+  background: #fafbfe;
+}
+.hyProfile {
+  font-size: 13px;
+  background: white;
+  gap: 7px;
+}
+.hyPill {
+  font-size: 12px;
+  border-radius: 9px;
+  background: #fff3da;
+  color: #845813;
+  padding: 4px 9px;
+}
+.hyPill.ready {
+  background: #e3f6ec;
+  color: #0c6756;
+}
+.hyPill.error {
+  background: #ffeff3;
+  color: #ab2d42;
+}
+.hyPairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.hyPairs > * {
+  min-width: 0;
+}
+.hyRoute,
+.hyVersion {
+  padding: 9px 0 12px;
+  border-bottom: 1px solid #e5e6ef;
+}
+.hyRoute:has(> .hyLink) {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.hyVersion > small {
+  margin-left: auto;
+}
+.hySeg {
+  display: flex;
+  background: #eeeff6;
+  border-radius: 11px;
+  padding: 4px;
+  gap: 4px;
+}
+.hySeg button {
+  padding: 7px;
+  font-size: 13px;
+  min-height: 36px;
+  color: #555f78;
+  flex: 1;
+  justify-content: center;
+}
+.hySeg button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #19163619;
+  color: #4c3cc1;
+}
+.hyRoot code,
+.hyRoot pre {
+  display: block;
+  border-radius: 10px;
+  background: #f1f3fa;
+  color: #2b3651;
+  padding: 12px;
+  max-height: 230px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.hyRoot code {
+  font-size: 18px;
+  user-select: all;
+  letter-spacing: 1px;
+}
+.hyFiles {
+  max-height: 260px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 6px 13px;
+}
+.hyFiles > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid #ebedf3;
+}
+.hyFiles > div:last-child {
+  border: none;
+}
+.hyFiles .hyFile {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 5px;
+  color: #353a56;
+  font-size: 13px;
+}
+.hyRoot .hyCheck {
+  justify-content: start;
+  cursor: pointer;
+  min-height: 36px;
+}
+.hyRoot input[type="checkbox"] {
+  flex-shrink: 0;
+}
+@media (max-width: 750px) {
+  .workDialog:has(.hyRoot) {
+    border-radius: 14px;
+  }
+  .workDialog:has(.hyRoot) article {
+    max-height: 94dvh;
+  }
+  .workDialog:has(.hyRoot) article > .flex {
+    padding: 8px 12px 8px 16px;
+    min-height: 52px;
+  }
+  .hyRoot {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .hyNav {
+    display: flex;
+    align-items: center;
+    padding: 6px 9px;
+    gap: 4px;
+    border-bottom: 1px solid var(--edge);
+    scrollbar-width: thin;
+  }
+  .hyNav button,
+  .hyNav button:last-child {
+    flex: none;
+    width: auto;
+    margin: 0;
+    font-size: 13px;
+    padding: 9px;
+    min-height: 39px;
+    gap: 6px;
+  }
+  .hyProject {
+    display: none;
+  }
+  .hyBody {
+    padding: 0 15px 22px;
+  }
+  .hyTop {
+    margin: 4px 14px;
+  }
+  .hyMain > [role] {
+    margin: 0 14px 8px;
+  }
+  .hyBox,
+  .hyProfile {
+    padding: 12px;
+  }
+  .hyRoot h3 {
+    font-size: 17px;
+  }
+  .hyRoot .btn {
+    min-height: 41px;
+  }
+}
+@media (max-width: 540px) {
+  .execTarget b,
+  .execTarget svg:last-child {
+    display: none;
+  }
+  .studio .roomhead .execTarget {
+    padding: 6px;
+    min-height: 42px;
+    border: none;
+    background: transparent;
+  }
+  .hyPairs,
+  .hyTargets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hyTargets button {
+    padding: 10px 12px;
+    min-height: 58px;
+  }
+  .hyRoot input:not([type="checkbox"]),
+  .workDialog .hyRoot select {
+    font-size: 16px;
+  }
+  .hyRoot .hyTitle h3 {
+    width: 100%;
+  }
+  .hyRoot .hyAuth a.btn {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+.workDialog .hyRoot select.hyMobileNav {
+  display: none;
+}
+@media (max-width: 750px) {
+  .hyRoot .hyNav {
+    display: none;
+  }
+  .workDialog .hyRoot select.hyMobileNav {
+    display: flex;
+    width: calc(100% - 30px);
+    margin: 6px 15px 4px;
+    background-color: #f5f4ff;
+    color: #4b38b1;
+    font-weight: 600;
+    font-size: 14px;
+    border-color: #ddd8fa;
+  }
+}

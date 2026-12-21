@@ -1,0 +1,419 @@
+import { managed } from "./cli.mjs";
+import { tokens, recordClaude } from "./meter.mjs";
+import { spawn, execFileSync } from "node:child_process";
+import { createInterface } from "node:readline";
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  realpathSync,
+} from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join, basename, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { clean } from "./log.mjs";
+export const claudePath = fileURLToPath(
+  new URL(
+    "../node_modules/@anthropic-ai/claude-code-win32-x64/claude.exe",
+    import.meta.url,
+  ),
+);
+export function locate(id) {
+  const file = managed(id);
+  if (file) return file;
+  if (id === "claudecode" && existsSync(claudePath)) return claudePath;
+  if (id === "antigravity")
+    return join(process.env.LOCALAPPDATA, "agy", "bin", "agy.exe");
+  if (id === "codex") {
+    const app = join(process.env.ProgramFiles, "WindowsApps");
+    const file = (process.env.PATH || "")
+      .split(";")
+      .map((d) => join(d, "codex.exe"))
+      .find((p) => p.startsWith(app + "\\OpenAI.Codex_") && existsSync(p));
+    if (file) return file;
+    const folder = execFileSync(
+      join(
+        process.env.SystemRoot,
+        "System32",
+        "WindowsPowerShell",
+        "v1.0",
+        "powershell.exe",
+      ),
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "(Get-AppxPackage OpenAI.Codex).InstallLocation",
+      ],
+      { timeout: 8000, encoding: "utf8", windowsHide: true },
+    ).trim();
+    if (folder.startsWith(join(app, "OpenAI.Codex_")))
+      return join(folder, "app", "resources", "codex.exe");
+  }
+  throw Error("Chưa tìm thấy CLI cho nguồn này.");
+}
+export function parseEvent(id, e) {
+  if (id === "codex") {
+    if (e.type === "thread.started") return { step: "Đã mở phiên Codex" };
+    if (e.type === "item.completed" && e.item?.type === "agent_message")
+      return { answer: e.item.text };
+    if (e.item?.type === "reasoning") return {};
+    if (e.item?.type) {
+      const label =
+        {
+          tool_call: "Công cụ",
+          command_execution: "Lệnh",
+          file_change: "Thay đổi tệp",
+          mcp_tool_call: "MCP",
+          image_generation: "Tạo ảnh",
+        }[e.item.type] || e.item.type;
+      const detail = e.item.command || e.item.tool || "";
+      return {
+        step:
+          (e.type === "item.completed" ? "Xong · " : "Đang xử lý · ") +
+          label +
+          (detail ? " · " + clean(detail).slice(0, 90) : ""),
+      };
+    }
+    if (e.type === "turn.failed" || e.type === "error")
+      return { problem: e.error?.message || e.message || "Codex báo lỗi" };
+    if (e.type === "turn.completed") return { done: true, usage: e.usage };
+  } else if (id === "antigravity") {
+    if (e.event === "init") return { step: "Đã mở phiên Antigravity" };
+    if (e.event === "step_update") {
+      const u = e.step_update;
+      if (u.step_type === "agent_response")
+        return { delta: u.text_delta || "" };
+      if (u.step_type === "thinking" || u.step_type === "reasoning") return {};
+      if (u.state === "DONE")
+        return {
+          step:
+            u.step_type === "user_input"
+              ? "Đã nhận yêu cầu"
+              : "Xong · " + u.step_type,
+        };
+    }
+    if (e.event === "result")
+      return {
+        done: e.result.status === "SUCCESS",
+        answer: e.result.response,
+        problem: e.result.error || undefined,
+        usage: e.result.usage,
+      };
+  } else if (id === "claudecode") {
+    if (e.type === "system" && e.subtype === "init")
+      return { step: "Đã mở phiên Claude Code" };
+    if (e.type === "stream_event" && e.event?.delta?.type === "text_delta")
+      return { delta: e.event.delta.text };
+    if (e.type === "assistant")
+      return {
+        step: e.message.content.find((c) => c.type === "tool_use")?.name,
+      };
+    if (e.type === "result")
+      return {
+        done: !e.is_error,
+        answer: e.result,
+        problem: e.is_error ? e.result || "Claude báo lỗi" : undefined,
+        usage: e.usage,
+      };
+  }
+  return {};
+}
+export function revision(cwd) {
+  const run = (args) =>
+    execFileSync(
+      join(process.env.ProgramFiles, "Git", "cmd", "git.exe"),
+      ["-C", cwd, ...args],
+      {
+        encoding: "utf8",
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 10000,
+        maxBuffer: 10000000,
+      },
+    );
+  try {
+    let head = "";
+    try {
+      head = run(["rev-parse", "--verify", "HEAD"]).trim();
+    } catch {
+      run(["rev-parse", "--git-dir"]);
+      head = "unborn";
+    }
+    const list = run(["ls-files", "--others", "--exclude-standard", "-z"])
+      .split("\0")
+      .filter(Boolean);
+    const hash = createHash("sha256")
+      .update(head)
+      .update(
+        run([
+          "diff",
+          "--no-ext-diff",
+          "--binary",
+          ...(head === "unborn" ? [] : ["HEAD"]),
+        ]),
+      )
+      .update(run(["ls-files", "--stage"]));
+    let size = 0;
+    for (const name of list) {
+      const p = join(cwd, name);
+      if (
+        !realpathSync(p).startsWith(realpathSync(cwd) + "\\") ||
+        (size += statSync(p).size) > 50000000
+      )
+        return null;
+      hash.update(name).update(readFileSync(p));
+    }
+    return hash.digest("hex");
+  } catch {
+    return null;
+  }
+}
+export function resultOfTest(report) {
+  return report.exit === 0 &&
+    !report.denied &&
+    report.revision &&
+    report.after === report.revision &&
+    report.tests > 0 &&
+    report.passed > 0 &&
+    report.failed === 0
+    ? "passed"
+    : "unverified";
+}
+export async function run({
+  id,
+  prompt,
+  cwd,
+  signal,
+  onStep,
+  onDelta,
+  write = false,
+}) {
+  if (id === "gemini") {
+    const token = process.env.GEMINI_API_KEY;
+    if (!token) throw Error("Chưa đặt GEMINI_API_KEY cho máy Windows.");
+    const model = process.env.HUB_GEMINI_MODEL || "gemini-3.5-flash";
+    if (!/^[a-z0-9.-]+$/.test(model))
+      throw Error("Tên mô hình Gemini không hợp lệ.");
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        model +
+        ":generateContent",
+      {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": token,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(120000)]),
+      },
+    );
+    const gem = await res.json();
+    const text = gem.candidates?.[0]?.content?.parts
+      ?.filter((p) => !p.thought)
+      .map((p) => p.text)
+      .join("\n");
+    if (!text)
+      throw Error("Gemini không trả kết quả. Kiểm tra model và quyền API.");
+    return { text: clean(text), usage: tokens(id, gem.usageMetadata) };
+  }
+  const isTest = id === "test";
+  const before = isTest ? revision(cwd) : null;
+  const bin = isTest ? process.execPath : locate(id);
+  const args =
+    id === "codex"
+      ? [
+          "exec",
+          "--json",
+          "--no-subagents",
+          "--skip-git-repo-check",
+          "--ephemeral",
+          "--sandbox",
+          write ? "workspace-write" : "read-only",
+          "-",
+        ]
+      : id === "antigravity"
+        ? [
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--mode",
+            "plan",
+            "--sandbox",
+            "--print-timeout",
+            "5m",
+          ]
+        : id === "claudecode"
+          ? [
+              "-p",
+              "--verbose",
+              "--include-partial-messages",
+              "--output-format",
+              "stream-json",
+              "--permission-mode",
+              "plan",
+              "--max-turns",
+              "6",
+              "--disallowedTools",
+              "Bash,Write,Edit,Agent,WebFetch,WebSearch",
+            ]
+          : ["--test", "--test-reporter=tap"];
+  if (isTest && !existsSync(join(cwd, "package.json")))
+    throw Error("Chỉ chạy kiểm thử trong dự án Node đã chọn.");
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) =>
+      /^(path|systemroot|windir|localappdata|appdata|programfiles|programfiles\(x86\)|temp|tmp|userprofile|homedrive|homepath|pathext|psmodulepath|codex_home|comspec|username|userdomain|os|processor_architecture|lang|term|systemdrive|allusersprofile|programdata|home)$/i.test(
+        k,
+      ),
+    ),
+  );
+  env.HUB_MANAGED = "1";
+  if (id === "claudecode" && process.env.ANTHROPIC_API_KEY)
+    env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+  const child = spawn(bin, args, {
+    cwd,
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"],
+    env,
+  });
+  child.stdin.on("error", () => {});
+  child.stdin.end(
+    isTest
+      ? ""
+      : id === "antigravity"
+        ? JSON.stringify({ event: "user", message: { content: prompt } }) + "\n"
+        : prompt,
+  );
+  let denied = false,
+    done = false,
+    answer = "",
+    partial = "",
+    problem = "",
+    diag = "",
+    tap = "",
+    timed = false,
+    usage,
+    volume = 0;
+  const cancel = () => {
+    if (child.pid && child.exitCode === null)
+      spawn(
+        join(process.env.SystemRoot, "System32", "taskkill.exe"),
+        ["/PID", String(child.pid), "/T", "/F"],
+        { windowsHide: true, stdio: "ignore" },
+      ).on("error", () => child.kill());
+  };
+  const timer = setTimeout(() => {
+    timed = true;
+    cancel();
+  }, 360000);
+  signal.addEventListener("abort", cancel, { once: true });
+  const code = await new Promise((ok, fail) => {
+    child.on("error", () =>
+      fail(Error("Không mở được chương trình. Kiểm tra cài đặt và quyền.")),
+    );
+    child.stderr.on("data", (buf) => {
+      diag = (diag + buf.toString()).slice(-4096);
+      if (
+        /permission denied|not allowed|was denied|permission required|needs approval|not permitted|soft.denied/i.test(
+          diag,
+        )
+      )
+        denied = true;
+    });
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      volume += line.length;
+      if (volume > 8000000) {
+        if (!timed) cancel();
+        timed = true;
+        return;
+      }
+      if (isTest) {
+        tap = (tap + line + "\n").slice(-64000);
+        if (/^(not )?ok \d+ /.test(line)) onStep(clean(line.slice(0, 150)));
+        return;
+      }
+      let ev;
+      try {
+        const raw = JSON.parse(line);
+        if (id === "claudecode" && raw.type === "rate_limit_event")
+          recordClaude(raw);
+        ev = parseEvent(id, raw);
+      } catch {
+        return;
+      }
+      if (ev.step) onStep(clean(ev.step).slice(0, 120));
+      if (ev.delta) {
+        partial += ev.delta;
+        onDelta(clean(partial).slice(-8000));
+      }
+      if (ev.answer) answer = ev.answer;
+      if (ev.problem) problem = ev.problem;
+      if (ev.done) done = true;
+      if (ev.usage) usage = tokens(id, ev.usage);
+    });
+    child.once("exit", (exit) => {
+      const grace = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        ok(exit);
+      }, 1400);
+      grace.unref();
+      child.once("close", () => clearTimeout(grace));
+    });
+    child.on("close", ok);
+  }).finally(() => {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", cancel);
+  });
+  if (signal.aborted) throw Error("Đã dừng theo yêu cầu.");
+  if (timed) throw Error("Đã dừng do vượt thời gian hoặc dung lượng đầu ra.");
+  if (isTest) {
+    const number = (k) =>
+      Number(tap.match(new RegExp("^# " + k + " (\\d+)", "m"))?.[1] ?? -1);
+    const report = {
+      revision: before,
+      after: revision(cwd),
+      exit: code,
+      denied,
+      tests: number("tests"),
+      passed: number("pass"),
+      failed: number("fail"),
+    };
+    return { text: clean(tap), report, ok: resultOfTest(report) === "passed" };
+  }
+  if (denied)
+    throw Error("Có công cụ bị từ chối quyền. Kết quả chưa được xác minh.");
+  if (code !== 0 || !done || !(answer || partial)) {
+    if (id === "antigravity" && !problem) {
+      if (/quota|rate.limit|exhausted/i.test(diag))
+        throw Error("Antigravity đã hết hạn mức.");
+      if (/permission|denied|approval/i.test(diag))
+        throw Error("Antigravity cần duyệt quyền.");
+      throw Error(
+        "Antigravity chưa trả đủ dữ liệu (mã thoát " +
+          String(code) +
+          "). Chọn riêng bước Antigravity để đối chiếu kết quả đã có.",
+      );
+    }
+    if (
+      id === "claudecode" &&
+      /login|logged in|auth|api key/i.test([problem, answer, diag].join(" "))
+    )
+      throw Error(
+        "Claude Code chưa đăng nhập. Mở Nguồn & đồng bộ → Kết nối AI để đăng nhập.",
+      );
+    throw Error(
+      clean(
+        problem ||
+          "CLI không trả kết quả hoàn chỉnh. Kiểm tra đăng nhập, hạn mức hoặc quyền.",
+      ).slice(0, 400),
+    );
+  }
+  const text = clean(answer || partial);
+  if (text.length > 1000000)
+    throw Error("Kết quả vượt giới hạn một triệu ký tự.");
+  return { text, usage };
+}

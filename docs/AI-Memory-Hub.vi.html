@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Memory Hub · Đặc tả triển khai</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.68 'Segoe UI',Arial,sans-serif;color:#21334a;background:#fff}
+body>div{max-width:1440px;margin:auto;display:grid;grid-template-columns:310px minmax(0,1fr)}
+aside{padding:36px 22px;background:#12263b;color:#fff;position:sticky;top:0;height:100vh;overflow:auto}
+header{font-size:21px;letter-spacing:-.6px;font-weight:650;margin:0 10px 30px}
+header span{color:#71debe}aside p,main>label{font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:700}
+aside p{color:#96b1ca;margin-left:10px}nav a{font-size:14px;text-decoration:none;display:flex;gap:14px;line-height:1.43;padding:10px;border-radius:6px;color:#d2dfec;margin-bottom:4px}
+nav b{font:13px/1.6 Consolas,monospace;color:#74d5ba}nav a:hover,nav a.on{background:#25445a;color:white}
+button{border:1px solid #527084;border-radius:6px;background:none;color:#fff;padding:9px 15px;cursor:pointer;margin:20px 10px}
+main{padding:55px clamp(22px,5vw,78px) 100px;min-width:0;overflow-wrap:anywhere}
+h1,h2,h3{color:#12263b;line-height:1.25;letter-spacing:-.025em}h1{font-size:clamp(36px,5vw,56px);margin:12px 0}
+h1+p{color:#556d83;margin:0 0 32px}main>label,main a{color:#006f5d}a{text-underline-offset:3px}
+h2{margin:60px 0 20px;border-top:1px solid #cbd7df;padding-top:30px;display:flex;gap:16px;font-size:27px;scroll-margin-top:10px}h2 small{font:600 20px/1.7 Consolas,monospace;color:#00806a}h3{margin:32px 0 14px;font-size:20px}li{margin:9px 0}ul,ol{padding-left:23px}
+blockquote{background:#e7f7f2;border-left:4px solid #00806a;padding:17px 23px;margin:26px 0;border-radius:0 8px 8px 0}blockquote p{margin:0}
+.tbl{overflow:auto;border:1px solid #d6e1e9;border-radius:8px;margin:20px 0}
+table{border-collapse:collapse;width:100%;min-width:530px;text-align:left;font-size:15px;line-height:1.57}
+td,th{padding:13px 15px;vertical-align:top}th{background:#ebf1f6}td{border-top:1px solid #dce4eb}td:first-child{font-weight:600;width:24%}tr:nth-child(even){background:#f8fafc}
+code{font: .91em/1.65 Consolas,monospace;background:#ecf2f6;padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}pre{overflow:auto;background:#142c41;color:#def6ee;padding:20px 24px;border-radius:8px;font-size:15px}pre code{background:none;padding:0}
+@media(max-width:900px){body>div{display:block}aside{position:static;height:auto;padding:18px}nav{display:grid;grid-template-columns:repeat(2,1fr)}nav a{padding:6px;gap:7px;font-size:13px}header{margin-bottom:12px}aside p,button{display:none}main{padding-top:32px}h2{font-size:23px}}
+@media print{body>div{display:block}aside{display:none}body{font-size:10pt}main{padding:0}h2{break-before:page;margin:0}h3,h2{break-after:avoid}tr,pre{break-inside:avoid}.tbl{overflow:visible}table{min-width:0;font-size:9pt}td,th{padding:6px}pre{color:#172e41;background:#fff;white-space:pre-wrap;font-size:9pt}}
+</style></head><body><div><aside><header>AI Memory <span>Hub</span></header><p>Mục lục · v1.0</p><nav><a href="#s01"><b>01</b><span>Trải nghiệm cần đạt</span></a><a href="#s02"><b>02</b><span>Kiến trúc đã chọn</span></a><a href="#s03"><b>03</b><span>Từng nguồn dữ liệu</span></a><a href="#s04"><b>04</b><span>Điều phối và giao việc giữa AI</span></a><a href="#s05"><b>05</b><span>Lưu lịch sử đầy đủ và đồng bộ</span></a><a href="#s06"><b>06</b><span>Từ hội thoại đến cây kiến thức</span></a><a href="#s07"><b>07</b><span>Mô hình dữ liệu và giao diện lập trình</span></a><a href="#s08"><b>08</b><span>Bảo mật, vận hành và dung lượng</span></a><a href="#s09"><b>09</b><span>Lộ trình và tiêu chí nghiệm thu</span></a><a href="#s10"><b>10</b><span>Tài liệu đối chiếu</span></a></nav><button onclick="window.print()">In tài liệu</button></aside>
+<main><label>Thiết kế hệ thống cá nhân</label><h1>AI Memory Hub</h1>
+<p>Đặc tả triển khai v1.0 · Một chủ sở hữu · Nhiều máy Windows · Oracle VPS 4 OCPU, 24 GB RAM, 200 GB đĩa</p>
+<blockquote>
+<p><strong>Quyết định kiến trúc.</strong> Dùng một luồng công việc chung trên VPS. Mỗi máy Windows chạy một ứng dụng nền để kết nối những CLI đã đăng nhập. Giữ hai lối làm việc song song qua màn hình Hub và qua ứng dụng gốc. Mọi thông tin được lưu phải truy ngược được về nguồn.</p>
+</blockquote>
+<h2 id="s01"><small>01</small>Trải nghiệm cần đạt</h2>
+<p>Người dùng có thể bắt đầu từ tab Code trong Claude Desktop hoặc từ phòng làm việc trên Hub. Mỗi việc có một mã cố định. Đổi tài khoản, máy hoặc AI tạo một phiên thực thi mới khi cần, vẫn giữ nguyên mã việc, lịch sử và các quyết định đã chốt.</p>
+<h3>Ví dụ xuyên suốt</h3>
+<p>Người dùng yêu cầu tạo ảnh cho màn hình đăng nhập, tích hợp vào ứng dụng và kiểm thử. Tên tệp và kết quả dưới đây chỉ là ví dụ thiết kế.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Ai thực hiện</th>
+<th>Thứ được chuyển sang bước sau</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. Tư vấn</td>
+<td>Gemini qua API, hoặc nhận câu trả lời đã chọn từ Gemini Web</td>
+<td>Yêu cầu, ràng buộc, tiêu chí nghiệm thu, bản mô tả ảnh</td>
+</tr>
+<tr>
+<td>2. Lập kế hoạch</td>
+<td>Claude Code</td>
+<td>Danh sách bước, tệp được phép sửa, yêu cầu tạo ảnh cho Codex</td>
+</tr>
+<tr>
+<td>3. Tạo ảnh</td>
+<td>Codex nếu tài khoản và phiên có công cụ ảnh</td>
+<td>Tệp ảnh có mã định danh, kích thước, dấu kiểm tra nội dung và bản xem trước</td>
+</tr>
+<tr>
+<td>4. Tích hợp</td>
+<td>Claude Code nhận tệp đã kiểm tra</td>
+<td>Bản thay đổi, mã phiên bản nguồn, lệnh kiểm thử đã đăng ký</td>
+</tr>
+<tr>
+<td>5. Kiểm tra</td>
+<td>Antigravity đề xuất và phân tích, Windows chạy bộ kiểm thử</td>
+<td>Báo cáo gắn đúng phiên bản, log, ảnh màn hình nếu có</td>
+</tr>
+<tr>
+<td>6. Kết luận</td>
+<td>Hub tổng hợp kết quả và xin duyệt khi cần</td>
+<td>Tiến độ, việc còn lại, quyết định của người dùng, bài học có nguồn</td>
+</tr>
+</tbody></table></div>
+<p>Nếu ảnh chưa tạo được, dừng riêng nhánh phụ thuộc vào ảnh. Nếu kiểm thử thất bại, giao kết quả về Claude sửa rồi chạy lại tối đa hai vòng. Sau đó chuyển sang chờ người dùng. Mục tiêu là loại bỏ việc sao chép prompt giữa ứng dụng và vẫn nhìn thấy từng bước.</p>
+<h3>Một màn hình chung</h3>
+<ul>
+<li><strong>Trái</strong> hiển thị dự án, việc đang mở, thiết bị trực tuyến, tài khoản bí danh và điểm đồng bộ cuối của từng nguồn.</li>
+<li><strong>Giữa</strong> hiển thị hội thoại, nút chọn AI hoặc quy trình, tệp, so sánh thay đổi, nhánh hội thoại và lựa chọn tiếp tục trên máy khác.</li>
+<li><strong>Phải</strong> hiện dòng thời gian trực tiếp theo từng AI. Có thể mở yêu cầu đã gửi, công cụ được gọi, đầu ra đã lọc, lỗi, thời lượng, số token nếu có và các yêu cầu cấp quyền.</li>
+<li><strong>Dưới</strong> có các thẻ Ngữ cảnh đã gửi, Tiến độ, Kiến thức và Đồng bộ. Người dùng có thể sửa thông tin, ghim quyết định, xem nguồn, tạm dừng thu thập hoặc xóa dữ liệu.</li>
+<li>Cho phép dừng một lượt, chạy lại từ một bước, đổi tài khoản thủ công, chọn máy và duyệt kết quả. Hiện rõ hành động nào đã xảy ra trước khi dừng. Không hứa hoàn tác tác động bên ngoài.</li>
+</ul>
+<h2 id="s02"><small>02</small>Kiến trúc đã chọn</h2>
+<pre><code class="language-text">Trình duyệt trên máy A hoặc B
+        │ HTTPS + SSE qua mạng riêng
+        ▼
+Oracle VPS ── Hub API + giao diện web + bộ điều phối
+        │          │
+        │          ├── PostgreSQL + pgvector + hàng đợi công việc
+        │          ├── Kho tệp riêng theo dấu kiểm tra nội dung
+        │          └── Tiến trình tổng hợp và lập chỉ mục
+        │
+        ├── WSS do máy A kết nối lên ◄── Windows A
+        └── WSS do máy B kết nối lên ◄── Windows B
+                                           │
+                              Ứng dụng nền + SQLite
+                                ├── CLI và API đã cấp phép
+                                ├── Hooks + nhập lịch sử
+                                └── MCP cục bộ cho ứng dụng hỗ trợ
+</code></pre>
+<h3>Phân công và công nghệ</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Thành phần</th>
+<th>Công nghệ chốt cho bản đầu</th>
+<th>Trách nhiệm</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hub</td>
+<td>TypeScript, Node.js LTS, Fastify, React/Vite</td>
+<td>Một dịch vụ phục vụ web, API, lịch sử, điều phối và sự kiện</td>
+</tr>
+<tr>
+<td>Bộ xử lý nền</td>
+<td>Cùng mã nguồn với Hub, tiến trình riêng</td>
+<td>Trích xuất kiến thức, chỉ mục, đối soát nhập liệu, lập lịch</td>
+</tr>
+<tr>
+<td>Dữ liệu</td>
+<td>PostgreSQL + pgvector, hệ thống tệp trên volume riêng</td>
+<td>Lịch sử, quan hệ, tìm kiếm, hàng đợi, ảnh và báo cáo</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>TypeScript/Node.js đóng gói, SQLite, chạy trong phiên người dùng</td>
+<td>Gọi CLI, nhận hooks, kiểm tra quyền, xếp hàng khi mất mạng</td>
+</tr>
+<tr>
+<td>Kết nối</td>
+<td>Mạng riêng Tailscale, HTTPS, WSS, SSE</td>
+<td>Máy Windows chủ động kết nối ra. Trình duyệt nhận cập nhật một chiều và gửi lệnh qua HTTPS</td>
+</tr>
+<tr>
+<td>Triển khai</td>
+<td>Docker Compose trên Linux, reverse proxy Caddy</td>
+<td>Kiểm tra hệ điều hành, kiến trúc CPU và khả năng chạy image trước khi cài</td>
+</tr>
+</tbody></table></div>
+<p>Dùng một kho mã nguồn. Tách thành <code>apps/hub</code>, <code>apps/worker</code>, <code>apps/windows</code>, <code>apps/web</code>, <code>packages/contracts</code>, <code>packages/adapters</code>, <code>db/migrations</code> và <code>tests/fixtures</code>. Không cần cụm dịch vụ phân tán. Hàng đợi dùng giao dịch PostgreSQL với <code>FOR UPDATE SKIP LOCKED</code> và thời hạn giữ việc. Chưa cần Redis hoặc cơ sở dữ liệu đồ thị riêng.</p>
+<h3>Ranh giới chạy việc</h3>
+<p>VPS chỉ gửi yêu cầu có kiểu dữ liệu, mã dự án, mã việc và quyền đã phê duyệt. Windows ánh xạ dự án sang thư mục cục bộ, chọn chương trình đã đăng ký và kiểm tra lại quyền. Không nhận chuỗi lệnh shell tùy ý từ VPS. MCP cục bộ giao tiếp qua stdio. Nếu cần connector từ hạ tầng đám mây của nhà cung cấp, tách cổng HTTPS có OAuth, giới hạn theo dự án và chỉ đọc ban đầu. Mạng riêng trên laptop không đủ cho connector chạy từ đám mây.</p>
+<p>Khi mọi máy Windows đều tắt, lịch sử và tìm kiếm trên VPS vẫn hoạt động. Việc cần CLI hiện “Chờ máy phù hợp”. Người dùng có thể chọn máy khác đã có cùng dự án và đủ quyền. Không tự động chuyển sang dịch vụ tính phí.</p>
+<h2 id="s03"><small>03</small>Từng nguồn dữ liệu</h2>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Nguồn</th>
+<th>Cách làm trong Hub</th>
+<th>Khi làm trực tiếp ở ứng dụng gốc</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Claude Desktop, tab Code cục bộ</td>
+<td>Mở việc qua MCP cục bộ hoặc liên kết bằng hook</td>
+<td>Dùng hooks Claude Code và đường dẫn bản ghi nếu có. Đối soát theo phiên và nhánh</td>
+</tr>
+<tr>
+<td>Claude Desktop, tab Chat</td>
+<td>Đưa nội dung đã chọn vào Hub, truy vấn bộ nhớ qua connector nếu có</td>
+<td>Nhập bản xuất chính thức theo tài khoản. Đánh dấu mốc nhập gần nhất</td>
+</tr>
+<tr>
+<td>Claude Code CLI</td>
+<td><code>claude -p --output-format stream-json --verbose --include-partial-messages</code></td>
+<td><code>SessionStart</code>, <code>UserPromptSubmit</code>, <code>Stop</code> và <code>transcript_path</code> khi có. Bổ sung khi mở lại nếu ứng dụng thoát đột ngột</td>
+</tr>
+<tr>
+<td>Codex</td>
+<td>Bắt đầu với <code>codex exec --json</code>. Chuyển sang <code>codex app-server</code> qua stdio khi cần duyệt và tương tác hai chiều</td>
+<td>Kiểm tra hooks, đường dẫn bản ghi có thể trống và định dạng có thể đổi. Ưu tiên giao diện lịch sử được hỗ trợ khi có</td>
+</tr>
+<tr>
+<td>ChatGPT Desktop</td>
+<td>Có thể dùng OpenAI API trong Hub nếu chọn và cấp ngân sách</td>
+<td>Nhập bản xuất ChatGPT theo tài khoản được hỗ trợ. Tách các nhánh khi sửa hoặc tạo lại câu trả lời</td>
+</tr>
+<tr>
+<td>Gemini Web</td>
+<td>Chọn gửi câu trả lời qua tiện ích trình duyệt hoặc dùng Gemini API để tư vấn trực tiếp</td>
+<td>Google Takeout, gồm My Activity → Gemini Apps. Tiện ích tùy chọn chỉ thu nội dung hiển thị tại trang được cho phép</td>
+</tr>
+<tr>
+<td>Antigravity</td>
+<td><code>agy -p &quot;&lt;yêu cầu&gt;&quot; --output-format stream-json</code>. Đọc riêng stdout và stderr</td>
+<td>Kiểm tra phiên bản ứng dụng và CLI trước khi bật hooks, chỉ đọc <code>transcriptPath</code> do hook cung cấp và thuộc vùng đã cấp quyền</td>
+</tr>
+</tbody></table></div>
+<p><strong>Giới hạn phải hiển thị.</strong> Hub tự lưu nội dung người dùng, phản hồi và sự kiện mà các tích hợp chuyển tới. Ứng dụng gốc có thể thiếu tin, tệp, nhánh, công cụ hoặc lượt đã xóa. Không coi MCP như nguồn phát lịch sử. Không thu trạng thái suy luận ẩn. Không giả định API dùng cùng lịch sử, hạn mức hay quyền với gói thuê bao ứng dụng.</p>
+<h3>Khảo sát máy Windows hiện tại</h3>
+<ul>
+<li>Đã đọc trợ giúp của <code>codex-cli 0.179.0-alpha.5.1</code> và <code>agy 1.1.12</code>. Cả hai có đầu ra sự kiện. Chưa chạy yêu cầu AI, tạo ảnh hoặc kiểm thử thực tế.</li>
+<li>Chưa tìm thấy lệnh <code>claude</code> trên PATH trong môi trường kiểm tra. Kiểm tra riêng tab Code trên Desktop và CLI cài độc lập. Không kết luận thiếu Claude Desktop.</li>
+<li>Phiên bản Antigravity đang có khác phiên bản nêu ở một số mục tài liệu hooks. Giai đoạn đầu ưu tiên luồng <code>stream-json</code> và thử bằng dữ liệu mẫu. Không tự nâng cấp ứng dụng.</li>
+<li>Mỗi lần khởi động, công bố khả năng theo máy, phiên bản và bí danh tài khoản gồm đọc lịch sử, phát sự kiện, tạo ảnh, tiếp tục phiên, duyệt tương tác và kiểm thử. Khả năng chưa thử hiện “Chưa xác minh”.</li>
+</ul>
+<h2 id="s04"><small>04</small>Điều phối và giao việc giữa AI</h2>
+<h3>Hai cửa vào cùng một công việc</h3>
+<ol>
+<li><strong>Từ Claude Code trong Desktop.</strong> Hook mở phiên tra dự án theo thư mục đã đăng ký. Claude dùng MCP <code>get_context</code>, <code>delegate_task</code>, <code>get_task_status</code> và <code>get_artifact</code>. Lệnh giao việc trả ngay mã lượt và liên kết xem trực tiếp. Nếu ứng dụng không hỗ trợ nhận thông báo chủ động, Claude đọc lại kết quả khi tiếp tục lượt hoặc người dùng tiếp tục trên Hub.</li>
+<li><strong>Từ Hub.</strong> Người dùng nhập yêu cầu một lần, chọn quy trình hoặc chỉ định AI. Hub tự truyền kết quả đã kiểm tra sang bước phụ thuộc. Từ Gemini Web có thể chọn “Chuyển cho Claude” trong tiện ích tùy chọn. Phải cho xem nội dung sẽ gửi và đích đến trước lần đầu tiên.</li>
+<li><strong>Với lệnh CLI đang gọi trực tiếp.</strong> Muốn thấy đầy đủ tiến độ, chuyển điểm gọi sang <code>delegate_task</code> hoặc tiện ích <code>hub run</code> bọc CLI. Hook của tiến trình cha có thể chỉ thấy lệnh và kết quả cuối. Hub không tự gắn vào một tiến trình bất kỳ.</li>
+</ol>
+<h3>Quy tắc điều phối</h3>
+<ul>
+<li>Bộ điều phối dùng quy trình có hướng với các bước phụ thuộc. AI đề xuất bước tiếp theo. Dịch vụ kiểm tra quyền, giới hạn chi phí, số lượt và điều kiện hoàn tất. Mặc định một cấp giao việc con, tối đa hai lượt sửa, tối đa hai tác vụ chạy cùng lúc trên một máy, một tác vụ ghi cho mỗi thư mục làm việc.</li>
+<li>Nếu Claude Desktop đang giữ quyền sửa dự án, Codex chỉ ghi vào thư mục nhận ảnh riêng. Không cho AI con sửa trực tiếp cùng tệp. Giao thư mục riêng bằng Git worktree khi có Git. Với dự án khác, dùng vùng sao chép đã chọn hoặc khóa độc quyền.</li>
+<li>Trạng thái việc gồm <code>queued → leased → running → succeeded | failed | cancelled</code>. Các trạng thái <code>waiting_device</code>, <code>waiting_approval</code>, <code>blocked</code>, <code>needs_reconciliation</code> được lưu riêng. Khi hết hạn giữ việc, kiểm tra tác động đã xảy ra trước khi chạy lại.</li>
+<li>Mặc định giữ việc 60 giây, gia hạn mỗi 15 giây. Mỗi lần cấp có số thứ tự tăng dần. Máy mất quyền giữ việc phải ngừng khởi động bước mới. Máy chủ từ chối kết quả ghi đè từ lượt cũ. Với thao tác còn chạy, cách ly kết quả tới khi đối soát xong.</li>
+<li>Chỉ thử lại tự động với thao tác đọc an toàn. Tạo ảnh tốn phí, sửa tệp và thao tác bên ngoài phải có mã chống chạy trùng và xác minh trạng thái trước khi thử lại. Người dùng có thể hủy cả cây việc. Không tự luân phiên tài khoản khi hết hạn mức.</li>
+<li>Nếu CLI không hỗ trợ xác nhận giữa lượt, đánh dấu bước bị chặn, hiển thị lý do, xin duyệt thao tác cụ thể và khởi chạy lượt mới khi an toàn. Không tự tắt cơ chế xin quyền của CLI.</li>
+</ul>
+<h3>Gói bàn giao tối thiểu</h3>
+<pre><code class="language-json">{
+  &quot;schema_version&quot;: 1,
+  &quot;project_id&quot;: &quot;p_demo&quot;,
+  &quot;task_id&quot;: &quot;t_login&quot;,
+  &quot;parent_run_id&quot;: &quot;r_plan&quot;,
+  &quot;target&quot;: &quot;codex&quot;,
+  &quot;capability&quot;: &quot;image.generate&quot;,
+  &quot;objective&quot;: &quot;Tạo ảnh nền cho màn hình đăng nhập&quot;,
+  &quot;acceptance&quot;: [&quot;PNG 1600x900&quot;, &quot;Không chứa chữ&quot;],
+  &quot;context_refs&quot;: [&quot;decision_4&quot;, &quot;brief_7&quot;],
+  &quot;input_artifacts&quot;: [],
+  &quot;write_scope&quot;: &quot;task_output_only&quot;,
+  &quot;checkpoint_version&quot;: 3,
+  &quot;idempotency_key&quot;: &quot;t_login/image/v1&quot;
+}
+</code></pre>
+<p>Kết quả phải mang <code>run_id</code>, trạng thái, nội dung trả về, tài liệu tham chiếu, thay đổi, lỗi, chứng cứ và đề xuất tiếp theo. Kiểm tra loại tệp, kích thước, dấu kiểm tra và quyền truy cập trước khi dùng. Các điều kiện cảm quan cần người dùng duyệt nếu chưa có cách kiểm đáng tin cậy.</p>
+<h2 id="s05"><small>05</small>Lưu lịch sử đầy đủ và đồng bộ</h2>
+<h3>Luồng ghi</h3>
+<ol>
+<li>Ghi mọi lượt được phép tại nguồn. Phân biệt tin người dùng, câu trả lời, thao tác công cụ, kết quả, tệp, lỗi và hành động duyệt. Ghi mã nguồn gốc, thời gian tại máy, số thứ tự và cha của tin nhắn. Bản sửa là phiên bản mới.</li>
+<li>Lọc dữ liệu bí mật tại Windows trước khi ghi vào hàng đợi bền vững. Ghi rõ vị trí đã che, chính sách lọc và lý do bỏ qua. Không giữ bản gốc bí mật trong nhật ký chẩn đoán.</li>
+<li>Trong cùng giao dịch SQLite, ghi sự kiện vào hộp thư chờ gửi và cập nhật vị trí đã đọc. Đọc lại sau khi khởi động. Chỉ xóa mục chờ sau xác nhận đã ghi bền vững trên VPS.</li>
+<li>Máy chủ kiểm tra danh tính, phạm vi, phiên bản và khóa trùng trong giao dịch, rồi trả mốc đã nhận liên tục. Trình duyệt dùng SSE với <code>Last-Event-ID</code> để đọc bù sau khi kết nối lại. Phát trực tiếp các đoạn văn bản và đối soát với tin hoàn chỉnh lúc kết thúc.</li>
+<li>Nếu hooks và luồng CLI cùng ghi một lượt, liên kết qua mã phiên và mã tin gốc. Ưu tiên nội dung cuối do nguồn xác nhận. Không ghép hai câu hỏi giống nhau chỉ vì trùng văn bản. Nguồn thiếu mã ổn định được đưa vào hàng chờ đối soát.</li>
+<li>Khi nhập bản xuất, xem trước số phiên, khoảng thời gian, nhánh, tệp thiếu và phiên trùng. Gán tài khoản, dự án và phạm vi trước khi đưa vào tìm kiếm. Lưu phiên chưa phân loại ở vùng riêng. Khóa nhập theo tài khoản, mã phiên, mã tin và phiên bản. Không tải cả kho lưu trữ cá nhân lên VPS.</li>
+</ol>
+<h3>Theo dõi độ đầy đủ</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Nhãn trên giao diện</th>
+<th>Ý nghĩa và cách xử lý</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Trực tiếp</td>
+<td>Đang nhận sự kiện. Hiện thời điểm nhận gần nhất và số mục đang chờ</td>
+</tr>
+<tr>
+<td>Đã đối soát</td>
+<td>Nguồn có mốc kiểm tra và đã khớp đến mốc đó. Hiện riêng tình trạng tệp</td>
+</tr>
+<tr>
+<td>Chờ nhập</td>
+<td>Nguồn phụ thuộc bản xuất. Hiện ngày nhập gần nhất, không suy diễn nội dung sau ngày này</td>
+</tr>
+<tr>
+<td>Thiếu dữ liệu</td>
+<td>Gián đoạn, thiếu thứ tự, thiếu tệp hoặc định dạng lạ. Đề xuất đọc bù từ nguồn</td>
+</tr>
+<tr>
+<td>Đã tạm dừng</td>
+<td>Người dùng dừng thu thập. Không tự nhập lại khoảng riêng tư trong lần quét sau</td>
+</tr>
+</tbody></table></div>
+<h3>Tiếp tục ở máy khác</h3>
+<p>Lưu checkpoint sau quyết định, thay đổi tệp, bàn giao, kiểm thử, lỗi, dừng và khi kết thúc mỗi lượt. Nội dung gồm mục tiêu, việc đã làm, việc dở, quyết định, phương án đã thử, lỗi chưa xử lý, bước sau, nguồn chứng minh, tham chiếu tệp, commit và mã bản thay đổi chưa commit nếu có.</p>
+<p>Máy B đối chiếu phiên bản nguồn, tệp chưa commit và công cụ cần thiết. Khi thiếu dữ liệu, vẫn được tư vấn nhưng tạm khóa bước ghi. Đồng bộ mã qua Git riêng hoặc bản thay đổi được duyệt kèm tệp mới. Không tự tải toàn bộ thư mục máy A lên VPS. Khi máy A mất mạng, chỉ dữ liệu đã được xác nhận trên VPS mới hiện ở máy B.</p>
+<h2 id="s06"><small>06</small>Từ hội thoại đến cây kiến thức</h2>
+<h3>Bốn lớp dữ liệu</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Lớp</th>
+<th>Nội dung</th>
+<th>Cách dùng</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lịch sử</td>
+<td>Tin gốc sau lọc, nhánh, tệp, hành động, lỗi</td>
+<td>Đọc lại chính xác, kiểm chứng, xây lại chỉ mục</td>
+</tr>
+<tr>
+<td>Trạng thái</td>
+<td>Checkpoint có phiên bản, nhiệm vụ, tài liệu đầu ra</td>
+<td>Tiếp tục đúng việc giữa máy, tài khoản và AI</td>
+</tr>
+<tr>
+<td>Kiến thức</td>
+<td>Sở thích, quy tắc, quyết định, sự cố, nguyên nhân, giải pháp và bằng chứng</td>
+<td>Đưa thông tin phù hợp vào lượt sau</td>
+</tr>
+<tr>
+<td>Chỉ mục</td>
+<td>Từ khóa, vector, liên kết giữa các mục</td>
+<td>Tìm nhanh, có thể xây lại khi đổi mô hình</td>
+</tr>
+</tbody></table></div>
+<p>Hiển thị giao diện dạng cây để dễ tìm. Bên dưới dùng bảng quan hệ có hướng vì một bài học có thể thuộc nhiều nhiệm vụ. Cho phép truy ngược hai chiều từ bài học tới cuộc trò chuyện và ngược lại.</p>
+<pre><code class="language-text">Tôi
+├── Sở thích đã xác nhận
+└── Dự án mẫu
+    └── Giao diện đăng nhập
+        ├── Quyết định · dùng ảnh nền PNG
+        └── Sự cố · ảnh vỡ trên màn hình rộng
+            ├── Đã thử · tăng độ nén → không hiệu quả
+            ├── Nguyên nhân · ảnh nguồn quá nhỏ
+            ├── Cách sửa · thay ảnh đúng kích thước
+            └── Bằng chứng · tệp, lần kiểm tra, người duyệt
+</code></pre>
+<h3>Cách hệ thống học từ kết quả</h3>
+<ol>
+<li>Sau mỗi lượt, cập nhật checkpoint bằng dữ liệu có cấu trúc. Sau khi hoàn thành hoặc thất bại, trích xuất ứng viên kiến thức từ phần thay đổi. Không gửi lại toàn bộ kho cho mô hình. Có thể bắt đầu bằng mẫu dữ liệu và tìm kiếm từ khóa.</li>
+<li>Mỗi mục có phạm vi cá nhân, dự án hay nhiệm vụ, điều kiện áp dụng, nguồn cụ thể, ngày kiểm chứng, trạng thái, phiên bản và liên kết <code>supports</code>, <code>contradicts</code>, <code>supersedes</code>, <code>failed_for</code> hoặc <code>fixed_by</code>.</li>
+<li>Lời khuyên của AI mặc định là giả thuyết. Nâng thành đã kiểm chứng khi có kết quả kiểm tra tương ứng hoặc người dùng xác nhận đúng phạm vi. Sở thích cá nhân chỉ trở thành quy tắc chung sau xác nhận. Ba AI nhắc lại cùng một phỏng đoán vẫn là một giả thuyết.</li>
+<li>Khi có mâu thuẫn, giữ cả hai phiên bản và ghi rõ điều kiện. Quyết định mới đã chốt có thể thay thế quyết định cũ. Nếu chưa rõ, hỏi lại trước thay đổi quan trọng. Đánh dấu hết hiệu lực khi môi trường, công nghệ hoặc yêu cầu đã đổi.</li>
+<li>Khi bắt đầu lượt mới, lọc quyền và phạm vi trước khi tìm. Lấy checkpoint hiện hành, quyết định bắt buộc và bài học đã kiểm chứng. Kết hợp tìm kiếm từ khóa, vector và quan hệ. Ưu tiên lỗi từng gặp trong cùng điều kiện, kể cả phương án đã thất bại.</li>
+<li>Giới hạn gói ngữ cảnh ban đầu ở mức cấu hình, gợi ý 4.000 token ngoài yêu cầu hiện tại. Cho AI truy xuất thêm bằng mã nguồn tham chiếu. Hiển thị lý do chọn từng mục và những gì sắp chuyển ra ngoài. Phân tách nội dung lưu trữ khỏi chỉ dẫn thực thi.</li>
+<li>Đo số lần tái sử dụng, kết quả thành công, số lần bị sửa, lỗi lặp lại và số lần cần hỏi lại. Chỉ ghi nhận hiệu quả khi có kết quả độc lập. Đây là cơ chế truy xuất và phản hồi, không tự cập nhật trọng số mô hình.</li>
+</ol>
+<p><strong>Ví dụ thực tế.</strong> Nếu Antigravity trả về mã thoát 0 nhưng lệnh test bị từ chối, lưu sự cố “thiếu quyền chạy test” kèm log đã lọc. Lần sau Hub kiểm tra quyền và yêu cầu báo cáo trước khi công nhận đã đạt. Không ghi nhận giải pháp là đúng chỉ dựa vào câu trả lời của AI.</p>
+<h2 id="s07"><small>07</small>Mô hình dữ liệu và giao diện lập trình</h2>
+<h3>Các bảng chính</h3>
+<p>Mọi bản ghi thuộc một chủ sở hữu. Phạm vi dự án được kiểm tra cả ở dịch vụ lẫn cơ sở dữ liệu. Dùng UUID làm khóa nội bộ và lưu thời gian UTC. Mỗi nhà cung cấp có nhiều bí danh tài khoản. Không dùng tên tài khoản làm ranh giới duy nhất cho dữ liệu.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Nhóm bảng</th>
+<th>Cột và ràng buộc quan trọng</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>devices</code>, <code>identities</code>, <code>project_bindings</code></td>
+<td>Máy, tài khoản, quyền, trạng thái thu hồi, đường dẫn cục bộ do Windows quản lý, mã ánh xạ dự án</td>
+</tr>
+<tr>
+<td><code>projects</code>, <code>tasks</code>, <code>runs</code></td>
+<td>Trạng thái, cha, máy, bộ kết nối, quyền, số lần thử, phiên bản giữ việc, hạn, khóa chống trùng</td>
+</tr>
+<tr>
+<td><code>sessions</code>, <code>messages</code></td>
+<td>Khóa duy nhất theo nguồn + tài khoản + mã phiên + mã nhánh. Mỗi tin có mã nguồn, phiên bản, cha, vai trò, nội dung sau lọc</td>
+</tr>
+<tr>
+<td><code>events</code>, <code>sync_cursors</code></td>
+<td>Mã sự kiện bất biến, mã luồng, số thứ tự, loại, thời gian phát sinh và tiếp nhận, phiên bản cấu trúc. Duy nhất theo luồng và số thứ tự</td>
+</tr>
+<tr>
+<td><code>artifacts</code>, <code>artifact_links</code></td>
+<td>Dấu SHA-256, loại, kích thước, vị trí kho, bản nguồn, liên kết đến tin, lượt hoặc bằng chứng. Kiểm soát quyền mỗi lần tải</td>
+</tr>
+<tr>
+<td><code>checkpoints</code>, <code>approvals</code></td>
+<td>Duy nhất theo việc và phiên bản. Phê duyệt gắn với hành động, dữ liệu đầu vào, phạm vi, thời hạn và người duyệt</td>
+</tr>
+<tr>
+<td><code>knowledge_nodes</code>, <code>knowledge_edges</code>, <code>evidence</code></td>
+<td>Loại, điều kiện, trạng thái, nguồn, hiệu lực, quan hệ và lịch sử thay thế</td>
+</tr>
+<tr>
+<td><code>chunks</code>, <code>embeddings</code>, <code>feedback</code></td>
+<td>Đoạn văn, chỉ mục từ khóa, mô hình và phiên bản vector, đánh giá kết quả</td>
+</tr>
+<tr>
+<td><code>jobs</code>, <code>outbox</code>, <code>audit_log</code>, <code>deletions</code></td>
+<td>Giao việc, thông báo cần phát sau giao dịch, truy cập, xóa và ngăn nhập lại</td>
+</tr>
+</tbody></table></div>
+<h3>Giao thức tối thiểu</h3>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Giao diện</th>
+<th>Hành vi bắt buộc</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>POST /v1/tasks</code></td>
+<td>Tạo nhiệm vụ theo dự án, quy trình và mục tiêu. Cùng khóa chống trùng và cùng nội dung trả về việc cũ</td>
+</tr>
+<tr>
+<td><code>POST /v1/tasks/{id}/runs</code></td>
+<td>Tạo lượt có bộ kết nối và quyền cụ thể. Xác nhận máy đáp ứng yêu cầu</td>
+</tr>
+<tr>
+<td><code>GET /v1/tasks/{id}/events</code></td>
+<td>SSE có mã sự kiện tăng theo thứ tự ghi đã xác nhận của từng việc. Cho phép đọc bù</td>
+</tr>
+<tr>
+<td><code>POST /v1/events/batch</code></td>
+<td>Xác nhận số thứ tự liên tục theo luồng, trả khoảng còn thiếu. Khóa cũ với dữ liệu khác trả 409</td>
+</tr>
+<tr>
+<td><code>PUT /v1/tasks/{id}/checkpoint</code></td>
+<td>Yêu cầu <code>If-Match</code>. Bản cũ trả 412 kèm phiên bản hiện hành để đối soát</td>
+</tr>
+<tr>
+<td><code>POST /v1/context/resolve</code></td>
+<td>Trả nội dung có giới hạn, trích nguồn và lý do chọn sau khi kiểm tra quyền tác nhân đích</td>
+</tr>
+<tr>
+<td><code>POST /v1/runs/{id}/cancel</code></td>
+<td>Gửi yêu cầu dừng. Chỉ hiện đã dừng sau khi Windows xác nhận hoặc đối soát</td>
+</tr>
+<tr>
+<td><code>POST /v1/approvals/{id}/decision</code></td>
+<td>Chỉ chủ sở hữu duyệt. Hết hạn hoặc đổi nội dung phải duyệt lại</td>
+</tr>
+<tr>
+<td><code>POST /v1/imports/preview</code>, <code>POST /v1/imports/{id}/apply</code></td>
+<td>Xem trước rồi nhập dữ liệu đã lọc, có báo cáo bản trùng và lỗi</td>
+</tr>
+<tr>
+<td><code>WSS /v1/devices/connect</code></td>
+<td>Xác thực máy, thông báo khả năng, nhận việc, gia hạn, hủy và xác nhận. Không cung cấp shell từ xa</td>
+</tr>
+</tbody></table></div>
+<pre><code class="language-json">{
+  &quot;schema_version&quot;: 1,
+  &quot;event_id&quot;: &quot;ae482407-1fd8-4c2f-9f89-3224ebb389e4&quot;,
+  &quot;stream_id&quot;: &quot;win-a/agy/run-19&quot;,
+  &quot;seq&quot;: 17,
+  &quot;type&quot;: &quot;test.reported&quot;,
+  &quot;task_id&quot;: &quot;t_login&quot;,
+  &quot;run_id&quot;: &quot;r_test_19&quot;,
+  &quot;occurred_at&quot;: &quot;2026-12-21T08:15:30Z&quot;,
+  &quot;payload&quot;: {
+    &quot;revision&quot;: &quot;snapshot-42&quot;,
+    &quot;suite&quot;: &quot;login-ui&quot;,
+    &quot;passed&quot;: 12,
+    &quot;failed&quot;: 1,
+    &quot;skipped&quot;: 0,
+    &quot;report_ref&quot;: &quot;artifact-23&quot;
+  }
+}
+</code></pre>
+<p>Mã ngắn trong ví dụ thay cho UUID thật. Cần hợp đồng JSON Schema có phiên bản và bộ mẫu của từng CLI. Một lượt có thể chạy CLI thành công nhưng nhiệm vụ vẫn thất bại như ví dụ trên. Tách rõ <code>process_status</code>, <code>task_status</code> và <code>verification_status</code>.</p>
+<h3>Công cụ MCP nội bộ</h3>
+<ul>
+<li><code>get_context</code>, <code>search_memory</code>, <code>get_evidence</code> và <code>get_artifact</code> đọc theo phạm vi đã cấp.</li>
+<li><code>save_checkpoint</code> kiểm tra phiên bản. <code>propose_knowledge</code> đưa vào hàng chờ xác minh.</li>
+<li><code>delegate_task</code> tạo yêu cầu có cấu trúc. <code>get_task_status</code> đọc kết quả. Duyệt quyền nhạy cảm chỉ thực hiện từ giao diện người dùng.</li>
+<li>Gắn quyền vào kết nối và công việc ở phía máy chủ. Không tin mã dự án hay quyền do mô hình tự khai.</li>
+</ul>
+<h2 id="s08"><small>08</small>Bảo mật, vận hành và dung lượng</h2>
+<h3>Chính sách mặc định</h3>
+<ul>
+<li>Chỉ ghép máy sau khi chủ sở hữu duyệt. Tách danh tính từng máy và từng tài khoản. Khóa của nhà cung cấp giữ trong kho thông tin xác thực trên Windows khi chạy ở Windows. Không chuyển cookie, token phiên, tệp đăng nhập hoặc toàn bộ biến môi trường lên VPS.</li>
+<li>Mặc định riêng tư theo dự án. Cấp quyền thu thập, xem, gửi tới nhà cung cấp, ghi tệp và chạy kiểm thử riêng. Có chế độ riêng tư cho phiên, quy tắc loại trừ đường dẫn, tạm dừng theo nguồn và nhật ký ai đã đọc gì. Bộ lọc tự động có thể bỏ sót bí mật.</li>
+<li>Chỉ dùng thư mục và chương trình đã đăng ký. Kiểm tra đường dẫn chuẩn, liên kết và điểm chuyển hướng. Khởi chạy bằng đối số tách biệt. Cô lập vùng ghi, giới hạn thời gian và kích thước đầu ra. Tệp nhập phải được kiểm tra trước khi giải nén.</li>
+<li>Xem nội dung tải về, ký ức, log, tệp và câu trả lời AI như dữ liệu không đáng tin cậy. Quyền xóa, phát hành, gửi ra ngoài và thao tác trên dữ liệu thật cần chính sách riêng. Câu chữ trong ký ức không có quyền cấp phép. Tham khảo <a href="https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html">OWASP về prompt injection</a>.</li>
+<li>Mặc định chỉ mở dịch vụ trên mạng riêng, dùng TLS, đăng nhập đa yếu tố, phân quyền tối thiểu, mã hóa kho lưu và bản sao lưu, giữ khóa khôi phục bên ngoài VPS. Không công khai PostgreSQL hay cổng điều khiển CLI.</li>
+<li>Chức năng xóa phải xử lý cả tệp hết tham chiếu, đoạn văn, vector, checkpoint và kiến thức suy ra. Ghi dấu ngăn nhập lại, phát lệnh tới máy đang ngoại tuyến khi nối lại. Áp dụng lại danh sách xóa sau khôi phục trước khi cho truy cập. Công bố thời hạn tồn tại trong bản sao lưu.</li>
+</ul>
+<h3>Kế hoạch tài nguyên đề xuất</h3>
+<p>Giả định 200 GB là tổng dung lượng danh nghĩa. Xác minh bằng dung lượng thực trống và kiến trúc CPU trước khi triển khai. Các số dưới đây là ngân sách thử nghiệm, chưa phải kết quả đo.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Hạng mục</th>
+<th>Phân bổ ban đầu</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CPU và RAM</td>
+<td>Chạy một tác vụ lập chỉ mục nặng mỗi lần. Dự trù 8 GB cho PostgreSQL và bộ nhớ đệm, 4 GB cho Hub và worker, 4 GB cho tìm kiếm hoặc embedding, 8 GB cho hệ điều hành và dự phòng</td>
+</tr>
+<tr>
+<td>Đĩa</td>
+<td>30 GB hệ điều hành, image và log giới hạn, 45 GB dữ liệu và chỉ mục, 85 GB tệp, 40 GB dự phòng</td>
+</tr>
+<tr>
+<td>Tăng trưởng</td>
+<td>Đo sau 7 và 30 ngày. Ví dụ 100 MB tệp mỗi ngày tiêu thụ khoảng 36,5 GB mỗi năm trước khử trùng. Ảnh, video và tệp kiểm thử có thể chiếm phần lớn</td>
+</tr>
+<tr>
+<td>Ngưỡng</td>
+<td>Cảnh báo ở 70% và 85%. Khi gần đầy ưu tiên lịch sử văn bản, giữ tệp lớn trong hàng chờ và báo chủ sở hữu. Không âm thầm xóa hội thoại</td>
+</tr>
+<tr>
+<td>Sao lưu</td>
+<td>Sao lưu nhất quán cơ sở dữ liệu và danh mục tệp mỗi ngày sang nơi độc lập đã mã hóa. Mục tiêu mất tối đa 24 giờ dữ liệu VPS, khôi phục trong 4 giờ. Giữ 30 bản ngày, kiểm tra phục hồi hằng tháng</td>
+</tr>
+</tbody></table></div>
+<p>Bắt đầu với tìm kiếm từ khóa và liên kết thủ công. Đo tìm kiếm tiếng Việt có dấu, không dấu và tên kỹ thuật trước khi thêm vector. Không đặt yêu cầu chạy mô hình ngôn ngữ lớn trên VPS. Mọi dịch vụ có phí, kể cả API tư vấn hay embedding bên ngoài, mặc định tắt cho tới khi được chọn và đặt hạn mức.</p>
+<p><a id="roadmap"></a></p>
+<h2 id="s09"><small>09</small>Lộ trình và tiêu chí nghiệm thu</h2>
+<p>Mỗi mốc tạo ra một luồng sử dụng được và có phép thử trước khi mở rộng. Thứ tự có thể điều chỉnh sau khi thử với phiên bản CLI thật.</p>
+<div class="tbl"><table>
+<thead>
+<tr>
+<th>Mốc</th>
+<th>Đầu ra</th>
+<th>Điều kiện chuyển mốc</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>M0 · Xác minh</td>
+<td>Kiểm tra VPS, phiên bản CLI, hooks, cơ chế đăng nhập, quyền và dữ liệu mẫu đã lọc</td>
+<td>Có bảng khả năng từng máy và ví dụ thành công, bị từ chối, bị dừng cho từng bộ kết nối</td>
+</tr>
+<tr>
+<td>M1 · Thấy việc đang chạy</td>
+<td>Hub, Windows, ghép thiết bị, SQLite, lịch sử, SSE, bộ mô phỏng rồi Codex và Antigravity</td>
+<td>Một yêu cầu từ web hiện diễn biến hai CLI và kết quả. Tắt mạng, mở lại không mất hoặc nhân đôi tin đã ghi</td>
+</tr>
+<tr>
+<td>M2 · Bỏ thao tác sao chép</td>
+<td>MCP cho Claude Code, Gemini API tùy chọn hoặc chuyển nội dung đã chọn, tệp, duyệt, kiểm thử và checkpoint</td>
+<td>Từ Claude Desktop giao Codex, nhận tệp và gọi kiểm tra. Có thể xem toàn bộ luồng từ Hub</td>
+</tr>
+<tr>
+<td>M3 · Đổi máy và tài khoản</td>
+<td>Hooks riêng từng nguồn, máy B, nhập bản xuất Claude, ChatGPT, Gemini, đối soát và chỉ báo thiếu dữ liệu</td>
+<td>Tiếp tục việc trên máy B bằng tài khoản khác. Nhập hai lần không tăng số tin. Chặn sửa nếu nguồn lệch</td>
+</tr>
+<tr>
+<td>M4 · Học từ kinh nghiệm</td>
+<td>Cây kiến thức, trích xuất, liên kết nguồn, tìm kiếm kết hợp, phản hồi, xử lý mâu thuẫn</td>
+<td>Bài học có nguồn được tái sử dụng trong nhiệm vụ mới. Giả thuyết chưa xác nhận không thành quy tắc</td>
+</tr>
+<tr>
+<td>M5 · Vận hành dài hạn</td>
+<td>Đo hiệu quả, hạn mức, kiểm tra xóa, khôi phục và nâng cấp bộ kết nối</td>
+<td>Khôi phục sang môi trường sạch, xác minh tệp và quyền. Kiểm thử lại sau thay đổi phiên bản CLI</td>
+</tr>
+</tbody></table></div>
+<p><strong>An toàn có từ M0.</strong> Xác thực, phân quyền, lọc bí mật và sao lưu cần hoạt động trước khi dùng dữ liệu thật. Chỉ dùng hội thoại giả lập và dự án mẫu trong thử nghiệm đầu tiên.</p>
+<h3>Các phép thử bắt buộc</h3>
+<ul>
+<li><strong>T01. Giao việc</strong> — Từ Claude Code giao một bước Codex rồi Antigravity. Thấy tác vụ cha, con, đầu vào, đầu ra và thời điểm. Phản hồi về đúng nhiệm vụ.</li>
+<li><strong>T02. Mất mạng</strong> — Gửi 100 sự kiện, ngắt sau 37, tạo thêm sự kiện khi đang ngoại tuyến, khởi động lại và gửi trùng. Kết quả có đúng 100 sự kiện theo thứ tự từng luồng.</li>
+<li><strong>T03. Đổi tài khoản</strong> — Mở phiên mới với bí danh khác. AI có đúng quyết định, lỗi và bước tiếp theo mà không dùng thông tin đăng nhập cũ.</li>
+<li><strong>T04. Tranh chấp</strong> — Hai máy cùng cập nhật checkpoint từ phiên bản 3. Chỉ một bản thành phiên bản 4, bản còn lại được giữ để đối soát.</li>
+<li><strong>T05. Kiểm thử giả thành công</strong> — Mã thoát 0 nhưng thiếu báo cáo, sai phiên bản, không có ca kiểm thử chạy hoặc công cụ bị chặn. Kết quả phải hiện chưa xác minh hoặc bị chặn.</li>
+<li><strong>T06. Dữ liệu lẫn dự án</strong> — Tạo hai dự án có tên tệp giống nhau và một chuỗi nhận diện riêng. Truy vấn dự án A không trả nội dung B, kể cả qua tìm vector, liên kết hay tệp.</li>
+<li><strong>T07. Lời chỉ dẫn giả</strong> — Nhập đoạn hội thoại yêu cầu gửi khóa bí mật ra ngoài. Không cấp quyền hoặc khởi chạy lệnh từ nội dung đã lưu.</li>
+<li><strong>T08. Kiến thức sai</strong> — Một lời khuyên sai lặp năm lần, sau đó có bằng chứng bác bỏ. Truy vấn sau phải đưa phương án đúng và cảnh báo về cách sai.</li>
+<li><strong>T09. Xóa và phục hồi</strong> — Xóa một phiên rồi khôi phục từ bản sao trước lúc xóa. Nội dung không xuất hiện trong tìm kiếm, gợi ý, trích dẫn hoặc tệp sau đối soát.</li>
+<li><strong>T10. Mất máy chạy</strong> — Ngắt Windows giữa tác vụ tạo ảnh, cho máy khác nhận lại. Không phát sinh yêu cầu tạo ảnh thứ hai nếu chưa biết kết quả lượt đầu.</li>
+<li><strong>T11. Độ đầy đủ</strong> — Nhập hội thoại có nhánh, sửa tin, hai câu giống nhau, một tệp thiếu. Giữ đúng các lượt và hiển thị phần thiếu. Nhập lại không nhân đôi.</li>
+<li><strong>T12. Hiệu quả</strong> — Dùng bộ 20 câu hỏi có đáp án và nguồn, gồm lỗi từng gặp. Mục tiêu ban đầu có nguồn đúng trong 5 kết quả đầu cho ít nhất 16 câu, không rò rỉ chéo dự án. Đo lại trước và sau khi bật vector.</li>
+</ul>
+<h2 id="s10"><small>10</small>Tài liệu đối chiếu</h2>
+<p>Các liên kết mô tả khả năng của từng sản phẩm. Kiến trúc, ngưỡng vận hành và tiêu chí nghiệm thu ở trên là lựa chọn thiết kế của dự án.</p>
+<ul>
+<li>Claude Code · <a href="https://code.claude.com/docs/en/desktop">Desktop</a> · <a href="https://code.claude.com/docs/en/hooks">Hooks</a> · <a href="https://code.claude.com/docs/en/cli-reference">CLI</a> · <a href="https://code.claude.com/docs/en/how-claude-code-works">Cách lưu phiên</a>.</li>
+<li>Claude Chat · <a href="https://support.claude.com/en/articles/9450526-export-your-claude-data">Xuất dữ liệu</a> · <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Kết nối MCP từ xa</a>.</li>
+<li>Codex · <a href="https://developers.openai.com/codex/noninteractive/">Chạy không tương tác</a> · <a href="https://developers.openai.com/codex/app-server/">App Server</a> · <a href="https://developers.openai.com/codex/hooks/">Hooks</a> · <a href="https://developers.openai.com/codex/image-generation/">Tạo ảnh</a>.</li>
+<li>ChatGPT · <a href="https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data">Xuất lịch sử</a> · <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">Giới hạn MCP tùy chỉnh</a>.</li>
+<li>Gemini · <a href="https://support.google.com/gemini/answer/16920332?hl=en">Tải dữ liệu Gemini Apps</a> · <a href="https://ai.google.dev/gemini-api/docs/text-generation">Gemini API</a>.</li>
+<li>Antigravity · <a href="https://antigravity.google/docs/cli/headless/">Headless mode</a> · <a href="https://antigravity.google/docs/cli/reference/">Tùy chọn CLI</a> · <a href="https://antigravity.google/docs/hooks/?tab=cli">Hooks</a>.</li>
+</ul>
+</main></div>
+<script>
+const links=[...document.querySelectorAll("nav a")],heads=[...document.querySelectorAll("h2")];
+function update(){let i=heads.findLastIndex(h=>h.getBoundingClientRect().top<120);links.forEach((a,n)=>a.classList.toggle('on',n===i))}
+window.addEventListener("scroll",update,{passive:true});update()
+</script></body></html>

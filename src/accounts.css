@@ -1,0 +1,260 @@
+body:has(.profileButton) header .signal {
+  padding-right: calc(var(--gutter) + 50px);
+}
+.profileButton,
+.avatar {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  display: inline-grid;
+  place-items: center;
+  background: #eeebff;
+  color: #4d38c1;
+  border: 1px solid #ddd8ff;
+  font-weight: 670;
+  border-radius: 50%;
+}
+.profileButton {
+  position: fixed;
+  top: calc((var(--topH) - 36px) / 2);
+  right: var(--gutter);
+  z-index: 16;
+  cursor: pointer;
+}
+.profileButton:hover,
+.peoplePanel button:not(.primary):hover,
+.passwordWrap button:hover {
+  background: #e6e3fb;
+}
+.profileButton svg {
+  width: 19px;
+}
+.peoplePanel,
+.signPage > div {
+  padding: 0;
+  width: min(490px, calc(100vw - 28px));
+  border: 1px solid #dedff0;
+  box-shadow: 0 24px 100px #18163b20;
+  border-radius: 22px;
+  background: white;
+  color: #191c39;
+  overflow-wrap: anywhere;
+}
+.peoplePanel {
+  margin: auto;
+  max-height: calc(100dvh - 30px);
+  overscroll-behavior: contain;
+}
+.peoplePanel::backdrop {
+  background: #18183656;
+  backdrop-filter: blur(4px);
+}
+.signPage {
+  padding: 24px 0;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 50% 0, #eae8ff, transparent 68%), #f7f8fc;
+}
+.peopleInner,
+.signPage > div {
+  position: relative;
+  padding: clamp(18px, 4vw, 30px);
+}
+.signBrand,
+.roleMark,
+.meRow,
+.inviteForm,
+.personRow,
+.peopleInner h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.signBrand {
+  margin-bottom: 32px;
+  font-size: 20px;
+  font-weight: 710;
+  letter-spacing: -0.65px;
+}
+.signBrand img {
+  width: 32px;
+}
+.roleMark {
+  color: #5744c4;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+.peopleInner svg,
+.signPage svg {
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+}
+.peopleInner h2,
+.signPage h2 {
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  margin: 10px 0;
+}
+.peopleInner p,
+.signPage p,
+.peopleInner small,
+.signPage small {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #565e76;
+  margin: 8px 0 14px;
+}
+.peopleInner h3 {
+  margin: 24px 0 10px;
+  font-size: 14px;
+}
+.closePeople,
+.passwordWrap button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  position: absolute;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  color: #555f78;
+  cursor: pointer;
+  right: 16px;
+  top: 15px;
+}
+.accountForm label,
+.inviteForm label {
+  display: block;
+  font-size: 13px;
+  font-weight: 590;
+  margin: 17px 0 6px;
+  flex: 1;
+  min-width: 0;
+}
+.inviteForm label svg {
+  margin-right: 8px;
+}
+.accountForm input,
+.inviteForm input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  border: 1px solid #cbd0e3;
+  border-radius: 11px;
+  margin: 8px 0 0;
+  background: white;
+  padding: 10px 13px;
+  font-size: 14px;
+  font-weight: 450;
+  color: #191c39;
+}
+.accountForm input:read-only {
+  background: #f6f7fb;
+}
+.passwordWrap {
+  position: relative;
+  display: block;
+}
+.passwordWrap input {
+  padding-right: 44px;
+}
+.passwordWrap button {
+  right: 4px;
+  top: 4px;
+}
+.accountForm > .btn {
+  width: 100%;
+  margin-top: 18px;
+  min-height: 45px;
+}
+.inviteForm {
+  align-items: end;
+  margin-bottom: 10px;
+}
+.inviteForm .btn {
+  min-height: 44px;
+}
+.inviteForm label {
+  margin-bottom: 0;
+}
+.meRow,
+.personRow {
+  border-bottom: 1px solid #e3e5f0;
+  padding: 14px 0;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.meRow strong,
+.personRow > div:first-child {
+  flex: 1;
+  min-width: 90px;
+}
+.personRow small {
+  display: block;
+  margin: 4px 0 0;
+}
+.personRow button,
+.meRow button {
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.personRow button + button {
+  margin-left: 6px;
+}
+.peopleInner [role="alert"],
+.signPage [role="alert"] {
+  color: #a52747;
+}
+.peopleInner .accountOK {
+  color: #0d6855;
+  background: #ebf9f3;
+  border-radius: 10px;
+  padding: 10px;
+}
+.branchChoices button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+@media (max-width: 960px) {
+  body:has(.profileButton) header .signal {
+    font-size: 11px;
+  }
+}
+@media (max-width: 780px) {
+  .profileButton {
+    top: 8px;
+  }
+}
+@media (max-width: 440px) {
+  .inviteForm {
+    display: grid;
+  }
+  .inviteForm button {
+    justify-content: center;
+  }
+  body:has(.profileButton) header .signal {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-height: 480px) {
+  .profileButton {
+    top: 5px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+  }
+  body:has(.profileButton) header .wrap.top {
+    padding-right: 48px;
+  }
+}

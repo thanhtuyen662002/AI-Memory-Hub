@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Ghép máy · Memory Hub</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f5f6fa;
+      color: #232542;
+      font: 15px/1.6 system-ui;
+      margin: 0;
+    }
+    main {
+      width: min(500px, 94vw);
+      margin: 6vh auto;
+      padding: 32px;
+      background: white;
+      border: 1px solid #e3e5ed;
+      border-radius: 20px;
+    }
+    b {
+      color: #5142bf;
+    }
+    h1 {
+      font-size: 26px;
+      margin: 12px 0;
+    }
+    p {
+      color: #5c6478;
+    }
+    input,
+    button {
+      font: inherit;
+      width: 100%;
+      padding: 10px 13px;
+      border-radius: 10px;
+      border: 1px solid #cccfe0;
+      margin: 5px 0 15px;
+    }
+    button {
+      color: #fff;
+      background: #5542cb;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    button,
+    input {
+      appearance: none;
+    }
+    button:hover {
+      background: #4636b5;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    .pick:focus-within {
+      outline: 3px solid #7668e0;
+      outline-offset: 2px;
+    }
+    .pick {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: relative;
+      border: 1px dashed #aaa2e5;
+      border-radius: 13px;
+      padding: 15px;
+      margin: 8px 0 14px;
+      cursor: pointer;
+      background: #f6f5ff;
+      overflow-wrap: anywhere;
+    }
+    .pick span {
+      display: block;
+      min-width: 0;
+    }
+    .pick input {
+      opacity: 0;
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      height: 100%;
+      cursor: pointer;
+    }
+    .pick small {
+      color: #5d6281;
+      display: block;
+    }
+    .pick:hover {
+      background: #ece9ff;
+    }
+    #swap {
+      background: #eeecff;
+      color: #4934b0;
+    }
+    #unpick {
+      color: #513bbf;
+      background: white;
+      width: auto;
+      font-size: 13px;
+      position: relative;
+      z-index: 1;
+      margin: 0 0 0 auto;
+      padding: 7px 10px;
+    }
+  </style>
+  <main>
+    <b>Memory Hub</b>
+    <h1>Kết nối Memory Hub</h1>
+    <p>
+      Chọn tệp mời .aimember từ quản trị viên công ty hoặc gói .aimh từ máy cá
+      nhân của bạn.
+    </p>
+    <form>
+      <div class="pick">
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#5342c9"
+          stroke-width="1.7"
+          aria-hidden="true"
+        >
+          <path d="M4 16v4h16v-4M12 16V3M6 9l6-6 6 6" /></svg
+        ><span
+          ><b id="filename">Chọn tệp mời hoặc gói ghép máy</b
+          ><small id="filesize">Tệp .aimember hoặc .aimh</small></span
+        ><input
+          aria-label="Chọn tệp mời hoặc gói ghép máy"
+          type="file"
+          accept=".aimh,.aimember"
+          required
+          id="file"
+        /><button id="unpick" type="button" hidden>Bỏ tệp</button>
+      </div>
+      <div id="mode" hidden>
+        <p id="address"></p>
+        <button id="swap" type="button"></button>
+      </div>
+      <label
+        ><span id="passLabel">Mật khẩu gói ghép máy</span
+        ><input
+          type="password"
+          autocomplete="off"
+          id="pass"
+          minlength="14"
+          required
+      /></label>
+      <label id="againLabel" hidden
+        >Nhập lại mật khẩu<input
+          type="password"
+          autocomplete="new-password"
+          id="again"
+      /></label>
+      <label id="keyLabel"
+        >Đường dẫn đầy đủ đến khóa SSH riêng<input
+          placeholder="D:\Keys\oracle.key"
+          id="path"
+          required
+      /></label>
+      <button type="submit">Ghép và mở Hub</button>
+    </form>
+    <div role="status"></div>
+  </main>
+  <script nonce="APP_NONCE">
+    const token = location.hash.slice(1);
+    history.replaceState(null, "", "/");
+    const form = document.querySelector("form"),
+      out = document.querySelector("[role=status]"),
+      submit = document.querySelector("button[type=submit]");
+    let op;
+    const el = (id) => document.getElementById(id);
+    function update() {
+      const reg = op === "register";
+      el("mode").hidden = !op;
+      el("swap").textContent = reg
+        ? "Đã đăng ký? Đăng nhập"
+        : "Chưa có tài khoản? Đăng ký";
+      el("passLabel").textContent = reg
+        ? "Tạo mật khẩu từ 14 ký tự"
+        : op
+          ? "Mật khẩu tài khoản"
+          : "Mật khẩu gói ghép máy";
+      el("pass").autocomplete = reg ? "new-password" : "current-password";
+      el("keyLabel").hidden = !!op;
+      el("path").required = !op;
+      el("againLabel").hidden = !reg;
+      el("again").required = reg;
+      submit.textContent = reg
+        ? "Đăng ký và mở Hub"
+        : op
+          ? "Đăng nhập"
+          : "Ghép và mở Hub";
+      out.textContent = "";
+    }
+    el("swap").onclick = () => {
+      op = op === "login" ? "register" : "login";
+      update();
+    };
+    const file = document.querySelector("#file"),
+      remove = document.querySelector("#unpick");
+    file.onchange = async () => {
+      const f = file.files[0];
+      op = f?.name.toLowerCase().endsWith(".aimember") ? "register" : undefined;
+      update();
+      if (op && f.size <= 16384) {
+        try {
+          const meta = JSON.parse(await f.text());
+          if (meta.companion) {
+            op = "login";
+            update();
+          }
+          el("swap").hidden = !!meta.companion;
+          el("address").textContent = meta.companion
+            ? "Máy cá nhân · nhập mật khẩu đã đặt khi kết nối"
+            : "Tài khoản · " + meta.email;
+        } catch {
+          out.textContent = "Kiểm tra tệp mời.";
+        }
+      }
+      document.querySelector("#filename").textContent =
+        f?.name || "Chọn tệp mời hoặc gói ghép máy";
+      document.querySelector("#filesize").textContent = f
+        ? (f.size / 1024).toFixed(1) + " KB · Bấm để đổi"
+        : "Tệp .aimember hoặc .aimh";
+      remove.hidden = !f;
+    };
+    remove.onclick = () => {
+      file.value = "";
+      file.onchange();
+    };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      try {
+        const f = document.getElementById("file").files[0];
+        if (f.size > 16384) throw Error();
+        if (op === "register" && el("pass").value !== el("again").value) {
+          out.textContent = "Mật khẩu chưa khớp.";
+          return;
+        }
+        const r = await fetch("/pair", {
+          method: "POST",
+          headers: { "X-Hub-Pair": token },
+          body: JSON.stringify({
+            op,
+            data: await f.text(),
+            pass: document.getElementById("pass").value,
+            path: document
+              .getElementById("path")
+              .value.trim()
+              .replaceAll('"', ""),
+          }),
+        });
+        out.textContent = await r.text();
+        if (r.ok) {
+          form.reset();
+          form.hidden = true;
+        }
+      } catch {
+        out.textContent = "Kiểm tra gói ghép máy hoặc mở lại ứng dụng.";
+      } finally {
+        submit.disabled = false;
+      }
+    };
+  </script>
+</html>

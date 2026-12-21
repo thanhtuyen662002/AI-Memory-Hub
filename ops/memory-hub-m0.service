@@ -1,0 +1,33 @@
+[Unit]
+Description=AI Memory Hub encrypted relay
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=memory-hub-m0
+StateDirectoryMode=0700
+LoadCredential=engine:/etc/memory-hub-m0/engine
+LoadCredential=access:/etc/memory-hub-m0/access
+WorkingDirectory=/opt/ai-memory-hub/current
+ExecStart=/opt/ai-memory-hub/node/bin/node server/index.mjs
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=768M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+

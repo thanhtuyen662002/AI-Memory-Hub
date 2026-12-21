@@ -1,0 +1,370 @@
+.workDialog:has(.libGrid) {
+  width: min(970px, 95vw);
+  padding: 0;
+  overflow: hidden;
+  max-height: 94dvh;
+}
+.workDialog:has(.libGrid) article {
+  gap: 0;
+  padding: 0;
+}
+.workDialog:has(.libGrid) article > .flex {
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--edge);
+  margin: 0;
+}
+.libGrid {
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  height: min(690px, calc(93dvh - 74px));
+  font-size: 14px;
+  line-height: 1.55;
+}
+.libGrid .libList,
+.libGrid .libDetail {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.libList {
+  padding: 12px 15px 24px;
+  background: #f7f8fc;
+  border-right: 1px solid var(--edge);
+}
+.libGrid .libList button {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: start;
+  padding: 9px 12px;
+  gap: 12px;
+  color: #343752;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.libList button > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.libList button > svg:last-child {
+  width: 16px;
+  color: #717892;
+}
+.libList button > svg.positive {
+  color: #087b5c;
+}
+.sources .libList small {
+  background: none;
+  padding: 0;
+}
+.libList small {
+  display: block;
+  color: #505975;
+  font-size: 12px;
+  font-weight: 440;
+}
+.libList h3,
+.libOver {
+  font-size: 12px;
+  font-weight: 620;
+  color: #606684;
+  line-height: 1.5;
+}
+.libList h3 {
+  margin: 16px 12px 6px;
+}
+.libList button.here,
+.libList button.here:hover {
+  background: #ebe8ff;
+  color: #4531ab;
+}
+.libDetail {
+  padding: 26px 32px 38px;
+  display: block;
+}
+.libGrid .libBack {
+  display: none;
+}
+.libDetail .libOver,
+.libPath,
+.libMeta,
+.libMsg,
+.libHint,
+.libDetail h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.libDetail h3 {
+  font-size: 22px;
+  font-weight: 670;
+  line-height: 1.3;
+  letter-spacing: -0.45px;
+  margin: 12px 0;
+}
+.libDetail h4 {
+  font-size: 15px;
+  letter-spacing: -0.2px;
+  margin: 20px 0 6px;
+}
+.libDetail p,
+.libList p,
+.libDetail li {
+  margin: 8px 0 15px;
+  color: #535b72;
+  line-height: 1.62;
+  font-size: 14px;
+}
+.libDetail ol {
+  padding-left: 20px;
+}
+.libGrid svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+.libDetail .libOver svg,
+.libPath svg,
+.libMeta svg {
+  width: 15px;
+  height: 15px;
+}
+.libDetail .libHint,
+.libDetail .libMsg,
+.libDetail .libErr,
+.libList .libErr {
+  padding: 12px 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  align-items: start;
+  margin: 16px 0;
+  background: #f5f6fb;
+}
+.libDetail .libMsg {
+  background: #e6f8f1;
+  color: #16674e;
+}
+.libDetail .libErr,
+.libList .libErr {
+  background: #fff0ec;
+  color: #9c3122;
+}
+.libDetail label,
+.libDetail legend {
+  display: block;
+  color: #424963;
+  font-size: 13px;
+  font-weight: 560;
+  margin: 14px 0;
+}
+.libDetail fieldset {
+  padding: 0;
+  border: 0;
+  margin: 14px 0;
+}
+.libDetail legend {
+  margin: 0 0 6px;
+}
+.libDetail fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  cursor: pointer;
+  margin: 0;
+}
+.libDetail fieldset input[type="radio"] {
+  width: 17px;
+  min-height: 17px;
+  margin: 0;
+  accent-color: #5346c9;
+}
+.libActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.libSteps > div {
+  display: flex;
+  gap: 15px;
+  padding: 17px 0;
+  border-top: 1px solid var(--edge);
+  color: #535b72;
+}
+.libSteps svg {
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: 12px;
+  color: #5439c9;
+  background: #f0edff;
+}
+.libSteps b {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.libStat {
+  padding: 15px 20px;
+  background: #f5f6fb;
+  border-radius: 12px;
+  margin: 14px 0;
+}
+.libStat span {
+  display: block;
+  margin-top: 5px;
+  color: #535b72;
+  font-size: 13px;
+}
+.libSearch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  position: relative;
+}
+.libSearch svg {
+  position: absolute;
+  left: 11px;
+  top: 18px;
+  color: #666e87;
+}
+.libGrid .libSearch input {
+  padding-left: 36px;
+}
+.libGrid .libList select {
+  font-size: 13px;
+  margin-top: 8px;
+}
+.libGrid .libList .topicToggle,
+.libGrid .libList .leaf {
+  font-size: 13px;
+  gap: 7px;
+  min-height: 39px;
+  padding: 7px;
+}
+.libGrid .topicToggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.libGrid .topicToggle svg,
+.libGrid .leaf svg {
+  width: 15px;
+  height: 15px;
+}
+.libGrid .libList .leaf {
+  font-weight: 440;
+}
+.libGrid .leaf span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.limbs {
+  margin-left: 10px;
+  border-left: 1px solid #d9dcec;
+  padding-left: 5px;
+}
+.libPath,
+.libMeta {
+  font-size: 13px;
+  color: #5644c5;
+  font-weight: 580;
+  margin-top: 18px;
+}
+.libDetail blockquote {
+  margin: 12px 0 18px;
+  border-left: 3px solid #dad4ff;
+  padding-left: 14px;
+  font-size: 14px;
+  color: #535b72;
+  white-space: pre-wrap;
+}
+.libLesson {
+  border-top: 1px solid var(--edge);
+  margin-top: 12px;
+}
+.libLesson p {
+  white-space: pre-wrap;
+  color: #282e47;
+  margin: 8px 0;
+}
+.libLesson .libActions {
+  gap: 5px;
+}
+.libLesson .libActions button {
+  padding: 6px 9px;
+  font-size: 13px;
+  color: #4936bf;
+  min-height: 36px;
+  background: #f6f5ff;
+}
+.libLesson .libActions svg {
+  width: 14px;
+}
+.studio .treeLink {
+  width: 100%;
+  justify-content: flex-start;
+  color: #4937c2;
+  background: #f4f2ff;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin: 14px 0 0;
+}
+.historyPanel {
+  overflow-y: auto;
+}
+@media (max-width: 760px) {
+  .libGrid {
+    display: block;
+  }
+  .libDetail,
+  .libList {
+    height: 100%;
+  }
+  .libDetail {
+    padding: 12px 18px 30px;
+  }
+  .libGrid:not(.picked) .libDetail,
+  .libGrid.picked .libList {
+    display: none;
+  }
+  .libGrid .libBack {
+    display: flex;
+    color: #5042ba;
+    font-size: 13px;
+    margin: 0 0 8px;
+  }
+  .workDialog:has(.libGrid) article > .flex {
+    padding: 8px 14px;
+  }
+  .libDetail h3 {
+    font-size: 19px;
+  }
+  .libGrid .libList .leaf,
+  .libGrid .libList .topicToggle {
+    min-height: 44px;
+  }
+  .libActions .btn {
+    flex-grow: 1;
+  }
+}
+@media (max-height: 690px) {
+  .historyPanel .threads {
+    min-height: 95px;
+  }
+  .studio .sideActions button {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+}
+.workDialog .libGrid .libList button.here {
+  background: #e8e5ff;
+  color: #4332a8;
+}
+.libLesson .libActions .btn.primary {
+  background: #5141bf;
+  color: white;
+}

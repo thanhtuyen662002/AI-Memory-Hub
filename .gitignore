@@ -1,0 +1,21 @@
+node_modules/
+dist/
+*.log
+*.key
+*.pem
+.env*
+.local/
+*.tar.gz
+test-results/
+playwright-report/
+*.tsbuildinfo
+# Local applications register absolute paths and machine-specific hooks.
+.mcp.json
+.claude/settings.local.json
+.codex/hooks.json
+.agents/hooks.json
+*.hub-backup-*
+*.sqlite*
+*.db*
+*.aimh
+*.aimember
