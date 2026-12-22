@@ -53,7 +53,7 @@ import { AgentName, MentionText, highlightMentions, type TagLabel } from "./agen
 import { ModelPanel, describe, type Models, type Tuning } from "./models";
 import { CrewPanel, type CrewView } from "./crew";
 import { Mark, title } from "./marks";
-import { SlidersHorizontal, TextSearch } from "lucide-react";
+import { FolderSync, SlidersHorizontal, TextSearch } from "lucide-react";
 import { Divider, toggle, usePanes, type Side } from "./panes";
 import { Sources } from "./library";
 import { Quota, TokenCount, type Usage } from "./cli";
@@ -180,10 +180,10 @@ if (!hosted && location.hash.startsWith("#draft/")) {
   } catch {}
   history.replaceState(null, "", "#work");
 }
-const fromHash = location.hash.match(/^#unlock\/([a-f0-9]{64})$/);
+const fromHash = location.hash.match(/^#unlock\/([a-f0-9]{64})(\/sync)?$/);
 if (!hosted && fromHash) {
   localStorage.setItem("hub-session", fromHash[1]);
-  history.replaceState(null, "", "#work");
+  history.replaceState(null, "", fromHash[2] ? "#hybrid/files" : "#work");
 }
 const deepLink = location.hash.match(/^#work\/[a-f0-9-]{36}\/(.+)$/);
 if (!hosted && deepLink) {
@@ -301,7 +301,7 @@ const panels: Record<string, string> = {
   search: "Tìm trong nội dung",
 };
 export function workPanel(route: string) {
-  if (route === "#hybrid/infra") return "hybrid";
+  if (["#hybrid/infra", "#hybrid/files"].includes(route)) return "hybrid";
   if (
     hosted &&
     /^#hybrid\/accounts(?:\/(codex|antigravity|claudecode|gemini))?$/.test(
@@ -1133,6 +1133,10 @@ export function Work({
             <Cloud />
             Trung tâm Hybrid
           </button>
+          <button onClick={() => open("hybrid", "files")}>
+            <FolderSync />
+            Đồng bộ tệp
+          </button>
           <button aria-label="Nguồn & đồng bộ" onClick={() => open("sources")}>
             <Waypoints />
             Nguồn & đồng bộ
@@ -1941,7 +1945,7 @@ export function Work({
               notes={data?.notes || []}
               initial={content}
               api={(action, args = {}) =>
-                rpc("hybrid", { ...args, project, action })
+                rpc("hybrid", { project, ...args, action })
               }
               done={() => void refresh()}
               open={open}

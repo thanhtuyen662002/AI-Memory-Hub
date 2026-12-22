@@ -696,6 +696,17 @@ export class Engine {
         s.save("routes", routes);
         return { ok: true };
       }
+      // Which projects changed, without sending their file lists.
+      case "heads":
+        guard(Array.isArray(a.projects) && a.projects.length <= 200);
+        return {
+          heads: Object.fromEntries(
+            a.projects.map((p) => [
+              p,
+              revision(s.load("work-" + digest(text(p, 80)), [])),
+            ]),
+          ),
+        };
       case "download": {
         const data = files();
         return { revision: revision(data), files: data };

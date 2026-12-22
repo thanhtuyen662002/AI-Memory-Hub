@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
+import { hostname } from "node:os";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -17,6 +18,8 @@ import { Hub } from "./hub.mjs";
 import { Semantic } from "./semantic.mjs";
 import { probe } from "./probe.mjs";
 import { createWebServer } from "./web.mjs";
+import { checkRoot, suggestRoot } from "./root.mjs";
+import { choosePath } from "./picker.mjs";
 import {
   dropSession,
   loadSession,
@@ -269,7 +272,13 @@ async function start(s) {
   await once(server, "listening");
   hub.origin = "http://127.0.0.1:" + server.address().port;
   current = hub.origin + "/#unlock/" + hub.token;
-  if (!background || !s.keep) openPage(current);
+  // The first time, the page that connected this machine moves on by itself.
+  if (s.folder)
+    try {
+      hub.connector.root.set(s.folder);
+    } catch {} // The Hub asks for another folder on its sync screen.
+  else if (!background || !s.keep)
+    openPage(current + (hub.connector.root.folder ? "" : "/sync"));
   setInterval(() => {
     if (hub.canReceive()) hub.connector.pulse(true).catch(() => {});
   }, 6000);
@@ -287,14 +296,20 @@ async function start(s) {
 }
 const token = secret(),
   nonce = secret();
-let pairing = false,
+let working = false,
+  asked,
   origin;
+const escape = (x) =>
+  x.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+// Choose a folder here, allow this machine once on the web, then come back.
+// The code that returns is useless without the verifier, which never leaves.
 const page = createServer(async (req, res) => {
-  const reply = (code, text) => {
-    res.writeHead(code, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end(text);
+  const reply = (code, v = {}) => {
+    res.writeHead(code, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(v));
   };
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader(
     "Content-Security-Policy",
     "default-src 'none'; script-src 'nonce-" +
@@ -302,61 +317,84 @@ const page = createServer(async (req, res) => {
       "'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   );
   if ("http://" + req.headers.host !== origin || req.url !== "/")
-    return reply(403, "");
+    return reply(403);
   if (req.method === "GET") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     return res.end(
-      readFileSync(new URL("./finora.html", import.meta.url), "utf8").replace(
-        "NONCE",
-        nonce,
-      ).replace("ENDED", process.argv.includes("--ended") ? "" : "hidden"),
+      readFileSync(new URL("./finora.html", import.meta.url), "utf8")
+        .replace("NONCE", nonce)
+        .replace("ENDED", process.argv.includes("--ended") ? "" : "hidden")
+        .replace("FOLDER", () => escape(asked?.folder || suggestRoot(home))),
     );
   }
-  if (
-    req.method !== "POST" ||
-    req.headers.origin !== origin ||
-    req.headers["x-link"] !== token ||
-    pairing
-  )
-    return reply(403, "");
-  pairing = true;
+  if (req.method !== "POST" || req.headers.origin !== origin)
+    return reply(403);
   try {
     let raw = "";
     for await (const b of req) {
       raw += b;
-      if (raw.length > 1000) return reply(400, "");
+      if (raw.length > 2000) return reply(400);
     }
-    const { code, email, keep } = JSON.parse(raw);
+    const a = JSON.parse(raw),
+      link = req.headers["x-link"];
+    if (a.op === "choose" && link === token)
+      return reply(200, { folder: await choosePath("folder") });
+    if (a.op === "begin" && link === token) {
+      asked = {
+        folder: checkRoot(a.folder, home),
+        state: secret(),
+        verifier: secret(),
+      };
+      const challenge = createHash("sha256")
+        .update(asked.verifier)
+        .digest("hex");
+      return reply(200, {
+        to:
+          "https://" +
+          host +
+          "/#connect=" +
+          [page.address().port, asked.state, challenge].join(".") +
+          "." +
+          encodeURIComponent(hostname().slice(0, 48)),
+      });
+    }
+    if (a.op !== "finish" || !asked || link !== asked.state || working)
+      return reply(403);
+    working = true;
+    const { folder, verifier } = asked;
     const response = await post({
         op: "enroll",
-        code,
-        email,
-        keep: keep === "on",
+        code: a.code,
+        verifier,
+        keep: true,
       }),
       s = await response.json();
-    if (!response.ok) return reply(400, s.error || "Kiểm tra lại mã.");
-    if (!whole(s)) throw Error();
-    let note = "Đã mở Hub Windows. Bạn có thể đóng thẻ này.";
-    if (keep === "on")
-      try {
-        prepare(home);
-        saveSession(home, s);
-        s.keep = true;
-        openAtSignIn();
-        note =
-          "Đã ghép xong. Từ giờ Hub tự đồng bộ khi mở Windows. Bạn có thể đóng thẻ này.";
-      } catch {
-        note = s.keep
-          ? "Đã ghép xong. Chưa đặt được tự mở cùng Windows, hãy mở Finora-Windows.cmd sau khi khởi động máy."
-          : "Đã mở Hub Windows, nhưng Windows chưa lưu được phiên. Lần sau bạn cần ghép lại.";
-      }
+    if (!response.ok)
+      return reply(400, {
+        error: (s.error || "Chưa kết nối được.") + " Mở lại Finora-Windows.cmd để thử lại.",
+      });
+    if (!whole(s)) throw Error("Finora trả lời không đúng. Hãy thử lại.");
+    try {
+      prepare(home);
+      saveSession(home, s);
+      s.keep = true;
+      openAtSignIn();
+    } catch {} // Sync still works now. Only the next start asks again.
+    try {
+      checkRoot(folder, home, s.id);
+      s.folder = folder;
+    } catch {} // Used by another account. The Hub asks for a folder instead.
     await start(s);
+    reply(200, { to: current + "/sync" });
     page.close();
-    reply(200, note);
-  } catch {
-    reply(400, "Kiểm tra mạng và quyền truy cập thư mục Windows.");
+  } catch (e) {
+    reply(400, {
+      error: e.code
+        ? "Kiểm tra mạng và quyền truy cập thư mục trên máy này."
+        : e.message,
+    });
   } finally {
-    pairing = false;
+    working = false;
   }
 });
 // A worker that is closing still owns the pipe for a moment.
@@ -386,7 +424,7 @@ if (saved) {
   page.once("close", () => {
     if (current === waiting) current = undefined;
   });
-  setTimeout(() => page.close(), 600000).unref();
+  setTimeout(() => page.close(), 3600000).unref();
 }
 // The launcher waits for this before it closes its window.
 if (hidden) process.disconnect?.();

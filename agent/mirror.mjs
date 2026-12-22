@@ -1,6 +1,7 @@
 // Two-way file sync between the folder on this machine and the VPS copy.
 // It writes only when exactly one side changed since both were last equal.
-// Anything else waits for the user. It never deletes a file from the disk.
+// Anything else waits for the user. Only inside the sync folder does a deletion
+// travel, when the other side is unchanged and after a copy is kept here.
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -24,6 +25,7 @@ import {
   guard,
   location,
   scan,
+  summary,
   validPath,
 } from "../server/files.mjs";
 
@@ -78,6 +80,8 @@ export class Mirror {
     return {
       count: Object.keys(c.files).length,
       fresh: c.fresh,
+      auto: !!c.auto,
+      skipped: live.skipped || 0,
       last: c.last || 0,
       issue: live.issue || "",
       held: live.held || 0,
@@ -103,6 +107,13 @@ export class Mirror {
   off(k) {
     if (!this.cfg[k]) return;
     delete this.cfg[k];
+    this.live.delete(k);
+    this.save();
+  }
+  // Everything in this folder follows the VPS. Nothing is assumed equal yet.
+  adopt(project, folder) {
+    const k = this.id(project);
+    this.cfg[k] = { project, folder, files: {}, fresh: true, skip: [], auto: true };
     this.live.delete(k);
     this.save();
   }
@@ -261,8 +272,24 @@ export class Mirror {
     this.save();
   }
   async tick() {
-    for (const c of Object.values(this.cfg))
-      await this.pass(c.project).catch(() => {});
+    if (this.ticking) return this.ticking;
+    this.ticking = this.round().finally(() => (this.ticking = null));
+    return this.ticking;
+  }
+  async round() {
+    try {
+      this.connector.root?.provision();
+    } catch {} // A folder in use is taken on the next round.
+    const list = Object.values(this.cfg),
+      auto = list.filter((c) => c.auto && this.allowed(this.id(c.project), c));
+    // One small question for all projects, then details only where needed.
+    const { heads = {} } = auto.length
+      ? await this.connector
+          .rpc("heads", { projects: auto.map((c) => c.project).slice(0, 200) })
+          .catch(() => ({}))
+      : {};
+    for (const c of list)
+      await this.pass(c.project, { head: heads[c.project] }).catch(() => {});
   }
   // One job per project at a time. A plain pass joins the job already running.
   pass(project, options = {}) {
@@ -280,7 +307,7 @@ export class Mirror {
     this.busy.set(k, job);
     return job;
   }
-  async exchange(k, { bulk: accept = false } = {}) {
+  async exchange(k, { bulk: accept = false, head } = {}) {
     const c = this.cfg[k];
     if (!c) return;
     const before = JSON.stringify(this.describe(c.project));
@@ -292,31 +319,55 @@ export class Mirror {
     };
     if (this.connector.binding(c.project) !== c.folder) return this.off(k);
     if (!this.allowed(k, c) || this.hub.runs.size) return;
+    let found = [],
+      skipped = 0,
+      seen = "";
+    if (c.fresh) {
+      try {
+        const all = scan(c.folder);
+        found = all.files.map((f) => f.path);
+        skipped = all.skipped + (all.clipped ? 1 : 0);
+        seen = digest(JSON.stringify([summary(all.files), skipped]));
+      } catch {
+        return note({
+          clean: "",
+          issue: existsSync(c.folder)
+            ? "Không đọc được thư mục. Kiểm tra ổ đĩa và quyền."
+            : "Không thấy thư mục của dự án trên máy này.",
+        });
+      }
+      if (c.auto && head && this.live.get(k)?.clean === head + seen) {
+        c.last = Date.now();
+        return;
+      }
+    }
     let info;
     try {
       info = await this.connector.rpc("info", { project: c.project });
     } catch (e) {
-      return note({ issue: unreachable(e) ? offline : e.message });
+      return note({ clean: "", issue: unreachable(e) ? offline : e.message });
     }
     if (!this.allowed(k, c) || this.hub.runs.size) return;
     const remote = new Map(info.files.map((f) => [f.path, f.hash]));
     const paths = new Set(Object.keys(c.files));
     if (c.fresh) {
       const skip = new Set(c.skip);
-      let found = [];
-      try {
-        found = scan(c.folder).files.map((f) => f.path);
-      } catch {
-        return note({ issue: "Không đọc được thư mục. Kiểm tra ổ đĩa và quyền." });
-      }
       for (const path of [...remote.keys(), ...found])
-        if (!skip.has(path) && paths.size < 600) paths.add(path);
+        if (!skip.has(path) && !paths.has(path)) {
+          if (paths.size < 600) paths.add(path);
+          else skipped++;
+        }
     }
     const pull = [],
       push = [],
+      gone = [], // Deleted here, unchanged on the VPS.
+      drop = [], // Removed from the VPS, unchanged here.
       conflicts = [],
       blocked = [];
-    let settled = false;
+    const missing = [],
+      absent = this.live.get(k)?.missing || [];
+    let settled = false,
+      later = false;
     for (const path of paths) {
       const cloud = remote.get(path) ?? null,
         base = c.files[path] ?? null;
@@ -344,18 +395,34 @@ export class Mirror {
         // An editor may still be writing. Take the file on the next pass.
         else if (Date.now() - local.at >= settle || accept)
           push.push({ path, text: local.text, hash: local.hash, base });
-      } else
+        else later = true;
+      } else if (c.auto && step === "localGone" && cloud === base) {
+        // Some editors replace a file by deleting it first. Look twice.
+        missing.push(path);
+        if (accept || absent.includes(path)) gone.push({ path, base });
+        else later = true;
+      }
+      else if (c.auto && step === "cloudGone" && local.hash === base)
+        drop.push({ path, base });
+      else
         conflicts.push({ path, kind: step, local: local.hash, cloud });
     }
     if (settled) this.save();
     // Only changes to files that were already shared count as a mass change.
     const known = (list) => list.filter((f) => c.files[f.path]).length;
-    const many = !accept && Math.max(known(pull), known(push)) > bulk;
-    if (many) {
+    const incoming = known(pull) + drop.length,
+      outgoing = known(push) + gone.length,
+      shared = Object.values(c.files).filter(Boolean).length;
+    // An emptied folder looks the same as a lost one, so it waits as well.
+    const emptied = [gone, drop].some((x) => x.length > 1 && x.length === shared);
+    if (!accept && (Math.max(incoming, outgoing) > bulk || emptied)) {
       note({
+        clean: "",
+        missing,
+        skipped,
         conflicts,
         blocked,
-        held: known(pull) + known(push),
+        held: incoming + outgoing,
         issue: "Nhiều tệp đổi cùng lúc. Kiểm tra rồi chọn Đồng bộ ngay.",
       });
       return;
@@ -392,16 +459,56 @@ export class Mirror {
         }
         this.save();
       }
-      if (push.length) {
+      for (const f of drop) {
+        const now = this.read(c.folder, f.path);
+        if (now.hash !== f.base) continue; // Edited meanwhile. Decide next time.
+        this.backup(
+          c.project,
+          [{ path: f.path, text: now.text }],
+          "Trước khi xóa theo máy khác",
+        );
+        try {
+          unlinkSync(location(c.folder, f.path));
+          delete c.files[f.path];
+          c.received = (c.received || 0) + 1;
+        } catch {
+          issue = "Chưa xóa được " + f.path + ". Đóng tệp nếu đang mở, Hub sẽ thử lại.";
+        }
+      }
+      if (drop.length) {
+        this.prune();
+        this.save();
+      }
+      if (gone.length) {
+        const data = await this.connector.rpc("download", {
+          project: c.project,
+        });
+        const old = gone.map(({ path, base }) => {
+          const text = data.files.find((f) => f.path === path)?.text;
+          guard(text !== undefined && digest(text) === base, wait);
+          return { path, text };
+        });
+        guard(
+          this.allowed(k, c) &&
+            existsSync(c.folder) &&
+            gone.every((f) => this.read(c.folder, f.path).hash === null),
+          wait,
+        );
+        this.backup(c.project, old, "Đã xóa trên máy này");
+        this.prune();
+      }
+      if (push.length || gone.length) {
         await this.connector.rpc("upload", {
           project: c.project,
           base: info.revision,
           confirm: true,
           files: checkFiles(push.map(({ path, text }) => ({ path, text }))),
+          remove: gone.map((f) => f.path),
         });
         if (this.cfg[k] !== c) return;
         for (const f of push) c.files[f.path] = f.hash;
-        c.sent = (c.sent || 0) + push.length;
+        for (const f of gone) delete c.files[f.path];
+        c.sent = (c.sent || 0) + push.length + gone.length;
         this.save();
       }
     } catch (e) {
@@ -409,7 +516,18 @@ export class Mirror {
     }
     if (this.cfg[k] !== c) return;
     if (!issue) c.last = Date.now();
-    note({ conflicts, blocked, held: 0, issue });
+    const idle =
+      !issue && !settled && !later &&
+      ![pull, push, gone, drop, conflicts, blocked].some((x) => x.length);
+    note({
+      clean: idle ? info.revision + seen : "",
+      missing,
+      skipped,
+      conflicts,
+      blocked,
+      held: 0,
+      issue,
+    });
   }
   async view(project, path) {
     const c = this.cfg[this.id(project)];

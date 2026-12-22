@@ -58,7 +58,7 @@ const hybrid = new Set(
   ),
 );
 const engineOps = new Set(
-  "info account add finishLogin drop limits route versions upgrade stop poll download upload start say".split(
+  "info account add finishLogin drop limits route versions upgrade stop poll heads download upload start say".split(
     " ",
   ),
 );

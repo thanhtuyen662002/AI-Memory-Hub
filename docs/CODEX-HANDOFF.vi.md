@@ -29,7 +29,7 @@ Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và
 | Nơi làm việc | Mở bằng | Dữ liệu và quyền |
 | --- | --- | --- |
 | Finora Web | Trang HTTPS, đăng nhập tài khoản đã kích hoạt | Hội thoại và dự án theo tài khoản. Dùng cùng tài khoản trên hai máy để tiếp tục làm việc. Không phân phát SSH cho nhân viên. |
-| Máy Windows ghép với Finora | Trung tâm Hybrid → Thiết bị → Tải gói Windows, mở `Finora-Windows.cmd` và ghép bằng mã một lần | Dùng CLI hoặc thư mục cục bộ khi cần. Máy đích phải đang chạy, đã cấp quyền thư mục và duyệt việc có quyền ghi hoặc kiểm thử. Có thể thu hồi phiên. |
+| Máy Windows ghép với Finora | Đồng bộ tệp → Tải Hub Windows, mở `Finora-Windows.cmd`, chọn một thư mục trống, bấm Đồng bộ rồi Cho phép trên web | Dùng CLI hoặc thư mục cục bộ khi cần. Máy đích phải đang chạy, đã cấp quyền thư mục và duyệt việc có quyền ghi hoặc kiểm thử. Có thể thu hồi phiên. |
 | Hub Windows độc lập trước đây | `Open-Hub.vbs`, trình duyệt cục bộ tại `127.0.0.1:47830` | Có khóa kho và cơ chế đồng bộ riêng. Bảo toàn hồ sơ cũ. Xem hướng dẫn ghép trực tiếp, khôi phục, đổi kho và hợp nhất trong `docs/HUONG-DAN.vi.md`. |
 
 **Kho cũ trên PC và kho laptop.** Nếu cần dùng chung kho cũ, chủ kho đang mở được kho chính có thể bật khôi phục qua giao diện. SSH chỉ cho phép kết nối, không tự giải mã kho. Hợp nhất thực hiện trên laptop có cả hồ sơ riêng và hồ sơ kho chính được ghép trực tiếp. Xem trước, sao lưu và kiểm tra trùng lặp, xung đột trước khi xác nhận. Không có bước tự động đưa kho cũ sang kho Finora Web. Giữ nguồn thu nhận trên PC ở trạng thái người dùng đã chọn.
@@ -41,7 +41,7 @@ Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và
 - Sau đăng nhập mở Phòng làm việc của Hub 2.0. Tài khoản có lời mời, mật khẩu tối thiểu 10 ký tự, xác minh hai bước, thu hồi phiên, ghi chú cá nhân và chia sẻ bản sao có chủ đích. Quản trị thành viên cần xác minh hai bước.
 - Mỗi người có các hồ sơ AI riêng. Có thể dùng nhiều tài khoản cùng hãng trong một chat. Đổi tên ở Trung tâm Hybrid → Tài khoản AI. Trong Dự án → AI cho bản VPS, hồ sơ sẵn sàng mặc định được bật và có thể tắt riêng. Chọn theo `@` để khóa đúng hồ sơ. Tên có biểu tượng được giữ và tô nổi bật. Vòng hạn mức theo dữ liệu nhà cung cấp hỗ trợ rê chuột và chạm.
 - Cấu hình model, mức suy luận và Fast tùy tài khoản, dự án và nhà cung cấp. Mặc định người phân công chọn model và mức suy luận theo độ khó, có thể tắt trong Model và suy luận. Phân biệt cấu hình yêu cầu với model thực tế được báo về. Gần đây → … cho phép đổi tên, xóa chat. Khi bị gián đoạn, kiểm tra Hoạt động VPS trước khi đối soát. Không chạy lại bước ghi chỉ vì mất phản hồi.
-- Trình duyệt tự cập nhật hội thoại và ghi chú. Trên trình duyệt, tệp dự án VPS cần so sánh và xác nhận trong Trung tâm Hybrid → Đồng bộ tệp. Hub Windows có thêm đồng bộ thư mục hai chiều do người dùng bật theo từng dự án và từng máy, xem mục bên dưới. Bản sao chia sẻ cũng không tự cập nhật theo bản gốc.
+- Trình duyệt tự cập nhật hội thoại và ghi chú. Trên trình duyệt, tệp dự án VPS cần so sánh và xác nhận trong Trung tâm Hybrid → Đồng bộ tệp. Hub Windows của Finora dùng một thư mục đồng bộ chung cho mọi dự án (`agent/root.mjs`), xem `docs/FINORA-WEB.vi.md`. Hub Windows độc lập vẫn bật theo từng dự án. Bản sao chia sẻ cũng không tự cập nhật theo bản gốc.
 
 ## Đồng bộ thư mục hai chiều (22/12/2026, đã triển khai lên VPS)
 

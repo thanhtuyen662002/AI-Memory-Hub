@@ -1,30 +1,66 @@
 <!doctype html>
 <html lang="vi">
-  <meta charset="utf-8" /><meta name="referrer" content="no-referrer" /><title>
-    Finora · Ghép Windows
-  </title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Đồng bộ máy này · Finora</title>
   <style>
     body {
-      font: 16px/1.55 system-ui;
-      background: #f5f6fc;
-      color: #212142;
+      margin: 0;
+      background: #f4f5fc;
+      color: #1f1d40;
+      font:
+        16px/1.6 "Segoe UI",
+        sans-serif;
     }
     main {
-      max-width: 430px;
+      max-width: 460px;
       margin: 8vh auto;
       padding: 32px;
-      background: white;
       border-radius: 24px;
+      background: white;
     }
-    input,
-    button {
+    h1 {
+      font-size: 30px;
+      margin: 0 0 8px;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+    }
+    input {
       box-sizing: border-box;
       width: 100%;
-      padding: 13px;
-      margin: 8px 0 19px;
+      margin: 6px 0 10px;
+      padding: 12px;
+      border: 1px solid #c4c4d9;
       border-radius: 10px;
-      border: 1px solid #cdcae6;
       font: inherit;
+    }
+    button {
+      width: 100%;
+      min-height: 48px;
+      border: 1px solid #c4c4d9;
+      border-radius: 10px;
+      background: white;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.primary {
+      margin-top: 18px;
+      border: 0;
+      background: #5440c9;
+      color: white;
+      font-weight: 600;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    small {
+      display: block;
+      margin-top: 14px;
+      color: #5a5b77;
     }
     .ended {
       padding: 12px 14px;
@@ -32,85 +68,87 @@
       background: #fff3da;
       color: #6d470d;
     }
-    .keep {
-      display: flex;
-      gap: 10px;
-      margin-bottom: 19px;
-      font-weight: 600;
-    }
-    .keep input {
-      width: 18px;
-      height: 18px;
-      margin: 3px 0 0;
-      flex: none;
-      accent-color: #5440c9;
-    }
-    .keep small {
-      display: block;
-      font-weight: 400;
-      color: #5a5b77;
-    }
-    button {
-      background: #5440c9;
-      color: white;
-      cursor: pointer;
+    [hidden] {
+      display: none;
     }
   </style>
   <main>
-    <h1>Ghép Hub Windows</h1>
+    <h1>Đồng bộ máy này</h1>
     <p class="ended" ENDED>
-      Phiên của máy này đã bị thu hồi hoặc hết hạn nên đồng bộ đang dừng. Tệp
-      trên máy vẫn giữ nguyên. Ghép lại để tiếp tục.
-    </p>
-    <p>
-      Trên web Finora, chọn Trung tâm Hybrid → Thiết bị → Tạo mã ghép Windows.
-      Chỉ dùng mã do bạn tạo. Máy sẽ đồng bộ kho làm việc web vào hồ sơ riêng,
-      giữ nguyên kho Windows cũ.
+      Kết nối của máy này đã bị thu hồi hoặc hết hạn nên đồng bộ đang dừng. Tệp
+      trên máy vẫn giữ nguyên. Bấm Đồng bộ để tiếp tục.
     </p>
     <form>
-      <label>Email Finora<input type="email" name="email" required /></label
-      ><label
-        >Mã ghép dùng một lần<input
-          type="password"
-          name="code"
+      <p>
+        Chọn một thư mục trống. Hub giữ thư mục này giống nhau trên mọi máy của
+        bạn, mỗi dự án một thư mục con.
+      </p>
+      <label
+        >Thư mục đồng bộ<input
+          name="folder"
+          value="FOLDER"
           autocomplete="off"
-          pattern="[a-f0-9]{24}"
-          required /></label
-      ><label class="keep"
-        ><input type="checkbox" name="keep" checked /><span
-          >Giữ kết nối trên máy này<small
-            >Chỉ ghép một lần. Hub tự mở cùng Windows và đồng bộ liên tục. Bỏ
-            chọn nếu đây là máy dùng chung.</small
-          ></span
-        ></label
-      ><button>Ghép và mở Hub Windows</button>
+          spellcheck="false"
+          required
+      /></label>
+      <button type="button" id="choose">Chọn thư mục khác</button>
+      <button class="primary">Đồng bộ</button>
+      <small
+        >Trình duyệt sẽ mở trang Finora để bạn cho phép máy này một lần. Sau đó
+        Hub tự chạy cùng Windows. Chỉ dùng trên máy của riêng bạn.</small
+      >
     </form>
     <p role="status"></p>
   </main>
   <script nonce="NONCE">
-    const token = location.hash.slice(1);
+    const hash = location.hash.slice(1);
     history.replaceState(null, "", "/");
     const form = document.querySelector("form"),
-      statusEl = document.querySelector("[role=status]");
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      form.querySelector("button").disabled = true;
+      statusEl = document.querySelector("[role=status]"),
+      buttons = form.querySelectorAll("button");
+    const back = hash.match(/^connected=([a-f0-9]{24})\.([a-f0-9]{64})$/);
+    async function send(token, body) {
+      const r = await fetch("/", {
+        method: "POST",
+        headers: { "X-Link": token },
+        body: JSON.stringify(body),
+      }).catch(() => {
+        throw Error("Hub đã đóng. Mở lại Finora-Windows.cmd.");
+      });
+      const v = await r.json().catch(() => ({}));
+      if (!r.ok)
+        throw Error(v.error || "Mở lại Finora-Windows.cmd rồi thử lại.");
+      return v;
+    }
+    async function act(text, job) {
+      buttons.forEach((b) => (b.disabled = true));
+      statusEl.textContent = text;
       try {
-        const r = await fetch("/", {
-          method: "POST",
-          headers: { "X-Link": token },
-          body: JSON.stringify(Object.fromEntries(new FormData(form))),
-        });
-        statusEl.textContent = await r.text();
-        if (r.ok) {
-          form.reset();
-          form.hidden = true;
-        }
-      } catch {
-        statusEl.textContent = "Mở lại ứng dụng Windows để ghép.";
+        await job();
+      } catch (e) {
+        statusEl.textContent = e.message;
       } finally {
-        form.querySelector("button").disabled = false;
+        buttons.forEach((b) => (b.disabled = false));
       }
+    }
+    if (back) {
+      form.hidden = true;
+      act("Đang kết nối máy này…", async () => {
+        location.replace((await send(back[2], { op: "finish", code: back[1] })).to);
+      });
+    }
+    document.querySelector("#choose").onclick = () =>
+      act("Hộp chọn thư mục đang mở trên Windows.", async () => {
+        const { folder } = await send(hash, { op: "choose" });
+        if (folder) form.elements.folder.value = folder;
+        statusEl.textContent = "";
+      });
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      act("Đang mở trang Finora…", async () => {
+        const folder = form.elements.folder.value;
+        location.href = (await send(hash, { op: "begin", folder })).to;
+      });
     };
   </script>
 </html>

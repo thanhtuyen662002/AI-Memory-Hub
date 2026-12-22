@@ -188,6 +188,9 @@ async function enter(p, link, email) {
     await p.getByText("Business QA",{exact:true}).first().waitFor();
     await p.getByText("ChatGPT · Trình duyệt",{exact:false}).first().waitFor();
     await p.locator(".hyNav").getByText("Đồng bộ tệp").click();
+    await p.getByRole("button", { name: "Tải Hub Windows" }).waitFor();
+    await inspect(p, "sync");
+    await p.getByText(/^Chọn và chuyển từng tệp/).click();
     await p
       .locator(".hyBody input[type=file]")
       .first()

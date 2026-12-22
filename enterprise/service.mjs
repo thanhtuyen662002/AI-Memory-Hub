@@ -78,21 +78,24 @@ export function createPortal(dir, key, workspace) {
     check(hub && typeof a?.op === "string");
     if (a.op === "enroll") {
       limit("device-ip:" + ctx.ip, 12);
-      const email = emailOf(a.email);
-      const pair = pairs.get(email);
+      // The permission works once, and only for the Hub that asked for it.
+      const hash = typeof a.code === "string" ? digest(a.code) : "";
+      const [email, pair] =
+        [...pairs].find(([, v]) => v.hash === hash) || [];
       check(
         pair &&
           pair.until > Date.now() &&
-          typeof a.code === "string" &&
-          digest(a.code) === pair.hash,
+          typeof a.verifier === "string" &&
+          digest(a.verifier) === pair.challenge,
         403,
-        "Email hoặc mã ghép không đúng, đã hết hạn hoặc đã sử dụng.",
+        "Lượt cho phép này đã hết hạn hoặc đã sử dụng.",
       );
       pairs.delete(email);
       const source = get(
-        "SELECT 1 FROM sessions WHERE id=? AND email=? AND created>? AND seen>?",
+        "SELECT 1 FROM sessions s LEFT JOIN remembered r ON r.id=s.id WHERE s.id=? AND s.email=? AND (r.until>? OR (r.id IS NULL AND s.created>? AND s.seen>?))",
         pair.sid,
         email,
+        Date.now(),
         Date.now() - day / 2,
         Date.now() - 1800000,
       );
@@ -288,6 +291,30 @@ export function createPortal(dir, key, workspace) {
     createHmac("sha256", key)
       .update("salt:" + email)
       .digest("hex");
+  async function confirmOwner(u, a) {
+    check(hex(a.proof));
+    limit("email:" + digest(u.email), 10);
+    check(busy < 3, 429, "Máy chủ đang bận, hãy thử lại sau ít giây.");
+    busy++;
+    let hash;
+    try {
+      hash = await hashProof(a.proof, u.salt);
+    } finally {
+      busy--;
+    }
+    atomic(() => {
+      const now = user(u.email);
+      check(
+        now && !now.blocked && now.salt === u.salt && timingSafeEqual(hash, now.proof),
+        403,
+        "Mật khẩu chưa đúng.",
+      );
+      if (!now.otp) return;
+      // A recovery code ends every session, so it belongs to signing in only.
+      check(/^\d{6}$/.test(a.code || ""), 403, "Nhập mã 6 chữ số từ ứng dụng xác thực.");
+      otpCheck(now, a.code);
+    });
+  }
   async function auth(a, ctx) {
     const email = emailOf(a.email);
     const registering = a.op === "activate";
@@ -453,17 +480,20 @@ export function createPortal(dir, key, workspace) {
           return saved;
         }
         if (a.data?.op === "pairWindows") {
-          limit("pair:" + email, 6);
-          check(
-            Date.now() - s.created < 900000,
-            403,
-            "Đăng nhập lại để tạo mã ghép máy trong 15 phút đầu phiên.",
-          );
+          limit("pair:" + email, 12);
+          check(hex(a.data.challenge));
+          // A session left open for a while must prove it is still the owner.
+          if (Date.now() - s.created >= 900000) {
+            if (!a.data.proof) return { needPassword: true, needCode: !!u.otp };
+            await confirmOwner(u, a.data);
+            session(ctx);
+          }
           const code = randomBytes(12).toString("hex");
           pairs.set(email, {
             hash: digest(code),
             until: Date.now() + 120000,
             sid: s.id,
+            challenge: a.data.challenge,
           });
           return { code };
         }

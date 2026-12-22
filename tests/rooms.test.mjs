@@ -161,9 +161,9 @@ test("Web Hub runs an ordered agent workflow, isolates users, syncs Windows and 
   const { items } = await member.hub({ op: "hybrid", action: "teamList" });
   assert.equal(items[0].text, "A private note");
   const pair = async () => {
-    const { code } = await member.hub({ op: "pairWindows" });
+    const { code } = await member.hub({ op: "pairWindows", challenge: digest("1".repeat(64)) });
     const enroll = () =>
-      portal.device({ op: "enroll", email: second, code }, { ip: "127.0.0.1" });
+      portal.device({ op: "enroll", code, verifier: "1".repeat(64) }, { ip: "127.0.0.1" });
     const s = await enroll();
     await assert.rejects(enroll(), { status: 403 });
     await assert.rejects(

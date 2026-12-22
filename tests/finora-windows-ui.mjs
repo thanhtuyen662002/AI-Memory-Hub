@@ -9,23 +9,33 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { request } from "node:http";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { createPortal, digest } from "../enterprise/service.mjs";
 import { web } from "../enterprise/http.mjs";
 import { rooms } from "../enterprise/rooms.mjs";
+import { Engine } from "../server/engine.mjs";
+import { derive, createVault } from "../enterprise/crypto.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "finora-ui-"));
+const engine = new Engine(dir, randomBytes(32).toString("hex"));
 const portal = createPortal(dir, randomBytes(32), (d, k, db) =>
-  rooms(d, k, db, async () =>
-    Response.json({ files: [], profiles: [], routes: {}, jobs: [], cli: [] }),
-  ),
+  rooms(d, k, db, async (actor, a) => {
+    try {
+      return Response.json(await engine.handle(actor, a));
+    } catch (e) {
+      return Response.json({ error: e.message }, { status: 400 });
+    }
+  }),
 );
+const password = "test-only password";
 const origin = "http://127.0.0.1";
 const server = web(portal, ".local/enterprise/public", origin);
 const ticket = randomBytes(32).toString("hex");
@@ -40,16 +50,16 @@ const ctx = {
 const act = (op, args) => portal.act({ op, ...args }, ctx);
 let child, browser;
 try {
+  const { salt } = await act("invitation", { ticket });
+  const { proof, wrap } = await derive(password, salt, email);
   ctx.sid = (
     await act("activate", {
       ticket,
       email,
-      proof: randomBytes(32).toString("hex"),
-      wrapped: randomBytes(100).toString("base64"),
-      pub: randomBytes(65).toString("base64"),
+      proof,
+      ...(await createVault(wrap, email)),
     })
   ).sid;
-  const { code } = await act("hub", { data: { op: "pairWindows" } });
   await act("hub", {
     data: { op: "note", project: "Cá nhân", text: "Ghi chú qua Finora" },
   });
@@ -111,11 +121,75 @@ try {
   p.setDefaultTimeout(10000);
   await p.route("**/api/status", (r) => r.fulfill({ status: 503, body: "" }));
   await p.goto(await opened());
-  await p.getByLabel("Email Finora").fill(email);
-  await p.getByLabel("Mã ghép dùng một lần").fill(code);
-  const next = opened();
-  await p.getByRole("button", { name: "Ghép và mở Hub Windows" }).click();
-  await p.goto(await next);
+  // The real web page, served by the test portal under its public address.
+  await p.route("https://memory.finora.io.vn/**", async (r) => {
+    const q = r.request(),
+      url = new URL(q.url());
+    const sent = Object.entries(await q.allHeaders()).filter(
+      ([k]) => !/^:|^(?:host|content-length|accept-encoding)$/.test(k),
+    );
+    const call = request({
+      host: "127.0.0.1",
+      port: server.address().port,
+      path: url.pathname,
+      method: q.method(),
+      headers: { ...Object.fromEntries(sent), host: "127.0.0.1", origin },
+    });
+    call.end(q.postData() || undefined);
+    const [res] = await once(call, "response");
+    const parts = [];
+    for await (const b of res) parts.push(b);
+    const headers = { ...res.headers };
+    // The cookie arrives as a list, and the transfer is already complete.
+    if (headers["set-cookie"]) headers["set-cookie"] = headers["set-cookie"].join("\n");
+    delete headers["transfer-encoding"];
+    await r.fulfill({ status: res.statusCode, headers, body: Buffer.concat(parts) });
+  });
+  const shot = (name) =>
+    process.env.HUB_SHOTS && p.screenshot({ path: join(process.env.HUB_SHOTS, name + ".png") });
+  const box = p.getByLabel("Thư mục đồng bộ");
+  assert.equal(await box.inputValue(), join(dir, "Finora"));
+  // A folder with other files in it is refused before anything is connected.
+  const busyFolder = join(dir, "agent");
+  await box.fill(busyFolder);
+  await p.getByRole("button", { name: "Đồng bộ", exact: true }).click();
+  await p.getByText(/Thư mục này đã có tệp/).waitFor();
+  const sync = join(dir, "Đồng bộ của tôi");
+  await box.fill('"' + sync + '"');
+  await shot("sync-1-folder");
+  await p.getByRole("button", { name: "Đồng bộ", exact: true }).click();
+  await p.getByLabel("Email").fill(email);
+  await p.getByLabel("Mật khẩu", { exact: true }).fill(password);
+  await p.getByRole("button", { name: "Đăng nhập" }).click();
+  await p.getByRole("heading", { name: /Cho phép máy .+ đồng bộ/ }).waitFor();
+  await shot("sync-2-allow");
+  await p.getByRole("button", { name: "Cho phép", exact: true }).click();
+  // Back in the Hub, on the sync screen, with nothing left to set up.
+  await p.getByText("Mọi thứ đã khớp").waitFor({ timeout: 20000 });
+  await p.getByText(sync, { exact: true }).waitFor();
+  assert.ok(existsSync(join(sync, "Cá nhân")));
+  await shot("sync-3-done");
+  for (const width of [1024, 768, 390, 320]) {
+    await p.setViewportSize({ width, height: 760 });
+    const wide = await p.evaluate(() =>
+      [...document.querySelectorAll(".hyBody,.hyRoot,.hyMain,.syncList,.syncHead")]
+        .filter((e) => e.scrollWidth > e.clientWidth + 2)
+        .map((e) => e.className),
+    );
+    assert.deepEqual(wide, [], width + "px");
+    if (width === 390) await shot("sync-4-narrow");
+  }
+  await p.setViewportSize({ width: 1280, height: 720 });
+  mkdirSync(join(sync, "Dự án mới"));
+  writeFileSync(join(sync, "Dự án mới", "a.md"), "từ máy này\n");
+  await p.getByRole("list", { name: "Dự án trên máy này" }).getByText("Dự án mới").waitFor({ timeout: 40000 });
+  for (let i = 0; ; i++) {
+    const { files } = await act("hub", { data: { op: "hybrid", action: "download", project: "Dự án mới" } });
+    if (files[0]?.text === "từ máy này\n") break;
+    assert.ok(i < 60, "not uploaded");
+    await new Promise((ok) => setTimeout(ok, 250));
+  }
+  await p.keyboard.press("Escape");
   await p.getByLabel("Tin nhắn").waitFor();
   await p.getByText("Ghi chú qua Finora", { exact: true }).first().waitFor();
   // Opening the app again shows the page that is already running.
@@ -143,8 +217,8 @@ try {
   renameSync(part + ".off", part);
   // A path copied from Windows has quotes. A missing folder is named as such.
   await p.getByRole("button", { name: "Cài đặt dự án" }).first().click();
-  const box = p.getByLabel("Thư mục dự án trên máy này");
-  await box.fill(join(dir, "missing"));
+  const own = p.getByLabel("Thư mục dự án trên máy này");
+  await own.fill(join(dir, "missing"));
   await p.getByRole("button", { name: "Lưu", exact: true }).click();
   await p.getByText(/Thư mục này chưa có trên máy/).waitFor();
   // The form stays usable while the Windows dialog is open.
@@ -160,15 +234,15 @@ try {
   await p.getByRole("button", { name: "Mở lại hộp chọn" }).waitFor();
   const work = join(dir, "work");
   mkdirSync(work);
-  await box.fill('"' + work + '"');
+  await own.fill('"' + work + '"');
   finish();
   await p.waitForTimeout(400);
-  assert.equal(await box.inputValue(), '"' + work + '"');
+  assert.equal(await own.inputValue(), '"' + work + '"');
   await p.getByRole("button", { name: "Lưu", exact: true }).click();
-  await box.waitFor({ state: "detached" });
+  await own.waitFor({ state: "detached" });
   await p.getByRole("button", { name: "Cài đặt dự án" }).first().click();
   assert.equal(
-    (await box.inputValue()).toLowerCase(),
+    (await own.inputValue()).toLowerCase(),
     realpathSync(work).toLowerCase(),
   );
   await p.keyboard.press("Escape");
@@ -225,7 +299,7 @@ try {
   assert.equal(await ended, "ended");
   assert.ok(!existsSync(store) && !existsSync(atSignIn));
   console.log(
-    "PASS Windows ZIP paired once, back after a power cut, taken over by a newer package, reopened, folder bound, note synchronized, worker revoked and locked",
+    "PASS Windows ZIP connected with one approval, one folder synced, new folder shared, back after a power cut, taken over by a newer package, reopened, folder bound, note synchronized, worker revoked and locked",
   );
 } finally {
   if (child?.exitCode === null) child.kill();

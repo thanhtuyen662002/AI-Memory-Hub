@@ -28,8 +28,9 @@ import {
 import { choices } from "../agent/models.mjs";
 import { logo, type Id } from "./catalog";
 import { request as account } from "./accounts";
-import { hosted, remote } from "./transport";
-import { BrowserLogin, downloadWindows } from "./browser-login";
+import { hosted } from "./transport";
+import { BrowserLogin } from "./browser-login";
+import { SyncHome, WebSync, type RootState } from "./sync";
 import { TokenFields, tokenPage } from "./codex-token";
 import {
   MirrorPanel,
@@ -94,6 +95,7 @@ export type Snapshot = {
     auto: string[];
     allow: boolean;
     mirror?: MirrorState | null;
+    root?: RootState;
   };
 };
 type Note = { id: string; status: string; text: string };
@@ -123,7 +125,7 @@ const time = (at: number) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-const navigation = [
+const allTabs = [
   ["project", "Dự án", Settings2],
   ["accounts", "Tài khoản AI", KeyRound],
   ["devices", "Thiết bị", Monitor],
@@ -132,6 +134,8 @@ const navigation = [
   ["team", "Chia sẻ", Users],
   ["infra", "Hạ tầng", Server],
 ] as const;
+// On the web, machines are part of the sync screen.
+const navigation = allTabs.filter(([id]) => !hosted || id !== "devices");
 function BusinessLogin() {
   return <details>
     <summary>Không đăng nhập được ChatGPT Business?</summary>
@@ -827,7 +831,8 @@ function Devices({
         ))}
       {d.companion ? (
         <p>
-          Để ghép máy khác, hãy tạo mã trong Trung tâm Hybrid trên web Finora.
+          Để thêm máy khác, mở web Finora trên máy đó, vào Đồng bộ tệp rồi tải
+          Hub Windows.
         </p>
       ) : (
         <>
@@ -917,101 +922,6 @@ function Devices({
 }
 type Row = { path: string; status: string; bytes: number; shared?: boolean };
 type TextFile = { path: string; text: string };
-function WebDevices({ data }: Shared) {
-  const [code, set] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  useEffect(() => {
-    if (!code) return;
-    const t = setTimeout(() => set(""), 120000);
-    return () => clearTimeout(t);
-  }, [code]);
-  return (
-    <>
-      <h3>Thiết bị Windows</h3>
-      <p>
-        Dùng trực tiếp trên web với Oracle VPS. Khi cần giao việc cho CLI hoặc
-        đọc tệp trên Windows, tải gói dưới đây, giải nén rồi mở
-        Finora-Windows.cmd trên máy tin cậy có Node.js 24.
-      </p>
-      <button
-        className="btn"
-        disabled={busy}
-        onClick={async () => {
-          wait(true);
-          try {
-            await downloadWindows();
-          } catch (e) {
-            fail((e as Error).message);
-          } finally {
-            wait(false);
-          }
-        }}
-      >
-        <Download />
-        Tải gói Windows
-      </button>
-      <p>
-        Chọn Giữ kết nối trên máy này khi ghép để chỉ ghép một lần. Hub sẽ tự mở
-        cùng Windows và đồng bộ liên tục. Mở Hub trên máy đích để cấp quyền thư mục riêng cho từng dự án. Thu
-        hồi trong Tài khoản và thành viên → Bảo mật.
-      </p>
-      <button
-        disabled={busy}
-        className="btn"
-        onClick={async () => {
-          wait(true);
-          fail("");
-          try {
-            const v = await remote("pairWindows");
-            set(v.code);
-          } catch (e) {
-            fail((e as Error).message);
-          } finally {
-            wait(false);
-          }
-        }}
-      >
-        {code ? "Tạo mã khác" : "Tạo mã ghép Windows"}
-      </button>
-      {code && (
-        <div className="hyBox">
-          <b>{code}</b>
-          <button
-            className="btn"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(code);
-                fail("Đã sao chép mã.");
-              } catch {
-                fail("Chọn mã và nhấn Ctrl+C để sao chép.");
-              }
-            }}
-          >
-            Sao chép
-          </button>
-          <p>
-            Mã dùng một lần trong 2 phút. Chỉ nhập mã vào ứng dụng trên máy của
-            bạn.
-          </p>
-        </div>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {data.devices
-        .filter((x) => x.id !== data.local.device)
-        .map((d) => (
-          <div className="hyBox" key={d.id}>
-            <b>{d.name}</b> ·{" "}
-            {Date.now() - d.at < 35000 ? "Đang kết nối" : "Ngoại tuyến"} ·{" "}
-            {d.projects.length} dự án
-            {deviceSync(d.mirror, data.local.id) && (
-              <small>{deviceSync(d.mirror, data.local.id)}</small>
-            )}
-          </div>
-        ))}
-    </>
-  );
-}
 type Diff = { rows: Row[]; ticket: string; skipped: number; clipped: boolean };
 const tags: Record<string, string> = {
   same: "Giống nhau",
@@ -1025,8 +935,7 @@ function Files({
   busy,
   run,
   open,
-  nav,
-}: Shared & { open: (k: string) => void; nav: (id: string) => void }) {
+}: Shared & { open: (k: string) => void }) {
   const [view, set] = useState<Diff>(),
     [selected, pick] = useState<string[]>([]),
     [filter, query] = useState(""),
@@ -1139,7 +1048,7 @@ function Files({
   const subset = view?.rows.filter((f) => selected.includes(f.path)) || [];
   const differ = subset.filter((f) => f.status === "diff").length;
   const operations = [
-    ...(hosted
+    ...(hosted || d.root
       ? []
       : ([["mirrorOn", "Đồng bộ hai chiều", FolderSync]] as const)),
     ["pushFiles", "Đẩy lên VPS", ArrowUpFromLine],
@@ -1203,7 +1112,7 @@ function Files({
           tra bí mật trước khi gửi.
         </p>
       )}
-      {!hosted && d.mirror && (
+      {!hosted && !d.root && d.mirror && (
         <MirrorPanel
           mirror={d.mirror}
           busy={busy}
@@ -1213,7 +1122,7 @@ function Files({
           edit={() => void run(setup)}
         />
       )}
-      {!hosted && d.folder && !d.mirror && !view && (
+      {!hosted && !d.root && d.folder && !d.mirror && !view && (
         <section className="hyBox mirror" aria-label="Đồng bộ hai chiều">
           <h4>
             <FolderSync />
@@ -1229,32 +1138,6 @@ function Files({
             onClick={() => run(setup)}
           >
             Thiết lập đồng bộ
-          </button>
-        </section>
-      )}
-      {hosted && (
-        <section className="hyBox mirror" aria-label="Đồng bộ hai chiều">
-          <h4>
-            <FolderSync />
-            Đồng bộ với máy Windows
-          </h4>
-          {data.devices
-            .filter((x) => deviceSync(x.mirror, d.id))
-            .map((x) => (
-              <p key={x.id}>
-                <b>{x.name}</b> · {deviceSync(x.mirror, d.id)}
-                {Date.now() - x.at < 35000 ? "" : " · Ngoại tuyến"}
-              </p>
-            ))}
-          {!data.devices.some((x) => deviceSync(x.mirror, d.id)) && (
-            <p>
-              Trình duyệt không tự đọc được thư mục trên máy. Mở Hub Windows
-              trên máy đó, vào Đồng bộ tệp rồi chọn Thiết lập đồng bộ.
-            </p>
-          )}
-          <button className="btn" onClick={() => nav("devices")}>
-            <Monitor />
-            Mở Thiết bị
           </button>
         </section>
       )}
@@ -1412,7 +1295,11 @@ function Files({
                       ? " " + differ + " tệp đang khác nhau sẽ chờ bạn chọn bản."
                       : "")
                   : confirm === "removeFiles"
-                  ? "Xóa bản VPS đã chọn. Tệp trên máy giữ nguyên."
+                  ? hosted
+                    ? "Xóa bản VPS đã chọn. Các máy đang đồng bộ dự án này cũng xóa tệp và giữ một bản lưu."
+                    : d.root
+                      ? "Xóa bản VPS đã chọn. Máy này giữ tệp nhưng ngừng đồng bộ tệp đó. Các máy khác xóa tệp và giữ một bản lưu."
+                      : "Xóa bản VPS đã chọn. Tệp trên máy giữ nguyên."
                   : confirm === "pullFiles"
                     ? hosted
                       ? "Trình duyệt sẽ tải xuống một bản sao."
@@ -1576,7 +1463,10 @@ export function Hybrid({
   done: () => void;
 }) {
   const [data, set] = useState<Snapshot>(),
-    [tab, select] = useState(initial.split("/")[0] || "project"),
+    [tab, select] = useState(
+      (hosted ? initial.replace(/^devices$/, "files") : initial).split("/")[0] ||
+        "project",
+    ),
     [preferred, prefer] = useState<string | undefined>(initial.split("/")[1]),
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
@@ -1621,7 +1511,7 @@ export function Hybrid({
       data.cli.some((x) => x.message === "Đang cài…") ||
       tab === "history" ||
       tab === "devices" ||
-      (tab === "files" && !!data.local.mirror) ||
+      (tab === "files" && (hosted || !!data.local.root || !!data.local.mirror)) ||
       data.offline ||
       data.noPeers;
     if (!poll) return;
@@ -1729,14 +1619,36 @@ export function Hybrid({
           {shared && !data?.offline && tab === "accounts" && (
             <AgentForm {...shared} preferred={preferred} />
           )}
-          {shared &&
-            tab === "devices" &&
-            (hosted ? (
-              <WebDevices {...shared} />
-            ) : (
-              <Devices {...shared} open={open} />
-            ))}
-          {shared && tab === "files" && <Files {...shared} open={open} nav={nav} />}
+          {shared && tab === "devices" && !hosted && (
+            <Devices {...shared} open={open} />
+          )}
+          {shared && tab === "files" && !hosted && !shared.data.local.root && (
+            <Files {...shared} open={open} />
+          )}
+          {shared && tab === "files" && (hosted || shared.data.local.root) && (
+            <>
+              {shared.data.local.root ? (
+                <SyncHome
+                  root={shared.data.local.root}
+                  devices={shared.data.devices}
+                  me={shared.data.local.device}
+                  offline={shared.data.offline}
+                  {...{ api, run, busy }}
+                />
+              ) : (
+                <WebSync
+                  devices={shared.data.devices.filter(
+                    (x) => x.id !== shared.data.local.device,
+                  )}
+                  {...{ run, busy }}
+                />
+              )}
+              <details className="syncMore">
+                <summary>Chọn và chuyển từng tệp của {project}</summary>
+                <Files {...shared} open={open} />
+              </details>
+            </>
+          )}
           {shared && !data?.offline && tab === "team" && (
             <Team {...shared} notes={notes} />
           )}

@@ -13,6 +13,8 @@ type Kind = "both" | "localGone" | "cloudGone";
 export type MirrorState = {
   count: number;
   fresh: boolean;
+  auto?: boolean;
+  skipped?: number;
   last: number;
   issue: string;
   held: number;
@@ -41,7 +43,7 @@ type Props = {
   offline?: boolean;
   api: (action: string, args?: Record<string, unknown>) => Promise<any>;
   run: (job: () => Promise<any>, notice?: string) => Promise<void>;
-  edit: () => void;
+  edit?: () => void;
 };
 const time = (at: number) =>
   new Date(at).toLocaleString("vi-VN", {
@@ -163,8 +165,8 @@ export function MirrorPanel({
       {m.held > 0 && (
         <div className="mirrorHold">
           <p>
-            {m.held} tệp thay đổi cùng lúc. Việc này thường gặp khi đổi nhánh
-            Git hoặc sửa hàng loạt. Hub chưa ghi hay gửi tệp nào.
+            {m.held} tệp thay đổi hoặc bị xóa cùng lúc. Việc này thường gặp khi
+            đổi nhánh Git hoặc sửa hàng loạt. Hub chưa ghi, xóa hay gửi tệp nào.
           </p>
           <button
             className="btn primary"
@@ -280,9 +282,11 @@ export function MirrorPanel({
           <RefreshCw />
           Đồng bộ ngay
         </button>
-        <button className="btn" disabled={busy || offline} onClick={edit}>
-          Đổi danh sách tệp
-        </button>
+        {edit && (
+          <button className="btn" disabled={busy || offline} onClick={edit}>
+            Đổi danh sách tệp
+          </button>
+        )}
         <button
           className="btn"
           disabled={busy}

@@ -682,3 +682,69 @@
   display: block;
   overflow-wrap: anywhere;
 }
+.syncList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.syncList > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+  border-top: 1px solid #e5e6ef;
+}
+.syncList > li:first-child {
+  border-top: 0;
+}
+.syncList > li > svg {
+  flex: none;
+  width: 18px;
+}
+.syncList > li > span:not(.hyPill) {
+  display: grid;
+  flex: 1 1 170px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.syncList b {
+  font-size: 14px;
+  font-weight: 590;
+}
+.syncList .mirror {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.syncState {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.syncState svg {
+  flex: none;
+  width: 20px;
+}
+.hyRoot .syncState.ready {
+  color: #0c6756;
+}
+.hyRoot .syncState.error {
+  color: #ab2d42;
+}
+.syncPath {
+  overflow-wrap: anywhere;
+}
+.syncSteps {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.8;
+}
+.syncMore {
+  margin-top: 18px;
+}
+.syncMore > summary {
+  cursor: pointer;
+  min-height: 32px;
+}

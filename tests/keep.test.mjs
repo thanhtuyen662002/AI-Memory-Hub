@@ -5,6 +5,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
+
+const verifier = "1".repeat(64);
 import { createPortal, digest } from "../enterprise/service.mjs";
 
 const day = 86400000;
@@ -44,14 +46,14 @@ async function setup(t) {
     pub: randomBytes(65).toString("base64"),
   });
   const pair = async (web, keep) => {
-    const { code } = await web("hub", { data: { op: "pairWindows" } });
+    const { code } = await web("hub", { data: { op: "pairWindows", challenge: digest(verifier) } });
     const s = await portal.device(
-      { op: "enroll", email, code, keep },
+      { op: "enroll", code, verifier, keep },
       { ip: "127.0.0.1" },
     );
     return { ...s, ask: () => portal.device({ op: "sync", data: {} }, s) };
   };
-  return { portal, first, enter, pair, tick: (n) => t.mock.timers.tick(n) };
+  return { portal, first, enter, pair, proof, tick: (n) => t.mock.timers.tick(n) };
 }
 test("a kept device outlives 12 hours and stays while it is used", async (t) => {
   const { first, pair, enter, tick } = await setup(t);
@@ -76,6 +78,28 @@ test("a kept device outlives 12 hours and stays while it is used", async (t) => 
   assert.ok(items.some((x) => x.id === kept.sid && x.until > Date.now()));
   tick(31 * day);
   await assert.rejects(kept.ask(), { status: 401 });
+});
+test("connecting a machine needs its own Hub, one use and the owner", async (t) => {
+  const { portal, first, enter, tick, proof } = await setup(t);
+  const ask = (web, extra) => web("hub", { data: { op: "pairWindows", challenge: digest(verifier), ...extra } });
+  const enroll = (a) => portal.device({ op: "enroll", keep: true, ...a }, { ip: "127.0.0.1" });
+  await assert.rejects(ask(first, { challenge: "x" }), { status: 400 });
+  const { code } = await ask(first);
+  // A stolen code is useless without the secret that stayed in the Hub.
+  await assert.rejects(enroll({ code }), { status: 403 });
+  await assert.rejects(enroll({ code, verifier: "2".repeat(64) }), { status: 403 });
+  assert.ok((await enroll({ code, verifier })).access);
+  await assert.rejects(enroll({ code, verifier }), { status: 403 });
+  const late = await ask(first);
+  tick(121000);
+  await assert.rejects(enroll({ code: late.code, verifier }), { status: 403 });
+  // A browser that stayed signed in for days asks for the password once.
+  const web = await enter("login", { remember: true });
+  tick(3 * day);
+  assert.deepEqual(await ask(web), { needPassword: true, needCode: false });
+  await assert.rejects(ask(web, { proof: "3".repeat(64) }), { status: 403 });
+  const again = await ask(web, { proof });
+  assert.ok((await enroll({ code: again.code, verifier })).access);
 });
 test("a kept device ends at once when revoked, signed out or after a new password", async (t) => {
   const { portal, first, pair } = await setup(t);

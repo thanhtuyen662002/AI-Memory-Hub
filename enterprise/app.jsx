@@ -21,6 +21,11 @@ import { App } from "../src/main";
 import { connectRoom } from "../src/transport";
 import "./app.css";
 let invitation = new URLSearchParams(location.hash.slice(1)).get("invite");
+// The Hub on this PC asks to be connected. The answer only goes back to this PC.
+let machine = location.hash.match(
+  /^#connect=(\d{4,5})\.([a-f0-9]{64})\.([a-f0-9]{64})\.(.{0,160})$/,
+);
+if (machine && !(machine[1] >= 1024 && machine[1] <= 65535)) machine = null;
 if (
   !/^#(work|tree|sources|hybrid|overview|simulate|server)(\/|$)/.test(
     location.hash,
@@ -63,7 +68,7 @@ function enter(me) {
     me.remember,
   );
   invitation = null;
-  root.render(<Workspace me={me} />);
+  root.render(machine ? <Connect me={me} /> : <Workspace me={me} />);
 }
 const offline = "Chưa kết nối được máy chủ. Hãy kiểm tra mạng và thử lại.";
 async function api(op, args = {}, sid = session?.sid) {
@@ -110,6 +115,94 @@ function Brand() {
     <div className="finoraBrand">
       <img alt="" src="/hub.svg" />
       Memory Hub
+    </div>
+  );
+}
+function Connect({ me }) {
+  const [error, fail] = state(""),
+    [busy, wait] = state(false),
+    [need, ask] = state(null);
+  const [, port, back, challenge, label] = machine;
+  let name = "Máy này";
+  try {
+    name = decodeURIComponent(label).replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 48) || name;
+  } catch {}
+  const leave = () => {
+    machine = null;
+    root.render(<Workspace me={me} />);
+  };
+  async function allow(e) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    wait(true);
+    fail("");
+    try {
+      const { proof } = need
+        ? await derive(form.get("password"), me.salt, me.email)
+        : {};
+      const v = await api(
+        "hub",
+        {
+          data: {
+            op: "pairWindows",
+            challenge,
+            proof,
+            code: form.get("code")?.trim(),
+          },
+        },
+        me.sid,
+      );
+      if (v.needPassword) return ask(v);
+      location.replace("http://127.0.0.1:" + port + "/#connected=" + v.code + "." + back);
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="finora authPage">
+      <main className="authResume authConnect">
+        <Brand />
+        <h1>Cho phép máy {name} đồng bộ?</h1>
+        <p>
+          Máy này sẽ nhận và gửi tệp, hội thoại của tài khoản {me.email}. Chỉ
+          cho phép nếu bạn vừa bấm Đồng bộ trong Hub Windows trên máy này.
+        </p>
+        <form onSubmit={allow}>
+          {need && (
+            <label>
+              Nhập mật khẩu để xác nhận
+              <input
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                autoFocus
+                required
+              />
+            </label>
+          )}
+          {need?.needCode && (
+            <label>
+              Mã từ ứng dụng xác thực
+              <input
+                name="code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                autoComplete="one-time-code"
+                required
+              />
+            </label>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button className="primary wide" disabled={busy}>
+            {busy ? "Đang kết nối…" : "Cho phép"}
+          </button>
+          <button type="button" className="wide" disabled={busy} onClick={leave}>
+            Không cho phép
+          </button>
+        </form>
+      </main>
     </div>
   );
 }

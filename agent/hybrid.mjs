@@ -17,6 +17,7 @@ import {
 import { replaceFile } from "./member.mjs";
 import { facts } from "./memory.mjs";
 import { Mirror } from "./mirror.mjs";
+import { Root } from "./root.mjs";
 import { unreachable } from "./network.mjs";
 const projectId = (p) => stable("workspace:" + p);
 const cloudOps = [
@@ -65,6 +66,7 @@ export class Connector {
     this.advertise = false;
     this.patience = patience;
     this.mirror = new Mirror(this, projectId);
+    if (hub.companion) this.root = new Root(this, projectId);
   }
   save() {
     replaceFile(this.hub.dir, "connector.json", JSON.stringify(this.cfg));
@@ -89,6 +91,7 @@ export class Connector {
       member: !!this.hub.member,
       companion: !!this.hub.companion,
       mirror: this.mirror.describe(p),
+      root: this.root?.describe(),
     };
   }
   revoke(p) {
@@ -723,6 +726,10 @@ export class Connector {
         void this.pulse(true).catch(() => {});
       }
       return { ok: true };
+    }
+    if (typeof action === "string" && action.startsWith("root")) {
+      guard(this.root, "Đồng bộ thư mục chung chỉ có trên Hub Windows của Finora.");
+      return this.root.act(project, a);
     }
     if (action === "compare") return this.compare(project);
     if (typeof action === "string" && action.startsWith("mirror")) {

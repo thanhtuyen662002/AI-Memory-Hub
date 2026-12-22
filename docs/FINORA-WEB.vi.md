@@ -11,19 +11,34 @@
 7. Để chia sẻ, chọn người nhận cùng nhóm trên ghi chú đã lưu rồi **Gửi bản sao**. Người nhận vào **Nhóm → Sao chép vào kho**, kiểm tra và lưu. Bản sao độc lập, không tự cập nhật theo bản gốc. Việc khóa tài khoản không thu hồi được nội dung người nhận đã sao chép.
 8. **Bảo mật** cho phép xem và thu hồi phiên khác, đổi mật khẩu hoặc bật xác minh hai bước qua ứng dụng TOTP. Sau khi quét QR và nhập mã, lưu mã khôi phục ngoại tuyến. Mã này dùng một lần cùng mật khẩu để tắt TOTP khi mất điện thoại. Đổi mật khẩu sẽ đăng xuất toàn bộ thiết bị. Hiện chưa hỗ trợ mở kho nếu quên mật khẩu.
 9. Khi rời máy, bấm **Đăng xuất**. Không dùng chung hồ sơ trình duyệt. Nếu không chọn ghi nhớ, phiên hết hạn tối đa sau 12 giờ, trang tự khóa sau khoảng 30 phút không tương tác và cần đăng nhập lại khi tải lại trang.
-10. Trên máy riêng, chọn **Ghi nhớ đăng nhập trên máy này** khi đăng nhập. Máy giữ đăng nhập 30 ngày, kể cả khi tải lại trang, mở thẻ mới hoặc sau khi Hub cập nhật. Không chọn trên máy dùng chung. Nếu mất máy, vào **Bảo mật → Phiên đăng nhập → Thu hồi**. Đổi mật khẩu sẽ xóa ghi nhớ trên mọi máy. Một số thao tác nhạy cảm như ghép Windows vẫn cần đăng nhập lại trong 15 phút gần nhất.
+10. Trên máy riêng, chọn **Ghi nhớ đăng nhập trên máy này** khi đăng nhập. Máy giữ đăng nhập 30 ngày, kể cả khi tải lại trang, mở thẻ mới hoặc sau khi Hub cập nhật. Không chọn trên máy dùng chung. Nếu mất máy, vào **Bảo mật → Phiên đăng nhập → Thu hồi**. Đổi mật khẩu sẽ xóa ghi nhớ trên mọi máy. Khi thêm một máy Windows sau hơn 15 phút đăng nhập, web hỏi lại mật khẩu một lần.
 
 ## Tùy chọn chạy trên Windows
 
-Chỉ cần ghép máy nếu muốn dùng CLI, thư mục hoặc nguồn thu nhận cục bộ. Máy Windows cần Node.js 24. Trong 15 phút đầu sau khi đăng nhập, chọn **Trung tâm Hybrid → Thiết bị → Tải gói Windows**, giải nén, mở **Finora-Windows.cmd**. Chọn **Tạo mã ghép Windows** trên web, nhập email và mã vào trang ghép cục bộ. Mã có hiệu lực 2 phút, dùng một lần. Máy nhận khóa riêng của kho làm việc Finora để đồng bộ. Chọn **Giữ kết nối trên máy này** để chỉ ghép một lần: Hub tự mở cùng Windows và đồng bộ liên tục. Phiên được Windows mã hóa cho riêng tài khoản Windows đang dùng, tự gia hạn khi máy còn hoạt động và chỉ hết hạn nếu máy không kết nối trong 30 ngày. Nếu bỏ chọn, phiên dừng sau tối đa 12 giờ hoặc khi tắt máy. Đổi mật khẩu, bật xác minh hai bước, thu hồi hoặc đăng xuất đều dừng phiên này. Chỉ ghép máy tin cậy. Vào **Bảo mật → Phiên đăng nhập** để thu hồi máy.
+Mỗi máy chỉ cần làm một lần. Máy Windows cần Node.js 24.
 
-Hub Windows chạy ngầm. Cửa sổ lệnh chỉ hiện trong lúc mở rồi tự đóng. Lỡ đóng thẻ trình duyệt thì mở lại **Finora-Windows.cmd** để quay về đúng Hub đang chạy, không cần mã mới. Để tắt hẳn, chọn **Tài khoản và thành viên → Đăng xuất** trong Hub Windows. Khi có gói mới, giải nén vào thư mục khác rồi mở **Finora-Windows.cmd** trong đó. Hub cũ tự nhường chỗ, không cần ghép lại. Riêng gói phát hành trước khi có mục Giữ kết nối thì cần đăng xuất Hub cũ và ghép lại một lần.
+1. Trên web, vào **Đồng bộ tệp → Tải Hub Windows**. Giải nén vào một thư mục cố định rồi mở **Finora-Windows.cmd**.
+2. Chọn một thư mục trống làm thư mục đồng bộ, hoặc dùng thư mục Hub gợi ý, rồi bấm **Đồng bộ**.
+3. Trình duyệt mở trang Finora. Đăng nhập nếu cần, đối chiếu tên máy rồi bấm **Cho phép**. Không có mã phải nhập. Chỉ cho phép khi chính bạn vừa bấm Đồng bộ trên máy đó.
+
+Lượt cho phép có hiệu lực 2 phút, dùng một lần và chỉ Hub đã yêu cầu mới dùng được. Máy nhận khóa riêng của kho làm việc Finora. Phiên được Windows mã hóa cho riêng tài khoản Windows đang dùng, tự gia hạn khi máy còn hoạt động và hết hạn nếu máy không kết nối trong 30 ngày. Đổi mật khẩu, bật xác minh hai bước, thu hồi hoặc đăng xuất đều dừng phiên này. Chỉ dùng trên máy của riêng bạn.
+
+Hub Windows chạy ngầm. Cửa sổ lệnh chỉ hiện trong lúc mở rồi tự đóng. Lỡ đóng thẻ trình duyệt thì mở lại **Finora-Windows.cmd** để quay về đúng Hub đang chạy, không cần mã mới. Để tắt hẳn, chọn **Tài khoản và thành viên → Đăng xuất** trong Hub Windows. Khi có gói mới, giải nén vào thư mục khác rồi mở **Finora-Windows.cmd** trong đó. Hub cũ tự nhường chỗ, không cần kết nối lại. Riêng gói phát hành trước ngày 22/12/2026 thì cần đăng xuất Hub cũ trước.
 
 Hồ sơ Windows Finora lưu riêng trong thư mục người dùng. Nếu muốn nhận việc từ web, gắn thư mục và cấp quyền trong **Trung tâm Hybrid → Thiết bị** trên máy đích. Sau đó mở **Dự án** trên web để chọn máy đó. Máy phải đang chạy. Kiểm thử và ghi tệp cần duyệt ở máy đích. Thu hồi phiên ngắt quyền truy cập tiếp theo, không xóa dữ liệu đã được sao chép. Các thiết lập tích hợp hệ thống như tự chạy khi đăng nhập và cài tiện ích cho hồ sơ Windows độc lập vẫn thuộc ứng dụng Windows cũ.
 
 ### Đồng bộ thư mục giữa các máy
 
-Trình duyệt không tự đọc được thư mục trên máy. Để PC, laptop và VPS tự khớp tệp hai chiều, mở Hub Windows trên từng máy, vào **Đồng bộ tệp → Thiết lập đồng bộ**. Trang web hiển thị máy nào đang đồng bộ dự án, số tệp và số tệp cần chọn, không hiển thị đường dẫn. Máy đã chọn Giữ kết nối sẽ đồng bộ tiếp sau khi khởi động lại, không cần ghép lại. Xem [cách xử lý khi hai bên cùng sửa](HUONG-DAN.vi.md).
+Trong thư mục đồng bộ, mỗi dự án có một thư mục con. Hub khớp các thư mục này với VPS và mọi máy khác khoảng 10 giây một lần.
+
+- Dự án tạo trên web tự có thư mục trên mọi máy. Thư mục con mới có tệp bên trong tự thành dự án. Tệp để ngay ngoài thư mục gốc không được đồng bộ, Hub sẽ nhắc.
+- Xóa một tệp trên một máy sẽ xóa ở các máy khác. Trước đó Hub lưu một bản, lấy lại trong **Chi tiết → Bản đã lưu**. Nếu cả thư mục bị xóa trống hoặc hơn 25 tệp đổi cùng lúc, Hub dừng lại để bạn xác nhận.
+- Khi hai máy cùng sửa một tệp, Hub giữ cả hai bản và chờ bạn chọn.
+- Nếu đổi tên hoặc mất thư mục, Hub báo lỗi và không xóa gì ở nơi khác. Chọn **Tạo lại** để lấy tệp từ VPS.
+- Chỉ đồng bộ mã nguồn và tệp văn bản, tối đa 400 KB mỗi tệp, 600 tệp và 3 MB mỗi dự án. Ảnh, tệp Office, tệp ẩn và tệp có thể chứa khóa bí mật không được gửi.
+- Thư mục đã gắn riêng cho một dự án từ trước được giữ nguyên và không tự gửi đi. Chọn **Đưa vào thư mục đồng bộ** để chuyển dự án đó vào thư mục chung.
+
+Trang web hiển thị các máy, số tệp và số tệp cần chọn, không hiển thị đường dẫn. Xem [cách xử lý khi hai bên cùng sửa](HUONG-DAN.vi.md).
 
 ## Quản trị
 

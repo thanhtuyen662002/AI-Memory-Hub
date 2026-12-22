@@ -211,10 +211,16 @@ export class Hub {
     }
     return [...tasks.values()].sort((a, b) => b.at - a.at);
   }
+  projects() {
+    return [...new Set(["Cá nhân", ...this.log.all.map((e) => e.project)])];
+  }
+  saveBindings() {
+    writeFileSync(binding(this.dir), JSON.stringify(this.bindings), {
+      mode: 0o600,
+    });
+  }
   config(project, task) {
-    const projects = [
-      ...new Set(["Cá nhân", ...this.log.all.map((e) => e.project)]),
-    ];
+    const projects = this.projects();
     const tasks = this.summary(project);
     const current = tasks.find((t) => t.id === task);
     const r = this.runs.get(task);
@@ -515,9 +521,12 @@ export class Hub {
           alias: field(a.alias || "Chính", 50),
           project,
         };
-        writeFileSync(binding(this.dir), JSON.stringify(this.bindings), {
-          mode: 0o600,
-        });
+        // Unlinked on purpose, so the sync folder must not take it back.
+        if (!folder && this.connector.root) {
+          (this.connector.cfg.rootSkip ??= {})[projectId(project)] = true;
+          this.connector.save();
+        }
+        this.saveBindings();
         this.ping();
         break;
       }
