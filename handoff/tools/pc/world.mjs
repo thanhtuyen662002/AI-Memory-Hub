@@ -48,6 +48,7 @@ export const invented = {
   "settings/startup": () => {},
   "settings/extension": () => {},
   "settings/setup": () => {},
+  "settings/pair": () => ({ data: "invented" }),
   "settings/folder": () => {},
   installModel: () => ({ state: "downloading" }),
   "hybrid/rootOpen": () => ({ ok: true }),

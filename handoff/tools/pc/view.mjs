@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { need, R } from "./base.mjs";
 const { chromium } = need("playwright-core");
 process.chdir(join(R, ".local/pc"));
-export const out = join(R, ".local/pictures/pc");
+// SHOTS names another folder, so that pictures of two versions can be compared.
+export const out = join(R, process.env.SHOTS || ".local/pictures/pc");
 mkdirSync(out, { recursive: true });
 export async function browser() {
   const b = await chromium.launch({ channel: "msedge" });

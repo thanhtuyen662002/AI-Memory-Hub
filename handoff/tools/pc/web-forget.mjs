@@ -6,6 +6,12 @@ const R = process.cwd().replaceAll("\\", "/"),
   out = ".local/pictures/pc";
 const bridge = await import(pathToFileURL(join(R, "server/bridge.mjs")).href);
 const Kind = Object.values(bridge).find((x) => x.prototype?.peers);
+const old = Kind.prototype.peers;
+// Every machine has the new Hub.
+Kind.prototype.peers = function (actor, a) {
+  if (a.mirror) a.mirror = a.mirror.map((m) => ({ state: "ok", ...m }));
+  return old.call(this, actor, a);
+};
 // A machine that has been away for a while.
 export default async ({ page: p, browser, shot, theme, size, button }) => {
   const real = Kind.prototype.peers;

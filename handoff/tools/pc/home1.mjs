@@ -14,7 +14,13 @@ await run(sample, async (w, v) => {
   for (let i = 1; i < 31; i++) pc.drop("Công cụ kế toán/mau/phieu-" + String(i).padStart(2, "0") + ".txt");
   await pc.go(3);
   await p.getByText("Cần bạn quyết định").waitFor();
-  await v.all(p, "home-need", { tall: 900, large: [1440] });
+  await v.all(p, "home-need", { tall: 1100, large: [1440, 1024] });
+  // The question opens where it is read.
+  await p.getByRole("button", { name: "Xem và chọn" }).click();
+  await p.getByRole("button", { name: "Dùng bản trên VPS" }).waitFor();
+  console.log("asked on the first page:", await p.evaluate(() => location.hash), await p.getByRole("dialog").count());
+  await p.keyboard.press("Escape");
+  console.log("focus back on:", await p.evaluate(() => document.activeElement.textContent));
   // The network is gone.
   w.net.down = true;
   await p.getByText("Đang ngoại tuyến").waitFor({ timeout: 15000 });

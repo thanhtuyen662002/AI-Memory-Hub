@@ -34,14 +34,14 @@ await run(alone, async (w, v) => {
   await w.intercept(p);
   await p.getByRole("button", { name: "Cài đặt" }).first().waitFor();
   const bound = (name) => Object.values(pc.hub.bindings).find((x) => x.project === name);
-  const line = p.locator("li", { hasText: "Tên tài khoản:" }),
+  const line = p.locator("li", { hasText: "Tên tài khoản khi nhập tệp:" }),
     box = p.getByRole("textbox", { name: "Tên tài khoản" });
   // A project without a folder can have a name too.
-  await p.evaluate(() => (location.hash = "#settings/tools"));
+  await p.evaluate(() => (location.hash = "#settings/sources"));
   await line.getByRole("button", { name: "Đổi tên" }).click();
   await box.fill("Gói gia đình");
   await p.getByRole("button", { name: "Lưu tên" }).click();
-  await p.getByText("Tên tài khoản: Gói gia đình").waitFor();
+  await p.getByText("Tên tài khoản khi nhập tệp: Gói gia đình").waitFor();
   console.log("without a folder:", bound("Cá nhân").alias, "| folder", JSON.stringify(bound("Cá nhân").folder), "| capture", bound("Cá nhân").capture);
   await p.keyboard.press("Escape");
   await p.getByRole("button", { name: /Cá nhân/ }).first().click();
@@ -73,9 +73,10 @@ await run(alone, async (w, v) => {
   // Another name for the account. The folder and the reading of conversations stay.
   await pc.hub.dispatch({ op: "bind", project, folder, capture: true, alias: "Chính" });
   await p.evaluate(() => (location.hash = "#settings/tools"));
-  await line.waitFor();
+  await p.getByText("Phần bổ sung").waitFor();
   await p.waitForTimeout(600);
   await v.all(p, "alone-tools-folder", { large: [1440] });
+  await p.evaluate(() => (location.hash = "#settings/sources"));
   await line.getByRole("button", { name: "Đổi tên" }).click();
   await box.fill("Gói công ty");
   await v.all(p, "alone-alias", { large: [1440], tall: 844 });
@@ -86,7 +87,7 @@ await run(alone, async (w, v) => {
   busy = false;
   await p.getByRole("button", { name: "Lưu tên" }).click();
   await box.waitFor({ state: "detached" });
-  await p.getByText("Tên tài khoản: Gói công ty").waitFor();
+  await p.getByText("Tên tài khoản khi nhập tệp: Gói công ty").waitFor();
   const kept = bound(project);
   console.log("kept:", kept.alias, "| folder", kept.folder.endsWith("ma-nguon"), "| capture", kept.capture);
 

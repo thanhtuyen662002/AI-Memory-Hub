@@ -10,14 +10,14 @@ await run(sample, async (w, v) => {
   const { url } = await pc.open();
   const p = await v.page(url);
   await p.getByText("Cần bạn quyết định").waitFor();
-  await v.shot(p, "home-held");
-  await p.getByRole("button", { name: "Xem" }).first().click();
+  await v.all(p, "home-held", { large: [1440], tall: 1000 });
+  console.log((await p.getByRole("list", { name: "Đồng bộ máy này" }).innerText()).replaceAll("\n", " | "));
+  await p.evaluate(() => (location.hash = "#settings/sync"));
   await p.getByText("Dự án trên máy này").waitFor();
-  console.log(await p.evaluate(() => location.hash));
-  const box = p.locator("li.line", { hasText: "tệp đổi hoặc bị xóa cùng lúc" });
-  await box.getByRole("button", { name: /Xóa 30 tệp trên VPS/ }).click();
+  const box = p.getByRole("dialog").locator("li.line", { hasText: "30 tệp đã bị xóa trên máy này" }).last();
+  await box.getByRole("button", { name: /^Xóa 30 tệp trên VPS và/ }).click();
   await v.shot(p, "sync-held-open");
-  await box.getByRole("button", { name: "Xóa 30 tệp", exact: true }).click();
+  await box.locator(".acts").getByRole("button", { name: /^Xóa 30 tệp/ }).click();
   await p.getByText("Đã đồng bộ các tệp này.").waitFor();
   await laptop.go(2);
   console.log("laptop still has it:", !!laptop.get(names[3]), "laptop state", laptop.state("Công cụ kế toán").mirror.held);
@@ -45,7 +45,7 @@ await run(sample, async (w, v) => {
   // Another folder.
   await p.getByRole("button", { name: "Tùy chọn của thư mục đồng bộ" }).click();
   await p.getByRole("menuitem", { name: "Đổi thư mục" }).click();
-  await p.getByLabel("Thư mục đồng bộ").fill(join(w.dir, "Finora-moi"));
+  await p.getByRole("textbox", { name: "Thư mục đồng bộ" }).fill(join(w.dir, "Finora-moi"));
   await v.all(p, "sync-change", { large: [1440], tall: 844 });
   await p.getByRole("button", { name: "Đồng bộ", exact: true }).last().click();
   await p.getByText("Đang đồng bộ thư mục này.").waitFor();

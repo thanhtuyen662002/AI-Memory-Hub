@@ -36,16 +36,19 @@ if (import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/").split("/").po
     await v.all(p, "sources-begin", { large: [1440], tall: 844 });
     await p.getByRole("radio", { name: /Cả lịch sử cũ/ }).click();
     await p.getByRole("button", { name: "Bắt đầu lưu" }).click();
-    await p.getByText(/Đang lưu Codex vào/).waitFor();
+    await p.locator(".toast", { hasText: "Đang lưu Codex vào" }).waitFor();
     await p.getByText(/6 tin/).waitFor();
     await v.shot(p, "sources-on");
     console.log(JSON.stringify(pc.hub.inbox.settings.codex, (k, x) => (k === "offsets" ? undefined : x)));
     console.log(pc.hub.log.pending);
-    const line = p.locator("li.line", { hasText: "Gửi lên VPS" });
-    console.log((await line.innerText()).replaceAll("\n", " | "));
-    await p.getByRole("button", { name: "Tùy chọn · Codex" }).click();
-    await v.shot(p, "sources-menu");
-    await p.getByRole("menuitem", { name: /Đọc lại ngay/ }).click();
+    // Another place for it, and what stays behind.
+    await p.getByRole("button", { name: "Đổi nơi lưu hoặc lấy lịch sử cũ · Codex" }).click();
+    await p.getByRole("button", { name: "Lưu thay đổi" }).waitFor();
+    await p.getByRole("dialog").last().getByRole("button", { name: /Lưu vào dự án/ }).or(p.getByRole("combobox", { name: "Lưu vào dự án" })).first().click();
+    await p.locator(".popover").getByText("Website bán hàng").first().click();
+    await v.shot(p, "sources-change");
+    await p.getByRole("button", { name: "Lưu thay đổi" }).click();
+    await p.locator(".toast", { hasText: "Đang lưu Codex vào Website bán hàng." }).waitFor();
     await p.getByRole("switch", { name: "Lưu hội thoại Codex" }).click();
     await p.getByText("Đã dừng lưu Codex.").waitFor();
     console.log((await p.locator("li.line", { hasText: "Codex" }).first().innerText()).replaceAll("\n", " | "));
@@ -57,8 +60,5 @@ if (import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/").split("/").po
     await nav.getByRole("button", { name: "Công cụ AI trên máy" }).click();
     await p.getByText("Bản 0.98.0").waitFor();
     await v.all(p, "tools-pc");
-    await nav.getByRole("button", { name: "Máy và sao lưu" }).click();
-    await p.getByRole("button", { name: "Đổi tên" }).waitFor();
-    await v.all(p, "machine-pc");
     console.log(pc.asked.filter((a) => a.id.startsWith("settings/") && a.id !== "settings/state").map(({ id, op, action, ...a }) => id + " " + JSON.stringify(a)));
   });

@@ -21,14 +21,21 @@ await run(alone, async (w, v) => {
   await p.evaluate(() => (location.hash = "#settings/people"));
   await p.getByText("Máy này của bạn").waitFor();
   await v.all(p, "member-pc-account", { large: [1440], tall: 844 });
-  await p.getByRole("navigation", { name: "Các mục cài đặt" }).getByRole("button", { name: "Máy và sao lưu" }).click();
-  await p.getByText("Tệp kết nối", { exact: true }).waitFor();
+  const nav = p.getByRole("navigation", { name: "Các mục cài đặt" });
+  await nav.getByRole("button", { name: "Sao lưu và khởi động" }).click();
+  await p.getByRole("button", { name: "Sao lưu ngay" }).waitFor();
   await v.all(p, "member-pc", { large: [1440], tall: 844 });
+  await nav.getByRole("button", { name: "Đồng bộ", exact: true }).click();
+  await p.getByRole("button", { name: "Thêm máy" }).click();
+  await p.getByRole("button", { name: "Tải tệp" }).waitFor();
+  await v.all(p, "member-add", { large: [1440], tall: 844 });
   const got = p.waitForEvent("download");
   await p.getByRole("button", { name: "Tải tệp" }).click();
   const file = await got;
   console.log(file.suggestedFilename(), Object.keys(JSON.parse(readFileSync(await file.path(), "utf8"))).join(" "));
-  await p.getByText("Đã tải tệp kết nối.").waitFor();
+  await p.getByText("Làm tiếp trên máy mới").waitFor();
+  await v.shot(p, "member-added");
+  await p.getByRole("button", { name: "Xong" }).click();
   // Its name, with a mistake first.
   await p.getByRole("button", { name: "Đổi tên" }).click();
   await p.getByRole("textbox", { name: "Tên máy" }).fill("   ");

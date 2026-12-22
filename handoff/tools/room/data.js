@@ -50,7 +50,7 @@ const t2 = talk("Nên lưu ảnh sản phẩm ở đâu?", now - 5 * HOUR, "done
   put({ type: "start", run: "r2" });
   put({ type: "answer", run: "r2", ...by(may), text: "Mình nhờ một trợ lý tra giá trong lúc đọc phần tải ảnh hiện có.", to: [{ tag: "Mây_1", name: "Tra giá lưu trữ" }], asks: [{ tag: "Mây_1", text: "Tra bảng giá lưu trữ đối tượng của ba nhà cung cấp phổ biến, tính cho 20 GB và 100 GB mỗi tháng.", tuning: { model: "gpt-6-luna", effort: "low" } }] });
   put({ type: "answer", run: "r2", ...by(may), helper: { tag: "Mây_1", name: "Tra giá lưu trữ", parent: "Mây" }, text: "Bảng giá: lưu trữ đối tượng tính theo GB và lượt tải; máy chủ hiện có thì không thêm phí nhưng tốn dung lượng.", tuning: { model: "gpt-6-luna", effort: "low" } });
-  put({ type: "answer", run: "r2", ...by(may), conclusion: true, text: long, tuning: { model: "gpt-6.3-astra", effort: "high" }, reported: "gpt-6.3-astra", usage: { input: 31000, output: 1500, total: 32500 }, remembered: [{ id: "n9", text: "Ảnh sản phẩm lưu ở kho đối tượng, đặt tên theo mã băm." }] });
+  put({ type: "answer", run: "r2", ...by(may), conclusion: true, text: long, tuning: { model: "gpt-6.3-astra", effort: "high" }, reported: "gpt-6.3-astra", usage: { input: 31000, output: 1500, total: 32500 }, remembered: [{ id: "n2", text: "Ảnh sản phẩm lưu ở kho đối tượng, đặt tên theo mã băm." }] });
   put({ type: "artifact", run: "r2", name: "so-do.png", text: "Sơ đồ", file: "iVBORw0KGgo=" });
   put({ type: "artifact", run: "r2", name: "tep-cu.txt", text: "Tệp cũ" });
   put({ type: "finish", run: "r2", state: "done", text: "Hoàn tất.", took: 74000, people: 2, turns: 3 });
@@ -147,7 +147,11 @@ export async function answer(op, a = {}) {
     for (const part of ["notes", "dropped"]) v[part] = v[part].filter((x) => x.shared || x.project === a.project);
     return v;
   }
-  if (op === "hybrid") throw Error("Chưa kết nối được máy chủ.");
+  if (op === "hybrid" && a.action === "configure") return state.set((s) => Object.assign(s.view, { target: a.target, targetName: "" })), { ok: true };
+  if (op === "hybrid") return {
+    profiles: [], routes: {}, cli: [], devices: [], revision: "1", files: a.project === shop ? [{ path: "src/cart.mjs", bytes: 640, hash: "1" }] : [],
+    local: { id: a.project, name: "", device: "", target: state.view.target },
+  };
   if (op === "search") {
     const hits = [
       { task: t2, title: "Nên lưu ảnh sản phẩm ở đâu?", id: rows[t2].find((e) => e.helper).id, at: now - 5 * HOUR, project: shop, text: "…lưu trữ đối tượng tính theo GB và lượt tải; máy chủ hiện có thì không thêm phí…" },

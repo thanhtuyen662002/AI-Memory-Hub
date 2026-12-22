@@ -62,6 +62,8 @@ await run(alone, async (w, v) => {
   await row("hoa@finora.test").getByRole("button", { name: "Mở khóa" }).click();
   await row("hoa@finora.test").getByText("Đang dùng").waitFor();
   // Recovery.
+  await nav.getByRole("button", { name: "Sao lưu và khởi động" }).click();
+  await p.getByText("Chưa bật").waitFor();
   await p.getByRole("button", { name: "Thiết lập" }).click();
   await p.getByLabel("Mật khẩu quản trị").waitFor();
   await v.all(p, "recovery", { large: [1440], tall: 844 });
@@ -72,23 +74,51 @@ await run(alone, async (w, v) => {
   await p.getByText("Email hoặc mật khẩu chưa đúng.").waitFor();
   await p.getByLabel("Mật khẩu quản trị").fill("mat-khau-chu");
   await p.getByRole("button", { name: "Bật khôi phục" }).click();
-  await p.getByText("Đang bật.").waitFor();
+  await p.getByRole("button", { name: "Đổi mật khẩu khôi phục" }).waitFor();
   await v.shot(p, "recovery-on");
   await p.getByRole("button", { name: "Tắt khôi phục" }).click();
   await p.getByLabel("Mật khẩu quản trị").fill("mat-khau-chu");
   await v.shot(p, "recovery-off");
   await p.getByRole("dialog").last().getByRole("button", { name: "Tắt khôi phục" }).click();
   await p.getByLabel("Mật khẩu khôi phục mới").waitFor();
+  // On again, as the row shows it.
+  await p.getByLabel("Mật khẩu quản trị").fill("mat-khau-chu");
+  await p.getByLabel("Mật khẩu khôi phục mới").fill("khoi-phuc-2027");
+  await p.getByLabel("Nhập lại mật khẩu khôi phục").fill("khoi-phuc-2027");
+  await p.keyboard.press("Enter");
+  await p.getByRole("button", { name: "Đổi mật khẩu khôi phục" }).waitFor();
   await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "Thay đổi" }).waitFor();
+  await v.all(p, "backup", { large: [1440], tall: 844 });
   // Another PC.
-  await nav.getByRole("button", { name: "Máy và sao lưu" }).click();
-  await p.getByRole("button", { name: "Thêm máy" }).click();
-  await p.getByLabel("Mật khẩu cho máy mới").fill("may-moi-2026");
-  await p.getByLabel("Nhập lại mật khẩu").fill("may-moi-2026");
+  await nav.getByRole("button", { name: "Đồng bộ", exact: true }).click();
+  const add = async (way) => {
+    await p.getByRole("button", { name: "Thêm máy" }).click();
+    await p.getByLabel("Mật khẩu cho máy mới").fill("may-moi-2026");
+    await p.getByLabel("Nhập lại mật khẩu").fill("may-moi-2026");
+    if (way) {
+      await p.getByRole("button", { name: "Cách khác" }).click();
+      await p.getByRole("radio", { name: way }).click();
+    }
+  };
+  await add();
   await v.all(p, "addpc", { large: [1440], tall: 844 });
+  const got = p.waitForEvent("download");
+  await p.getByRole("button", { name: "Tải tệp" }).click();
+  console.log("file for the new PC", (await got).suggestedFilename());
+  await p.getByText("Làm tiếp trên máy mới").waitFor();
+  await v.all(p, "addpc-done", { large: [1440], tall: 844 });
+  await p.getByRole("button", { name: "Xong" }).click();
+  await add(/Qua VPS/);
+  await v.shot(p, "addpc-ways");
   await p.getByRole("button", { name: "Cho phép ghép" }).click();
   await p.getByText("Làm tiếp trên máy mới").waitFor();
-  await v.shot(p, "addpc-done");
+  await v.shot(p, "addpc-vps-done");
+  await p.getByRole("button", { name: "Xong" }).click();
+  await add(/Bằng gói đầy đủ/);
+  const pack = p.waitForEvent("download");
+  await p.getByRole("button", { name: "Tải tệp" }).click();
+  console.log("full package", (await pack).suggestedFilename());
   await p.getByRole("button", { name: "Xong" }).click();
   await p.getByRole("button", { name: "Đổi tên" }).click();
   await p.getByRole("textbox", { name: "Tên máy" }).fill("Máy bàn phòng khách");

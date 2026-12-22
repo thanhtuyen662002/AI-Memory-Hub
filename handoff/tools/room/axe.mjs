@@ -52,7 +52,7 @@ export default async ({ open }) => {
     await page.keyboard.press("Escape");
     // A message on its way to another machine.
     await page.evaluate(() => { window.hub.hold = new Promise(() => {}); window.hub.set((s) => Object.assign(s.view, { target: "m2", targetName: "LAPTOP-02" })); });
-    await page.locator(".placeNote").waitFor();
+    await page.locator(".boxNote").waitFor();
     await page.getByLabel("Tin nhắn", { exact: true }).fill("Hỏi máy kia");
     await button("Gửi").click();
     await button("Rút lại").waitFor();

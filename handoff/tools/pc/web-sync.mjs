@@ -1,6 +1,15 @@
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 const out = ".local/pictures/pc";
+const bridge = await import(pathToFileURL(join(process.cwd(), "server/bridge.mjs")).href);
+const Kind = Object.values(bridge).find((x) => x.prototype?.peers);
+// The machines of the demo speak like the released Hub. PC-01 has the new one.
+const real = Kind.prototype.peers;
+Kind.prototype.peers = function (actor, a) {
+  if (a.name === "PC-01") a.mirror = a.mirror.map((m) => ({ state: "ok", ...m }));
+  return real.call(this, actor, a);
+};
 export default async ({ page: p, browser, shot, theme, size, button }) => {
   const all = async (name, tall = 1000) => {
     for (const [w, h] of [[1440, 900], [1024, 768]])
@@ -30,7 +39,7 @@ export default async ({ page: p, browser, shot, theme, size, button }) => {
   };
   await p.evaluate(() => (location.hash = "#settings/sync"));
   await p.getByText("Các máy của bạn").waitFor();
-  await p.getByText("PC-01").first().waitFor();
+  await p.getByText("1 tệp cần bạn chọn").waitFor({ timeout: 20000 });
   console.log(await p.getByRole("navigation", { name: "Các mục cài đặt" }).innerText().then((t) => t.replaceAll("\n", " | ")));
   await all("web-sync");
   await button("Thêm máy").click();
@@ -39,7 +48,7 @@ export default async ({ page: p, browser, shot, theme, size, button }) => {
   await button("Đồng bộ ngay").click();
   await p.waitForTimeout(400);
   await shot("web-now");
-  await p.getByText(/PC-01: |máy đã khớp/).waitFor({ timeout: 30000 });
+  await p.getByText("PC-01: 1 tệp cần bạn chọn.").waitFor({ timeout: 30000 });
   await shot("web-now-done");
   await p.getByRole("button", { name: "Tùy chọn · PC-01" }).click();
   await shot("web-menu");

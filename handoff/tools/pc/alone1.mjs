@@ -23,10 +23,20 @@ await run(alone, async (w, v) => {
   await p.getByText("Phần bổ sung").waitFor();
   await p.waitForTimeout(500);
   await v.all(p, "alone-tools", { large: [1440] });
-  await open("Máy và sao lưu");
-  await p.getByRole("button", { name: "Đổi tên" }).waitFor();
-  await v.all(p, "alone-pc", { large: [1440] });
-  await open("Tài khoản và thành viên");
+  await open("Sao lưu và khởi động");
+  await p.getByRole("button", { name: "Sao lưu ngay" }).waitFor();
+  await v.all(p, "alone-pc", { large: [1440], tall: 844 });
+  // A further PC, before there is an account.
+  await open("Đồng bộ");
+  await p.getByRole("button", { name: "Thêm máy" }).click();
+  await p.getByRole("button", { name: /gói đầy đủ/ }).click();
+  await v.all(p, "addpc-none", { large: [1440], tall: 844 });
+  await p.getByLabel("Mật khẩu cho máy mới").fill("may-moi-2026");
+  await p.getByLabel("Nhập lại mật khẩu").fill("may-moi-2027");
+  await p.getByRole("button", { name: "Tải gói đầy đủ" }).click();
+  await p.getByText("Hai mật khẩu chưa khớp.").waitFor();
+  await p.getByRole("dialog").last().getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+  await p.waitForFunction(() => location.hash === "#settings/people");
   await p.getByRole("button", { name: "Tạo tài khoản" }).waitFor();
   await v.all(p, "alone-register", { large: [1440] });
 });

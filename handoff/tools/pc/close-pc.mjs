@@ -33,6 +33,4 @@ await run(sample, async (w, v) => {
   await close(p, "sources");
   await go("#settings/tools", "Công cụ AI trên máy này");
   await close(p, "tools");
-  await go("#settings/pc", "Bản sao lưu");
-  await close(p, "pc");
 });

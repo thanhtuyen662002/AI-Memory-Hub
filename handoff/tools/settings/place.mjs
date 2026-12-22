@@ -53,7 +53,7 @@ export default async ({ page, d, shot, theme, size, button, label }) => {
   closed = false;
   await told.waitFor({ state: "detached", timeout: 40000 });
   off = true;
-  await page.getByText("đang ngoại tuyến").waitFor({ timeout: 45000 });
+  await page.locator(".setPage").getByText("đang ngoại tuyến").waitFor({ timeout: 45000 });
   console.log("away:", await where.innerText());
   await shot("place-away");
   await theme("dark");

@@ -36,8 +36,9 @@ if (process.argv[1].endsWith("sync1.mjs"))
     await p.getByText("Cần bạn quyết định").first().waitFor();
     await v.all(p, "sync-need", { tall: 1500 });
     console.log((await p.getByRole("status").filter({ hasText: "Cần bạn" }).first().innerText()).replaceAll("\n", " | "));
-    // Two texts side by side.
-    await p.getByRole("region", { name: "Đồng bộ" }).getByRole("button", { name: "Xem và chọn" }).click();
+    // Two texts side by side. The first page below the settings asks the same.
+    const section = p.getByRole("region", { name: "Đồng bộ" });
+    await section.getByRole("button", { name: "Xem và chọn" }).click();
     await p.getByRole("button", { name: "Dùng bản trên VPS" }).waitFor();
     await p.locator("pre.versionText").nth(1).waitFor();
     await v.all(p, "sync-choose", { tall: 1000 });
@@ -46,11 +47,11 @@ if (process.argv[1].endsWith("sync1.mjs"))
     await p.getByText("Đã xử lý xong các tệp khác nhau.").waitFor();
     console.log("cart is the laptop's:", pc.get("Website bán hàng/src/cart.mjs").includes("Math.round"), "readme:", pc.get("Website bán hàng/README.md").includes("laptop"));
     // Thirty deleted files: bring them back.
-    await p.getByRole("button", { name: "Lấy lại bản từ VPS" }).click();
+    await section.getByRole("button", { name: "Lấy lại bản từ VPS" }).click();
     await p.getByText("Đã giữ lại các tệp như trước.").waitFor();
     console.log("back:", !!pc.get("Công cụ kế toán/mau/phieu-07.txt"), "held", pc.state("Công cụ kế toán").mirror.held);
     // The lost folder.
-    await p.getByRole("button", { name: "Tạo lại và lấy tệp về" }).click();
+    await section.getByRole("button", { name: "Tạo lại và lấy tệp về" }).click();
     await p.getByText("Đang lấy lại tệp của Cá nhân.").waitFor();
     await pc.go(2);
     console.log("note is back:", !!pc.get("Cá nhân/ghi-chu.md"));

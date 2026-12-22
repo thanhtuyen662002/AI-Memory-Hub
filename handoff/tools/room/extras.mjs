@@ -150,12 +150,12 @@ async function search(open) {
 
 async function machine(open) {
   const { page, go, button, label, ids, all } = await start(open);
-  const note = page.locator(".placeNote"), text = label("Tin nhắn");
+  const note = page.locator(".boxNote"), text = label("Tin nhắn");
   await go("#work/" + ids.t2 + "/" + shop);
   assert.equal(await note.count(), 0);
   await page.evaluate(() => window.hub.set((s) => Object.assign(s.view, { target: "m2", targetName: "LAPTOP-02" })));
   await note.waitFor();
-  assert.equal(await note.innerText(), "LAPTOP-02 chỉ trả lời câu hỏi, không sửa tệp.");
+  assert.equal(await note.innerText(), "LAPTOP-02 chỉ trả lời câu hỏi, không sửa tệp.\nĐổi");
   await all("place-note", async () => {
     const title = await page.locator(".chatHead h1").evaluate((e) => e.clientWidth);
     assert.ok(title > 60, "the title has " + title + " px");

@@ -354,7 +354,10 @@ hub-data calls `card(pending(rows))` in `config` and uses `pending` for the thre
 `MirrorState` gets `state: "ok"|"busy"|"held"|"choose"|"missing"|"wait"|"error"` (`wait`: the VPS is working in this
 project, it continues by itself), `heldList: {path, side: "here"|"vps", gone?: true}[]` (≤ 200, what would be written
 or deleted and where), `skippedList: {path, why}[]` (≤ 100). Actions: `mirrorHeld {choice: "apply"|"back",
-confirm:true}` (`back`: put the held side back to what the other side has).
+confirm:true, seen?}` (`back`: put the held side back to what the other side has). While something is held there are also
+`heldCount: {here, vps}`, each `{change, gone}` (all held files, the list is cut), and `heldId`, the list on the screen. The
+page sends it back as `seen`, and an answer for another list is refused. Without `seen` nothing is checked. `mirrorHistory`
+gives up to 200 copies. A newer text that may not leave this PC is an `issue` with `state: "error"`.
 `RootState` gets `busy: boolean` and `ignored: {name, why}[]` (folders inside the sync folder that hold nothing to sync).
 `DeviceMirror` (sent by a PC to the VPS) gets `issue?: string` (≤ 120 characters, in the owner's words) and
 `state?`. `devices[]` keep machines that are offline (stored, not only in memory), each with `{id, name, at, live,

@@ -50,7 +50,7 @@ export default async ({ page, d, shot, theme, size, button, label }) => {
   await button("Hủy").click();
   await button("Bỏ chọn").click();
   const file = page.waitForEvent("download");
-  await button("Tải cả dự án").click();
+  await button("Tải xuống tất cả").click();
   const got = await file;
   console.log(got.suggestedFilename());
   await got.saveAs(join(".local/samples", "project.zip"));

@@ -150,15 +150,15 @@ export default async ({ page, shot, theme, size, button, label, choose }) => {
   Kind.prototype.peers = function (actor, a) {
     return a.op === "pulse" && a.name === "LAPTOP-02" ? { devices: [] } : old.call(this, actor, a);
   };
-  assert.equal(await page.locator(".placeNote").count(), 0);
+  assert.equal(await page.locator(".boxNote").count(), 0);
   await page.evaluate(() => (location.hash = "#settings/files"));
   const place = page.getByRole("combobox", { name: "Nơi AI làm việc" });
   await place.click();
   await page.getByRole("option", { name: /LAPTOP-02/ }).click();
   await place.filter({ hasText: "LAPTOP-02" }).waitFor();
   await page.evaluate(() => (location.hash = "#work"));
-  await page.locator(".placeNote").waitFor();
-  assert.equal(await page.locator(".placeNote").innerText(), "LAPTOP-02 chỉ trả lời câu hỏi, không sửa tệp.");
+  await page.locator(".boxNote").waitFor();
+  assert.equal(await page.locator(".boxNote").innerText(), "LAPTOP-02 chỉ trả lời câu hỏi, không sửa tệp.\nĐổi");
   await button("Cuộc trò chuyện mới").first().click();
   await attach("gia.csv", "Món,Giá\r\n");
   await say("Máy này còn bản cũ của bảng giá không?");

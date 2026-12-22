@@ -32,7 +32,7 @@ await run(alone, async (w, v) => {
   await p.evaluate(() => dispatchEvent(new Event("focus")));
   await p.getByText("Chưa mở được dữ liệu chung").waitFor();
   await v.shot(p, "incomplete");
-  await nav.getByRole("button", { name: "Máy và sao lưu" }).click();
+  await nav.getByRole("button", { name: "Sao lưu và khởi động" }).click();
   await p.waitForTimeout(500);
   await v.shot(p, "laptop-pc");
 });

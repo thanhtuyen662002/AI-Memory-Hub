@@ -21,6 +21,9 @@ await run(alone, async (w, v) => {
   await p.getByRole("button", { name: "Mời người" }).click();
   await close(p, "invite");
   await p.keyboard.press("Escape");
+  await go("#settings/pc", "Bản sao trên máy này");
+  await p.getByText("Chưa bật").waitFor();
+  await close(p, "backup alone");
   await p.getByRole("button", { name: "Thiết lập" }).click();
   await p.getByLabel("Mật khẩu quản trị").waitFor();
   await close(p, "recovery");
@@ -34,8 +37,7 @@ await run(alone, async (w, v) => {
   await p.keyboard.press("Escape");
   await go("#settings/tools", "Phần bổ sung");
   await close(p, "tools alone");
-  await go("#settings/pc", "Thêm máy Windows khác");
-  await close(p, "pc alone");
+  await go("#settings/sync", "Các máy của bạn");
   await p.getByRole("button", { name: "Thêm máy" }).click();
   await close(p, "add pc");
 });

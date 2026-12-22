@@ -173,8 +173,8 @@ export async function demo({ root = process.cwd(), port = 0 } = {}) {
     }
     const id = (p) => stable("workspace:" + p);
     const pulse = () => {
-      hubRooms.peers.peers(r.id, { op: "pulse", device: stable("demo-1"), name: "PC-01", projects: [id(shop)], mirror: [{ project: id(shop), files: 42, waiting: 0, at: Date.now() - 8000 }, { project: id("Thử nhóm"), files: 3, waiting: 1, at: Date.now() - 60000 }] });
-      hubRooms.peers.peers(r.id, { op: "pulse", device: stable("demo-2"), name: "LAPTOP-02", projects: [id(shop)], mirror: [{ project: id(shop), files: 42, waiting: 0, at: Date.now() - 9000 }] });
+      hubRooms.peers.peers(r.id, { op: "pulse", device: stable("demo-1"), name: "PC-01", projects: [id(shop)], mirror: [{ project: id(shop), state: "ok", files: 42, waiting: 0, at: Date.now() - 8000 }, { project: id("Thử nhóm"), state: "choose", files: 3, waiting: 1, at: Date.now() - 60000 }] });
+      hubRooms.peers.peers(r.id, { op: "pulse", device: stable("demo-2"), name: "LAPTOP-02", projects: [id(shop)], mirror: [{ project: id(shop), state: "ok", files: 42, waiting: 0, at: Date.now() - 9000 }] });
     };
     pulse();
     beat = setInterval(pulse, 10000);
