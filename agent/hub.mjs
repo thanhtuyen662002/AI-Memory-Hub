@@ -875,6 +875,8 @@ export class Hub {
           total: rows.length,
           threads: new Set(rows.map((m) => m.task)).size,
           duplicates: rows.length - new Set(fresh.map((e) => e.id)).size,
+          // What an import would bring that is not here in any part yet.
+          tasks: [...new Set(fresh.map((e) => e.task))].filter((t) => !log.events.tasks.has(t)),
           example: rows[0].text.slice(0, 180),
         };
       }

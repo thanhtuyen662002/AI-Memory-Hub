@@ -668,7 +668,7 @@ async function memory({ world, enter }) {
   for (const text of ["Bài kiểm thử truyền thời điểm vào.", "Tên biến không dấu.", "Ảnh nén trước khi tải."])
     w.row(old, { type: "note", title: "Ghi chú", text, tag: "Bài học", source: "codex", status: "candidate", verified: false });
   await p.reload();
-  const fold = panel.getByRole("button", { name: /^Gợi ý cũ chưa chọn · 3/ });
+  const fold = panel.getByRole("button", { name: /^Gợi ý chưa chọn · 3/ });
   await fold.click();
   await t.shot("memory");
   await themes(p, (v) => t.axe("memory " + v));
@@ -676,7 +676,7 @@ async function memory({ world, enter }) {
   await hint.filter({ hasText: "Tên biến" }).getByRole("button", { name: "Dùng" }).click();
   await notes.filter({ hasText: "Tên biến không dấu." }).waitFor();
   await hint.filter({ hasText: "Ảnh nén" }).getByRole("button", { name: "Bỏ" }).click();
-  await panel.getByRole("button", { name: /^Gợi ý cũ chưa chọn · 1/ }).waitFor();
+  await panel.getByRole("button", { name: /^Gợi ý chưa chọn · 1/ }).waitFor();
   assert.equal(await notes.filter({ hasText: "Ảnh nén" }).count(), 0);
   await t.size(320, 568);
   await button("Mở Ghi nhớ").click();

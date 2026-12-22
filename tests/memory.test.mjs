@@ -320,8 +320,11 @@ test("an export that comes again under another account name brings nothing twice
   // Into the wrong project: all of it goes at once, and it can go to the right one.
   const into = async (project) => act("import", { project, key: (await act("preview", { project, alias: "Chính", source: "claude", raw: raw() })).key });
   await act("project", { project: "Nhầm" });
+  const look = async () => (await act("preview", { project: "Nhầm", alias: "Chính", source: "claude", raw: raw() })).tasks, brings = await look();
   const { tasks } = await into("Nhầm");
   assert.equal(tasks.length, 2);
+  // The page can take them back even when it never hears of the import.
+  assert.deepEqual([brings, await look()], [tasks, []]);
   await assert.rejects(act("delete", { project: "Nhầm", tasks: [...tasks, log.of(project)[0].task] }), /Chọn cuộc trò chuyện/);
   assert.equal(log.of("Nhầm").filter((e) => e.type === "import").length, 3, "all or none");
   await act("delete", { project: "Nhầm", tasks });

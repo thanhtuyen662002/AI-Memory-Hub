@@ -5,14 +5,14 @@
   "type": "module",
   "scripts": {
     "build:web": "node enterprise/build.mjs",
-    "test:web": "npm run build:web && node --test tests/enterprise.test.mjs tests/rooms.test.mjs && node tests/enterprise-ui.mjs && node tests/account-ui.mjs && node tests/remember-ui.mjs && node tests/panes-ui.mjs && node tests/crew-ui.mjs && node tests/popup-ui.mjs && node tests/pages-ui.mjs",
+    "test:web": "npm run build:web && node --test tests/enterprise.test.mjs tests/rooms.test.mjs && node tests/enterprise-ui.mjs && node tests/account-ui.mjs && node tests/remember-ui.mjs && node tests/panes-ui.mjs && node tests/crew-ui.mjs && node tests/memory-ui.mjs && node tests/web-layout.mjs && node tests/popup-ui.mjs && node tests/pages-ui.mjs",
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.mjs",
     "start": "node agent/open.mjs",
     "bridge": "node agent/launch.mjs",
     "relay": "node server/index.mjs",
     "probe": "node agent/probe.mjs",
-    "e2e": "node tests/browser.mjs && node tests/studio.mjs && node tests/library.mjs && node tests/responsive.mjs && node tests/hybrid-ui.mjs",
+    "e2e": "npm run build && node tests/local.mjs",
     "e2e:local": "node tests/local.mjs"
   },
   "dependencies": {

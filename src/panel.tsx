@@ -53,7 +53,7 @@ export function Memory({ room, open, forget }: { room: Room; open: (task: string
         )}
       </div>
       {!!waiting.length && (
-        <Fold title={"Gợi ý cũ chưa chọn · " + waiting.length} className="noteFold">
+        <Fold title={"Gợi ý chưa chọn · " + waiting.length} className="noteFold">
           <div className="suggestActs">
             <Button size="s" disabled={room.busy} onClick={() => settle(waiting, true)}>
               Dùng tất cả

@@ -78,7 +78,9 @@ export function ImportBox({ room }: { room: Room }) {
     [tries, retry] = useState(0);
   // What the Hub has read and holds for five minutes, at most three at a time.
   const tickets = useRef(new Map<Piece, string>()),
-    stored = useRef({ count: 0, tasks: [] as string[] }),
+    // The new conversations of each part, and those that are stored by now.
+    brings = useRef(new Map<Piece, string[] | undefined>()),
+    stored = useRef<string[]>([]),
     here = useRef(true);
   useEffect(() => {
     here.current = true;
@@ -110,7 +112,7 @@ export function ImportBox({ room }: { room: Room }) {
     if (!found) return;
     const held = tickets.current;
     let on = true;
-    stored.current = { count: 0, tasks: [] };
+    stored.current = [];
     learn(undefined);
     fail("");
     void (async () => {
@@ -121,6 +123,7 @@ export function ImportBox({ room }: { room: Room }) {
         if (on && held.size < 3) held.set(part, v.key);
         else drop(project, v.key);
         if (!on) return;
+        brings.current.set(part, v.tasks);
         sum.total += v.total;
         sum.fresh += v.total - v.duplicates;
         sum.files += v.missing;
@@ -152,9 +155,9 @@ export function ImportBox({ room }: { room: Room }) {
           if (!key && !here.current) throw Error("Bạn đã rời trang này.");
           key ||= (await preview({ project, alias, ...parts[i] }, () => here.current, pause)).key;
           try {
-            const v = await rpc("import", { project, key }),
-              sum = stored.current;
-            stored.current = { count: sum.count + v.count, tasks: [...sum.tasks, ...(v.tasks || [])] };
+            const v = await rpc("import", { project, key });
+            // An answer that got lost was an import all the same, and the next one says nothing is new.
+            stored.current = [...stored.current, ...(brings.current.get(parts[i]) || v.tasks || [])];
             break;
           } catch (e) {
             // The preview may have run out while the person was reading.
@@ -162,8 +165,8 @@ export function ImportBox({ room }: { room: Room }) {
           }
         }
       }
-      const text = known!.fresh === known!.total ? count(found!.chats) + " cuộc trò chuyện" : count(stored.current.count) + " tin mới";
-      if (here.current) finish({ text: "Đã thêm " + text + " vào " + project + ".", project, tasks: stored.current.tasks });
+      const text = known!.fresh === known!.total ? count(found!.chats) + " cuộc trò chuyện" : count(known!.fresh) + " tin mới";
+      if (here.current) finish({ text: "Đã thêm " + text + " vào " + project + ".", project, tasks: stored.current });
       else toast("Đã thêm " + text + " vào " + project + ".");
       keep(undefined);
     } catch (e) {
@@ -173,6 +176,13 @@ export function ImportBox({ room }: { room: Room }) {
       else toast(text + " Chọn lại tệp để thêm nốt, không tin nào bị lặp.", "warn");
     }
     add(false);
+  }
+
+  // What is already in stays, and can be taken back.
+  function leave() {
+    if (stored.current.length) finish({ text: "Đã thêm " + at + "/" + found!.parts.length + " phần vào " + project + ".", project, tasks: stored.current });
+    fail("");
+    keep(undefined);
   }
 
   // A wrong project is seen only after the import.
@@ -286,7 +296,7 @@ export function ImportBox({ room }: { room: Room }) {
                 </Fold>
               )}
               <div className="toolbar end">
-                {!adding && <Button onClick={() => keep(undefined)}>{known?.fresh === 0 ? "Chọn tệp khác" : "Hủy"}</Button>}
+                {!adding && <Button onClick={leave}>{known?.fresh === 0 ? "Chọn tệp khác" : "Hủy"}</Button>}
                 {error ? (
                   <Button kind="primary" onClick={() => (known ? void store() : retry(tries + 1))}>
                     {known && at ? "Thêm tiếp" : "Thử lại"}
