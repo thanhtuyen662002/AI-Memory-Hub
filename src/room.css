@@ -1575,8 +1575,16 @@ ul.paths code {
   .toolNote:not([role]) {
     display: none;
   }
-  .toolNote {
+  .tools:has(.toolNote[role]) {
+    flex-wrap: wrap;
+  }
+  /* Why nothing can be sent is read in full. */
+  .toolNote[role] {
+    order: -1;
+    flex-basis: 100%;
+    padding: 2px 6px 4px;
     text-align: left;
+    white-space: normal;
   }
 }
 /* A phone on its side has little height. */

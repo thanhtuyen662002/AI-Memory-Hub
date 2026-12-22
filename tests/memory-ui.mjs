@@ -503,6 +503,8 @@ async function imports(open) {
     await a.button("Thêm vào " + tea).click();
     await bad.getByText(/^Đã thêm 1\/2 phần\./).waitFor({ timeout: 20000 });
     await a.shot("cut");
+    // What is in cannot be taken back from another project.
+    assert(await a.p.getByRole("combobox", { name: "Dự án nhận" }).isDisabled());
     const half = w.stored(tea).length;
     assert(half > 6 && half < 2106, "one part is in");
     await p.unroute("**/v1");

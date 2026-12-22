@@ -15,6 +15,7 @@ import {
   type RefObject,
   type TextareaHTMLAttributes,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   Check as Tick,
@@ -1002,6 +1003,8 @@ export function Waiting({ label = "Đang tải…", lines = 3 }: { label?: strin
 
 // The open dialogs, the newest last. Their order in the page may be another one.
 const opened: HTMLDialogElement[] = [];
+// Told when the uppermost one changes.
+let stacked: ((top?: HTMLDialogElement) => void) | undefined;
 export function Dialog({
   title,
   close,
@@ -1031,10 +1034,12 @@ export function Dialog({
     const back = document.activeElement as HTMLElement | null;
     if (!el.open) el.showModal();
     opened.push(el);
+    stacked?.(el);
     // The browser would pick the close button.
     el.querySelector<HTMLElement>("[data-focus]")?.focus();
     return () => {
       opened.splice(opened.indexOf(el), 1);
+      stacked?.(opened.at(-1));
       el.close();
       if (back?.isConnected) back.focus();
     };
@@ -1118,7 +1123,8 @@ export function toast(text: string, tone: Tone = "good", action?: Message["actio
 // Mount once, at the root of each page.
 export function Overlays() {
   const [q, setQ] = useState<Pending>(),
-    [notes, setNotes] = useState<Message[]>([]);
+    [notes, setNotes] = useState<Message[]>([]),
+    [host, move] = useState<HTMLElement>();
   const shelf = useRef<HTMLDivElement>(null);
   useEffect(() => {
     question = (next) =>
@@ -1132,8 +1138,10 @@ export function Overlays() {
       const long = m.action || m.tone === "warn" || m.tone === "bad";
       setTimeout(() => setNotes((all) => all.filter((x) => x.id !== m.id)), long ? 7000 : 3600);
     };
+    stacked = move;
+    move(opened.at(-1));
     return () => {
-      question = announce = undefined;
+      question = announce = stacked = undefined;
     };
   }, []);
   useLayoutEffect(() => {
@@ -1141,8 +1149,9 @@ export function Overlays() {
     if (!el) return;
     // Reopen, so a new message always lies above the newest dialog.
     if (el.matches(":popover-open")) el.hidePopover();
-    if (notes.length) el.showPopover();
-  }, [notes]);
+    // With a dialog that is just closing goes its place. The next one follows at once.
+    if (notes.length && el.isConnected) el.showPopover();
+  }, [notes, host]);
   const done = (yes: boolean) => {
     q?.answer(yes);
     setQ(undefined);
@@ -1172,7 +1181,9 @@ export function Overlays() {
           {q.text}
         </Dialog>
       )}
-      <div ref={shelf} popover="manual" className="toasts" role="status" aria-live="polite">
+      {/* An open dialog locks everything outside of it, also the button in a message. */}
+      {createPortal(
+        <div ref={shelf} popover="manual" className="toasts" role="status" aria-live="polite">
         {notes.map((m) => {
           const Icon = toneIcon[m.tone];
           return (
@@ -1194,7 +1205,9 @@ export function Overlays() {
             </p>
           );
         })}
-      </div>
+        </div>,
+        host || document.body,
+      )}
       <Tips />
     </>
   );

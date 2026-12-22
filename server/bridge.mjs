@@ -125,7 +125,7 @@ export class Bridge {
           a.to !== me &&
           live(target) &&
           target.projects.includes(a.projectId),
-        "Máy đó đang tắt hoặc chưa nhận việc từ web. Mở Hub Windows trên máy đó, hoặc để VPS trả lời.",
+        "Máy đó đang tắt hoặc chưa cho phép nhận việc. Mở Hub trên máy đó, hoặc để VPS trả lời.",
       );
       requests.set(a.id, {
         id: a.id,

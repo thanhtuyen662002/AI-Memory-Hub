@@ -38,9 +38,16 @@ export function Server({ vps, me, go }: { vps: VpsState; me?: Me; go: (at: strin
     <>
       <Group title="VPS">{s ? <Health s={s} /> : error ? <Lost error={error} /> : <Waiting />}</Group>
       {data && !data.offline ? (
-        <Programs vps={vps} data={data} me={me} go={go} />
+        <>
+          {lost && <Notice tone="warn">{lost}</Notice>}
+          <Programs vps={vps} data={data} me={me} go={go} />
+        </>
+      ) : data || lost ? (
+        <Group title="Phần mềm AI">
+          <Notice tone="warn">Phần chạy AI chưa trả lời. Hub tự thử lại sau vài giây.</Notice>
+        </Group>
       ) : (
-        !lost && !data && <Waiting lines={4} />
+        <Waiting lines={4} />
       )}
     </>
   );

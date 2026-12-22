@@ -58,7 +58,9 @@ export const said = (e: unknown) =>
 export function useVps({ project, data: view }: Room, on: boolean) {
   const [last, set] = useState<{ project: string; data: Vps }>(),
     [error, fail] = useState("");
-  const round = useRef(0);
+  const round = useRef(0),
+    // The project the VPS has told about.
+    told = useRef("");
   const ask = useCallback(
     (action: string, values: Record<string, unknown> = {}) => rpc("hybrid", { project, ...values, action }),
     [project],
@@ -68,9 +70,13 @@ export function useVps({ project, data: view }: Room, on: boolean) {
     try {
       const data: Vps = await ask("state");
       if (mine !== round.current) return;
+      // One answer without the VPS closes nothing that is open here, like a sign-in half done.
+      if (data.offline && told.current === project) return fail("Mất kết nối VPS. Hub đang thử lại.");
+      if (!data.offline) told.current = project;
       set({ project, data });
       fail("");
-      return data;
+      // Without an answer the next try comes soon.
+      return data.offline ? undefined : data;
     } catch (e) {
       if (mine === round.current) fail(said(e));
     }

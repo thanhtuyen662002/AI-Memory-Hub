@@ -141,7 +141,7 @@ export class MemberLink {
       this.wait.set(seq, (v) => {
         this.wait.delete(seq);
         clearTimeout(t);
-        if (!v) reject(Error("Không kết nối được máy chủ công ty."));
+        if (!v) reject(Error("Không vào được VPS. Kiểm tra mạng rồi thử lại. Nếu bạn đang mở tệp mời, lời mời có thể đã bị hủy: hãy xin tệp mới."));
         else
           resolve(
             new Response(v.body, {

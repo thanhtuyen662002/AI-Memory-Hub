@@ -102,6 +102,7 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
           )
         }
       >
+        {error && <Notice tone="warn">{error}</Notice>}
         {failed && (
           <Notice tone="bad" close={() => fail("")}>
             {failed}

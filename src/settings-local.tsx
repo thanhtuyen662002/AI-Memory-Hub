@@ -327,7 +327,7 @@ function ThisPc({ room, me }: { room: Room; me?: Me }) {
               "Hub tự sao lưu mỗi ngày" +
               (data.backup ? ", lần gần nhất " + moment(data.backup) : "") +
               "." +
-              (data.member ? "" : " Khi mất máy, bản này cũng mất, nên hãy bật Khôi phục qua VPS.")
+              (data.member ? "" : " Mất máy thì mất bản này, còn Khôi phục qua VPS vẫn giữ được dữ liệu.")
             }
           >
             <Button size="s" busy={busy === "copy"} disabled={!!busy} onClick={() => void act("copy", () => hub("backup"), "Đã sao lưu trên máy này.")}>

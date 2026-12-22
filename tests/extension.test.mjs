@@ -146,3 +146,31 @@ test("site-wide opt-in reattaches after SPA navigation without replaying stale D
   await scan();
   assert.equal(seen.length, 2);
 });
+test("a loaded-anew extension watches again where the owner had chosen it, and nowhere else", async () => {
+  const chosen = { enable: true, auto: true, alias: "Chính", project: "Demo" };
+  const stored = { "watch-openai": chosen, "watch-claude": chosen, "watch-gemini": { ...chosen, auto: false } },
+    scripts = [];
+  let installed;
+  const none = { addListener() {} };
+  runInNewContext(readFileSync("extension/share.js", "utf8"), {
+    chrome: {
+      runtime: { onMessage: none, onInstalled: { addListener: (f) => (installed = f) } },
+      contextMenus: { create() {}, onClicked: none },
+      // The right to read one of the pages was taken back meanwhile.
+      permissions: { contains: async ({ origins }) => origins[0] !== "https://claude.ai/*" },
+      storage: { local: { get: async (k) => ({ [k]: stored[k] }), remove: async (k) => void delete stored[k] } },
+      scripting: {
+        getRegisteredContentScripts: async ({ ids }) => scripts.filter((s) => ids.includes(s.id)),
+        registerContentScripts: async (list) => void scripts.push(...list),
+      },
+    },
+  });
+  for (let i = 0; i < 2; i++) {
+    installed();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(scripts)), [
+    { id: "watch-openai", matches: ["https://chatgpt.com/*"], js: ["watch.js"], runAt: "document_idle", persistAcrossSessions: true },
+  ]);
+  assert.deepEqual(Object.keys(stored), ["watch-openai", "watch-gemini"]);
+});

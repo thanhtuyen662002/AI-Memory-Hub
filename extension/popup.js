@@ -44,7 +44,11 @@ async function init() {
     saved = { ...saved, project: config.project };
     await chrome.storage.local.set({ [key]: saved });
   }
-  const now = saved || (await chrome.tabs.sendMessage(tab.id, { type: "state" }).catch(() => null));
+  let now = saved || (await chrome.tabs.sendMessage(tab.id, { type: "state" }).catch(() => null));
+  if (now?.enable && now.project !== config.project) {
+    now = { ...now, project: config.project };
+    await chrome.tabs.sendMessage(tab.id, now).catch(() => null);
+  }
   $("alias").value = now?.alias || config.alias || "Chính";
   if (now?.enable) running(now);
   else ready();

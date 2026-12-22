@@ -172,6 +172,8 @@ export type View = {
   gone?: boolean;
   // The first rows are the ones this page already has.
   rowsFrom?: number;
+  // The rows are those of an earlier visit, and newer ones may be on their way.
+  stale?: boolean;
   // Set by this page while another conversation is on its way.
   loading?: boolean;
   accounts?: Account[];

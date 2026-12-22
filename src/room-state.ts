@@ -17,6 +17,8 @@ export type Sent = {
   at: number;
   people: string[];
   fresh: boolean;
+  // For the AIs that are at work: all of them, or only the one with this tag.
+  say?: string | true;
   problem?: string;
 };
 // Drafts by project and conversation. Notes by project and note, a new one without.
@@ -84,17 +86,29 @@ export function useRoom() {
     else fail(problem(e));
   }, []);
 
-  // Each conversation is a place of its own, so the back button returns to the last one.
-  const pick = useCallback((id: string, replace = false) => {
+  // What is known of another conversation until the Hub answers. Never the last one's.
+  const turn = useCallback((id: string) => {
     setTask((old) => {
       if (id !== old)
-        setData((d) =>
-          d
-            ? { ...d, rows: rows.current.get(id) || [], running: null, approval: null, loading: !!id && !rows.current.has(id) }
-            : d,
-        );
+        setData((d) => {
+          const had = rows.current.get(id);
+          return d && { ...d, rows: had || [], running: null, approval: null, loading: !!id && !had, stale: !!had };
+        });
       return id;
     });
+  }, []);
+  // A text that is half written goes along, unless another one waits there.
+  const carry = useCallback((from: string, to: string) => {
+    if (from === to) return;
+    setDrafts((all) => {
+      const { text, file } = all[from] || blank,
+        there = all[to] || blank;
+      return (text || file) && !there.text && !there.file ? { ...all, [from]: blank, [to]: all[from] } : all;
+    });
+  }, []);
+  // Each conversation is a place of its own, so the back button returns to the last one.
+  const pick = useCallback((id: string, replace = false) => {
+    turn(id);
     fail("");
     const hash = "#work" + (id ? "/" + id : "");
     if (replace) history.replaceState(null, "", hash);
@@ -108,7 +122,7 @@ export function useRoom() {
     setData((old) => {
       const next = { ...old, ...d } as View;
       if (d.rowsFrom) next.rows = [...(old?.rows || []).slice(0, d.rowsFrom), ...(d.rows || [])];
-      next.loading = false;
+      next.loading = next.stale = false;
       if (from.task) rows.current.set(from.task, next.rows);
       return next;
     });
@@ -120,11 +134,16 @@ export function useRoom() {
       if (here.current === there.project + "/") pick(there.task, true);
     }
     if (from.task && d.gone) {
+      // What was written for it can still be sent, as a new one.
+      carry(from.project + "/" + from.task, from.project + "/");
+      post((all) =>
+        all.map((m) => (m.task === from.task ? { ...m, task: crypto.randomUUID(), fresh: true, say: undefined } : m)),
+      );
       setTask("");
       history.replaceState(null, "", "#work");
       fail("Cuộc trò chuyện này không còn nữa.");
     }
-  }, [pick]);
+  }, [pick, carry]);
   useEffect(() => rememberProject(project), [project]);
 
   useEffect(() => {
@@ -192,7 +211,7 @@ export function useRoom() {
       const to = inHash();
       if (!location.hash.startsWith("#work")) return;
       if (to.project) setProject(to.project);
-      setTask(to.task);
+      turn(to.task);
     };
     addEventListener("hashchange", change);
     return () => removeEventListener("hashchange", change);
@@ -200,21 +219,24 @@ export function useRoom() {
 
   const change = useCallback(
     (name: string, id = "") => {
-      // A new message that is half written goes along, unless another one waits there.
       const from = here.current,
         to = name + "/";
       if (from === to + id) return;
-      if (!id && from.endsWith("/"))
-        setDrafts((all) => {
-          const { text, file } = all[from] || blank,
-            there = all[to] || blank;
-          return (text || file) && !there.text && !there.file ? { ...all, [from]: blank, [to]: all[from] } : all;
-        });
+      if (!id && from.endsWith("/")) carry(from, to);
       setProject(name);
       pick(id);
       setData((d) => (d ? { ...d, tasks: [], notes: [], dropped: [], rows: [], running: null, approval: null, loading: true } : d));
     },
-    [pick],
+    [pick, carry],
+  );
+  // The new conversation that a message has opened, with what was written since.
+  const land = useCallback(
+    (name: string, id: string) => {
+      if (here.current !== name + "/") return;
+      carry(name + "/", name + "/" + id);
+      pick(id, true);
+    },
+    [pick, carry],
   );
   const call: Call = useCallback((op, values = {}) => rpc(op, { project, task, ...values }), [project, task]);
   // One change at a time. A failure is shown and never swallowed.
@@ -247,14 +269,16 @@ export function useRoom() {
         if (v?.id && v.id !== m.id) post((all) => all.filter((x) => x.id !== m.id));
         // Hold the message in place while the new conversation opens.
         if (!rows.current.has(to)) rows.current.set(to, []);
-        // Unless the person went on to something else meanwhile.
-        if (m.fresh && here.current === m.project + "/") pick(to, true);
+        if (!m.fresh) return;
+        // From now on it belongs there, also when the person went on to something else.
+        post((all) => all.map((x) => (x.id === m.id ? { ...x, task: to, fresh: false } : x)));
+        land(m.project, to);
       } catch (e) {
         if ((e as Error)?.message === "LOCKED") lock(true);
         post((all) => all.map((x) => (x.id === m.id ? { ...x, problem: problem(e) } : x)));
       }
     },
-    [pick],
+    [land],
   );
   // Back into the box it came from, above what was written there meanwhile.
   const unsend = useCallback((m: Sent) => {
@@ -300,7 +324,7 @@ export function useRoom() {
   );
   const jotDown = useCallback((id: string, next?: Jot) => setJots((all) => ({ ...all, [project + "/" + id]: next })), [project]);
   return {
-    project, task, data, error, fail, lost, locked, busy, act, call, pick, change,
+    project, task, data, error, fail, lost, locked, busy, act, call, pick, land, change,
     draft, write, key, send, unsend, recall, jotDown,
     jots: (id = "") => jots[project + "/" + id],
     // Only what belongs to the conversation on screen.

@@ -21,14 +21,17 @@ export function dropped(e: DragEvent): Promise<Pick[]> {
   const walk = async (x: FileSystemEntry | null, parent = ""): Promise<Pick[]> => {
     if (!x) return [];
     const path = parent + x.name;
-    if (x.isFile) return [{ path, file: await new Promise((ok, bad) => (x as FileSystemFileEntry).file(ok, bad)) }];
+    // One that cannot be opened is named with those that stay out.
+    if (x.isFile) return [{ path, file: await new Promise<File>((ok, bad) => (x as FileSystemFileEntry).file(ok, bad)).catch(() => undefined) }];
     // Nobody needs the thousands of files inside such a folder.
     if (parent && pathIssue(path + "/a.txt")?.at === path + "/") return [{ path: path + "/a.txt" }];
     const reader = (x as FileSystemDirectoryEntry).createReader(),
       found: Pick[] = [];
     for (;;) {
-      const some = await new Promise<FileSystemEntry[]>((ok, bad) => reader.readEntries(ok, bad));
-      if (!some.length) return found;
+      const some = await new Promise<FileSystemEntry[] | null>((ok) => reader.readEntries(ok, () => ok(null)));
+      if (!some && !parent) throw Error(path);
+      if (!some) found.push({ path: path + "/", closed: true });
+      if (!some?.length) return found;
       for (const y of some) found.push(...(await walk(y, path + "/")));
     }
   };

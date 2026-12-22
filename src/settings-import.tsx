@@ -157,7 +157,8 @@ export function ImportBox({ room }: { room: Room }) {
           try {
             const v = await rpc("import", { project, key });
             // An answer that got lost was an import all the same, and the next one says nothing is new.
-            stored.current = [...stored.current, ...(brings.current.get(parts[i]) || v.tasks || [])];
+            // A long conversation comes in several parts.
+            stored.current = [...new Set([...stored.current, ...(brings.current.get(parts[i]) || v.tasks || [])])];
             break;
           } catch (e) {
             // The preview may have run out while the person was reading.
@@ -215,7 +216,8 @@ export function ImportBox({ room }: { room: Room }) {
     <Select
       label="Dự án nhận"
       value={project}
-      disabled={adding}
+      // A part that is in already stays with its project until "Hủy" offers to take it back.
+      disabled={adding || (!!found && !!known && at > 0)}
       options={projects.map((p) => ({ value: p, label: p }))}
       onChange={room.change}
     />

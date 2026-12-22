@@ -272,20 +272,28 @@ function ThreadRow({ t, room, open, on }: { t: Thread; room: Room; open: Props["
 }
 export function Rename({ t, room, done }: { t: Thread; room: Room; done: () => void }) {
   const [text, write] = useState(t.title),
-    over = useRef(false);
-  async function save() {
+    over = useRef(false),
+    form = useRef<HTMLFormElement>(null);
+  // The keyboard goes back to the menu it came from.
+  function leave() {
+    const at = form.current?.parentElement;
+    done();
+    requestAnimationFrame(() => at?.querySelector<HTMLElement>(":scope > [aria-haspopup]")?.focus());
+  }
+  async function save(end = done) {
     if (over.current) return;
     over.current = true;
     const next = text.trim();
     if (next && next !== t.title) await room.act(() => room.call("rename", { task: t.id, text: next }));
-    done();
+    end();
   }
   return (
     <form
+      ref={form}
       className="rename"
       onSubmit={(e) => {
         e.preventDefault();
-        void save();
+        void save(leave);
       }}
     >
       <Input
@@ -301,7 +309,7 @@ export function Rename({ t, room, done }: { t: Thread; room: Room; done: () => v
           if (e.key !== "Escape") return;
           e.stopPropagation();
           over.current = true;
-          done();
+          leave();
         }}
       />
     </form>

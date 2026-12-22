@@ -25,7 +25,8 @@ function nameIssue(name: string, file: boolean) {
     return "Tên thường dùng cho nơi cất khóa";
   return "";
 }
-const foreign = "Không phải tệp mã hoặc văn bản";
+const foreign = "Không phải tệp mã hoặc văn bản",
+  shut = "Máy không mở được thư mục này";
 // `at` is the file, or the folder that keeps everything inside it out.
 export function pathIssue(path: string): { at: string; why: string } | null {
   const parts = path.split("/");
@@ -44,7 +45,8 @@ export function pathIssue(path: string): { at: string; why: string } | null {
 }
 
 // `file` is missing for a folder that stays out as a whole.
-export type Pick = { path: string; file?: File };
+// `closed` is a folder that this computer does not open.
+export type Pick = { path: string; file?: File; closed?: boolean };
 export type Left = { path: string; why: string };
 export type Text = { path: string; text: string };
 
@@ -55,9 +57,10 @@ export async function sort(picks: Pick[]) {
     files: Text[] = [];
   const leave = (path: string, why: string) => void left.set(path, { path, why });
   let bytes = 0;
-  for (const { path, file } of picks) {
-    const issue = pathIssue(path);
-    if (issue || !file) issue && leave(issue.at, issue.why);
+  for (const { path, file, closed } of picks) {
+    const issue = closed ? { at: path, why: shut } : pathIssue(path);
+    if (issue) leave(issue.at, issue.why);
+    else if (!file) leave(path, "Máy không mở được tệp này");
     else if (seen.has(path.toLowerCase())) leave(path, "Trùng tên với tệp khác, chỉ khác chữ hoa");
     else if (file.size > large) leave(path, "Lớn hơn 400 KB");
     else if (files.length >= most) leave(path, "Quá 600 tệp cho một dự án");
@@ -74,7 +77,7 @@ export async function sort(picks: Pick[]) {
     }
   }
   // A picture or a folder like node_modules surprises nobody, so problems come first.
-  const usual = (l: Left) => (l.path.endsWith("/") ? 2 : Number(l.why === foreign));
+  const usual = (l: Left) => (l.why === shut ? 0 : l.path.endsWith("/") ? 2 : Number(l.why === foreign));
   return { files, left: [...left.values()].sort((a, b) => usual(a) - usual(b)) };
 }
 async function read(file: Blob) {

@@ -24,7 +24,27 @@ chrome.runtime.onMessage.addListener((o, s, reply) => {
     });
   return true;
 });
-chrome.runtime.onInstalled.addListener(() =>
+// The browser forgets the page scripts when the extension is loaded anew, and
+// keeps the choice they were made for.
+async function resume() {
+  const sites = { gemini: "gemini.google.com", openai: "chatgpt.com", claude: "claude.ai" };
+  for (const [source, host] of Object.entries(sites)) {
+    const id = "watch-" + source,
+      matches = ["https://" + host + "/*"],
+      saved = (await chrome.storage.local.get(id))[id];
+    if (!saved?.enable || !saved.auto) continue;
+    if (!(await chrome.permissions.contains({ origins: matches }))) {
+      await chrome.storage.local.remove(id);
+      continue;
+    }
+    if (!(await chrome.scripting.getRegisteredContentScripts({ ids: [id] })).length)
+      await chrome.scripting.registerContentScripts([
+        { id, matches, js: ["watch.js"], runAt: "document_idle", persistAcrossSessions: true },
+      ]);
+  }
+}
+chrome.runtime.onInstalled.addListener(() => {
+  void resume();
   chrome.contextMenus.create({
     id: "share",
     title: "Chuyển đoạn đã chọn sang Memory Hub",
@@ -34,8 +54,8 @@ chrome.runtime.onInstalled.addListener(() =>
       "https://chatgpt.com/*",
       "https://claude.ai/*",
     ],
-  }),
-);
+  });
+});
 chrome.contextMenus.onClicked.addListener((info) => {
   if (info.menuItemId === "share" && info.selectionText)
     chrome.tabs.create({

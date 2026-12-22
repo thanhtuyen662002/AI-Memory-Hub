@@ -770,4 +770,163 @@ async function find({ world, enter }) {
   assert.equal(await thread("Ảnh sản phẩm").count(), 0);
 }
 
-await stories({ talk, aside, helpers, edit, draft, trouble, files, memory, find });
+// ---- The owner goes elsewhere, or writes on, while the Hub has not answered yet.
+async function away({ world, enter }) {
+  const work = gate();
+  let broken = false;
+  const w = await world({
+    profiles: [...crew(), account("Quế"), account("Sen")],
+    answer: async (c) => {
+      if (broken) throw failure("quota", "QUOTA");
+      if (c.last.includes("làm thật lâu")) await work.promise;
+      return { text: seen(c) };
+    },
+  });
+  const t = await enter(w), { p, box, button, feed, say } = t, rail = p.getByRole("navigation", { name: "Các cuộc trò chuyện" });
+  const thread = (name) => rail.getByRole("button", { name, exact: true }), heading = (name) => p.getByRole("heading", { level: 1, name });
+  // Requests of one kind can wait on the way, or get lost once.
+  const slow = {}, lost = new Set();
+  await p.route("**/v1", async (r) => {
+    const op = r.request().postDataJSON()?.data?.op;
+    if (slow[op]) await slow[op].promise;
+    if (lost.delete(op)) return r.abort();
+    await r.continue().catch(() => {});
+  });
+  const hold = (op) => ((slow[op] = gate()), () => (slow[op].resolve(), delete slow[op]));
+  await say("Hai loại trà");
+  await feed("Đã xem: Hai loại trà").waitFor();
+  await quiet(t);
+  const tea = await task(t);
+
+  // A first message whose place was left arrives there, and the next one can begin.
+  await t.fresh();
+  let go = hold("run");
+  await say("Tin đầu tiên");
+  await p.getByText("Đang gửi", { exact: true }).waitFor();
+  await thread("Hai loại trà").click();
+  await feed("Đã xem: Hai loại trà").waitFor();
+  go();
+  await thread("Tin đầu tiên").waitFor();
+  await t.fresh();
+  await heading("Cuộc trò chuyện mới").waitFor();
+  assert.equal(await p.getByText("Đang gửi", { exact: true }).count(), 0);
+  // Words written while the first message is on its way go with it.
+  go = hold("run");
+  await say("Câu hỏi một");
+  await box.fill("viết tiếp câu hai");
+  go();
+  await feed("Đã xem: Câu hỏi một").waitFor();
+  assert.equal(await box.inputValue(), "viết tiếp câu hai");
+  await quiet(t);
+
+  // Sending a failed request again leaves the box alone.
+  broken = true;
+  await say("Hỏng rồi");
+  await button("Gửi lại").waitFor();
+  await quiet(t);
+  await box.fill("đoạn dài đang viết dở");
+  await button("Gửi lại").click();
+  await p.locator(".bubble", { hasText: "Hỏng rồi" }).nth(1).waitFor();
+  await quiet(t);
+  assert.equal(await box.inputValue(), "đoạn dài đang viết dở");
+  await box.fill("");
+  // With a file that is slow to come, it never lands in another conversation.
+  await t.fresh();
+  await t.attach("gia.csv", "ten,gia\ntra,5\n");
+  await say("Hỏng cả tệp");
+  await button("Gửi lại").waitFor();
+  await quiet(t);
+  go = hold("artifact");
+  await button("Gửi lại").click();
+  await thread("Hai loại trà").click();
+  go();
+  await p.getByText("Chưa gửi lại, vì bạn đã mở cuộc trò chuyện khác.").waitFor();
+  assert.equal(t.sent.filter((x) => x.op === "run" && x.text === "Hỏng cả tệp").length, 1);
+
+  // A word to one AI that got lost keeps its name, however it is sent again.
+  broken = false;
+  w.scope.save("profiles", w.scope.load("profiles", []).map((x) => ({ ...x, blocked: 0 })));
+  w.own().hub.renew("accounts");
+  await t.fresh();
+  await say("@Mây @Bơ làm thật lâu");
+  await button("Dừng").waitFor();
+  await p.getByRole("button", { name: /^Nhắn Bơ/ }).waitFor();
+  const word = async (text) => {
+    lost.add("say");
+    await say("@Bơ " + text);
+    await p.getByText(/^Chưa gửi được/).waitFor();
+  };
+  await word("chỉ mình bạn");
+  await button("Sửa lại").click();
+  assert.equal(await box.inputValue(), "@Bơ 🥑 chỉ mình bạn");
+  await box.fill("");
+  await word("chỉ mình bạn xem");
+  await button("Gửi lại").click();
+  // Its line under the bubble is there once the Hub has it.
+  await p.getByText("Gửi @Bơ", { exact: true }).waitFor();
+  assert.deepEqual(t.sent.filter((x) => x.text === "chỉ mình bạn xem").map((x) => [x.op, x.to]), [["say", "Bơ"], ["say", "Bơ"]]);
+  await word("xong rồi thì trả lời");
+  work.resolve();
+  await quiet(t);
+  await button("Gửi lại").click();
+  await feed("Đã xem: xong rồi thì trả lời").waitFor();
+  await quiet(t);
+  assert.equal(w.calls.findLast((c) => c.last === "xong rồi thì trả lời").who, "Bơ 🥑");
+
+  // The heading and what stands below it always belong together.
+  await thread("Hai loại trà").click();
+  await feed("Đã xem: Hai loại trà").waitFor();
+  await thread("Tin đầu tiên").click();
+  await feed("Đã xem: Tin đầu tiên").waitFor();
+  go = hold("view");
+  await p.goBack();
+  await heading("Hai loại trà").waitFor();
+  assert.equal(await p.locator(".feed").getByText("Tin đầu tiên").count(), 0);
+  go();
+  await feed("Đã xem: Hai loại trà").waitFor();
+  // A hit in rows that came since the last visit is found at the first click.
+  await thread("Tin đầu tiên").click();
+  await feed("Đã xem: Tin đầu tiên").waitFor();
+  for (let i = 0; i < 30; i++) w.row(tea, { type: "user", text: i ? "Dòng thêm " + i : "Giá của trà sen" });
+  await p.getByRole("searchbox", { name: "Tìm cuộc trò chuyện" }).fill("trà sen");
+  await rail.locator(".hit").click();
+  await p.locator(".found", { hasText: "Giá của trà sen" }).waitFor();
+  await p.getByRole("searchbox", { name: "Tìm cuộc trò chuyện" }).fill("");
+
+  // Four at most. The page says who stays out before anything is sent.
+  await t.fresh();
+  await box.fill("@Mây @Bơ @Mochi @Quế @Sen so sánh");
+  await p.getByText("Mỗi tin nhắn gửi cho tối đa 4 AI. Các tên sau đó không nhận được tin.").waitFor();
+  assert.equal(await p.locator(".composer mark").count(), 4);
+  await box.fill("");
+
+  // The keyboard goes back to where a name was changed.
+  for (const key of ["Enter", "Escape"]) {
+    await t.menu("Tùy chọn · Hai loại trà", "Đổi tên");
+    await p.keyboard.press(key);
+    await p.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Tùy chọn · Hai loại trà");
+  }
+  // One Escape closes one layer.
+  await t.size(700, 900);
+  await button("Mở thanh bên").click();
+  await rail.getByRole("button", { name: /^Cài đặt/ }).or(p.locator(".rail").getByRole("button", { name: /^Cài đặt/ })).first().click();
+  await t.dialog.waitFor();
+  await p.keyboard.press("Escape");
+  await t.dialog.waitFor({ state: "detached" });
+  await thread("Hai loại trà").waitFor();
+  await p.keyboard.press("Escape");
+  await thread("Hai loại trà").waitFor({ state: "detached" });
+  await t.size(1440, 900);
+
+  // Deleted in another window: what was being written is still there.
+  await thread("Hai loại trà").click();
+  await box.fill("viết suốt mười phút");
+  const other = await t.tab("#work/" + tea + place);
+  await other.menu("Tùy chọn cuộc trò chuyện", "Xóa");
+  await other.dialog.getByRole("button", { name: "Xóa" }).click();
+  await p.getByText("Cuộc trò chuyện này không còn nữa.").waitFor();
+  assert.equal(await box.inputValue(), "viết suốt mười phút");
+  await other.p.close();
+}
+
+await stories({ talk, aside, away, helpers, edit, draft, trouble, files, memory, find });

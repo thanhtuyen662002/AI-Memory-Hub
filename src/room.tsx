@@ -9,9 +9,9 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { Composer, readdress, seat, sending, type Outgoing } from "./composer";
+import { Composer, readdress, seat, sending, written, type Outgoing } from "./composer";
 import { Turn, exchanges, nobody, noteText, requestOf, type Acts, type Hit } from "./feed";
-import { bytesOf, textOf, type Me, type Row } from "./hub";
+import { bytesOf, textOf, type Account, type Me, type Row } from "./hub";
 import { Approve, Live } from "./live";
 import { Memory } from "./panel";
 import { Divider, toggle, usePanes, type Side } from "./panes";
@@ -67,7 +67,8 @@ export function Room({ room, me, go, memory }: Props) {
   useEffect(() => {
     if (!side) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) flip(side, false);
+      // A dialog above it closes first.
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) flip(side, false);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -136,7 +137,7 @@ export function Room({ room, me, go, memory }: Props) {
       // Some hits have no line of their own, only the request they belong to.
       const id = target.current,
         el = document.getElementById("ev-" + id) || document.getElementById("turn-" + list.find((x) => x.rows.has(id))?.id);
-      if (!el && data?.loading) return;
+      if (!el && (data?.loading || data?.stale)) return;
       target.current = "";
       if (!el) return void (follow.current = true, bottom());
       el.scrollIntoView({ block: "start" });
@@ -156,58 +157,55 @@ export function Room({ room, me, go, memory }: Props) {
   // Everything one can do with a finished row. Stable, so old turns stay as they are.
   const now = useRef({ room, go, plan, roster, older, sticky });
   now.current = { room, go, plan, roster, older, sticky };
-  const deliver = useCallback(async (m: Sent, say?: string | true) => {
-    const { room } = now.current;
+  const deliver = useCallback(async (m: Sent) => {
+    const { room, roster } = now.current,
+      { say } = m;
+    let { people } = m;
     const file = m.file && { name: m.file.name, text: m.file.text };
     if (say) {
       const v = await room.call("say", { id: m.id, text: m.text, file, ...(say !== true && { to: say }) });
       if (!v?.ended) return;
+      // The work ended meanwhile. The one it was for answers in a new turn.
+      people = roster.filter((p) => p.tag === say).map((p) => p.id);
+      if (!(await agreed(people, roster))) throw Error("Bạn chưa đồng ý dùng tài khoản tính phí.");
     }
-    const paid = room.data?.accounts?.some((p) => m.people.includes(p.id) && p.method === "api");
+    const paid = costly(people, room.data?.accounts).length;
     return room.call("run", {
       task: m.task || undefined,
       id: m.id,
       ...(m.fresh && { new: true }),
       text: m.text,
-      members: m.people,
+      members: people,
       file,
       ...(paid && { paid: true }),
     });
   }, []);
-  const post = useCallback(async (m: Outgoing) => {
+  // `typed`: it comes from the box, which is free again for the next one.
+  const post = useCallback(async (m: Outgoing, typed = false) => {
     const { room } = now.current;
     const { data, project, task } = room;
     const local = !!data?.target && data.target === "local";
-    const paid = data?.accounts?.filter((p) => m.people.includes(p.id) && p.method === "api") || [];
-    if (
-      paid.length &&
-      !(await ask({
-        title: "Dùng tài khoản tính phí?",
-        text: paid.map((p) => p.name).join(", ") + " tính phí theo lượt dùng. Tin nhắn này sẽ phát sinh phí.",
-        action: "Gửi và chấp nhận phí",
-      }))
-    )
-      return;
+    if (!(await agreed(m.people, data?.accounts))) return;
     follow.current = true;
     stay.current = now.current.older;
     const id = crypto.randomUUID();
+    const { key, draft } = room;
+    if (typed) room.write({ text: "", file: undefined, people: undefined }, key);
+    const sent: Sent = { id, task, project, text: m.text, file: m.file, at: Date.now(), people: m.people, fresh: !task };
     if (local) {
+      let went = false;
       await room.act(async () => {
         const args = await localRun(m, now.current.plan, data, id);
         if (!args) return;
         const v = await room.call("run", { ...args, base: data.tasks.find((t) => t.id === task)?.version || 0 });
-        room.write({ text: "", file: undefined });
-        room.pick(v.task);
+        went = true;
+        room.land(project, v.task);
       });
+      if (typed && !went) room.unsend({ ...sent, text: draft.text });
       return;
     }
-    const key = room.key;
-    room.write({ text: "", file: undefined, people: undefined }, key);
     const say = data?.running?.canSay ? m.to || true : undefined;
-    void room.send(
-      { id, task: task || crypto.randomUUID(), project, text: m.text, file: m.file, at: Date.now(), people: m.people, fresh: !task },
-      (s) => deliver(s, say),
-    );
+    void room.send({ ...sent, task: task || crypto.randomUUID(), say }, deliver);
   }, []);
   const settings = useCallback((at: string) => now.current.go("#settings/" + at), []);
   const acts = useMemo<Acts>(() => {
@@ -221,13 +219,17 @@ export function Room({ room, me, go, memory }: Props) {
       forget: (id) => void forget(now.current.room, id),
       open: view,
       retry: async (e, f) => {
+        const { key } = now.current.room;
         let file: Outgoing["file"];
         const load = async () => {
           const { name, data } = await call("artifact", { ref: f!.id });
           const bytes = bytesOf(data);
           file = { name, text: textOf(bytes) || "", size: bytes.length };
         };
-        if (!f || (await act(load))) void post({ text: e.text, file, people: idsOf(e, now.current.roster) });
+        if (f && !(await act(load))) return;
+        // Loading took a moment, and the request belongs nowhere else.
+        if (key !== now.current.room.key) toast("Chưa gửi lại, vì bạn đã mở cuộc trò chuyện khác.", "warn");
+        else void post({ text: e.text, file, people: idsOf(e, now.current.roster) });
       },
       accounts: () => settings("accounts"),
       changes: (e, undone) => compare({ e, undone }),
@@ -259,9 +261,11 @@ export function Room({ room, me, go, memory }: Props) {
       ? "Đang chờ " + (thread.machine || "máy khác")
       : thread?.state === "review"
         ? "Kiểm tra lượt trước rồi mới gửi tiếp"
-        : running && !running.canSay && !running.approval
-          ? "Đợi lượt này xong"
-          : room.sent.some((m) => !m.problem)
+        : running && !running.canSay
+          ? running.approval
+            ? "Trả lời thẻ duyệt trước"
+            : "Đợi lượt này xong"
+          : room.sent.some((m) => !m.problem) || (data?.target === "local" && room.busy)
             ? sending
             : undefined;
   const address = (tag: string) => {
@@ -285,7 +289,12 @@ export function Room({ room, me, go, memory }: Props) {
     return () => void (current = false);
   }, [fresh, call]);
   const title = thread?.title || room.sent.at(-1)?.text.slice(0, 80) || "Cuộc trò chuyện mới";
-  useTabTitle(blank ? "Memory Hub" : title, !!running, !!data?.approval);
+  useTabTitle(
+    blank ? "Memory Hub" : title,
+    !!running,
+    !!data?.approval,
+    data?.rows.findLast((e) => e.type === "finish")?.state,
+  );
   const back = (
     <div className="outcomeActs">
       <Button size="s" disabled={room.busy} onClick={() => void act(() => call("stop"))}>
@@ -304,7 +313,8 @@ export function Room({ room, me, go, memory }: Props) {
       elsewhere={!!elsewhere}
       away={roster.find((p) => p.state === "login" && m.people.includes(p.id))?.name}
       connect={() => settings("accounts")}
-      again={(s) => void room.send(s, (x) => deliver(x))}
+      name={roster.find((p) => p.tag === m.say)}
+      again={(s) => void room.send(s, deliver)}
     />
   ));
   return (
@@ -507,7 +517,7 @@ export function Room({ room, me, go, memory }: Props) {
             <Composer
               {...{ room, roster, sticky }}
               data={data}
-              send={(m) => void post(m)}
+              send={(m) => void post(m, true)}
               stop={() => void act(() => call("stop"))}
               connect={cloud ? () => settings("accounts") : undefined}
               blocked={held}
@@ -567,17 +577,31 @@ export function Room({ room, me, go, memory }: Props) {
     </div>
   );
 }
+const costly = (people: string[], all: Account[] = []) => all.filter((p) => people.includes(p.id) && p.method === "api");
+// Money is spent only after a yes.
+async function agreed(people: string[], all?: Account[]) {
+  const paid = costly(people, all);
+  return (
+    !paid.length ||
+    ask({
+      title: "Dùng tài khoản tính phí?",
+      text: paid.map((p) => p.name).join(", ") + " tính phí theo lượt dùng. Tin nhắn này sẽ phát sinh phí.",
+      action: "Gửi và chấp nhận phí",
+    })
+  );
+}
 // A note leaves at once, and comes back as easily.
 async function forget({ act, call }: State, id: string) {
   const change = (remove: boolean) => act(() => call("note", { id, remove }));
   if (await change(true)) toast("Đã bỏ ghi nhớ", "good", { label: "Hoàn tác", run: () => void change(false) });
 }
 // The browser tab says what happened while the person was elsewhere.
-function useTabTitle(title: string, running: boolean, waits: boolean) {
+function useTabTitle(title: string, running: boolean, waits: boolean, end = "") {
   const [news, tell] = useState("");
   const before = useRef(running);
   useEffect(() => {
-    if (before.current && !running && document.hidden) tell("Đã xong");
+    if (before.current && !running && document.hidden)
+      tell(/failed|partial|unverified/.test(end) ? "Chưa xong" : /cancelled|declined/.test(end) ? "" : "Đã xong");
     before.current = running;
   }, [running]);
   useEffect(() => {
@@ -605,6 +629,7 @@ function Pending({
   room,
   elsewhere,
   away,
+  name,
   connect,
   again,
 }: {
@@ -613,13 +638,16 @@ function Pending({
   elsewhere: boolean;
   // Who it is for, when that one has to sign in first. Sending again changes nothing then.
   away?: string;
+  // The only one it is for.
+  name?: Account;
   connect: () => void;
   again: (m: Sent) => void;
 }) {
   const [backing, back] = useState(false);
   const problem = !backing && m.problem;
   function edit() {
-    room.unsend(m);
+    // The name left the text when it was sent.
+    room.unsend(name ? { ...m, text: "@" + written(name) + " " + m.text } : m);
     box()?.focus();
   }
   async function takeBack() {

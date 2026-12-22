@@ -432,4 +432,70 @@ async function models({ world, enter }) {
   assert.equal(await button("Gửi").count(), 1);
 }
 
-await stories({ code, google, secrets, helper, manage, again, models });
+// ---- The part that runs the AIs is away for a moment, or the owner is.
+async function gaps({ world, enter }) {
+  const w = await world({ profiles: [account("Mây ☁️")], answer }), handle = w.engine.handle.bind(w.engine), key = "sk-ant-invented-" + "0".repeat(20);
+  programs(w);
+  let away = 0, asked = 0;
+  w.engine.handle = async (actor, a) => {
+    if (a.op !== "info" || a.rosterOnly || !away) return handle(actor, a);
+    asked++;
+    away--;
+    throw Error("Máy chủ AI chưa trả lời.");
+  };
+  const t = await enter(w), { p, button, label } = t;
+  await settings(t);
+  // One missed answer takes neither the code nor the dialog away.
+  await button("Kết nối tài khoản").click();
+  await pick(t, /^Codex/);
+  await p.getByText("KX4P-9TQZ1").waitFor();
+  away = 1;
+  await until(() => asked, "the page asks while somebody signs in");
+  await p.getByText("Mất kết nối VPS. Hub đang thử lại.").waitFor({ state: "attached" });
+  assert.equal(await p.getByText("KX4P-9TQZ1").count(), 1);
+  await p.getByText("Mất kết nối VPS. Hub đang thử lại.").waitFor({ state: "detached" });
+  assert.equal(await p.getByText("KX4P-9TQZ1").count(), 1);
+  await p.keyboard.press("Escape");
+  await until(() => names(w).length === 1, "the unfinished account is gone");
+
+  // Closed while the key is still being checked: no account that costs money stays.
+  const check = Promise.withResolvers();
+  let checks = 0;
+  w.engine.checkKey = async () => (checks++, check.promise);
+  await button("Kết nối tài khoản").click();
+  await pick(t, /^Claude Code/);
+  await label("Khóa API").fill(key);
+  await button("Kết nối").click();
+  await until(() => checks, "the key is being checked");
+  await t.dialog.last().getByRole("button", { name: "Đóng" }).click();
+  await label("Khóa API").waitFor({ state: "detached" });
+  check.resolve();
+  await until(() => t.sent.some((x) => x.action === "drop" && x.op === "hybrid" && t.sent.findLastIndex((y) => y.action === "add") < t.sent.indexOf(x)), "it is taken away again");
+  await until(() => names(w).length === 1, "nothing is left of it");
+
+  // A folder that does not open keeps nothing else back.
+  await p.evaluate(() => (location.hash = "#settings/files"));
+  const box = p.locator(".fileBox");
+  await box.waitFor();
+  await box.evaluate((el) => {
+    const refuse = (_ok, bad) => bad(new DOMException("no", "NotReadableError"));
+    const dir = (name, kids) => ({ isDirectory: true, name, createReader: () => ({ readEntries: kids ? (ok) => ok(kids.splice(0)) : refuse }) });
+    const file = (name, open) => ({ isFile: true, name, file: open ? (ok) => ok(new File(["x"], name)) : refuse });
+    const e = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "dataTransfer", { value: { types: ["Files"], files: [], items: [{ webkitGetAsEntry: () => dir("shop", [file("a.md", true), file("b.md"), dir("rieng")]) }] } });
+    el.dispatchEvent(e);
+  });
+  const list = t.dialog.last();
+  for (const text of ["a.md", "Máy không mở được tệp này", "Máy không mở được thư mục này"]) await list.getByText(text, { exact: true }).first().waitFor();
+  await p.keyboard.press("Escape");
+
+  // Away from the start: the page of the server says which part is missing.
+  away = Infinity;
+  await p.evaluate(() => (location.hash = "#settings/server"));
+  await p.reload();
+  await p.getByText("Phần chạy AI chưa trả lời. Hub tự thử lại sau vài giây.").waitFor();
+  away = 0;
+  await p.getByText("Phần chạy AI chưa trả lời. Hub tự thử lại sau vài giây.").waitFor({ state: "detached", timeout: 15000 });
+}
+
+await stories({ code, google, secrets, helper, manage, again, models, gaps });

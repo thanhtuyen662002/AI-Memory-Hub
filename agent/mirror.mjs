@@ -199,7 +199,7 @@ export class Mirror {
               ? "error"
               : live.wait || this.paused(project)
                 ? "wait"
-                : this.moving.has(k) || !this.live.has(k) || !c.last
+                : this.moving.has(k) || !this.live.has(k) || !c.last || live.later // A file is too young to be read.
                   ? "busy"
                   : "ok",
       count: Object.keys(c.files).length,

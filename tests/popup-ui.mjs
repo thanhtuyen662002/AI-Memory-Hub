@@ -119,8 +119,10 @@ try {
   assert.equal(await w.page.evaluate(() => window.store["watch-openai"].project), "Website bán hàng");
   await w.close();
   // One conversation only. The page itself knows about it.
-  w = await open({ url: chat, hub, live: { enable: true, auto: false, alias: "Riêng" } });
+  w = await open({ url: chat, hub, live: { enable: true, auto: false, alias: "Riêng", project: "Dự án cũ" } });
   await w.says("Đang lưu cuộc trò chuyện này vào dự án Website bán hàng, tên Riêng.");
+  // It goes on into the project of today, or the Hub would refuse every message.
+  assert.deepEqual(await w.page.evaluate(() => window.log), [["page", { enable: true, auto: false, alias: "Riêng", project: "Website bán hàng" }]]);
   await w.close();
   // The browser's own question was answered with no: nothing is stored.
   w = await open({ url: chat, hub, allow: false });

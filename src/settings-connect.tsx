@@ -71,6 +71,9 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     return vps.ask("drop", { id }).then(vps.load, () => {});
   };
 
+  // It was made after the person had closed this or chosen another way.
+  const unwanted = (id: string) => void vps.ask("drop", { id }).then(vps.load, () => {});
+
   // Another AI or another way. What was started and not finished goes away,
   // except the account that signs in once more.
   async function to(agent: string, way: Way, old?: Profile, again = old?.id) {
@@ -92,7 +95,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     await attempt(async () => {
       if (again) return (await vps.ask("retry", { id: again })).id;
       const made = await vps.ask("add", { name: freeName(agent, profiles), agent, method: "device" });
-      if (mine !== turn.current) return void vps.ask("drop", { id: made.id }).catch(() => {});
+      if (mine !== turn.current) return unwanted(made.id);
       fresh.current = made.id;
       return made.id;
     });
@@ -145,7 +148,9 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     const key = secret.trim();
     if (!key) return fail("Dán khóa API vào ô bên trên.");
     void attempt(async () => {
-      const made = await vps.ask("add", { name: freeName(agent, profiles), agent, method: "api", key });
+      const mine = turn.current,
+        made = await vps.ask("add", { name: freeName(agent, profiles), agent, method: "api", key });
+      if (mine !== turn.current) return unwanted(made.id);
       fresh.current = made.id;
       return made.id;
     });
@@ -155,13 +160,14 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     if (!token) return fail("Dán token vào ô bên trên.");
     if (!agreed) return fail("Đánh dấu ô đồng ý để tiếp tục.");
     void attempt(async () => {
-      const made = await remote("codexToken", {
-        id: old?.id,
-        name: old ? undefined : freeName(agent, profiles),
-        token,
-        consent: true,
-      });
-      if (!old) return made.id;
+      const mine = turn.current,
+        made = await remote("codexToken", {
+          id: old?.id,
+          name: old ? undefined : freeName(agent, profiles),
+          token,
+          consent: true,
+        });
+      if (!old) return mine === turn.current ? made.id : unwanted(made.id);
       toast("Đã thay token. Hãy thu hồi token cũ trên ChatGPT.");
       void vps.load();
       close();

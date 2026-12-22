@@ -119,9 +119,10 @@ export function Live({
   };
   return (
     <div className="live">
-      <p className="stage" role="status">
+      <p className="stage">
         <Spinner />
-        <b>{running.stage || (running.step ? running.step + "…" : "Đang làm…")}</b>
+        {/* Without the clock, which would be read out every second. */}
+        <b role="status">{running.stage || (running.step ? running.step + "…" : "Đang làm…")}</b>
         <Elapsed since={running.since} />
         {team && left < 3 && <span className="turns">{left > 0 ? "Còn " + left + " lượt AI" : "Lượt AI cuối"}</span>}
       </p>
@@ -255,7 +256,7 @@ export function Approve({
         )}
       </div>
       <footer>
-        <span className="faint">Muốn khác đi thì nhắn ở ô bên dưới, kế hoạch này sẽ được thay.</span>
+        <span className="faint">{a.kind === "machine" ? "Muốn khác đi thì bấm Không làm rồi nhắn lại." : "Muốn khác đi thì nhắn ở ô bên dưới, kế hoạch này sẽ được thay."}</span>
         <Button disabled={busy} onClick={decline}>
           Không làm
         </Button>

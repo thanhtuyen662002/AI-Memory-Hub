@@ -53,7 +53,7 @@ test("unsuitable files are named with the reason and never stop the others", asy
   const file = (path, data = "x") => ({ path, file: new Blob([data]) });
   const picks = [
     file("src/a.js", "\uFEFFlet a = 1;\n"), file("SRC/A.js"), file("src/latin.txt", new Uint8Array([0xe9, 0x20, 0xff])), file("big.txt", "a".repeat(400001)),
-    file("node_modules/x/a.js"), file("node_modules/x/b.js"), { path: "vendor/a.txt" }, file("logo.png"), { path: "gone.md", file: { size: 1, arrayBuffer: async () => { throw Error("gone"); } } }, file("khóa.md", '{"api_key": "9f8e7d6c5b4a39281706"}'),
+    file("node_modules/x/a.js"), file("node_modules/x/b.js"), { path: "vendor/a.txt" }, { path: "src/khoa/", closed: true }, { path: "src/mat.txt" }, file("logo.png"), { path: "gone.md", file: { size: 1, arrayBuffer: async () => { throw Error("gone"); } } }, file("khóa.md", '{"api_key": "9f8e7d6c5b4a39281706"}'),
   ];
   const { files, left } = await sort(picks);
   assert.deepEqual(files.map((f) => f.path), ["src/a.js", "khóa.md"]);
@@ -63,6 +63,8 @@ test("unsuitable files are named with the reason and never stop the others", asy
     { path: "SRC/A.js", why: "Trùng tên với tệp khác, chỉ khác chữ hoa" },
     { path: "src/latin.txt", why: "Không phải văn bản UTF-8" },
     { path: "big.txt", why: "Lớn hơn 400 KB" },
+    { path: "src/khoa/", why: "Máy không mở được thư mục này" },
+    { path: "src/mat.txt", why: "Máy không mở được tệp này" },
     { path: "gone.md", why: "Máy không mở được tệp này" },
     { path: "logo.png", why: "Không phải tệp mã hoặc văn bản" },
     { path: "node_modules/", why: "Thư mục tạo tự động" },

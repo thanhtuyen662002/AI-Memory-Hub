@@ -38,6 +38,7 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
         <Lost />
       ) : (
         <>
+          {error && <Notice tone="warn">{error}</Notice>}
           <Place key={room.project + "/place"} data={data} room={room} vps={vps} />
           <Stored key={room.project} data={data} room={room} vps={vps} go={go} />
         </>
@@ -206,7 +207,7 @@ function Place({ data, room, vps }: { data: Vps; room: Room; vps: VpsState }) {
 
 function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState; go: (at: string) => void }) {
   const { files, withheld = [] } = data;
-  const { busy, error, act } = useAct(vps);
+  const { busy, error, fail, act } = useAct(vps);
   const [text, search] = useState(""),
     [chosen, set] = useState<Set<string>>(new Set()),
     [picks, pick] = useState<Pick[]>(),
@@ -257,7 +258,10 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
   const drop = (e: DragEvent) => {
     e.preventDefault();
     hover(false);
-    void dropped(e).then((x) => x.length && pick(x));
+    dropped(e).then(
+      (x) => x.length && pick(x),
+      () => fail("Máy không mở được thư mục này."),
+    );
   };
   const shown = text.trim() ? files.filter((f) => finds(f.path, text)) : files;
   // A PC brings the files here by itself. On a PC, only its own folder counts.
@@ -272,7 +276,7 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
             ? files.length +
               " tệp, " +
               weight(files.reduce((n, f) => n + f.bytes, 0)) +
-              (hosted ? ". AI đọc các tệp này và chỉ sửa khi bạn duyệt." : ". Trên máy này, chúng nằm trong thư mục đồng bộ.")
+              (hosted ? ". AI đọc các tệp này và chỉ sửa khi bạn duyệt." : synced ? ". Trên máy này, chúng nằm trong thư mục đồng bộ." : ".")
             : undefined
         }
         action={
