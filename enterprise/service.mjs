@@ -13,6 +13,7 @@ import { TOTP, Secret } from "otpauth";
 import { seal, open } from "../agent/log.mjs";
 
 const day = 86400000,
+  remembered = 30 * day,
   token = () => randomBytes(32).toString("hex");
 export const digest = (s) => createHash("sha256").update(s).digest("hex");
 const emailOf = (v) => (typeof v === "string" ? v.trim().toLowerCase() : "");
@@ -55,6 +56,7 @@ export function createPortal(dir, key, workspace) {
  CREATE TABLE IF NOT EXISTS users(email TEXT PRIMARY KEY,role TEXT,team TEXT,blocked INTEGER DEFAULT 0,
  ticket TEXT UNIQUE,expiry INTEGER,salt TEXT,proof BLOB,wrapped TEXT,pub TEXT,otp TEXT,counter INTEGER DEFAULT -1,rescue TEXT);
  CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,digest TEXT UNIQUE,email TEXT,created INTEGER,seen INTEGER,device TEXT);
+ CREATE TABLE IF NOT EXISTS remembered(id TEXT PRIMARY KEY,until INTEGER,device TEXT);
  CREATE TABLE IF NOT EXISTS records(seq INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT,id TEXT,rev INTEGER,body TEXT,at INTEGER,UNIQUE(email,id));
  CREATE INDEX IF NOT EXISTS by_user ON records(email,seq);
  CREATE TABLE IF NOT EXISTS shares(id TEXT PRIMARY KEY,sender TEXT,recipient TEXT,team TEXT,pub TEXT,body TEXT,at INTEGER);
@@ -206,15 +208,20 @@ export function createPortal(dir, key, workspace) {
       ctx.sid || "",
     );
     const u = s && user(s.email);
-    const now = Date.now();
+    const now = Date.now(),
+      kept = s && get("SELECT * FROM remembered WHERE id=?", s.id);
     check(
-      u && !u.blocked && s.created > now - day / 2 && s.seen > now - 1800000,
+      u &&
+        !u.blocked &&
+        (kept
+          ? kept.until > now
+          : s.created > now - day / 2 && s.seen > now - 1800000),
       401,
       "Phiên đã hết hạn. Hãy đăng nhập lại.",
     );
     if (now - s.seen > 30000)
       run("UPDATE sessions SET seen=? WHERE id=?", now, s.id);
-    return { u, s };
+    return { u, s, kept };
   }
   function otpCheck(u, code) {
     const totp = new TOTP({
@@ -320,8 +327,9 @@ export function createPortal(dir, key, workspace) {
       const sid = randomUUID(),
         now = Date.now();
       run("DELETE FROM limits WHERE id=?", "email:" + digest(email));
+      run("DELETE FROM remembered WHERE until<?", now);
       run(
-        "DELETE FROM sessions WHERE created<? OR seen<? OR digest=?",
+        "DELETE FROM sessions WHERE ((created<? OR seen<?) AND id NOT IN (SELECT id FROM remembered)) OR digest=?",
         now - day / 2,
         now - 1800000,
         digest(ctx.cookie || ""),
@@ -340,9 +348,21 @@ export function createPortal(dir, key, workspace) {
         email,
         email,
       );
-      audit(email, "Đăng nhập");
+      const device =
+        a.remember === true ? randomBytes(32).toString("base64") : undefined;
+      if (device)
+        run(
+          "INSERT INTO remembered VALUES(?,?,?)",
+          sid,
+          now + remembered,
+          seal(key, { id: sid, kind: "device" }, device),
+        );
+      // Signing out, revoking and changing the password only delete sessions.
+      run("DELETE FROM remembered WHERE id NOT IN (SELECT id FROM sessions)");
+      audit(email, device ? "Đăng nhập và ghi nhớ máy" : "Đăng nhập");
 
       return {
+        device,
         sid,
         email,
         role: u.role,
@@ -352,7 +372,8 @@ export function createPortal(dir, key, workspace) {
         mfa: !!u.otp,
       };
     });
-    if (result.sid) ctx.setCookie(cookie);
+    if (result.sid)
+      ctx.setCookie(cookie, result.device ? remembered / 1000 : undefined);
     return result;
   }
   async function act(a, ctx) {
@@ -370,9 +391,23 @@ export function createPortal(dir, key, workspace) {
       }
       return auth(a, ctx);
     }
-    const { u, s } = session(ctx),
+    const { u, s, kept } = session(ctx),
       email = u.email;
     limit("requests:" + s.id, 200, 60000);
+    if (a.op === "resume") {
+      check(kept, 401, "Phiên đã hết hạn. Hãy đăng nhập lại.");
+      return {
+        sid: s.id,
+        email,
+        role: u.role,
+        team: u.team,
+        wrapped: u.wrapped,
+        pub: u.pub,
+        salt: u.salt,
+        mfa: !!u.otp,
+        device: open(key, { id: s.id, kind: "device", blob: kept.device }),
+      };
+    }
     if (a.op === "hub" && hub) {
       try {
         if (a.data?.op === "codexToken") {
@@ -506,8 +541,9 @@ export function createPortal(dir, key, workspace) {
     if (a.op === "sessions")
       return {
         items: all(
-          "SELECT id,device,created,seen FROM sessions WHERE email=? AND seen>? AND created>? ORDER BY seen DESC",
+          "SELECT s.id,s.device,s.created,s.seen,r.until FROM sessions s LEFT JOIN remembered r ON r.id=s.id WHERE s.email=? AND (r.until>? OR (r.id IS NULL AND s.seen>? AND s.created>?)) ORDER BY s.seen DESC",
           email,
+          Date.now(),
           Date.now() - 1800000,
           Date.now() - day / 2,
         ),

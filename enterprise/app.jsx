@@ -14,6 +14,8 @@ import {
   seal,
   read,
   changePassword,
+  keepOnDevice,
+  openOnDevice,
 } from "./crypto.mjs";
 import { App } from "../src/main";
 import { connectRoom } from "../src/transport";
@@ -35,6 +37,34 @@ const date = (n) =>
 const id = () => crypto.randomUUID();
 let session = null,
   dirty = false;
+// Only a sealed copy lives here. The server holds the key that opens it.
+const slot = "finora-device";
+function remembered() {
+  try {
+    const v = JSON.parse(localStorage.getItem(slot));
+    return v?.sid && v.email && v.body ? v : null;
+  } catch {
+    return null;
+  }
+}
+function forget(sid) {
+  // Another tab may have signed in again. Leave its newer copy alone.
+  try {
+    if (remembered()?.sid === sid) localStorage.removeItem(slot);
+  } catch {}
+}
+function enter(me) {
+  session = me;
+  connectRoom(
+    (op, args) =>
+      ["windowsPackage", "codexInstaller"].includes(op)
+        ? api(op, {}, me.sid)
+        : api("hub", { data: { ...args, op } }, me.sid),
+    me.remember,
+  );
+  invitation = null;
+  root.render(<Workspace me={me} />);
+}
 const offline = "Chưa kết nối được máy chủ. Hãy kiểm tra mạng và thử lại.";
 async function api(op, args = {}, sid = session?.sid) {
   const r = await fetch("/v1", {
@@ -58,6 +88,7 @@ async function api(op, args = {}, sid = session?.sid) {
   return v;
 }
 function exit(text = "") {
+  if (session) forget(session.sid);
   connectRoom();
   history.replaceState(null, "", "/");
   session = null;
@@ -72,7 +103,7 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 window.addEventListener("pagehide", () => {
-  if (session) exit();
+  if (session && !session.remember) exit();
 });
 function Brand() {
   return (
@@ -82,12 +113,69 @@ function Brand() {
     </div>
   );
 }
+// Reopen a remembered device. Keep trying while the server restarts.
+function Resume({ saved }) {
+  const [text, say] = state("");
+  effect(() => {
+    let timer,
+      ended = false;
+    const attempt = async () => {
+      let v;
+      try {
+        v = await api("resume", {}, saved.sid);
+      } catch (e) {
+        if (ended) return;
+        if (e.status === 401 || e.status === 403) {
+          forget(saved.sid);
+          return root.render(<Login key={id()} initial={e.message} />);
+        }
+        say(offline.split(".")[0] + ". Đang thử lại…");
+        timer = setTimeout(attempt, 3000);
+        return;
+      }
+      if (ended) return;
+      try {
+        const keys = await openOnDevice(saved.body, v);
+        if (!ended) enter({ ...v, ...keys, remember: true });
+      } catch {
+        forget(saved.sid);
+        if (!ended)
+          root.render(
+            <Login key={id()} initial="Không mở được kho đã ghi nhớ. Hãy đăng nhập lại." />,
+          );
+      }
+    };
+    void attempt();
+    return () => {
+      ended = true;
+      clearTimeout(timer);
+    };
+  }, []);
+  return (
+    <div className="finora authPage">
+      <main className="authResume">
+        <Brand />
+        <p role="status">{text || "Đang mở kho…"}</p>
+        {text && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => root.render(<Login key={id()} />)}
+          >
+            Đăng nhập bằng mật khẩu
+          </button>
+        )}
+      </main>
+    </div>
+  );
+}
 function Login({ initial }) {
   const [email, setEmail] = state(""),
     [error, fail] = state(initial),
     [busy, wait] = state(false),
     [info, set] = state(),
     [otp, second] = state(false),
+    [remember, keep] = state(false),
     [visible, show] = state(false);
   const activate = !!invitation;
   effect(() => {
@@ -115,6 +203,7 @@ function Login({ initial }) {
         email: name,
         proof,
         code: data.get("code")?.trim(),
+        remember,
         ...(activate
           ? { ticket: invitation, ...(await createVault(wrap, name)) }
           : {}),
@@ -127,14 +216,20 @@ function Login({ initial }) {
         await api("logout", {}, result.sid);
         throw Error("Không mở được khóa kho. Hãy liên hệ quản trị viên.");
       });
-      session = { ...result, ...keys, salt };
-      connectRoom((op, args) =>
-        ["windowsPackage","codexInstaller"].includes(op)
-          ? api(op, {}, result.sid)
-          : api("hub", { data: { ...args, op } }, result.sid),
-      );
-      invitation = null;
-      root.render(<Workspace me={session} />);
+      const { device, ...user } = result;
+      let kept = false;
+      try {
+        localStorage.removeItem(slot);
+        if (device) {
+          const body = await keepOnDevice(wrap, result);
+          localStorage.setItem(
+            slot,
+            JSON.stringify({ sid: user.sid, email: user.email, body }),
+          );
+          kept = true;
+        }
+      } catch {} // Storage may be blocked. The session still works until reload.
+      enter({ ...user, ...keys, salt, remember: kept });
     } catch (e) {
       fail(e.message);
     } finally {
@@ -237,6 +332,17 @@ function Login({ initial }) {
                 />
               </label>
             )}
+            <label className="authRemember">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => keep(e.target.checked)}
+              />
+              <span>
+                Ghi nhớ đăng nhập trên máy này
+                <small>30 ngày. Không chọn trên máy dùng chung.</small>
+              </span>
+            </label>
             {error && <p role="alert">{error}</p>}
             <button
               className="primary wide"
@@ -378,7 +484,7 @@ function Workspace({ me }) {
     const touch = () => (last.current = Date.now());
     const disconnected = () => setStatus("Mất kết nối · Đang thử lại");
     const timer = setInterval(() => {
-      if (Date.now() - last.current >= 1800000) {
+      if (!me.remember && Date.now() - last.current >= 1800000) {
         api("logout").catch(() => {});
         exit("Đã tự khóa sau 30 phút không hoạt động.");
       } else if (!document.hidden) check();
@@ -960,14 +1066,18 @@ function Security({ me, mfa, enabled, action, busy }) {
       <section className="panel">
         <h2>Phiên đăng nhập</h2>
         <p>
-          Kho tự khóa sau 30 phút không thao tác hoặc khi tải lại trang. Mỗi
-          phiên có hiệu lực tối đa 12 giờ.
+          Máy được ghi nhớ giữ đăng nhập 30 ngày. Trên máy khác, kho tự khóa sau
+          30 phút không thao tác hoặc khi tải lại trang, tối đa 12 giờ. Nếu mất
+          máy, chọn Thu hồi để kho đã ghi nhớ trên máy đó không mở được nữa.
         </p>
         {devices.map((d) => (
           <div className="line" key={d.id}>
             <div>
               {sessionLabel(d.device)}
-              <div>Hoạt động lúc {date(d.seen)}</div>
+              <div>
+                Hoạt động lúc {date(d.seen)}
+                {d.until ? " · Ghi nhớ đến " + date(d.until) : ""}
+              </div>
             </div>
             {d.id === me.sid ? (
               <strong>Máy này</strong>
@@ -1134,4 +1244,5 @@ function Admin({ me, action, busy, fail }) {
   );
 }
 const root = createRoot(document.getElementById("root"));
-root.render(<Login />);
+const saved = !invitation && remembered();
+root.render(saved ? <Resume saved={saved} /> : <Login />);

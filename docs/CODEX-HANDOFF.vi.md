@@ -52,6 +52,11 @@ Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và
 - Quyền chạy của một cuộc trò chuyện được xếp theo số thứ tự trên máy chủ thay cho đồng hồ từng máy. Trước đó, một máy chạy nhanh 5 phút có thể làm hội thoại bị khóa mà không đối soát được.
 - Mất mạng tới 90 giây khi VPS đang chạy không còn làm hỏng lượt. Hub không gửi lại lệnh bắt đầu. Nếu bấm Dừng ngay sau khi VPS đã lưu, Hub báo đúng là đã lưu.
 
+## Ghi nhớ đăng nhập (22/12/2026)
+
+- Người dùng tự chọn khi đăng nhập. Phiên ghi nhớ kéo dài 30 ngày và lưu ở bảng riêng `remembered`, không đổi bảng `sessions` để bản web cũ vẫn chạy được nếu phải quay lui.
+- Trình duyệt giữ khóa kho đã mã hóa trong `localStorage`, máy chủ giữ chìa mở. Không lưu mật khẩu, không gửi bản khóa đã mã hóa đó lên máy chủ. Bài thử ở `tests/remember-ui.mjs` và `tests/enterprise.test.mjs`.
+
 ## Làm việc nhóm đã triển khai
 
 1. Trên web chọn Oracle VPS, mở **Làm việc nhóm**, chọn 2–4 tài khoản khác nhau. Người đầu tiên là trưởng nhóm. Hoặc nhập tên qua gợi ý `@` rồi chọn chế độ nhóm. Mặc định chỉ thảo luận.

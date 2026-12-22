@@ -5,8 +5,15 @@ let invoke: RPC = async () => {
   throw Error("LOCKED");
 };
 let project = "";
-export function connectRoom(call?: RPC) {
+// A remembered device returns to the same project after a reload.
+let keep = false;
+export function connectRoom(call?: RPC, remember = false) {
+  keep = remember;
   project = "";
+  try {
+    if (keep) project = sessionStorage.getItem("finora-project") || "";
+    else if (hosted) sessionStorage.removeItem("finora-project");
+  } catch {} // The browser may block storage.
   invoke =
     call ||
     (async () => {
@@ -17,6 +24,9 @@ export const remote: RPC = (op, args) => invoke(op, args);
 export const currentProject = () =>
   hosted ? project : localStorage.getItem("project");
 export function rememberProject(value: string) {
-  if (hosted) project = value;
-  else localStorage.setItem("project", value);
+  if (!hosted) return localStorage.setItem("project", value);
+  project = value;
+  try {
+    if (keep) sessionStorage.setItem("finora-project", value);
+  } catch {}
 }

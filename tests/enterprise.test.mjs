@@ -21,6 +21,8 @@ import {
   seal,
   read,
   changePassword,
+  keepOnDevice,
+  openOnDevice,
 } from "../enterprise/crypto.mjs";
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "web-test-")),
@@ -30,8 +32,9 @@ function fixture(t) {
   db.bootstrap(email, digest(ticket));
   const ctx = {
     ip: "127.0.0.1",
-    setCookie(v) {
+    setCookie(v, seconds) {
       this.cookie = v;
+      this.seconds = seconds;
     },
   };
   t.after(() => {
@@ -127,6 +130,62 @@ test("invitation activated once, MFA replay, roles, encrypted versions, isolatio
   );
   for (const s of [text, secret, rescue, proof, ticket])
     assert.equal(backup.includes(s), false);
+});
+test("a remembered device reopens for 30 days and ends with sign-out, revocation or a new password", async (t) => {
+  const { ctx, db, dir, email, ticket, act } = fixture(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const day = 86400000,
+    password = "test-only password";
+  const { salt } = await act("invitation", { ticket });
+  const { proof, wrap } = await derive(password, salt, email);
+  const first = await act("activate", { ticket, email, proof, ...(await createVault(wrap, email)) });
+  ctx.sid = first.sid;
+  assert.equal(first.device, undefined);
+  assert.equal(ctx.seconds, undefined);
+  await assert.rejects(act("resume"), { status: 401 });
+  const login = async (remember = true) => {
+    const c = { ip: "127.0.0.1", setCookie: ctx.setCookie };
+    const user = await db.act({ op: "login", email, proof, remember }, c);
+    c.sid = user.sid;
+    return { c, user, act: (op, a) => db.act({ op, ...a }, c) };
+  };
+  const pc = await login(),
+    laptop = await login();
+  assert.equal(pc.c.seconds, 30 * 86400);
+  const body = await keepOnDevice(wrap, pc.user);
+  const note = await seal((await unlock(wrap, pc.user)).vault, ["x"], "ghi chú");
+  // Another device's key, and the database alone, cannot open the saved copy.
+  await assert.rejects(openOnDevice(body, { ...pc.user, device: laptop.user.device }));
+  await db.snapshot();
+  const file = readFileSync(join(dir, readdirSync(dir).find((x) => x.endsWith(".sqlite"))));
+  assert(!file.includes(pc.user.device) && !file.includes(body));
+  // Idle for days, well past the usual 30 minutes and 12 hours.
+  t.mock.timers.tick(20 * day);
+  await assert.rejects(act("sessions"), { status: 401 });
+  const again = await pc.act("resume");
+  const { vault } = await openOnDevice(body, again);
+  assert.equal(await read(vault, ["x"], note), "ghi chú");
+  // Sensitive actions still need a recent sign-in.
+  await assert.rejects(pc.act("setup"), { status: 403 });
+  // A plain sign-in elsewhere clears old sessions but not remembered ones.
+  const plain = await login(false);
+  const { items } = await pc.act("sessions");
+  assert.deepEqual(items.map((x) => !!x.until).sort(), [false, true, true]);
+  assert(!JSON.stringify(items).includes(again.device));
+  // The cookie alone or the session id alone opens nothing.
+  await assert.rejects(db.act({ op: "resume" }, { ...pc.c, sid: laptop.c.sid }), { status: 401 });
+  await assert.rejects(db.act({ op: "resume" }, { ...pc.c, cookie: "" }), { status: 401 });
+  await pc.act("revoke", { id: laptop.c.sid });
+  await assert.rejects(laptop.act("resume"), { status: 401 });
+  await plain.act("logout");
+  t.mock.timers.tick(10 * day + 1000);
+  await assert.rejects(pc.act("resume"), { status: 401 });
+  const next = await login(),
+    other = await login();
+  await next.act("logout");
+  await assert.rejects(next.act("resume"), { status: 401 });
+  await other.act("password", await changePassword(password, "new test only password", other.user, salt));
+  await assert.rejects(other.act("resume"), { status: 401 });
 });
 test("public boundary requires exact host, origin and JSON and excludes Windows APIs", async (t) => {
   const { db, dir } = fixture(t);

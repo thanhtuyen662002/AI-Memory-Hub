@@ -1,5 +1,10 @@
 # Kết quả kiểm tra bản Windows và Oracle
 
+## Ghi nhớ đăng nhập · 22/12/2026
+
+- Bài máy chủ: mở lại sau 20 ngày không dùng, hết hạn sau 30 ngày, thiếu cookie hoặc thiếu mã phiên đều bị từ chối, chìa của máy khác không mở được, bản sao lưu cơ sở dữ liệu không chứa chìa dạng rõ. Đăng xuất, thu hồi và đổi mật khẩu đều xóa ghi nhớ.
+- Bài Edge: tải lại, mở thẻ mới, giữ đúng dự án, thay máy chủ bằng tiến trình mới, chờ khi máy chủ khởi động lại, thu hồi từ máy khác, đăng xuất không để lại dữ liệu, axe và hai chiều rộng.
+
 ## Kiểm tra trên PC và đồng bộ hai chiều · 22/12/2026
 
 Chạy trong bản sao tách riêng với dữ liệu mẫu. Không đụng hồ sơ Hub đang có trên PC. Trên VPS chỉ đọc trạng thái dịch vụ.

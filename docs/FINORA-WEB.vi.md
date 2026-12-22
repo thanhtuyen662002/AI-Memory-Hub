@@ -10,7 +10,8 @@
 6. Nhấn ảnh đại diện góc trên bên phải. Vào **Kho cá nhân → Ghi chú mới**, nhập dự án, tiêu đề và nội dung. Chọn **Lưu ghi chú** trước khi chuyển trang. Bản nháp chưa lưu có thể mất khi đóng hoặc hết phiên. Khi mất mạng, giữ trang mở và lưu lại sau khi có mạng. Các máy mở kho kiểm tra dữ liệu mới khoảng 6 giây một lần. Nếu sửa trùng phiên bản, chọn **Lưu bản sao** để đối chiếu.
 7. Để chia sẻ, chọn người nhận cùng nhóm trên ghi chú đã lưu rồi **Gửi bản sao**. Người nhận vào **Nhóm → Sao chép vào kho**, kiểm tra và lưu. Bản sao độc lập, không tự cập nhật theo bản gốc. Việc khóa tài khoản không thu hồi được nội dung người nhận đã sao chép.
 8. **Bảo mật** cho phép xem và thu hồi phiên khác, đổi mật khẩu hoặc bật xác minh hai bước qua ứng dụng TOTP. Sau khi quét QR và nhập mã, lưu mã khôi phục ngoại tuyến. Mã này dùng một lần cùng mật khẩu để tắt TOTP khi mất điện thoại. Đổi mật khẩu sẽ đăng xuất toàn bộ thiết bị. Hiện chưa hỗ trợ mở kho nếu quên mật khẩu.
-9. Khi rời máy, bấm **Đăng xuất**. Không dùng chung hồ sơ trình duyệt. Phiên hết hạn tối đa sau 12 giờ. Trang tự khóa sau khoảng 30 phút không tương tác.
+9. Khi rời máy, bấm **Đăng xuất**. Không dùng chung hồ sơ trình duyệt. Nếu không chọn ghi nhớ, phiên hết hạn tối đa sau 12 giờ, trang tự khóa sau khoảng 30 phút không tương tác và cần đăng nhập lại khi tải lại trang.
+10. Trên máy riêng, chọn **Ghi nhớ đăng nhập trên máy này** khi đăng nhập. Máy giữ đăng nhập 30 ngày, kể cả khi tải lại trang, mở thẻ mới hoặc sau khi Hub cập nhật. Không chọn trên máy dùng chung. Nếu mất máy, vào **Bảo mật → Phiên đăng nhập → Thu hồi**. Đổi mật khẩu sẽ xóa ghi nhớ trên mọi máy. Một số thao tác nhạy cảm như ghép Windows vẫn cần đăng nhập lại trong 15 phút gần nhất.
 
 ## Tùy chọn chạy trên Windows
 
@@ -32,7 +33,7 @@ Bật xác minh hai bước trong **Bảo mật** trước khi vào **Thành vi�
 
 Dịch vụ web dùng SQLite riêng. Mỗi người có kho ghi chú riêng, giới hạn 64 MiB bản mã. Dịch vụ web điều phối tác vụ đa Agent. Nhật ký làm việc và tệp dự án được mã hóa khi lưu, VPS có thể giải mã để xử lý. Hồ sơ nhà cung cấp tách theo người dùng. Đăng nhập Finora không tự đăng nhập nhà cung cấp. Không tự nhập lịch sử hoặc phiên riêng từ Hub Windows cũ. Cần chọn rõ dữ liệu muốn nhập qua giao diện.
 
-Mật khẩu được xử lý tại trình duyệt bằng PBKDF2 và HKDF. Máy chủ xác minh bằng scrypt trên giá trị đăng nhập riêng. Trình duyệt mã hóa khóa kho, khóa chia sẻ và từng ghi chú bằng AES-GCM. Bản chia sẻ dùng ECDH P-256. Máy chủ vẫn thấy email, nhóm, trạng thái, thiết bị, người gửi, người nhận, thời gian, kích thước và phiên bản. Máy chủ cung cấp mã JavaScript và danh bạ khóa công khai, nên phải bảo vệ máy chủ, DNS và quy trình phát hành. Chưa có xác minh khóa công khai ngoài kênh hoặc đánh giá an toàn độc lập.
+Mật khẩu được xử lý tại trình duyệt bằng PBKDF2 và HKDF. Máy chủ xác minh bằng scrypt trên giá trị đăng nhập riêng. Khi ghi nhớ máy, trình duyệt chỉ giữ khóa kho đã mã hóa, không giữ mật khẩu. Chìa mở bản đó nằm trên máy chủ và chỉ trả về khi có cả cookie HttpOnly lẫn mã phiên còn hiệu lực, nên thu hồi phiên cũng vô hiệu bản lưu trên máy. Trình duyệt mã hóa khóa kho, khóa chia sẻ và từng ghi chú bằng AES-GCM. Bản chia sẻ dùng ECDH P-256. Máy chủ vẫn thấy email, nhóm, trạng thái, thiết bị, người gửi, người nhận, thời gian, kích thước và phiên bản. Máy chủ cung cấp mã JavaScript và danh bạ khóa công khai, nên phải bảo vệ máy chủ, DNS và quy trình phát hành. Chưa có xác minh khóa công khai ngoài kênh hoặc đánh giá an toàn độc lập.
 
 ## Chọn Agent và quản lý hội thoại
 

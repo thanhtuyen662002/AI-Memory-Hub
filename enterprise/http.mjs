@@ -70,13 +70,13 @@ export function web(portal, root, origin) {
           cookie: h.cookie?.match(
             /(?:^|; )__Host-finora=([0-9a-f]{64})(?:;|$)/,
           )?.[1],
-          setCookie(value) {
+          setCookie(value, seconds = 43200) {
             res.setHeader(
               "Set-Cookie",
               "__Host-finora=" +
                 value +
                 "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=" +
-                (value ? 43200 : 0),
+                (value ? seconds : 0),
             );
           },
         };

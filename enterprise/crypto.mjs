@@ -91,7 +91,18 @@ export async function createVault(wrap, email) {
   return { pub, wrapped };
 }
 export async function unlock(wrap, { email, pub, wrapped }) {
+  return usable(await read(wrap, ["vault", email, pub], wrapped));
+}
+// Seal the vault for one remembered device. The browser keeps the result and
+// the server keeps the key, so neither can open the vault without the other.
+export async function keepOnDevice(wrap, { email, pub, wrapped, sid, device }) {
   const data = await read(wrap, ["vault", email, pub], wrapped);
+  return seal(await aes(raw(device)), ["device", email, sid], data);
+}
+export async function openOnDevice(body, { email, sid, device }) {
+  return usable(await read(await aes(raw(device)), ["device", email, sid], body));
+}
+async function usable(data) {
   const privateKey = await crypto.subtle.importKey(
     "jwk",
     data.privateKey,
