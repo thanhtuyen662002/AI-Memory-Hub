@@ -558,9 +558,31 @@ test("a message the other machine refused can be sent again", async (t) => {
   await b.connector.pulse();
   assert.equal(await m.end, "Đang có 2 lượt chạy trên máy này.");
   const again = letter(a, { id: m.id, task: m.task });
-  await until(() => queue.has(m.id));
+  await until(() => queue.size);
   await b.connector.pulse();
   assert.equal(await again.end, "began");
+});
+
+test("a program from before this version keeps its refusal, so the message gets another name", async (t) => {
+  const { a, b, queue } = await pair(t), m = letter(a), { rpc } = b.connector, seen = quiet(b);
+  b.connector.rpc = function (op, v) {
+    if (op === "respond") this.done.set(v.id, v.body);
+    return rpc.call(this, op, v);
+  };
+  await until(() => queue.has(m.id));
+  once(b, "dispatch", () => {
+    throw Error("Thư mục đang được sử dụng.");
+  });
+  await b.connector.pulse();
+  assert.equal(await m.end, "Thư mục đang được sử dụng.");
+  const retry = () => a.dispatch({ ...m, end: undefined, back: undefined });
+  const going = retry();
+  await until(() => queue.size);
+  await b.connector.pulse();
+  const { id, task } = await going;
+  assert.notEqual(id, m.id);
+  // Pressed once more, it is the same message.
+  assert.deepEqual([(await retry()).id, seen.length, a.log.events.get(id)?.task], [id, 1, task]);
 });
 
 test("auto push is restricted to selected files and stale downloads cannot write after unbind", async (t) => {

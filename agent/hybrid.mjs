@@ -73,6 +73,9 @@ export class Connector {
     this.sending = new Map();
     // Messages a machine may have begun without saying so.
     this.unsure = new Set();
+    // What a refused message is called the next time. A Hub Windows from before
+    // this version gives one id the same answer for good.
+    this.renamed = new Map();
     this.advertise = false;
     this.mirror = new Mirror(this, projectId);
     if (hub.companion) this.root = new Root(this, projectId);
@@ -267,7 +270,7 @@ export class Connector {
   // Gives a message to another machine. Pressed again, it is still the same one.
   // `task` is the conversation here, which the other machine may not know yet.
   send(to, a, task = a.task) {
-    const id = a.id || randomUUID(), key = task || id, now = this.sending.get(key);
+    const id = this.renamed.get(a.id) || a.id || randomUUID(), key = task || id, now = this.sending.get(key);
     if (now?.id === id) return now.reply;
     guard(!now, "Tin trước còn đang được gửi. Đợi một lát rồi gửi tiếp.");
     const going = { id, project: a.project, back: new AbortController() };
@@ -284,7 +287,7 @@ export class Connector {
       k = this.hub.log.key;
     // The machine keeps the message under this id, so a later try finds it.
     const known = this.hub.log.events.get(id);
-    if (known) return { task: known.task };
+    if (known) return { id, task: known.task };
     const { project, task, text, context, flow, modes, models, tagged, base, file } = a;
     const put = (message) =>
       this.rpc("enqueue", {
@@ -335,6 +338,7 @@ export class Connector {
           if (reply.error) {
             // It did not begin. Off the list, the message can be sent again.
             await this.rpc("withdraw", { id }).catch(() => {});
+            this.renamed.set(a.id, randomUUID());
             throw back ? withdrawn : Error(reply.error);
           }
           try {
@@ -342,7 +346,7 @@ export class Connector {
           } catch {
             throw Error("Máy kia đã nhận tin nhưng hội thoại chưa về tới đây. Gửi lại để mở, tin không bị làm hai lần.");
           }
-          return reply;
+          return { ...reply, id };
         }
         if (!back || empty) continue;
         try {
