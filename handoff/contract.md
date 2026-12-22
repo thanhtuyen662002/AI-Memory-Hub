@@ -190,6 +190,7 @@ Approvals of runs on a PC and in the standalone Hub stay in memory as today; `gr
   saved?: string[], save?: string,       // files written to the project; handle for changes/undo
   draft?: string,                        // handle of a kept draft that was not saved
   missing?: string[],                    // what could not be done, short sentences (state partial)
+  need?: string[],                       // files the owner has to add before the plan can be made again
   error?: "login"|"quota"|"busy"|"model"|"empty"|"lost"|"test"|"review", account?: string }
 ```
 `text` is one sentence for the owner. The room's last answer has `conclusion:true`. A run always ends with a
@@ -259,7 +260,7 @@ Result (`summary`):
   paths, added, unlocked, untested?: string, tests: string[], turns, hashes: {[path]: string|null} }
 ```
 Start of a build: `teamBuild: { plan: EditPlan, request: string, analysis?: string, draft?: string }`.
-Result: `{applied, paths, text, save?, draft?, problems?: string[], report?, turns, people, error?}`.
+Result: `{applied, paths, text, save?, draft?, problems?: string[], need?: string[], report?, turns, people, error?}`.
 
 `poll {project, job, since, version?, wait?}` → as today plus `version` (grows with every change) and
 `live?: {tag,name,agent,text}`. With `wait` (≤ 20000 ms) it answers as soon as the version differs.
@@ -380,7 +381,7 @@ in the session list.
    the next message.
 2. `ModelChoice` (src/models.tsx, settings owner): `ModelChoice({ room, agent }: { room: Room; agent?: string })`, where
    `agent` is the provider shown first. It reads `room.data.models` / `autoModel`, saves with `room.call("models", …)`,
-   and is used in the composer's popover (about 320 px wide) and in "Tài khoản AI".
+   and is used in the composer's popover (about 320 px wide) only.
 3. The typed text survives a lock because src/room-state.ts keeps drafts in module memory. The portal calls
    `forgetDrafts()` (exported there) on a real sign-out and when another person signs in.
 4. `running.live` is cleared in the same step that adds the finished answer row, so a text is never shown twice.
@@ -486,3 +487,7 @@ in the session list.
     `summary`). Proof: `node handoff/tools/crew-late.mjs` and `node handoff/tools/crew-fuzz.mjs server/crew.mjs 2400` (random rooms, no
     lost answer). Keep it that way.
 14. What the owner says while the AIs work keeps its own bubble in the conversation, also when the work is folded (src/feed.tsx, `Said`).
+15. An import can be taken back: `import` answers with `tasks` (the conversations it stored) and `delete {project, tasks}` takes
+    up to 1,000 of one project. The same project does not take a deleted conversation again.
+16. A tick for the test on one machine is no yes on another: work that arrives from another machine asks there before it runs a test.
+17. A changed memory is a new note row with `replaces`; the old row is retired. Rows of kind `amend` are read, never written.
