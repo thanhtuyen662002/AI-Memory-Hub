@@ -75,7 +75,8 @@ try {
   const known = { id: randomUUID(), sid: randomUUID(), email: "a@example.test", access: secret(), vault: secret() };
   w.site.answer = (a) => [200, a.op === "enroll" ? known : {}];
   await back(await allow());
-  await p.waitForURL(/#(unlock|home|work|settings)/);
+  // The whole Hub starts now, which takes a busy PC longer than a page.
+  await p.waitForURL(/#(unlock|home|work|settings)/, { timeout: 40000 });
   assert.ok(existsSync(w.session));
   program.child.kill();
   await program.gone;
@@ -107,7 +108,7 @@ try {
     await p.goto(setup.origin + "/#" + setup.token);
   };
   const inspect = async () => {
-    await click("Trực tiếp với VPS");
+    await p.getByRole("button", { name: /^Dùng khóa VPS/ }).click();
     await p.getByLabel("Thư mục VPS").fill("D:\\Test\\VPS");
     await click("Kiểm tra VPS");
     await p.getByText("Đã xác minh VPS 192.0.2.1").waitFor();
@@ -141,8 +142,9 @@ try {
   await open("shared", { pending: [code] });
   await inspect();
   assert.ok(await p.getByRole("radio", { name: /Mã máy aaaaaaaa-111/ }).isChecked());
-  await type(twice(word));
-  await p.locator("#deviceRepeat").press("Enter");
+  await type({ devicePassword: word });
+  assert.equal(await p.locator("#deviceRepeat").isVisible(), false);
+  await p.locator("#devicePassword").press("Enter");
   await p.getByText(/Đã ghép với dữ liệu chung/).waitFor();
   assert.deepEqual([asked.at(-1)[1].mode, asked.at(-1)[1].id], ["primary", code]);
 

@@ -306,6 +306,8 @@ b:has(> .machineName) {
 }
 .home > div {
   display: grid;
+  /* A long name of the PC is cut there and does not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   max-width: 660px;
   margin: 0 auto;

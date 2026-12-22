@@ -191,6 +191,10 @@
   background: var(--hover);
   outline: none;
 }
+/* The list around it cuts off what stands out. */
+.popover .option:focus-visible {
+  outline-offset: -2px;
+}
 .option[aria-selected="true"] {
   font-weight: 600;
 }

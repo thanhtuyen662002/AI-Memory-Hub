@@ -247,6 +247,8 @@ export function Composer({
     if (!ready) return;
     warn("");
     send({ text: words, file: draft.file, people: crowd ? [] : chosen, to: target?.profile?.tag });
+    // After a press on the button one writes on. On a phone this would keep the keyboard open.
+    if (matchMedia("(pointer: fine)").matches) area.current?.focus();
   }
   function key(e: KeyboardEvent) {
     if (e.nativeEvent.isComposing) return;

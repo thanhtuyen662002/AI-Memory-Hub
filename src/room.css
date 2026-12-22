@@ -223,6 +223,12 @@
     padding-right: 34px;
   }
 }
+/* The button is larger there. */
+@media (hover: hover) and (max-width: 780px) {
+  .thread:is(:hover, :focus-within) > button:first-child {
+    padding-right: 46px;
+  }
+}
 .rename {
   flex: 1;
   min-width: 0;
@@ -922,6 +928,9 @@ p.paths {
 }
 .mate > button:hover {
   background: var(--hover);
+}
+.mate > button:focus-visible {
+  outline-offset: -2px;
 }
 .mate.helper > * {
   padding-left: 24px;

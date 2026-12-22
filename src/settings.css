@@ -80,6 +80,8 @@
 
 .group {
   display: grid;
+  /* A long name in a line is cut there and does not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }
@@ -217,7 +219,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0 12px;
+    gap: 6px 12px;
   }
   .group > header > div {
     display: contents;
