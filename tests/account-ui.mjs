@@ -1,237 +1,435 @@
-import { chromium } from "playwright-core";
-import { randomUUID, randomBytes } from "node:crypto";
-import { basename } from "node:path";
-import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+// The AI accounts on the website: connecting each kind, the name, the place in a
+// project, who leads and who steps in, the model, and signing in again or out.
+// Programs, providers and accounts are invented. The Hub and its engine are real.
 import assert from "node:assert/strict";
-import { createPortal, digest } from "../enterprise/service.mjs";
-import { web } from "../enterprise/http.mjs";
-import { rooms } from "../enterprise/rooms.mjs";
-import { Engine } from "../server/engine.mjs";
+import { EventEmitter, once } from "node:events";
+import { PassThrough } from "node:stream";
+import { TokenLogin } from "../server/codex-token.mjs";
+import { mockLogin } from "./browser-fixture.mjs";
+import { SHOP, account, paid, provider, stories, until } from "./room-fixture.mjs";
+import { choose, fits, themes } from "./ui.mjs";
 
-const dir=mkdtempSync(join(tmpdir(),"profile-flow-"));
-const profiles=["Đầu tàu","Lan","Mochi","Người dùng có tên rất dài để kiểm tra", "Hà","Minh","Mai","An","Mây ☁️"].map((name,i)=>({
-  id:randomUUID(),name,agent:i===2?"antigravity":"codex",method:i===7?"api":"browser",state:"ready",
-  checked:Date.now(), limits:[88,47,11,0].slice(0,i===2?4:2).map((remaining,j)=>({
-    name:["Gemini · 5 giờ","Gemini · 7 ngày","Claude · 5 giờ","Claude · 7 ngày"][j].slice(i===2?0:9),
-    remaining,reset:Date.now()+3600000,
-  })),
-}));
-const calls=[];
-const engine=new Engine(dir,randomBytes(32).toString("hex"),async (opts,j,prompt)=>{
-  const index=profiles.findIndex(p=>p.id===basename(opts.home));
-  calls.push({index,model:opts.models?.[opts.id]?.model,prompt});
-  if(prompt.includes("TEAM_PLAN")) return {text:JSON.stringify({writer:"a2",task:"Sửa hàm cộng",paths:["sum.mjs","sum.test.mjs"],reviews:[{member:"a1",task:"Đối chiếu phép cộng"}]})};
-  if(prompt.includes("TEAM_REVIEW")) return {text:'{"ok":true,"note":"Đã kiểm tra hàm cộng"}'};
-  if(prompt.includes("TEAM_EDIT")) {
-    assert.equal(opts.write,false);
-    return {text:JSON.stringify({note:"Đã sửa bản nháp",edits:[
-      {path:"sum.mjs",before:"",after:"export const sum=(a,b)=>a+b;"},
-      {path:"sum.test.mjs",before:"",after:"import {sum} from './sum.mjs'; if(sum(2,3)!==5) throw Error();"}
-    ]})};
-  }
-  if(opts.id==="test") return {ok:true,text:"PASS",report:{complete:true,exit:0,failed:0,passed:1}};
-  const hub=v=>"\n```hub\n"+JSON.stringify(v)+"\n```";
-  const room=prompt.includes("phòng làm việc Memory Hub"), asked=prompt.slice(prompt.lastIndexOf("[NGƯỜI DÙNG]"));
-  if(room && (asked.includes("Cùng bàn phương án thử") || prompt.includes("nhắn bạn]\nPhương án thử:"))) {
-    if(index===1) return {text:"Đã kiểm tra, còn 47%."};
-    if(index===2) return {text:"@Mây rủi ro là hết hạn mức."};
-    return {text:prompt.includes("trả lời bạn") ? "Nhóm thống nhất phương án A." : "@Mochi và @Lan xem giúp."+hub({send:[
-      {to:"@Lan",text:"Phương án thử: kiểm tra hạn mức"},{to:"@Mochi",text:"Phương án thử: tìm rủi ro"}]})};
-  }
-  if(room && asked.includes("chia việc cho hai trợ lý") && !prompt.includes(", trợ lý được") && !prompt.includes("trả lời bạn")) return {text:"Mình chia việc."+hub({spawn:[
-    {name:"Bản nháp",task:"lập bản nháp",account:"a2"},
-    {name:"Góp ý",task:"đọc và góp ý",account:"a3",effort:"high"},
-  ]})};
-  return {text:"Kết quả thử "+calls.length+" từ hồ sơ "+index};
-});
-let init=false;
-const portal=createPortal(dir,randomBytes(32),(d,k,db)=>rooms(d,k,db,async (actor,a)=>{
-  assert(["start","poll","info","account","download","say"].includes(a.op),a.op);
-  if(!init){engine.scope(actor).save("profiles",profiles);init=true;}
-  return Response.json(await engine.handle(actor,a));
-})), ticket=randomBytes(32).toString("hex");
-portal.bootstrap("admin@example.test", digest(ticket));
-const origin = "http://127.0.0.1";
-const srv = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
-srv.listen(0, "127.0.0.1");
-await once(srv, "listening");
-const url = origin + ":" + srv.address().port;
-srv.prependListener("request", (req) => {
-  if (req.headers.host === new URL(url).host)
-    req.headers.host = new URL(origin).host;
-  if (req.headers.origin === url) req.headers.origin = origin;
-});
-const browser = await chromium.launch({ channel: "msedge" });
-
-const errors=[];
-const p=await browser.newPage({viewport:{width:1440,height:900},hasTouch:true});
-p.setDefaultTimeout(10000);
-p.on("pageerror",e=>errors.push(e.message));
-const click=name=>p.getByRole("button",{name,exact:true}).click();
-const label=name=>p.getByLabel(name,{exact:true});
-const fits=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-try {
-  await p.goto(url+"/#invite="+ticket);
-  const pass="Test-"+randomUUID();
-  await label("Nhập lại mật khẩu").fill(pass);
-  await label("Mật khẩu").fill(pass);
-  await click("Kích hoạt tài khoản");
-  const input=label("Tin nhắn");
-  await input.waitFor();
-  await click("Hạn mức");
-  const rings=p.locator(".quotaGrid button");
-  await rings.nth(8).waitFor();
-  await rings.nth(2).hover();
-  await p.locator(".quotaDetails").getByText("Claude · 7 ngày").waitFor();
-  assert.equal(await rings.nth(2).locator("circle.low").count(),2);
-  await p.locator(".memoryPanel").screenshot({path:".local/qa-quota.png"});
-  await click("Quản lý tài khoản VPS");
-  await p.locator(".hyProfile").first().getByText("Đổi tên").click();
-  await label("Tên dùng cho mọi dự án").fill("Trưởng nhóm");
-  await click("Lưu tên");
-  await p.locator(".hyProfile").getByText("@Trưởng_nhóm",{exact:true}).waitFor();
-  await label("Model của Lan").selectOption("gpt-6.2-sol");
-  const toggle=label("Dùng Hà trong dự án này");
-  await toggle.click();
-  await p.waitForFunction(()=>!document.querySelector('[aria-label="Dùng Hà trong dự án này"]').checked);
-  await p.keyboard.press("Escape");
-  await p.waitForFunction(()=>document.querySelectorAll(".quotaGrid button").length===8);
-  await input.fill("@");
-  await p.getByRole("option",{name:/Trưởng_nhóm/}).waitFor();
-  assert.equal(await p.getByRole("option",{name:/@Hà/}).count(),0);
-  await p.getByRole("option",{name:/Trưởng_nhóm/}).click();
-  assert.equal(await input.inputValue(),"@Trưởng_nhóm ");
-  await input.pressSequentially("A ");
-  await input.fill("@Trưởng_nhóm viết bản nháp @Lan phản biện");
-  await click("Gửi");
-  await p.getByText("Kết quả thử 2 từ hồ sơ 1",{exact:true}).first().waitFor();
-  assert.deepEqual(calls.map(c=>c.index),[0,1]);
-  assert.equal(calls[1].model,"gpt-6.2-sol");
-  await input.fill("@Trưởng_nhóm chia việc cho hai trợ lý và tổng hợp");
-  await click("Gửi");
-  await p.getByText("Kết quả thử 6 từ hồ sơ 0",{exact:true}).first().waitFor({timeout:16000});
-  assert.deepEqual(calls.map(c=>c.index),[0,1,0,1,2,0]);
-  assert(!calls[2].prompt.includes("@Hà"));
-  assert(calls[5].prompt.includes("Kết quả thử 4") && calls[5].prompt.includes("Kết quả thử 5"));
-  await p.getByText("2 việc đã giao").waitFor();
-  await p.getByText("Hoàn tất · 3 AI, 4 lượt.").waitFor();
-  await p.getByText(/Trợ lý @Trưởng_nhóm_1/).waitFor();
-  await fits();
-  await p.locator("button.flow").click();
-  await label("Bước 1").selectOption(profiles[1].id);
-  await click("Thêm bước");
-  await label("Bước 2").selectOption(profiles[0].id);
-  await click("Xong");
-  await input.fill("Thử các bước đã chọn");
-  await click("Gửi");
-  await p.getByText("Kết quả thử 8 từ hồ sơ 0",{exact:true}).first().waitFor();
-  assert.deepEqual(calls.slice(-2).map(c=>c.index),[1,0]);
-  const question="@Mây_ Bạn có giao tiếp được với @Mochi không";
-  await input.fill("@Mâ");
-  await p.getByRole("option",{name:/@Mây/}).click();
-  assert.equal(await input.inputValue(),"@Mây ☁️ ");
-  await input.fill(question);
-  assert.equal(await p.locator(".tagBackdrop mark").count(),2);
-  assert.equal(await label("Cách trao đổi").inputValue(),"dialogue");
-  await click("Gửi");
-  await p.getByText("Kết quả thử 10 từ hồ sơ 2",{exact:true}).first().waitFor();
-  assert.deepEqual(calls.slice(-2).map(c=>c.index),[8,2]);
-  for(const {prompt} of calls.slice(-2)) {
-    assert(prompt.includes(question));
-    assert(!prompt.includes("Phần việc cụ thể của bạn"));
-  }
-  assert(calls[9].prompt.includes('"name":"Mochi"') && calls[9].prompt.includes("Kết quả thử 9 từ hồ sơ 8"));
-  await p.getByText(/Hub đã chuyển lời của Mây/).waitFor();
-  await p.locator(".me .bodyText").last().screenshot({path:".local/qa-user-tags.png"});
-  assert.equal(await p.locator(".me .bodyText mark").filter({hasText:"Mây"}).last().innerText(),"@Mây ☁️");
-  assert.equal(await p.locator(".by .nameIcon").last().textContent(),"☁️");
-  await input.fill(question);
-  await label("Cách trao đổi").selectOption("roundtrip");
-  await click("Gửi");
-  await p.getByText("Kết quả thử 13 từ hồ sơ 8",{exact:true}).first().waitFor();
-  assert(calls[12].prompt.includes("Kết quả thử 12 từ hồ sơ 2"));
-  await click("Làm việc nhóm");
-  for(const name of ["@Mây","@Lan","@Mochi"]) await p.locator(".teamPick button").filter({hasText:name}).click();
-  await p.locator(".teamPick").screenshot({path:".local/qa-team-pick.png"});
-  await click("Đưa nhóm vào ô chat");
-  await input.fill((await input.inputValue())+"Cùng bàn phương án thử");
-  assert.equal(await label("Cách trao đổi").inputValue(),"team");
-  await label("Giới hạn lượt nhóm").selectOption("6");
-  await click("Gửi");
-  await p.getByText("Nhóm thống nhất phương án A.",{exact:true}).first().waitFor({timeout:16000});
-  assert.deepEqual(calls.slice(13).map(c=>c.index).toSorted(),[1,2,8,8]);
-  assert(calls[16].prompt.includes("còn 47%") && calls[16].prompt.includes("rủi ro là hết hạn mức"));
-  await p.getByText("Hoàn tất · 3 AI, 4 lượt.").last().waitFor();
-  await p.locator(".entry:not(.me) .bodyText mark").filter({hasText:"@Mochi"}).first().waitFor();
-  await p.screenshot({path:".local/qa-team.png"});
-  await p.setViewportSize({width:360,height:780});
-  await click("Tiếp tục cùng nhóm");
-  assert.equal(await p.locator(".teamPick button[aria-pressed=true]").count(),3);
-  await fits();
-  await click("Đưa nhóm vào ô chat");
-  await fits();
-  const prefix=await input.inputValue();
-  assert(prefix.includes("@Mây ☁️"));
-  await input.fill(prefix+" Các bạn trao đổi giúp mình nhé!");
-  await p.screenshot({path:".local/qa-team-mobile.png"});
-  await input.fill("Dòng thử nhiều ký tự có dấu. ".repeat(60)+prefix+"cùng bàn");
-  await input.press("Control+End");
-  await p.waitForFunction(()=>{const t=document.querySelector(".tagEditor textarea"),b=document.querySelector(".tagBackdrop");
-    return t.scrollTop>0 && Math.abs(t.scrollTop-b.scrollTop)<2 && Math.abs(t.scrollHeight-b.scrollHeight)<2;});
-  await input.fill(prefix);
-  assert.equal(await label("Giới hạn lượt nhóm").inputValue(),"6");
-  await click("Mở bộ nhớ");
-  await rings.nth(2).tap();
-  await p.locator(".quotaDetails").getByText("Claude · 5 giờ").waitFor();
-  await fits();
-  await p.screenshot({path:".local/qa-quota-mobile.png"});
-  await p.keyboard.press("Escape");
-  await p.setViewportSize({width:1440,height:900});
-  await input.fill("@Mây @An thảo luận phương án B");
-  await label("Cách trao đổi").selectOption("team");
-  await click("Gửi");
-  await p.locator(".grant").getByText(/API có thể phát sinh phí · An/).waitFor();
-  assert.equal(calls.length,17);
-  await p.locator(".grant").getByRole("button",{name:"Dừng",exact:true}).click();
-  await p.locator(".grant").waitFor({state:"hidden"});
-  assert.equal(calls.length,17);
-  await input.fill("@Mochi @Mây viết hàm cộng và kiểm thử");
-  await label("Cách trao đổi").selectOption("team");
-  const allow=label("Tự phân công, sửa và kiểm thử");
-  const drawn=()=>allow.evaluate(e=>[e.offsetWidth,parseFloat(getComputedStyle(e).borderTopWidth)>0,getComputedStyle(e).backgroundColor]);
-  const off=await drawn();
-  assert.deepEqual(off.slice(0,2),[18,true]);
-  await allow.check();
-  assert.notEqual((await drawn())[2],off[2]);
-  await click("Gửi");
-  await p.locator(".teamGrant").getByText("sum.mjs",{exact:true}).waitFor();
-  assert.equal(calls.length,18);
-  await p.screenshot({path:".local/qa-team-grant.png"});
-  await p.setViewportSize({width:390,height:844});
-  await p.waitForFunction(()=>{
-    const grant=document.querySelector(".grant .primary")?.getBoundingClientRect();
-    return grant && grant.bottom<=document.querySelector(".feed").getBoundingClientRect().bottom;
-  });
-  await fits();
-  await p.screenshot({path:".local/qa-team-grant-mobile.png"});
-  await click("Duyệt và chạy");
-  await p.getByText(/Kiểm thử và phản biện đạt/).first().waitFor({timeout:15000});
-  assert.deepEqual(calls.slice(17).map(c=>c.index),[2,8,-1,2]);
-  assert(calls.at(-1).prompt.includes("Đã sửa bản nháp"));
-  await fits();
-  assert.deepEqual(errors,[]);
-  console.log("PASS Edge · tên, model, bật/tắt, 2 Codex + Antigravity, điều phối, hạn mức, trao đổi 2 chiều, trợ lý phụ, nhóm chạy song song, desktop và cảm ứng");
-} catch(e) {
-  console.log(errors,await p.locator("[role=alert],[role=status]").allTextContents(),calls.map(c=>c.index));
-  await p.screenshot({path:".local/qa-failed.png"});
-  throw e;
-} finally {
-  await browser.close();
-  srv.closeAllConnections();
-  srv.close();
-  portal.close();
-  rmSync(dir,{recursive:true,force:true,maxRetries:4});
+const answer = async (c) => ({ text: "Đã xem: " + c.last });
+const failure = (kind) => Object.assign(Error(kind === "quota" ? "QUOTA" : "Phiên không hợp lệ. Đăng nhập lại AI."), { kind });
+// The sign-in programs of the VPS. Each start waits until the test ends it.
+function programs(w) {
+  const started = [];
+  w.engine.launch = ({ id, params }) => {
+    const child = Object.assign(new EventEmitter(), {
+      id, params, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), read: "",
+      kill() { child.end(null); },
+      end(code) { if (!child.over) { child.over = true; child.emit("close", code); } },
+    });
+    child.stdin.on("data", (x) => (child.read += x));
+    started.push(child);
+    if (id === "codex" && params.includes("--device-auth"))
+      child.stdout.write("Open https://auth.openai.com/codex/device\nand enter KX4P-9TQZ" + started.length + "\n");
+    if (id === "antigravity") child.stdout.write("Visit https://accounts.google.com/o/oauth2/auth?client_id=test\n");
+    return child;
+  };
+  return started;
 }
+const card = (t, name) => t.p.getByRole("list", { name: "Tài khoản AI" }).getByRole("listitem").filter({ hasText: name });
+const settings = async (t) => {
+  await t.p.evaluate(() => (location.hash = "#settings/accounts"));
+  await t.dialog.getByRole("heading", { name: "Tài khoản AI" }).waitFor();
+};
+const back = async (t) => {
+  await t.p.keyboard.press("Escape");
+  await t.dialog.waitFor({ state: "detached" });
+};
+const pick = (t, name) => t.dialog.last().getByRole("button", { name }).click();
+const names = (w) => w.scope.load("profiles", []).map((p) => p.name);
+
+// ---- The first account of all, with a code for ChatGPT.
+async function code({ world, enter }) {
+  const w = await world({ profiles: [], answer }), started = programs(w), t = await enter(w), { p, button, label, box, feed } = t;
+  await button("Kết nối tài khoản AI").click();
+  await themes(p, async (v) => {
+    await t.axe("first " + v);
+    await t.shot("first-" + v);
+  });
+  await pick(t, /^Codex/);
+  await p.getByText("KX4P-9TQZ1").waitFor();
+  await t.shot("code");
+  // Given up before the page was opened: nothing stays behind.
+  await p.keyboard.press("Escape");
+  await p.getByText("KX4P-9TQZ1").waitFor({ state: "detached" });
+  await until(() => !names(w).length, "the unfinished account is gone");
+  assert.equal(started[0].over, true);
+
+  await pick(t, /^Codex/);
+  await p.getByText("KX4P-9TQZ2").waitFor();
+  // The code runs out. A new one belongs to the same account.
+  const [first] = w.scope.load("profiles", []);
+  started[1].end(1);
+  await p.getByText("Chưa đăng nhập được. Mã có thể đã hết hạn.").waitFor();
+  await button("Lấy mã mới").click();
+  await p.getByText("KX4P-9TQZ3").waitFor();
+  await button("Sao chép mã và mở trang").click();
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), "KX4P-9TQZ3");
+  assert.deepEqual(await p.evaluate(() => window.opened), ["https://auth.openai.com/codex/device"]);
+  await p.getByText(/Cửa sổ này tự hoàn tất/).waitFor();
+  started[2].end(0);
+  await p.getByText("Đã kết nối Codex").waitFor();
+  assert.equal(w.scope.load("profiles", [])[0].id, first.id);
+  await label("Tên gọi").fill("Nắng ☀️");
+  await t.shot("named");
+  await button("Xong").click();
+  await card(t, "Nắng").getByText("Codex · Gói ChatGPT").waitFor();
+  await back(t);
+  // It works at once, under the name it got.
+  await box.pressSequentially("@Nắ");
+  await p.getByRole("option", { name: /@Nắng/ }).click();
+  await box.pressSequentially("chào bạn");
+  await box.press("Enter");
+  await feed(/^Đã xem: .*chào bạn/).waitFor();
+  assert.equal(w.calls[0].who, "Nắng ☀️");
+}
+
+// ---- Google gives a code that comes back here. The page may close in between.
+async function google({ world, enter }) {
+  const w = await world({ profiles: [account("Mây ☁️")], answer }), started = programs(w), t = await enter(w), { p, button, label } = t;
+  await settings(t);
+  await button("Kết nối tài khoản").click();
+  await pick(t, /^Antigravity/);
+  await button("Mở trang Google").click();
+  assert.match((await p.evaluate(() => window.opened))[0], /^https:\/\/accounts\.google\.com\//);
+  await p.keyboard.press("Escape");
+  await card(t, "Antigravity").getByText("Đang chờ bạn đăng nhập").waitFor();
+  await card(t, "Antigravity").getByRole("button", { name: "Tiếp tục" }).click();
+  await button("Hoàn tất đăng nhập").click();
+  await p.getByText("Dán mã Google đưa cho bạn vào đây.").waitFor();
+  await label("Mã từ Google").fill("4/invented");
+  await t.shot("google");
+  await t.size(320, 568);
+  await fits(p, "google 320");
+  await t.shot("google-320");
+  await t.size(1440, 900);
+  await button("Hoàn tất đăng nhập").click();
+  await button("Đang xác nhận với Google…").waitFor();
+  assert.equal(started.length, 1);
+  while (!started[0].read) await once(started[0].stdin, "data");
+  assert.equal(started[0].read, "4/invented\n");
+  started[0].end(0);
+  await card(t, "Antigravity").getByText("Antigravity · Tài khoản Google").waitFor();
+  assert.equal(await button("Tiếp tục").count(), 0);
+}
+
+// ---- Keys and tokens. A secret goes to the VPS once and never comes back.
+async function secrets({ world, enter }) {
+  const w = await world({ profiles: [account("Mây ☁️")], answer });
+  programs(w);
+  const good = "at-" + "Invented0".repeat(4), other = "at-" + "Another00".repeat(4), key = "sk-ant-invented-" + "0".repeat(20);
+  w.engine.tokenLogin = new TokenLogin(async (_bin, token) => [good, other].includes(token));
+  const t = await enter(w), { p, button, label } = t, replies = [];
+  p.on("response", async (r) => r.url().endsWith("/v1") && replies.push(await r.text().catch(() => "")));
+  await settings(t);
+  await button("Kết nối tài khoản").click();
+  await pick(t, /^Claude Code/);
+  await p.getByRole("link", { name: "Tạo khóa ở trang của Anthropic" }).waitFor();
+  assert.equal(await label("Khóa API").getAttribute("type"), "password");
+  // Refused by the provider: the reason shows and what was typed stays.
+  provider.ok = false;
+  await label("Khóa API").fill(key);
+  await button("Kết nối").click();
+  await p.getByText(/^Anthropic không nhận khóa này\./).waitFor();
+  assert.equal(await label("Khóa API").inputValue(), key);
+  assert.equal(names(w).length, 1);
+  await t.shot("key-refused");
+  provider.ok = true;
+  await button("Kết nối").click();
+  await p.getByText("Đã kết nối Claude Code").waitFor();
+  await p.getByText(/^Tài khoản này tính phí theo lượt\./).waitFor();
+  await label("Tên gọi").fill("Quế");
+  await button("Xong").click();
+  await card(t, "Quế").getByText("Khóa API, tính phí theo lượt").waitFor();
+  assert.deepEqual([...new Set(provider.asked)], ["api.anthropic.com"]);
+
+  // A token of a workspace, after a yes to keeping it there.
+  await button("Kết nối tài khoản").click();
+  await pick(t, /^Codex/);
+  await p.getByText(/^KX4P-9TQZ/).waitFor();
+  await button("Cách khác").click();
+  await pick(t, /^Access Token/);
+  await label("Access Token").fill(good);
+  await button("Kết nối").click();
+  await p.getByText("Đánh dấu ô đồng ý để tiếp tục.").waitFor();
+  await p.getByRole("checkbox", { name: /^Tôi được phép lưu token này/ }).click();
+  await t.shot("token");
+  await button("Kết nối").click();
+  await p.getByText("Đã kết nối Codex").waitFor();
+  await label("Tên gọi").fill("Lan");
+  await button("Xong").click();
+  await card(t, "Lan").getByText("Codex · Access Token").waitFor();
+  // The device sign-in that was begun on the way is gone.
+  assert.deepEqual(names(w), ["Mây ☁️", "Quế", "Lan"]);
+
+  // A new token takes the place of the old one. A wrong one changes nothing.
+  const token = () => w.scope.load("profiles", []).find((x) => x.name === "Lan").token;
+  await t.menu("Tùy chọn cho Lan", "Thay token");
+  await label("Token mới").fill("at-" + "WrongOne0".repeat(4));
+  await p.getByRole("checkbox", { name: /^Tôi được phép lưu token này/ }).click();
+  await button("Thay token").click();
+  await p.getByText(/^OpenAI chưa xác nhận token\./).waitFor();
+  assert.equal(token(), good);
+  await label("Token mới").fill(other);
+  await button("Thay token").click();
+  await p.getByText("Đã thay token. Hãy thu hồi token cũ trên ChatGPT.").waitFor();
+  assert.equal(token(), other);
+  await p.reload();
+  await card(t, "Lan").waitFor();
+  const seen = [await p.content(), await p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }])), ...replies].join("\n");
+  for (const secret of [good, other, key]) assert(!seen.includes(secret), "a secret came back to the page");
+}
+
+// ---- Through the small program on this PC, which only passes the answer on.
+async function helper({ world, enter }) {
+  const w = await world({ profiles: [account("Mây ☁️")], answer });
+  programs(w);
+  const fake = mockLogin(w.engine), t = await enter(w), { p, button } = t, calls = [];
+  let up = false, reply = { pending: true }, bound;
+  await t.context.route("http://127.0.0.1:1455/**", async (route) => {
+    if (!up) return route.abort();
+    const at = new URL(route.request().url()).pathname.slice(1);
+    calls.push(at);
+    if (at === "bind") bound = route.request().postDataJSON();
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Private-Network": "true" };
+    await route.fulfill({ status: 200, headers, json: { check: { finora: 1, version: 2 }, bind: { ok: true }, read: reply, close: { ok: true } }[at] || {} });
+  });
+  await settings(t);
+  await button("Kết nối tài khoản").click();
+  await pick(t, /^Codex/);
+  await button("Cách khác").click();
+  const way = p.getByRole("button", { name: /^Đăng nhập qua máy Windows này/ });
+  // The program is part of the release and may be missing in a build for tests.
+  if (!(await way.count())) return console.log("SKIP helper · this build has no Finora-Codex.exe");
+  await way.click();
+  await p.getByRole("checkbox", { name: /^Tôi được phép kết nối/ }).click();
+  await button("Bắt đầu").click();
+  await p.getByText(/^Chưa thấy tiện ích\./).waitFor();
+  up = true;
+  await button("Bắt đầu").click();
+  // The same code on both sides, and only a hash of the secret of this sign-in.
+  assert.equal(await t.label("Mã đối chiếu").textContent(), await p.waitForFunction(() => document.querySelector("output.loginCode")?.textContent).then((h) => h.jsonValue()));
+  assert.equal(await t.label("Mã đối chiếu").textContent(), bound.channel.slice(0, 6).toUpperCase());
+  assert(!JSON.stringify(bound).includes(fake.state));
+  await t.shot("helper");
+  await button("Đăng nhập trên trang OpenAI").click();
+  assert.deepEqual(await p.evaluate(() => window.opened), [fake.url]);
+  reply = { state: fake.state, code: fake.code };
+  await p.getByText("Đã kết nối Codex").waitFor();
+  await button("Xong").click();
+  await card(t, "Codex 1").waitFor();
+  assert.equal(calls.filter((c) => c === "check").length, 1);
+}
+
+// ---- Name, place in the project, who leads, who steps in, model, and out.
+async function manage({ world, enter }) {
+  const broken = new Set();
+  const w = await world({
+    profiles: [account("Đầu tàu"), account("Lan"), account("Mochi", "antigravity"), paid("Quế", "claudecode")],
+    answer: async (c) => {
+      if (broken.has(c.who)) throw failure("quota");
+      return answer(c);
+    },
+  });
+  programs(w);
+  const t = await enter(w), { p, button, label, box, feed, say } = t;
+  const asked = async (text) => {
+    await t.fresh();
+    const n = w.calls.length;
+    await say(text);
+    await p.locator(".turn .answer").waitFor();
+    await p.locator(".live").waitFor({ state: "detached" });
+    assert.equal(w.calls.length > n, true);
+    return w.calls.at(-1);
+  };
+  await settings(t);
+  await themes(p, async (v) => {
+    await t.axe("accounts " + v);
+    await t.shot("accounts-" + v);
+  });
+  for (const width of [768, 390, 320]) {
+    await t.size(width, 800);
+    await fits(p, "accounts " + width);
+    await t.shot("accounts-" + width);
+  }
+  await t.size(1440, 900);
+  assert.equal((await asked2(t, asked, "Ai trả lời đầu tiên?")).who, "Đầu tàu");
+
+  // A name that is taken is refused, and what was typed stays.
+  await settings(t);
+  await t.menu("Tùy chọn cho Đầu tàu", "Đổi tên");
+  await label("Tên gọi").fill("Lan");
+  await button("Lưu tên").click();
+  await p.locator(".fieldError").waitFor();
+  assert.equal(await label("Tên gọi").inputValue(), "Lan");
+  await t.shot("name-taken");
+  await label("Tên gọi").fill("Trưởng nhóm");
+  await button("Lưu tên").click();
+  await card(t, "Trưởng nhóm").getByText("Tài khoản chính").waitFor();
+
+  // Another one leads from now on.
+  await button("Tùy chọn cho Lan").click();
+  await p.getByRole("menuitem", { name: /^Đặt làm tài khoản chính/ }).click();
+  await card(t, "Lan").getByText("Tài khoản chính").waitFor();
+  assert.equal(await p.getByText("Tài khoản chính").count(), 1);
+  assert.equal((await asked2(t, asked, "Ai trả lời bây giờ?")).who, "Lan");
+
+  // A model of its own wins over the one of the project.
+  await settings(t);
+  await choose(card(t, "Lan"), "Model của Lan", "gpt-6.2-sol");
+  assert.equal((await asked2(t, asked, "Model nào đây?")).tuning.model, "gpt-6.2-sol");
+
+  // Off in this project only. It cannot be called here, and there it can.
+  await settings(t);
+  const project = async (name) => {
+    await choose(p, "Dự án", name);
+    await button("Dự án: " + name).waitFor();
+  };
+  const on = (name) => card(t, name).getByRole("switch", { name: "Dùng trong dự án này" });
+  await on("Lan").click();
+  await card(t, "Trưởng nhóm").getByText("Tài khoản chính").waitFor();
+  assert.equal(await on("Lan").getAttribute("aria-checked"), "false");
+  const without = await asked2(t, asked, "Ai làm thay Lan?");
+  assert.equal(without.who, "Trưởng nhóm");
+  assert(!without.prompt.includes('"tag":"@Lan"'), "nobody is told about an account that is off");
+  await box.fill("");
+  await box.pressSequentially("@");
+  await p.getByRole("option").first().waitFor();
+  await p.getByRole("option", { name: /@Lan/ }).waitFor({ state: "detached" });
+  await p.getByRole("option", { name: /@Trưởng_nhóm|@Trưởng nhóm/ }).click();
+  await box.pressSequentially("và @Lan cùng xem");
+  await t.shot("off");
+  await box.fill("");
+  await project("Cá nhân");
+  await box.pressSequentially("@");
+  await p.getByRole("option", { name: /@Lan/ }).waitFor();
+  await box.fill("");
+  await project(SHOP);
+
+  // Everybody has run out. The one who costs money helps only after the owner chose it.
+  await settings(t);
+  await on("Lan").click();
+  await card(t, "Lan").getByText("còn 60%").waitFor();
+  await choose(p, "Tài khoản dự phòng", "Quế");
+  await p.getByRole("combobox", { name: "Tài khoản dự phòng" }).filter({ hasText: "Quế" }).waitFor();
+  await t.shot("reserve");
+  for (const name of ["Trưởng nhóm", "Lan", "Mochi"]) broken.add(name);
+  await back(t);
+  await t.fresh();
+  await say("Còn ai giúp được không?");
+  await feed(/nên tài khoản dự phòng Quế trả lời/).waitFor();
+  assert.equal(w.calls.at(-1).who, "Quế");
+  await p.locator(".live").waitFor({ state: "detached" });
+  broken.clear();
+
+  // Out, after one question. Conversations stay.
+  await settings(t);
+  await t.menu("Tùy chọn cho Mochi", "Gỡ khỏi VPS");
+  await p.getByText("Gỡ Mochi khỏi VPS?").waitFor();
+  await t.shot("remove");
+  await p.keyboard.press("Escape");
+  await p.getByText("Gỡ Mochi khỏi VPS?").waitFor({ state: "detached" });
+  assert.equal(names(w).length, 4);
+  await t.menu("Tùy chọn cho Mochi", "Gỡ khỏi VPS");
+  await button("Gỡ tài khoản").click();
+  await card(t, "Mochi").waitFor({ state: "detached" });
+  assert.deepEqual(names(w).sort(), ["Lan", "Quế", "Trưởng nhóm"]);
+  await back(t);
+  await p.getByRole("navigation", { name: "Các cuộc trò chuyện" }).getByRole("button", { name: "Ai trả lời đầu tiên?", exact: true }).waitFor();
+}
+// The settings close first, then a new conversation.
+async function asked2(t, asked, text) {
+  if (await t.dialog.count()) await back(t);
+  return asked(text);
+}
+
+// ---- What went wrong with an account, and signing in again on its own card.
+async function again({ world, enter }) {
+  const now = Date.now();
+  const w = await world({ profiles: [
+    account("Mây ☁️", "codex", { state: "login", issue: "Phiên không hợp lệ." }),
+    account("Lan", "codex", { method: "token", token: "at-" + "Invented0".repeat(4), version: "v1", state: "login", issue: "Token bị từ chối." }),
+    account("Mochi", "antigravity", { blocked: now + 3 * 3600000, limits: [{ name: "Gemini · 5 giờ", remaining: 0, reset: now + 3 * 3600000 }, { name: "Claude · 7 ngày", remaining: 11, reset: now + 90 * 3600000 }] }),
+    paid("Quế", "claudecode"),
+  ], answer });
+  const started = programs(w), t = await enter(w), { p, button } = t;
+  await settings(t);
+  await card(t, "Mây").getByText("Codex · Cần đăng nhập lại").waitFor();
+  await card(t, "Lan").getByText("Codex · Token không còn dùng được").waitFor();
+  await card(t, "Lan").getByRole("button", { name: "Thay token" }).waitFor();
+  await card(t, "Mochi").getByText(/Antigravity · Hết hạn mức đến \d\d:\d\d/).waitFor();
+  await card(t, "Mochi").getByText(/^đã hết, đặt lại/).waitFor();
+  await card(t, "Mochi").getByText(/^còn 11%, đặt lại ngày/).waitFor();
+  await themes(p, (v) => t.shot("states-" + v));
+  await card(t, "Mây").getByRole("button", { name: "Đăng nhập lại" }).click();
+  await p.getByText("KX4P-9TQZ1").waitFor();
+  started[0].end(0);
+  await p.getByText("Đã đăng nhập Mây ☁️.").waitFor();
+  await card(t, "Mây").getByText("Codex · Gói ChatGPT").waitFor();
+  assert.equal(names(w).length, 4, "no second card");
+  await back(t);
+  await t.say("Bạn về rồi à?");
+  await t.feed("Đã xem: Bạn về rồi à?").waitFor();
+  assert.equal(w.calls[0].who, "Mây ☁️");
+  assert.equal(await button("Dừng").count(), 0);
+}
+
+// ---- Model, thinking and speed of the project, at the message box.
+async function models({ world, enter }) {
+  const w = await world({ profiles: [account("Mây ☁️"), account("Mochi", "antigravity")], answer }), t = await enter(w), { p, button, say, feed } = t;
+  let kept = 0;
+  p.on("requestfinished", (r) => r.postData()?.includes('"op":"models"') && kept++);
+  const open = async () => {
+    await p.getByRole("button", { name: /^Model: / }).click();
+    return p.getByRole("dialog", { name: "Model và mức suy luận" });
+  };
+  const ask = async (text) => {
+    await t.fresh();
+    await say(text);
+    await feed("Đã xem: " + text).waitFor();
+    await p.locator(".live").waitFor({ state: "detached" });
+    return w.calls.at(-1);
+  };
+  const guide = /model nhanh|gpt-6-luna/;
+  assert.match((await ask("một")).prompt, guide, "the lead is told how to choose");
+  let box = await open();
+  await themes(p, async (v) => {
+    await t.axe("models " + v);
+    await t.shot("models-" + v);
+  });
+  await choose(box, "Model khi Codex phụ trách", "gpt-6.3-astra");
+  await choose(box, "Suy luận", "Cao");
+  await choose(box, "Tốc độ", "Nhanh");
+  const auto = box.getByRole("switch", { name: "Người phụ trách tự chọn model" });
+  assert.equal(await auto.getAttribute("aria-checked"), "true");
+  await auto.click();
+  await box.getByRole("combobox", { name: /^Model của Codex/ }).waitFor();
+  await p.keyboard.press("Escape");
+  await p.getByRole("button", { name: "Model: gpt-6.3-astra · Suy luận Cao" }).waitFor();
+  await until(() => kept === 4, "every choice is kept");
+  const c = await ask("hai");
+  assert.deepEqual(c.tuning, { model: "gpt-6.3-astra", effort: "high", speed: "fast" });
+  assert.doesNotMatch(c.prompt, guide);
+  assert.match(c.prompt, /Model do người dùng cố định/);
+  // It stays, also after a reload, and only in this project.
+  await p.reload();
+  await p.getByRole("button", { name: "Model: gpt-6.3-astra · Suy luận Cao" }).waitFor();
+  await choose(p, "Dự án", "Cá nhân");
+  await p.getByRole("button", { name: "Model: tự động" }).waitFor();
+  await choose(p, "Dự án", SHOP);
+  // The Hub refuses: the old choice comes back with the reason.
+  await p.route("**/v1", (r) => (r.request().postData()?.includes('"op":"models"') ? r.fulfill({ status: 400, json: { error: "Hub đang bận. Thử lại sau." } }) : r.fallback()));
+  box = await open();
+  await choose(box, "Suy luận", "Thấp");
+  await box.getByText("Hub đang bận. Thử lại sau.").waitFor();
+  await box.getByRole("combobox", { name: /^Suy luận/ }).filter({ hasText: "Cao" }).waitFor();
+  await t.size(320, 568);
+  await fits(p, "models 320");
+  await t.shot("models-320");
+  assert.equal(await button("Gửi").count(), 1);
+}
+
+await stories({ code, google, secrets, helper, manage, again, models });
