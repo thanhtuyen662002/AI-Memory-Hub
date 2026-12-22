@@ -1,5 +1,6 @@
 // A Hub with invented data, for looking at every screen. Never touches real rooms.
 // Usage from another script: const d = await demo({ root, port }); await d.close();
+import "./guard.mjs";
 import { createServer } from "node:http";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
@@ -54,7 +55,7 @@ export async function demo({ root = process.cwd(), port = 0 } = {}) {
       return { usage, text: JSON.stringify({ note: "Đã viết " + path, edits: [{ path, before: "", after }] }) };
     }
     if (prompt.includes("TEAM_REVIEW")) return await gates.review.promise, { usage, text: '{"ok":true,"note":"Đúng yêu cầu, có đủ trường hợp giỏ rỗng."}' };
-    if (prompt.includes(", trợ lý được")) {
+    if (prompt.includes(", trợ lý do ")) {
       seat.step = "Đang xử lý · Lệnh · rg login";
       seat.partial = "Đã đọc 14 tệp. Đang đối chiếu luồng làm mới phiên.";
       await gates.helpers.promise;
@@ -66,7 +67,7 @@ export async function demo({ root = process.cwd(), port = 0 } = {}) {
     ] }) };
     return { usage, text: "Đã nhận. Mình sẽ báo lại khi xong." };
   });
-  let hubRooms, init = false;
+  let hubRooms, beat, init = false;
   const portal = createPortal(dir, randomBytes(32), (d, k, db) => (hubRooms = rooms(d, k, db, async (actor, a) => {
     if (!init) {
       init = true;
@@ -176,13 +177,14 @@ export async function demo({ root = process.cwd(), port = 0 } = {}) {
       hubRooms.peers.peers(r.id, { op: "pulse", device: stable("demo-2"), name: "LAPTOP-02", projects: [id(shop)], mirror: [{ project: id(shop), files: 42, waiting: 0, at: Date.now() - 9000 }] });
     };
     pulse();
-    const beat = setInterval(pulse, 10000);
+    beat = setInterval(pulse, 10000);
     beat.unref();
     return { t1, t2, shop };
   };
   return {
     url, invite: url + "/#invite=" + ticket, password: "Sample-password-2026!", seed, gates, calls, engine, profiles, dir,
     async close() {
+      clearInterval(beat);
       for (const g of Object.values(gates)) g.resolve();
       srv.closeAllConnections();
       srv.close();

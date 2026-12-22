@@ -35,5 +35,15 @@ export default async ({ open }) => {
   await page.keyboard.press("Escape");
   assert.equal(await page.locator(".rail.cover").count(), 0);
   await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Mở thanh bên", null, { timeout: 1500 });
+  // A tablet that is turned: nothing may stay over the wider room.
+  for (const name of ["Mở Ghi nhớ", "Mở thanh bên"]) {
+    await b.size(700, 1000);
+    await button(name).click();
+    await page.locator(".veil").waitFor();
+    await b.size(1280, 700);
+    await page.locator(".veil").waitFor({ state: "detached", timeout: 1500 });
+    assert.equal(await page.locator(".cover").count(), 0);
+    await label("Tin nhắn").click({ timeout: 1500 });
+  }
   console.log("panes ok");
 };

@@ -99,10 +99,16 @@ export function SyncSection({ room }: { room: Room }) {
       <Waiting lines={5} />
     );
   if (hosted) return <Web sync={sync} data={data} />;
-  return data.local.root ? (
-    <OneFolder sync={sync} data={data} root={data.local.root} project={room.project} />
-  ) : (
-    <OneProject sync={sync} data={data} room={room} />
+  return (
+    <>
+      {/* The owner has to do something about it, so it does not hide in a tip. */}
+      {room.data?.issue && (room.data.full || room.data.online) && <Notice tone="warn">{room.data.issue}</Notice>}
+      {data.local.root ? (
+        <OneFolder sync={sync} data={data} root={data.local.root} project={room.project} />
+      ) : (
+        <OneProject sync={sync} data={data} room={room} />
+      )}
+    </>
   );
 }
 
@@ -634,9 +640,20 @@ function OneFolder({ sync, data, root, project }: { sync: Sync; data: SyncData; 
     </>
   );
 }
+type Left = { path: string; why: string };
 const heldBack = "Tệp đang bị khóa, quá lớn hoặc có thể chứa mật khẩu";
 const leftOut = (m: MirrorState | null) =>
   !m ? [] : m.skippedList || m.blocked.map((path) => ({ path, why: heldBack }));
+const Reasons = ({ files }: { files: Left[] }) => (
+  <ul className="fileList">
+    {files.map((f) => (
+      <li key={f.path}>
+        <span>{f.path}</span>
+        <small>{f.why}</small>
+      </li>
+    ))}
+  </ul>
+);
 // Files that stay on this PC, each with its reason.
 function LeftOut({ root }: { root: RootState }) {
   const groups = [
@@ -652,14 +669,7 @@ function LeftOut({ root }: { root: RootState }) {
       {groups.map((g) => (
         <section key={g.name}>
           <b>{g.name}</b>
-          <ul className="fileList">
-            {g.files.map((f) => (
-              <li key={f.path}>
-                <span>{f.path}</span>
-                <small>{f.why}</small>
-              </li>
-            ))}
-          </ul>
+          <Reasons files={g.files} />
         </section>
       ))}
     </Rules>
@@ -672,6 +682,8 @@ type Compared = {
   rows: { path: string; status: "same" | "diff" | "local" | "cloud"; bytes: number; shared: boolean }[];
   ticket: string;
   skipped: number;
+  // The first of them.
+  skippedList?: Left[];
   clipped: boolean;
 };
 function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Room }) {
@@ -793,14 +805,7 @@ function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Ro
               </Lines>
               {!!leftOut(m).length && (
                 <Rules title={leftOut(m).length + " tệp không được đồng bộ"}>
-                  <ul className="fileList">
-                    {leftOut(m).map((f) => (
-                      <li key={f.path}>
-                        <span>{f.path}</span>
-                        <small>{f.why}</small>
-                      </li>
-                    ))}
-                  </ul>
+                  <Reasons files={leftOut(m)} />
                 </Rules>
               )}
             </>
@@ -855,6 +860,10 @@ function PickFiles({ files, mirror, sync, close }: { files: Compared; mirror: Mi
   const shown = files.rows.filter((f) => f.path.toLowerCase().includes(query.trim().toLowerCase())),
     all = shown.every((f) => chosen.has(f.path)),
     differ = files.rows.filter((f) => f.status === "diff" && chosen.has(f.path)).length;
+  // The list also names hidden files, which the number leaves out.
+  const left = files.skippedList || [],
+    count = Math.max(files.skipped, left.length),
+    without = count + " tệp không gửi được nên không có trong danh sách";
   const mark = (paths: string[], on: boolean) => {
     const next = new Set(chosen);
     for (const p of paths) if (on) next.add(p);
@@ -894,9 +903,15 @@ function PickFiles({ files, mirror, sync, close }: { files: Compared; mirror: Mi
       <p>
         AI bạn chọn đọc được các tệp trên VPS.
         {differ > 0 && " " + differ + " tệp đang khác nhau sẽ chờ bạn chọn bản."}
-        {files.skipped > 0 && " " + files.skipped + " tệp không gửi được nên không có trong danh sách."}
+        {count > 0 && !left.length && " " + without + "."}
         {files.clipped && " Thư mục quá lớn nên danh sách đã bị cắt bớt."}
       </p>
+      {!!left.length && (
+        <Rules title={without}>
+          <Reasons files={left} />
+          {count > left.length && <p>Và {count - left.length} tệp khác.</p>}
+        </Rules>
+      )}
       {error && <Notice tone="bad">{error}</Notice>}
       {files.rows.length ? (
         <>

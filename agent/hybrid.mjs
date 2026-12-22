@@ -70,6 +70,8 @@ export class Connector {
     this.done = new Map();
     // Messages on their way to another machine, by conversation.
     this.sending = new Map();
+    // Messages a machine may have begun without saying so.
+    this.unsure = new Set();
     this.advertise = false;
     this.mirror = new Mirror(this, projectId);
     if (hub.companion) this.root = new Root(this, projectId);
@@ -122,7 +124,7 @@ export class Connector {
     if (!r.ok)
       throw Object.assign(
         Error(v.error || "VPS không phản hồi. Thử lại sau ít phút."),
-        { transient: r.status >= 500 || r.status === 429, stale: v.stale, kind: v.kind, account: v.account },
+        { transient: r.status >= 500 || r.status === 429, crowded: r.status === 429, stale: v.stale, kind: v.kind, account: v.account },
       );
     return v;
   }
@@ -159,8 +161,8 @@ export class Connector {
       guard(to === this.me && from !== this.me);
       const cached = this.done.get(id);
       if (cached) {
-        if (cached.publish) await this.syncHandoff();
-        await this.rpc("respond", { id, body: cached.body });
+        await this.syncHandoff();
+        await this.rpc("respond", { id, body: cached });
         return;
       }
       const key = this.hub.log.key;
@@ -234,10 +236,13 @@ export class Connector {
         result = { error: clean(e.message).slice(0, 200) };
       }
       const reply = seal(key, marker(id, to, from, true), result);
-      // If publishing fails, the next pulse retries only sync and the ACK.
-      this.done.set(id, { body: reply, publish: !!result.task });
-      if (this.done.size > 100) this.done.delete(this.done.keys().next().value);
-      if (result.task) await this.syncHandoff();
+      // If publishing fails, the next pulse retries only sync and the ACK. A
+      // message that was refused is looked at anew when it is sent again.
+      if (result.task) {
+        this.done.set(id, reply);
+        if (this.done.size > 100) this.done.delete(this.done.keys().next().value);
+        await this.syncHandoff();
+      }
       await this.rpc("respond", { id, body: reply });
     } catch (e) {
       this.advertise = true;
@@ -252,85 +257,121 @@ export class Connector {
     const id = a.id || randomUUID(), key = task || id, now = this.sending.get(key);
     if (now?.id === id) return now.reply;
     guard(!now, "Tin trước còn đang được gửi. Đợi một lát rồi gửi tiếp.");
-    const going = { id };
+    const going = { id, project: a.project, back: new AbortController() };
     this.sending.set(key, going);
     return (going.reply = this.hand(to, a, going).finally(() => this.sending.delete(key)));
   }
-  async hand(to, a, going) {
+  async hand(to, a, { id, back: { signal } }) {
     guard(
       (!a.write && !a.flow.includes("test")) || a.approved === true,
       "Xác nhận yêu cầu trên máy gửi và máy nhận.",
     );
     await this.syncHandoff();
-    const { id } = going,
-      from = this.me,
+    const from = this.me,
       k = this.hub.log.key;
     // The machine keeps the message under this id, so a later try finds it.
     const known = this.hub.log.events.get(id);
-    if (known) return { task: known.task, remote: true };
-    const { project, task, text, context, flow, modes, tagged, base, file } = a;
-    const body = seal(k, marker(id, from, to), {
-      at: Date.now(),
-      to,
-      project,
-      task,
-      text,
-      context,
-      flow,
-      modes,
-      models: a.models,
-      tagged,
-      base,
-      file,
-      write: a.write === true,
-      approved: a.approved === true,
-    });
-    const uncertain = "Máy kia chưa trả lời. Bạn gửi lại được, tin không bị làm hai lần.";
-    try {
-      await this.rpc("enqueue", {
+    if (known) return { task: known.task };
+    const { project, task, text, context, flow, modes, models, tagged, base, file } = a;
+    const put = (message) =>
+      this.rpc("enqueue", {
         id,
-        body,
+        body: seal(k, marker(id, from, to), { at: Date.now(), to, project, ...message }),
         to,
         projectId: projectId(project),
-      }).catch(async (e) => {
-        // An earlier try is still on its way. Then only its reply is missing.
-        if (unreachable(e) || !(await this.rpc("reply", { id }).catch(() => null))) throw e;
       });
-      const deadline = Date.now() + 30000;
+    // When the machine asked for its messages the last time.
+    const asked = async () => (await this.rpc("devices")).devices.find((d) => d.id === to)?.at;
+    const withdrawn = Object.assign(Error("Đã rút lại. Máy kia chưa bắt đầu."), { kind: "withdrawn" });
+    const uncertain = () => {
+      this.unsure.add(id);
+      return Error("Máy kia chưa trả lời. Bạn gửi lại được, tin không bị làm hai lần.");
+    };
+    try {
+      let before = this.unsure.has(id) ? null : await asked();
+      if (signal.aborted && before !== null) throw withdrawn;
+      if (!signal.aborted)
+        await put({
+          task,
+          text,
+          context,
+          flow,
+          modes,
+          models,
+          tagged,
+          base,
+          file,
+          write: a.write === true,
+          approved: a.approved === true,
+        }).catch(async (e) => {
+          // An earlier try is still on its way. Then only its reply is missing.
+          if (unreachable(e) || !(await this.rpc("reply", { id }).catch(() => null))) throw e;
+          before = null;
+        });
+      let deadline = Date.now() + 30000, back = false, empty = false;
       while (Date.now() < deadline) {
-        await delay(850);
-        if (this.hub.suspended) throw Error(uncertain);
-        guard(!going.back, "Đã rút lại. Máy kia chưa bắt đầu.");
-        const { result } = await this.rpc("reply", { id }).catch(() => ({}));
-        if (!result) continue;
-        const reply = open(k, { ...marker(id, to, from, true), blob: result });
-        guard(!reply.error, reply.error);
-        try {
-          await this.syncHandoff();
-        } catch {
-          throw Error("Máy kia đã nhận tin nhưng hội thoại chưa về tới đây. Gửi lại để mở, tin không bị làm hai lần.");
+        await rest(850, back ? undefined : signal);
+        if (this.hub.suspended) throw uncertain();
+        if (signal.aborted && !back) {
+          back = true;
+          deadline = Date.now() + 15000;
         }
-        return { ...reply, remote: true };
+        const { result } = await this.rpc("reply", { id }).catch(() => ({}));
+        if (result) {
+          const reply = open(k, { ...marker(id, to, from, true), blob: result });
+          if (reply.error) {
+            // It did not begin. Off the list, the message can be sent again.
+            await this.rpc("withdraw", { id }).catch(() => {});
+            throw back ? withdrawn : Error(reply.error);
+          }
+          try {
+            await this.syncHandoff();
+          } catch {
+            throw Error("Máy kia đã nhận tin nhưng hội thoại chưa về tới đây. Gửi lại để mở, tin không bị làm hai lần.");
+          }
+          return reply;
+        }
+        if (!back || empty) continue;
+        try {
+          await this.rpc("withdraw", { id }).catch((e) => {
+            if (unreachable(e)) throw e;
+            // The service restarted. Its time of the machine may be an old one.
+            before = null;
+          });
+          // Off the list, and the machine never asked while it was there.
+          if ((await asked()) === before) throw withdrawn;
+          // Now only the machine knows. It refuses an empty message, unless it
+          // has begun with this one already.
+          await put({ flow: [] });
+          empty = true;
+        } catch (e) {
+          if (e === withdrawn) throw e;
+        }
       }
     } catch (e) {
-      if (unreachable(e)) throw Error(uncertain);
+      if (unreachable(e)) throw uncertain();
       throw e;
     }
     await this.rpc("withdraw", { id }).catch(() => {});
-    throw Error(uncertain);
+    throw uncertain();
   }
-  // Takes a message back that the other machine has not answered yet.
+  // Takes back a message that the other machine has not begun. Of a new
+  // conversation only the reply tells the name it has there, so when it did
+  // begin, it is stopped from here.
   async withdraw(task) {
-    const going = this.sending.get(task), id = going?.id;
-    if (!id || (await this.rpc("reply", { id })).result) return false;
-    await this.rpc("withdraw", { id });
-    return (going.back = true);
+    const going = this.sending.get(task);
+    if (!going) return false;
+    going.back.abort();
+    const end = await going.reply.catch((e) => e);
+    if (end.task && end.task !== task)
+      await this.hub.dispatch({ op: "stop", project: going.project, task: end.task });
+    return end.kind === "withdrawn";
   }
   async compare(project) {
     const root = this.binding(project);
-    const { files, skipped, clipped } = root
+    const { files, skipped, clipped, withheld } = root
       ? scan(root)
-      : { files: [], skipped: 0, clipped: false };
+      : { files: [], skipped: 0, clipped: false, withheld: [] };
     const remote = await this.rpc("download", { project });
     // One old file that the check refuses today must not stop the comparison.
     const { files: theirs } = visible(remote.files);
@@ -367,7 +408,7 @@ export class Connector {
       cloud,
       base: remote.revision,
     });
-    return { rows, skipped, clipped, ticket };
+    return { rows, skipped, skippedList: withheld.slice(0, 100), clipped, ticket };
   }
   async transfer(project, a) {
     const k = projectId(project),
@@ -469,7 +510,8 @@ export class Connector {
       );
     }
     const auto = this.cfg.auto[k];
-    const info = await this.rpc("info", { project });
+    // Without `hub` the VPS answers as it does to a Hub released before.
+    const info = await this.rpc("info", { project, hub: 2 });
     guard(
       this.cfg.auto[k] === auto,
       "Quyền tự đẩy đã đổi. Kiểm tra lại tệp trước khi chạy.",
@@ -664,9 +706,12 @@ export class Connector {
         guard(selected, "Thiết bị chưa cấp quyền dự án.");
         targetName = selected.name;
       }
+      guard(allow !== true || !this.hub.runs.size, "Đợi các tác vụ hoàn tất.");
+      // Another project can go on meanwhile. Its runs stay where they are.
       guard(
-        !this.hub.runs.size || (target === undefined && allow !== true),
-        "Đợi các tác vụ hoàn tất.",
+        target === undefined ||
+          ![...this.hub.runs.values(), ...this.sending.values()].some((r) => r.project === project),
+        "Các AI đang làm trong dự án này. Đợi xong rồi đổi nơi chạy.",
       );
       if (allow === true)
         guard(

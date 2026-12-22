@@ -7,7 +7,11 @@ function stop(text) {
   process.exit(1);
 }
 if (Number(process.versions.node.split(".")[0]) < 24)
-  stop("Cần Node.js 24. Bản đang dùng: " + process.versions.node + ".");
+  stop(
+    "Hub Windows cần Node.js 24 trở lên, máy này đang dùng bản " +
+      process.versions.node +
+      ". Tải bản mới tại https://nodejs.org rồi mở lại tệp này.",
+  );
 console.log("Đang mở Hub Windows…");
 const child = spawn(
   process.execPath,

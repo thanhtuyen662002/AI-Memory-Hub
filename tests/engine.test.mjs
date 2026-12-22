@@ -287,6 +287,8 @@ test("Files change only through an approved plan", async (t) => {
   const old = /Cập nhật Hub rồi gửi lại/;
   await assert.rejects(h.ask({ write: true }), old);
   await assert.rejects(h.ask({ sequence: [{ agent: "codex", write: true, prompt: "sửa" }] }), old);
-  await assert.rejects(h.ask({ write: true, teamBuild: { paths: ["sum.mjs"] }, sequence: [{ agent: "codex", write: true, prompt: "sửa" }] }));
+  await assert.rejects(h.ask({ write: true, teamBuild: { paths: ["sum.mjs"], repair: true, turns: 4 }, sequence: [{ agent: "codex", write: true, prompt: "sửa" }] }), old);
   assert.equal(h.engine.jobs.size, 0);
+  // The Hub released before builds only with a 1. So it stops before its AI makes a plan nobody can run here.
+  assert.equal((await h.op("info")).teamBuildVersion, 2);
 });

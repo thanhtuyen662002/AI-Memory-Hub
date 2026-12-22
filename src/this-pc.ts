@@ -24,8 +24,8 @@ export async function account(op: string, values: Record<string, unknown> = {}) 
   return v;
 }
 
-// The same data on the website, where most of the work is done.
-export const openWeb = () => window.open("https://memory.finora.io.vn", "_blank", "noopener,noreferrer");
+// The same data on the website, where most of the work is done. `at` names a page there.
+export const openWeb = (at = "") => window.open("https://memory.finora.io.vn/" + at, "_blank", "noopener,noreferrer");
 
 export function usePolled<T>(ask: () => Promise<T>, every = 6000) {
   const [data, set] = useState<T>(),

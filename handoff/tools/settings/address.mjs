@@ -1,5 +1,5 @@
 // Projects: choose, create, hide, show. The address, the back button and a reload.
-export default async ({ page, d, shot, theme, size, button, label }) => {
+export default async ({ page, browser, d, shot, theme, size, button, label }) => {
   const at = () => page.evaluate(() => location.hash + " " + history.length);
   await page.evaluate(() => (location.hash = "#work"));
   await page.locator(".sideFoot, .side").first().waitFor().catch(() => {});
@@ -64,4 +64,12 @@ export default async ({ page, d, shot, theme, size, button, label }) => {
   await page.goBack();
   await page.waitForTimeout(400);
   console.log("back", await at(), "dialog", await page.getByRole("dialog").count());
+  // The Windows program opens the website at the accounts, in a browser that may not be signed in.
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(d.url + "/#settings/accounts");
+  await guest.getByLabel("Email", { exact: true }).fill("chu@finora.test");
+  await guest.getByLabel("Mật khẩu", { exact: true }).fill(d.password);
+  await guest.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await guest.getByRole("dialog").getByRole("button", { name: "Kết nối tài khoản" }).waitFor();
+  console.log("signed in at", await guest.evaluate(() => location.hash));
 };

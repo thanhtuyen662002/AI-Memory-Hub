@@ -233,6 +233,29 @@ test("remote device handoff is private, project-scoped and publishes the chat be
   assert.equal(called, 1);
   assert.deepEqual(order, ["sender", "receive", "publish", "sender"]);
 });
+test("a comparison names the files it leaves out, and why", async (t) => {
+  const root = tmp(t), project = "Private", put = (name, data) => writeFileSync(join(root, name), data);
+  const connector = new Connector({
+    dir: tmp(t),
+    bindings: { [stable("workspace:" + project)]: { folder: root } },
+    log: { device: randomUUID() },
+    call: async () => Response.json({ files: [], revision: "1" }),
+  });
+  put("menu.ts", "export const coffee = 25;");
+  put("logo.png", "");
+  put("menu.txt", Buffer.from([0, 1]));
+  put(".env", "demo");
+  const { rows, skipped, skippedList } = await connector.compare(project);
+  assert.deepEqual([rows.map((f) => f.path), skipped], [["menu.ts"], 2]);
+  assert.deepEqual(skippedList.map((f) => f.path), ["logo.png", "menu.txt", ".env"]);
+  assert.deepEqual(skippedList, scan(root).withheld);
+  assert(skippedList.every((f) => f.why));
+  for (let i = 0; i < 120; i++) put(i + ".png", "");
+  const many = await connector.compare(project);
+  assert.deepEqual([many.skipped, many.skippedList.length], [122, 100]);
+  connector.hub.bindings = {};
+  assert.deepEqual((await connector.compare(project)).skippedList, []);
+});
 test("team note only readable by sender and named recipient", (t) => {
   const { db, bridge } = setup(t);
   const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];

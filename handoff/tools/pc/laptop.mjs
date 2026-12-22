@@ -1,11 +1,9 @@
 // A laptop with data of its own and the shared data: pair, switch, merge.
-import { cpSync } from "node:fs";
 import { once } from "node:events";
 import "./guard.mjs";
-import { from, R, S } from "./base.mjs";
+import { from } from "./base.mjs";
 import { safe } from "./world.mjs";
 import { run } from "./view.mjs";
-cpSync(R + "/tests/merge-fixture.mjs", S + "/tests/merge-fixture.mjs");
 const { fixture } = await from("tests/merge-fixture.mjs");
 const { createWebServer } = await from("agent/web.mjs");
 async function world() {
@@ -20,7 +18,7 @@ async function world() {
 }
 await run(world, async (w, v) => {
   const { gate, hub } = w;
-  gate.switchTo = "kho riêng laptop";
+  gate.switchTo = "own";
   gate.vaultState = () => "ready";
   let switched = 0;
   gate.switchVault = () => switched++;

@@ -477,7 +477,7 @@ function Countdown({ until }: { until: number }) {
 }
 
 // The name is how the owner calls this AI in a message.
-export function NameDialog({ title, action, p, vps, close, children }: {
+export function NameDialog({ title, action, p: opened, vps, close, children }: {
   title: string;
   action: string;
   p: Profile;
@@ -485,19 +485,25 @@ export function NameDialog({ title, action, p, vps, close, children }: {
   close: () => void;
   children?: ReactNode;
 }) {
-  const [name, set] = useState(p.name),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
+  // The account may get another name elsewhere while this box is open.
+  const now = vps.data?.profiles.find((x) => x.id === opened.id)?.name ?? opened.name;
+  const [typed, type] = useState<string>(),
+    // A refusal, and the name the account had then.
+    [refused, refuse] = useState<{ why: string; name: string }>(),
+    [sending, send] = useState("");
+  const name = typed ?? now;
   async function save() {
-    if (name.trim() === p.name) return close();
-    wait(true);
+    const next = name.trim();
+    if (next === now) return close();
+    send(next);
     try {
-      await vps.ask("account", { id: p.id, actionType: "rename", name: name.trim(), previous: p.name });
+      await vps.ask("account", { id: opened.id, actionType: "rename", name: next, previous: now });
       await vps.load();
       close();
     } catch (e) {
-      fail(said(e));
-      wait(false);
+      refuse({ why: said(e), name: now });
+      await vps.load();
+      send("");
     }
   }
   return (
@@ -506,20 +512,25 @@ export function NameDialog({ title, action, p, vps, close, children }: {
       size="s"
       close={close}
       foot={
-        <Button kind="primary" busy={busy} onClick={save}>
+        <Button kind="primary" busy={!!sending} onClick={save}>
           {action}
         </Button>
       }
     >
       {children}
+      {now !== opened.name && now !== sending && (
+        <Notice tone="warn">
+          Tên vừa được đổi thành <b>{now}</b> ở nơi khác. Tên bạn lưu ở đây sẽ thay tên đó.
+        </Notice>
+      )}
       <Input
         label="Tên gọi"
         data-focus
         value={name}
         maxLength={45}
-        error={error}
+        error={!sending && refused?.name === now && refused.why}
         hint="Gõ @ trong chat để gọi AI theo tên này."
-        onChange={(v) => (set(v), fail(""))}
+        onChange={(v) => (type(v), refuse(undefined))}
         onFocus={(e) => e.target.select()}
         onKeyDown={(e) => e.key === "Enter" && void save()}
       />

@@ -74,7 +74,7 @@ try {
   const a = await open(desk, "/#invite=" + ticket);
   await label(a, "Mật khẩu").fill(pass);
   await label(a, "Nhập lại mật khẩu").fill(pass);
-  await click(a, "Kích hoạt và đăng nhập");
+  await click(a, "Kích hoạt tài khoản");
   await ready(a);
   assert.equal(await saved(a), null);
   await a.reload();

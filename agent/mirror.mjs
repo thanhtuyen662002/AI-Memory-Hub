@@ -37,6 +37,8 @@ const keepBackups = 200;
 const keepFor = 30 * 86400000;
 const offline =
   "Mất kết nối VPS. Thay đổi vẫn an toàn trên máy này, Hub sẽ tự thử lại.";
+// The line is fine, but this minute has had its share of requests.
+const crowded = "Có quá nhiều thay đổi cùng lúc. Hub gửi tiếp sau một phút.";
 const noFolder = "Không thấy thư mục của dự án trên máy này.";
 const localRun = "Đợi lượt chạy trên máy này kết thúc.";
 const stale = "Tệp vừa thay đổi. Xem lại hai bản trước khi chọn.";
@@ -65,7 +67,7 @@ const trouble = (e) =>
   working(e)
     ? { wait: true }
     : unreachable(e)
-      ? { issue: offline }
+      ? { issue: e.crowded ? crowded : offline }
       : { issue: e.message, short: "Chưa gửi hoặc nhận được tệp." };
 // Windows would let a program delete such a file. The owner set that mark.
 const fixed = (file) => {
@@ -481,7 +483,7 @@ export class Mirror {
           for (const c of auto) {
             const k = this.id(c.project);
             if (this.cfg[k] === c)
-              this.note(k, existsSync(c.folder) ? { issue: offline } : { lost: true, issue: noFolder });
+              this.note(k, existsSync(c.folder) ? trouble(e) : { lost: true, issue: noFolder });
           }
           return;
         }
@@ -528,11 +530,12 @@ export class Mirror {
       ...this.describe(c.project),
     }));
     const files = all.reduce((n, m) => n + m.conflicts.length + m.held, 0),
+      kept = all.reduce((n, m) => n + m.blocked.length, 0),
       bad = all.find((m) => ["missing", "error"].includes(m.state)),
       wait = all.find((m) => m.state === "wait"),
       late = all.some((m) => m.later || m.state === "busy");
     return {
-      done: !files && !bad && !wait && !late,
+      done: !files && !bad && !wait && !late && !kept,
       text: files
         ? files + " tệp cần bạn quyết định."
         : bad
@@ -541,7 +544,9 @@ export class Mirror {
             ? "AI đang làm việc trong " + wait.name + ". Hub đồng bộ tiếp khi xong."
             : late
               ? "Vẫn đang đồng bộ. Hub tự làm tiếp."
-              : "Đã đồng bộ xong.",
+              : kept
+                ? "Còn " + kept + " tệp chưa đồng bộ được. Lý do nằm trong danh sách tệp không được đồng bộ."
+                : "Đã đồng bộ xong.",
     };
   }
   async texts(project) {
@@ -586,7 +591,7 @@ export class Mirror {
       return;
     }
     if (!this.allowed(k, c)) return;
-    const p = this.plan(k, c, found.files, info);
+    const p = this.plan(k, c, found, info);
     const own = (c.auto ? c.skip : [])
       .filter((path) => existsSync(join(c.folder, path)))
       .map((path) => ({ path, why: "Đã chọn không đồng bộ" }));
@@ -602,7 +607,7 @@ export class Mirror {
     try {
       await this.receive(k, c, p);
       await this.send(k, c, p, info.revision);
-      await this.tell(c, [...found.withheld, ...own, ...p.blocked], info);
+      await this.tell(c, p, [...found.withheld, ...own, ...p.blocked], info);
     } catch (e) {
       if (e.quiet) return;
       if (e.again && turn < 3) return this.exchange(k, { accept, turn: turn + 1 });
@@ -636,7 +641,7 @@ export class Mirror {
     const left = [...own, ...found.withheld.filter((f) => !named.has(low(f.path)))];
     // Until one side changes, another look would find the same.
     const idle =
-      !moves && !held.length && !stop.issue && !stop.wait && !p.settled && !p.later && !found.clipped;
+      !moves && !held.length && !stop.issue && !stop.wait && !p.settled && !p.later && !p.untold && !found.clipped;
     this.note(
       k,
       {
@@ -654,9 +659,9 @@ export class Mirror {
     );
   }
   // What has to move, file by file. Nothing is written here.
-  plan(k, c, files, info) {
+  plan(k, c, { files, times }, info) {
     const remote = new Map(info.files.map((f) => [low(f.path), f])),
-      disk = new Map(files.map((f) => [low(f.path), f.path])),
+      disk = new Map(files.map((f) => [low(f.path), f])),
       known = new Map(Object.keys(c.files).map((path) => [low(path), path])),
       { missing: absent = [], refused = {} } = this.live.get(k) || {};
     const p = {
@@ -683,8 +688,10 @@ export class Mirror {
         cloud = remote.get(id)?.hash ?? null,
         was = known.get(id),
         base = c.files[was] ?? null,
-        path = disk.get(id) ?? was ?? there,
-        now = this.read(c.folder, path);
+        file = disk.get(id),
+        path = file?.path ?? was ?? there,
+        // The round has just read this file. Whatever is replaced later is read again before.
+        now = file ? { hash: digest(file.text), text: file.text, at: times.get(path) } : this.read(c.folder, path);
       if (now.error) {
         p.blocked.push({ path, why: now.error });
         continue;
@@ -878,7 +885,7 @@ export class Mirror {
   }
   // The AIs on the VPS should know by name what they cannot see. Names that
   // another machine told stay in the list. An older VPS has none.
-  async tell(c, list, info) {
+  async tell(c, p, list, info) {
     if (!info.withheld) return;
     const at = (f) => low(f.path),
       there = new Set(info.files.map(at)),
@@ -889,14 +896,20 @@ export class Mirror {
         .slice(0, 100);
     if (JSON.stringify(mine) === JSON.stringify(last) && mine.every((f) => heard.has(at(f)))) return;
     const over = new Set([...there, ...[...last, ...mine].map(at)]);
-    // The website passes on nothing that is not a complete upload.
-    await this.connector.rpc("upload", {
-      project: c.project,
-      confirm: true,
-      files: [],
-      remove: [],
-      withheld: [...mine, ...info.withheld.filter((f) => !over.has(at(f)))],
-    });
+    try {
+      // The website passes on nothing that is not a complete upload.
+      await this.connector.rpc("upload", {
+        project: c.project,
+        confirm: true,
+        files: [],
+        remove: [],
+        withheld: [...mine, ...info.withheld.filter((f) => !over.has(at(f)))],
+      });
+    } catch {
+      // Every file is in place already. The names follow with the next pass.
+      p.untold = true;
+      return;
+    }
     c.told = mine;
     this.save();
   }
@@ -940,7 +953,7 @@ export class Mirror {
     } catch (e) {
       throw working(e)
         ? Error("AI đang làm việc trong dự án này. Thử lại khi xong.")
-        : unreachable(e)
+        : unreachable(e) && !e.crowded
           ? Error("Mất kết nối VPS. Thử lại khi có mạng.")
           : e;
     }

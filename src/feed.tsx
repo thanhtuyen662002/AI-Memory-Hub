@@ -37,6 +37,8 @@ export type Exchange = {
   end?: Row;
   // The files this run saved were put back.
   undone?: boolean;
+  // The ids of everything that belongs here.
+  rows: Set<string>;
 };
 // What a person can do with one row. One stable object, so finished turns
 // are never drawn again.
@@ -56,12 +58,16 @@ const given = (f: Row) => !!f.text?.startsWith("Tệp đầu vào");
 const mine = (e: Row) => e.type === "user" || (e.type === "import" && ["human", "user"].includes(e.role || ""));
 const silent = ["start", "step", "review", "note", "progress", "rename", "share", "branch", "feedback", "project", "conflict"];
 
+// A run is named after the row the person acted on: a message, a plan, or the end
+// of a run whose draft goes on. So it may belong to an older request.
+export const requestOf = (list: Exchange[], run?: string) => (run && list.findLast((x) => x.rows.has(run))) || list.at(-1);
+
 // One request and everything it led to. The talk between AIs goes into `work`,
 // so the person first sees the question and the result.
 export function exchanges(rows: Row[]): Exchange[] {
   const list: Exchange[] = [];
   const fresh = (id: string, ask?: Row): Exchange => {
-    const x = { id, ask, work: [], answers: [], files: [] };
+    const x = { id, ask, work: [], answers: [], files: [], rows: new Set([id]) };
     list.push(x);
     return x;
   };
@@ -76,13 +82,9 @@ export function exchanges(rows: Row[]): Exchange[] {
       if (x) x.undone = true;
       continue;
     }
-    // A draft can be dropped after newer messages. It ends its own request.
-    const dropped = e.type === "finish" && e.state === "declined" && list.find((x) => x.end?.id === e.ref);
-    if (dropped) {
-      dropped.end = e;
-      continue;
-    }
-    const x = list.at(-1) || fresh(e.id);
+    // A file only says which message it came with.
+    const x = requestOf(list, e.run || e.ref) || fresh(e.id);
+    x.rows.add(e.id);
     if (e.type === "start") x.start ??= e;
     if (silent.includes(e.type)) continue;
     if (["finish", "reject"].includes(e.type)) x.end = e;
@@ -181,7 +183,12 @@ export function facts(e: Row, took?: number) {
 }
 type Shared = { accounts: Account[]; acts: Acts };
 const labelsOf = (e: Row, accounts: Account[]) => (e.mentionLabels?.length ? e.mentionLabels : accounts);
-const speaker = (e: Row) => e.helper?.name || e.alias || title[e.source] || e.source;
+// A conversation from another app was with ChatGPT or Claude, whatever the name
+// of the account here.
+const speaker = (e: Row) =>
+  e.type === "import"
+    ? [title[e.source] || e.source, e.alias !== "Chính" && e.alias].filter(Boolean).join(" · ")
+    : e.helper?.name || e.alias || title[e.source] || e.source;
 
 const Answer = memo(function Answer({ e, took, accounts, acts }: Shared & { e: Row; took?: number }) {
   const line = facts(e, took);
@@ -277,7 +284,7 @@ function TalkRow({ e, accounts }: { e: Row; accounts: Account[] }) {
             <b>
               <AgentName name={speaker(e)} />
             </b>
-            {to && <> → {to}</>}
+            {to && <> → {to}:</>}
             <span className="gist"> {first}</span>
           </>
         }
@@ -288,7 +295,7 @@ function TalkRow({ e, accounts }: { e: Row; accounts: Account[] }) {
         {e.asks?.map((x, i) => (
           <div className="handed" key={i}>
             <b>
-              Giao cho @{x.tag}
+              Giao cho {e.to?.find((t) => t.tag === x.tag)?.name || "@" + x.tag}
               {x.tuning && Object.keys(x.tuning).length > 0 && " · " + describe("", x.tuning)}
             </b>
             <p>{x.text}</p>
@@ -474,7 +481,7 @@ export const Turn = memo(function Turn({
   const input = x.files.filter(given),
     made = x.files.filter((f) => !input.includes(f));
   return (
-    <section className="turn">
+    <section className="turn" id={"turn-" + x.id}>
       {x.ask && (
         <Said e={x.ask} accounts={accounts}>
           {input.map((f) => (

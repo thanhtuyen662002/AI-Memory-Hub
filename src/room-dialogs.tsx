@@ -1,24 +1,40 @@
 // Things opened from a conversation: a file, and what a run changed.
 import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
-import { download, problem, type Call, type Row } from "./hub";
+import { bytesOf, download, problem, textOf, type Call, type Row } from "./hub";
 import { Badge, Button, Dialog, Fold, Notice, Waiting } from "./ui";
 
-export function FileView({ e, close }: { e: Row; close: () => void }) {
+export function FileView({ e, call, close }: { e: Row; call: Call; close: () => void }) {
+  const [bytes, take] = useState<Uint8Array<ArrayBuffer>>(),
+    [error, fail] = useState("");
+  useEffect(() => {
+    let current = true;
+    call("artifact", { ref: e.id }).then(
+      (r) => current && take(bytesOf(r.data)),
+      (x) => current && fail(problem(x)),
+    );
+    return () => void (current = false);
+  }, [e.id, call]);
+  const text = useMemo(() => bytes && textOf(bytes), [bytes]);
   return (
     <Dialog
       title={e.name || "Tệp"}
       size="l"
       close={close}
       foot={
-        <Button icon={<Download />} onClick={() => download(e.name || "tep.txt", e.text, "text/plain;charset=utf-8")}>
+        <Button icon={<Download />} disabled={!bytes} onClick={() => download(e.name || "tep.txt", bytes!)}>
           Tải xuống
         </Button>
       }
     >
-      <pre className="fileText" tabIndex={0}>
-        {e.text}
-      </pre>
+      {error && <Notice tone="bad">{error}</Notice>}
+      {!bytes && !error && <Waiting lines={6} />}
+      {text !== undefined && (
+        <pre className="fileText" tabIndex={0}>
+          {text}
+        </pre>
+      )}
+      {bytes && text === undefined && <p>Tệp này không xem trước được. Tải xuống để mở.</p>}
     </Dialog>
   );
 }

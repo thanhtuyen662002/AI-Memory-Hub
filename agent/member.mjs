@@ -210,7 +210,7 @@ export async function authenticate(
   if (id === "owner") return { email: r.email };
   const vault = open(key, { ...v, blob: r.wrapped });
   if (![vault, r.access].every((x) => /^[0-9a-f]{64}$/.test(x)))
-    throw Error("Thông tin kho không hợp lệ.");
+    throw Error("Khóa dữ liệu nhận từ VPS không hợp lệ. Thử lại sau ít phút.");
   return { email: r.email, vault, access: r.access };
 }
 export function replaceFile(dir, name, data) {
@@ -263,7 +263,7 @@ export async function enroll(base, raw, password, op, direct, recovery) {
     );
     if (recovery) {
       if (result.vault !== recovery.vault)
-        throw Error("Khóa trả về không khớp kho chính.");
+        throw Error("Khóa nhận từ VPS không khớp dữ liệu chung. Chưa ghép máy này.");
       await recovery.verify((path, data) =>
         client.call(path, data, result.access),
       );

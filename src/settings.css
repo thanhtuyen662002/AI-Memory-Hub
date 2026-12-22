@@ -19,7 +19,7 @@
 }
 .setNav {
   flex: none;
-  width: 226px;
+  width: 238px;
   padding: 12px 10px 20px;
   overflow-y: auto;
   border-right: 1px solid var(--line);

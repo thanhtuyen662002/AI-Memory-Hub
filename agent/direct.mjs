@@ -94,7 +94,7 @@ export async function pairDirect(base, vps, a, save = enroll) {
   const separate = a.mode === "separate";
   const restore = a.mode === "recover";
   if (separate && process.env.AIMH_PRIMARY === "1")
-    throw Error("Chỉ ghép kho chính trong cửa sổ này.");
+    throw Error("Cửa sổ này chỉ dùng để ghép với dữ liệu chung.");
   const valid = (p) =>
     typeof p === "string" && p.length >= 10 && p.length <= 256;
   if (!valid(a.password) || a.password !== a.repeat)
@@ -134,7 +134,7 @@ export async function pairDirect(base, vps, a, save = enroll) {
       a.password === a.adminPassword
     )
       throw Error(
-        "Xác nhận kho riêng và dùng hai mật khẩu khác nhau, mỗi mật khẩu từ 10 ký tự.",
+        "Nhập email, đánh dấu đồng ý tạo dữ liệu riêng và dùng hai mật khẩu khác nhau, từ 10 ký tự.",
       );
     if (
       a.registered !== registered ||
@@ -256,7 +256,7 @@ export function directSession(
         }
         if (op !== "direct") throw Error("Yêu cầu không hợp lệ.");
         if (primaryOnly && a.mode === "separate")
-          throw Error("Chỉ ghép kho chính trong cửa sổ này.");
+          throw Error("Cửa sổ này chỉ dùng để ghép với dữ liệu chung.");
         if (a.mode === "recover") {
           if (blockedUntil > Date.now())
             throw Error("Quá nhiều lần thử. Vui lòng đợi 5 phút.");

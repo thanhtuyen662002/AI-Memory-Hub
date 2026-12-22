@@ -120,44 +120,15 @@ Trang mới không gọi các thao tác sau, nhưng nơi khác còn dùng:
 
 ## Còn lại, theo thứ tự
 
-### Bước 1. Vá các điểm còn hở
+### Bước 1. Vá các điểm còn hở (xong, 22/12/2026)
 
-Lỗi rõ, sửa đầu tiên:
+Mọi điểm trong danh sách cũ đã sửa, mỗi điểm có bài kiểm thử hoặc kịch bản chạy thật. Ngoài danh sách, bước này còn sửa:
 
-- **Bấm vào tệp trong cuộc trò chuyện chỉ thấy dòng nhãn**, ví dụ "Tệp đầu vào · gia.csv". Nút Tải xuống cũng lưu chính dòng nhãn đó. `FileView` (`src/room-dialogs.tsx:7`) đang dùng `e.text`, trong khi trang không nhận trường `data`. Truyền `call` vào như `Changes` ở `src/room.tsx:436`, gọi `call("artifact", { ref: e.id })` rồi giải mã base64 như `src/room.tsx:191`. Tải xuống lưu đúng byte gốc. Tệp không phải văn bản thì nói là không xem trước được. Đạt khi gửi một tệp csv, bấm vào tên tệp thì thấy đúng nội dung và tệp tải về giống hệt tệp gốc. Có thể thêm bước này vào `handoff/tools/again.mjs`.
-- **Hub Windows của bản đang phát hành không gọi được nhóm nhiều AI** khi VPS đã lên bản mới. Hub đó đòi `crewVersion` đúng bằng 1, VPS mới trả 2, nên người dùng thấy "VPS chưa hỗ trợ phòng làm việc chung." Đã thử mã Hub cũ với engine mới và AI giả, cần đủ hai việc: engine trả 1 khi lệnh `info` không có dấu của Hub mới (`server/engine.mjs:595`, Hub mới gửi dấu ở `agent/hybrid.mjs:472`), và `read()` trong `server/room.mjs:41` nhận cả `memory` dạng danh sách. Thêm một bài gửi `start` kiểu cũ, có `crew.plans` và `context.memory` là danh sách. Nếu không sửa, phải cập nhật Hub trên cả hai máy ngay sau khi phát hành.
-
-Người dùng sẽ thấy, nên làm:
-
-- **Ghi nhớ đã bỏ không lấy lại được sau khi tải lại trang.** Chỉ có nút Hoàn tác trong thông báo hiện vài giây (`src/panel.tsx:25`, `agent/memory.mjs:130`). Cho Hub trả thêm khoảng 20 ghi nhớ bỏ gần nhất, trang hiện trong mục gập "Đã bỏ" với nút "Dùng lại" gọi `note {id, remove: false}`. Đạt khi bỏ, tải lại, bấm Dùng lại thì ghi nhớ về đúng dự án và giữ nguyên lựa chọn cũ.
-- **Làm tiếp một bản nháp cũ khi đã có tin mới hơn thì kết quả hiện nhầm dưới tin mới nhất** và che kết quả cùng nút Hoàn tác ở đó (`exchanges` trong `src/feed.tsx`). Bỏ bản nháp đã sửa rồi. Dòng của lượt làm tiếp mang `run` là id dòng kết thúc cũ, nên gắn được vào đúng lượt. Phải nhìn trên màn hình cả lúc đang chạy.
-- **Hai việc độc lập vẫn phải đợi nhau** nếu phần của người sau mở đầu bằng "kiểm tra", "đánh giá", "nhận xét": "@Mây tìm lỗi trang chủ, @Bơ kiểm tra trang thanh toán" (`comesLater` trong `server/crew.mjs:34`). Chỉ đợi khi câu có "rồi", "sau đó", "phản biện", hoặc khi phần sau không nêu việc riêng. Thêm câu này vào danh sách chạy cùng lúc trong `tests/crew.test.mjs`, các câu đang phải đợi giữ nguyên.
-- **Ô soạn tin chưa nói rõ việc gửi sang máy khác chỉ để hỏi**, không sửa tệp (`src/composer.tsx`, `src/room.tsx`).
-- **Đăng xuất chưa đóng phiên Codex đang được giữ.** Phiên và bản sao dự án nằm trên VPS tới 10 phút. Thao tác `rest` có sẵn ở `server/engine.mjs:624`, chưa nơi nào gọi. Gọi nó khi đăng xuất ở `enterprise/service.mjs:616`, không đợi và bỏ qua lỗi.
-- **Chưa xem cảnh đổi nơi chạy sang VPS khi đang có lượt chạy trên VPS.** Hub từ chối bằng câu "Đợi các tác vụ hoàn tất." Cần xem câu đó có hiện ra và dễ hiểu không (`src/settings-files.tsx`, `agent/hybrid.mjs:665`). Cảnh máy được chọn đang tắt đã chạy bằng `settings/place.mjs`, nhưng chưa ai xem ảnh.
-
-Nhỏ, làm khi tiện:
-
-- Nút "Kích hoạt và mở kho" còn chữ "kho". Đổi thành "Kích hoạt tài khoản" cùng lúc ở `enterprise/login.jsx`, `tests/` và `handoff/tools/`.
-- Ba chỗ trong `server/crew.mjs` chưa có bài thử riêng: tin chen vào một lượt bị hỏng, phòng đã kết thúc không mở thêm chương trình, câu gõ bằng dấu rời.
-- Đưa hai tệp ở `handoff/tools/run/` vào `tests/run.test.mjs`, đổi dòng in thành `assert`.
-- Tin cho máy khác đang gửi (tối đa 30 giây) chưa có nút Rút lại (`Pending` trong `src/room.tsx`, `withdraw` trong `agent/hybrid.mjs`).
-- Nút "Thay trên web" của bản Windows chỉ mở trang đầu của web. Cho `openWeb` trong `src/this-pc.ts` mở thẳng `#settings/accounts`.
-- Ô đổi tên tài khoản vẫn giữ tên cũ khi tên vừa bị đổi ở nơi khác, nên phải đóng rồi mở lại mới lưu được (`src/settings-accounts.tsx:244`).
-- Hub cá nhân không còn ô sửa tên tài khoản của dự án (`alias`). Giá trị cũ vẫn giữ (`src/settings-local.tsx:227`).
-- Trang đọc chữ "kho chính" để biết phần dữ liệu đang mở (`src/accounts.tsx:545`, `agent/vault-switch.mjs:4`). Đổi sang giá trị cố định, và bỏ chữ "kho" trong câu lỗi của `agent/gate.mjs`, `merge.mjs`, `direct.mjs`, `vault-recovery.mjs`.
-- Tạo thư mục trùng tên một dự án đang ẩn thì sinh dự án thứ hai, hoặc nối được mà dự án vẫn ẩn (`discover` trong `agent/root.mjs`).
-- VPS hết chỗ thì máy không gửi được cả lệnh xóa (`enterprise/rooms.mjs:360`). Ít nhất câu báo phải nói là xóa trên web.
-- Hub tìm được trong mọi dự án (`search` với `all: true`), trang chưa có chỗ bấm. Thêm một dòng dưới kết quả, hoặc bỏ hẳn phần thừa ở Hub.
-- Khi cập nhật, dịch vụ web đợi mọi lượt xong, tối đa 16 phút (`drain` trong `enterprise/rooms.mjs`). Lượt trên VPS không cần đợi nữa vì Hub mở lại sẽ tự lấy kết quả.
-- Gói Windows: câu báo thiếu Node.js không có dấu (`Finora-Windows.cmd:3`), bốn tệp mở cùng nằm trong gói (`ops/Package-Windows.ps1:11`). Khi đóng gói, xem `tar -tf` có `extension/icon.png`.
-- Máy gửi hỏng lời báo tên các tệp bị bỏ lại thì cả dự án báo lỗi đồng bộ (`tell` trong `agent/mirror.mjs`). Nên bắt riêng lỗi đó.
-- So sánh tệp khi nối một thư mục chưa nêu tên tệp bị bỏ riêng và lý do (`compare` trong `agent/hybrid.mjs`).
-- `agent/planner.mjs:14` còn lời khuyên chọn model riêng, trong khi phòng làm việc dùng chung bản ở `agent/models.mjs:34`.
-- `tests/root.test.mjs` (dòng 44–57, 325, 352) nối thẳng vào engine và chép tay câu báo bận của bản cũ. Cho đi qua cổng web thật như `tests/gate.test.mjs`.
-- Kịch bản `handoff/tools/settings/withheld.mjs` đang dừng vì tìm chữ "AI không thấy 2 tệp", còn trang ghi "2 mục". Sửa chữ trong kịch bản rồi chạy lại.
-- Câu "Đã gửi tới máy đích…" ở `src/room.tsx:164` không bao giờ hiện, bỏ được. `agent/browser-login.mjs` và `Finora-Codex.cmd` không còn được trang mới gọi, nhưng hai tệp kiểm thử còn dùng, nên kiểm tra lại trước khi bỏ.
-- `ops/Deploy.ps1:26` không gói `agent/team-plan.mjs` mà `server/` cần. Lỗi có từ bản trước, chỉ ảnh hưởng máy chủ cá nhân kiểu cũ.
+- Hub trên máy không còn đứng 4–5 giây mỗi khi xem Git của dự án (`revision` trong `agent/runner.mjs`), và đọc mỗi tệp một lần khi đồng bộ.
+- `server/order.mjs` quyết định ai phải đợi ai trong một tin gọi nhiều AI. Bài riêng: `tests/order.test.mjs`.
+- Tệp gửi kèm được giữ nguyên từng byte. Nút Đồng bộ ngay nói rõ khi còn tệp chưa gửi được. Quá nhiều yêu cầu trong một phút không còn bị báo là mất mạng.
+- Bản cập nhật chỉ đổi trang web thì không đợi, không ngắt các AI đang chạy (`ops/web/install.sh`). Bản đổi `engine.mjs` vẫn phải đợi.
+- Hub Windows của bản trước vẫn hỏi đáp được với VPS mới. Muốn sửa tệp thì phải cập nhật Hub.
 
 ### Bước 2. Nhìn lại mọi màn hình
 
@@ -221,11 +192,12 @@ $env:HUB_OUT = ".local/peek"; node enterprise/build.mjs
 | `node handoff/tools/hub.mjs .local/pictures/press handoff/tools/press.mjs` | Bấm mọi nút trong Cài đặt, báo nút không có tác dụng. `PARTS` chọn từng mục |
 | `node handoff/tools/hub.mjs .local/pictures/x handoff/tools/narrow.mjs` | Cài đặt ở 320 px. Cùng cách chạy: `unsent.mjs` tin chưa gửi còn nguyên sau khi khóa, `again.mjs` gửi lại kèm tệp |
 | `node handoff/tools/settings/look.mjs .local/pictures/x handoff/tools/settings/accounts.mjs` | Từng mục Cài đặt. Chạy `settings/make-exports.mjs` trước `import.mjs` và `address.mjs` |
-| `node handoff/tools/pc/build.mjs` rồi `node handoff/tools/pc/home1.mjs` | Hub Windows và Hub cá nhân với một VPS giả: `home1`–`3`, `sync1`–`3`, `pc1`, `alone1`–`5`, `laptop`, `close-pc`, `close-alone` |
-| `node handoff/tools/room/build.mjs` rồi `node handoff/tools/room/look.mjs .local/pictures/room handoff/tools/room/crawl.mjs` | Riêng phòng làm việc: bấm mọi nút, `flow`, `axe`, `panes`, `sizes`, `over` |
+| `node handoff/tools/pc/build.mjs` rồi `node handoff/tools/pc/home1.mjs` | Hub Windows và Hub cá nhân với một VPS giả: `home1`–`3`, `sync1`–`3`, `pc1`, `alone1`–`6`, `web-button`, `laptop`, `laptop2`, `close-pc`, `close-alone` |
+| `node handoff/tools/room/build.mjs` rồi `node handoff/tools/room/look.mjs .local/pictures/room handoff/tools/room/crawl.mjs` | Riêng phòng làm việc: bấm mọi nút, `flow`, `axe`, `panes`, `sizes`, `over`, `older`, `extras`, `back`, `low`, `more`, `local`, `helper`, `states` |
+| `node handoff/tools/hub.mjs .local/pictures/x handoff/tools/room/real.mjs` | Phòng làm việc với máy chủ thật và AI giả: bản nháp làm tiếp, tên trợ lý, ghi nhớ đã bỏ, tìm mọi dự án, rút lại tin |
 | `node handoff/tools/speed.mjs .` | Đo thời gian chờ và số lần gọi AI |
 | `node handoff/tools/crew-wild.mjs 1 1500 wild` và `node handoff/tools/crew-fuzz.mjs server/crew.mjs 1500` | Phòng ngẫu nhiên. `crew-wild` phải báo `bad: 0`. `crew-fuzz` không được in dòng nào có dấu `×`; số `failed` ở đó là các phòng kết thúc vì lỗi bịa, không phải lỗi thật |
-| `node --test handoff/tools/run/pc.test.mjs handoff/tools/run/real.test.mjs` | Máy gửi việc qua trang web, dịch vụ khởi động lại giữa lúc sửa tệp |
+| `node --test tests/run.test.mjs tests/run-pc.test.mjs` | Máy gửi việc qua trang web, dịch vụ khởi động lại giữa lúc sửa tệp |
 | `node handoff/tools/clash.mjs`, `node handoff/tools/parse.mjs` | Trùng tên lớp CSS giữa các tệp, lỗi cú pháp |
 
 ## Giới hạn an toàn

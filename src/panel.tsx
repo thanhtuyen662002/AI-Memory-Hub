@@ -18,7 +18,8 @@ export function Memory({ room, open }: { room: Room; open: (task: string, row?: 
       waiting: notes.filter((n) => n.wait),
     };
   }, [notes, query]);
-  const total = notes.length - waiting.length;
+  const total = notes.length - waiting.length,
+    dropped = (room.data?.dropped || []).filter((n) => finds(n.text, query));
   const change = (id: string, values: Record<string, unknown>) => room.act(() => room.call("note", { id, ...values }));
   async function remove(n: Note) {
     if (await change(n.id, { remove: true }))
@@ -27,7 +28,7 @@ export function Memory({ room, open }: { room: Room; open: (task: string, row?: 
   const settle = (list: Note[], use: boolean) => room.act(() => room.call("note", { ids: list.map((n) => n.id), use }));
   return (
     <div className="memory">
-      {total > 8 && <SearchBox label="Tìm trong ghi nhớ" value={query} onChange={search} />}
+      {(total > 8 || query) && <SearchBox label="Tìm trong ghi nhớ" value={query} onChange={search} />}
       {adding ? (
         <Editor
           busy={room.busy}
@@ -42,7 +43,7 @@ export function Memory({ room, open }: { room: Room; open: (task: string, row?: 
         </Button>
       )}
       {!!waiting.length && (
-        <Fold title={"Gợi ý cũ chưa chọn · " + waiting.length} className="suggested">
+        <Fold title={"Gợi ý cũ chưa chọn · " + waiting.length} className="noteFold">
           <div className="suggestActs">
             <Button size="s" disabled={room.busy} onClick={() => settle(waiting, true)}>
               Dùng tất cả
@@ -122,6 +123,23 @@ export function Memory({ room, open }: { room: Room; open: (task: string, row?: 
           ),
         )}
       </ul>
+      {!!dropped.length && (
+        <Fold title={"Đã bỏ · " + dropped.length} className="noteFold">
+          <ul className="notes">
+            {dropped.map((n) => (
+              <li className="note" key={n.id}>
+                <p>{n.text}</p>
+                <div className="noteFoot">
+                  <Button size="s" disabled={room.busy} onClick={() => void change(n.id, { remove: false })}>
+                    Dùng lại
+                  </Button>
+                  <small>Bỏ {relative(n.removed)}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      )}
     </div>
   );
 }

@@ -176,6 +176,8 @@ export type View = {
   machines?: Machine[];
   tasks: Thread[];
   notes: Note[];
+  // Taken out by the owner, newest first. Each one can come back.
+  dropped?: (Note & { removed: number })[];
   rows: Row[];
   projects: string[];
   hidden?: string[];
@@ -184,7 +186,9 @@ export type View = {
   importing: number;
   sourceIssues: number;
   queued: number;
+  // What keeps this machine from being up to date. `full`: the storage on the web.
   issue: string;
+  full?: boolean;
   last: number;
   device: string;
   running: Running | null;
@@ -238,6 +242,16 @@ export const problem = (e: unknown) =>
       ? "Đã mất kết nối với Finora. Hub đang thử lại."
       : "Không kết nối được ứng dụng Windows. Hãy mở lại Hub trên máy này."
     : (e as Error)?.message || String(e);
+
+// What the Hub keeps of a file, and its text letter by letter. Nothing when it
+// is not text, because then the letters would not make the same file again.
+export const bytesOf = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+export function textOf(bytes: BufferSource) {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    if (!text.includes("\0")) return text;
+  } catch {}
+}
 
 // Compare names without tone marks or case.
 export const fold = (s: string) =>

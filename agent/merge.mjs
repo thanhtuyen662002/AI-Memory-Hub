@@ -12,7 +12,7 @@ const check = (condition, message) => {
 };
 const changed = "Dữ liệu đã đổi. Xem trước lại để tránh ghi nhầm.";
 const syncFirst =
-  "Hãy mở kho riêng laptop, chờ đồng bộ hoàn tất rồi quay lại kho chính.";
+  "Dữ liệu riêng của laptop chưa gửi hết lên VPS. Mở dữ liệu riêng, đợi gửi xong rồi mở lại dữ liệu chung.";
 const digest = (s) => createHash("sha256").update(s).digest("hex");
 const local = (dir, name) => {
   const path = join(dir, name);
@@ -25,7 +25,7 @@ function profiles(dir) {
     basename(dir) === "primary" &&
       lstatSync(dir).isDirectory() &&
       lstatSync(root).isDirectory(),
-    "Cần mở kho chính trên laptop.",
+    "Mở dữ liệu chung trên laptop rồi thử lại.",
   );
   const source = JSON.parse(local(root, "profile.json")),
     target = JSON.parse(local(dir, "profile.json"));
@@ -40,7 +40,7 @@ function profiles(dir) {
       source.member !== target.member &&
       /^laptop-[a-f0-9]{16}@device\.local$/.test(source.email) &&
       target.email === "may-" + target.member.slice(0, 12) + "@device.local",
-    "Cần hồ sơ laptop và kho chính đã ghép trực tiếp cùng VPS.",
+    "Chỉ gộp được khi dữ liệu riêng của laptop và dữ liệu chung đều ghép trực tiếp với cùng một VPS.",
   );
   const known = local(root, "oracle_hosts");
   check(
@@ -258,7 +258,7 @@ export class LaptopMerge {
     check(
       hub.member === target.member &&
         local(hub.dir, "vault.key") === log.key.toString("hex"),
-      "Sai hồ sơ kho chính.",
+      "Dữ liệu chung đang mở không khớp hồ sơ trên laptop. Mở lại Hub rồi thử lại.",
     );
     let session, db, key;
     try {
@@ -294,11 +294,11 @@ export class LaptopMerge {
         /^[a-f0-9]{64}$/.test(raw) &&
           digest(raw) === session.auth.keyHash &&
           raw !== log.key.toString("hex"),
-        "Kiểm tra khóa hai kho.",
+        "Khóa dữ liệu riêng trên laptop không khớp với VPS. Chưa gộp gì.",
       );
       key = Buffer.from(raw, "hex");
       const path = join(root, "work.db");
-      check(lstatSync(path).isFile(), "Không tìm thấy kho laptop.");
+      check(lstatSync(path).isFile(), "Không tìm thấy dữ liệu riêng của laptop.");
       db = new DatabaseSync(path, { readOnly: true });
       integrity(db);
       const cursor = db.prepare("SELECT v FROM meta WHERE k='cursor'").get().v;

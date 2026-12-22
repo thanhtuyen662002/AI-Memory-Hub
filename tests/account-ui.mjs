@@ -78,7 +78,7 @@ try {
   const pass="Test-"+randomUUID();
   await label("Nhập lại mật khẩu").fill(pass);
   await label("Mật khẩu").fill(pass);
-  await click("Kích hoạt và đăng nhập");
+  await click("Kích hoạt tài khoản");
   const input=label("Tin nhắn");
   await input.waitFor();
   await click("Hạn mức");

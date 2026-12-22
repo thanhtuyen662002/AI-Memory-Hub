@@ -160,11 +160,11 @@ export function useRoom() {
     else if (hash !== location.hash) history.pushState(null, "", hash);
   }, []);
   const change = useCallback(
-    (name: string) => {
+    (name: string, id = "") => {
       setProject(name);
       rememberProject(name);
-      setData((d) => (d ? { ...d, tasks: [], notes: [], rows: [], running: null, approval: null, loading: true } : d));
-      pick("");
+      pick(id);
+      setData((d) => (d ? { ...d, tasks: [], notes: [], dropped: [], rows: [], running: null, approval: null, loading: true } : d));
     },
     [pick],
   );
@@ -206,7 +206,16 @@ export function useRoom() {
     },
     [pick],
   );
-  const unsend = useCallback((id: string) => post((all) => all.filter((x) => x.id !== id)), []);
+  // Back into the box it came from, above what was written there meanwhile.
+  const unsend = useCallback((m: Sent) => {
+    post((all) => all.filter((x) => x.id !== m.id));
+    const at = m.project + "/" + (m.fresh ? "" : m.task);
+    setDrafts((all) => {
+      const now = all[at] || blank;
+      const text = [m.text, now.text].filter(Boolean).join("\n\n");
+      return { ...all, [at]: { text, file: now.file || m.file, people: now.people || m.people } };
+    });
+  }, []);
 
   kept = drafts;
   unsent = outbox;

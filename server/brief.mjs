@@ -2,8 +2,10 @@ import { modelGuide } from "../agent/models.mjs";
 import { runsAsTest } from "../agent/team-plan.mjs";
 
 export const short = (t, n) => (t.length > n ? t.slice(0, n / 2) + "\n[…]\n" + t.slice(-n / 2) : t);
-// Only the Hub writes labels. One inside somebody's text loses its bracket.
-export const quote = (t) => t.replace(/^\[(?=NGƯỜI DÙNG|Hub\]|@)/gm, "(");
+// Only the Hub writes labels. One inside somebody's text loses its bracket,
+// also when its accents are separate characters.
+const label = /^(?:NGƯỜI DÙNG|Hub\]|@)/;
+export const quote = (t) => t.replace(/^\[(?=(.{0,30}))/gm, (bracket, next) => (label.test(next.normalize("NFC")) ? "(" : bracket));
 
 // What the project holds, so that no turn is spent on a look around.
 export function projectMap(files, withheld = []) {
@@ -35,7 +37,7 @@ export function projectMap(files, withheld = []) {
 // For an AI that cannot open the folder: whole files, those the user names
 // first and then the small ones, so that as many as possible fit.
 export function paste(files, text, limit = 90000) {
-  const named = (f) => text.includes(f.path.split("/").at(-1)), shown = [], rest = [];
+  const said = text.normalize("NFC"), named = (f) => said.includes(f.path.split("/").at(-1).normalize("NFC")), shown = [], rest = [];
   for (const f of files.toSorted((a, b) => named(b) - named(a) || a.text.length - b.text.length)) {
     const piece = "=== " + f.path + "\n" + f.text;
     if (piece.length > limit) rest.push(f.path);

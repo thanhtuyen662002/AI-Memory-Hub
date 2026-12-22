@@ -1,5 +1,6 @@
 // The Windows program as it really runs, in a folder of its own. Only the way
 // to the web and the browser are replaced, so nothing leaves this machine.
+// `root`: where the program lies, this repository or an unpacked package.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -7,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 
-export async function windows() {
+export async function windows(root = new URL("../", import.meta.url)) {
   const dir = mkdtempSync(join(tmpdir(), "finora-")),
     children = new Set(),
     seen = [];
@@ -43,7 +44,7 @@ export async function windows() {
     };
     globalThis.fetch = () => { throw Error("unexpected network") };
     syncBuiltinESMExports();
-    await import(${JSON.stringify(new URL("../agent/finora.mjs", import.meta.url).href)});`;
+    await import(${JSON.stringify(new URL("agent/finora.mjs", root).href)});`;
   return {
     dir,
     site,

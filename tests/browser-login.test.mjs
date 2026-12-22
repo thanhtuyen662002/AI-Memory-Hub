@@ -1,14 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID, createHash, randomBytes } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { once } from "node:events";
-import { request } from "node:http";
 import { Engine } from "../server/engine.mjs";
 import { authorization,deliver } from "../server/browser-login.mjs";
-import { bridge } from "../agent/browser-login.mjs";
 import { mockLogin } from "./browser-fixture.mjs";
 import { createPortal,digest } from "../enterprise/service.mjs";
 
@@ -94,41 +91,4 @@ test("never relay redirect secrets or send a callback off loopback", async ()=>{
   await deliver("s","c",send);
   assert.deepEqual(seen,["http://127.0.0.1:1455/auth/callback?state=s&code=c","http://127.0.0.1:1455/success"]);
   await assert.rejects(deliver("s","c",async()=>Response.redirect("https://example.test/")));
-});
-for (const denied of [false,true]) test("one-use local callback, denied="+denied,async t=>{
-  const server=bridge();
-  server.listen(0,"127.0.0.1");
-  await once(server,"listening");
-  t.after(()=>{if(server.listening)server.close()});
-  const url="http://127.0.0.1:"+server.address().port;
-  const origin="https://memory.finora.io.vn";
-  const random=()=>randomBytes(32).toString("hex");
-  const channel=random(), state=random(), code=random();
-  const expected=createHash("sha256").update(state).digest("hex");
-  const post=(path,body={channel},headers={})=>fetch(url+path,{method:"POST",headers:{origin,"X-Finora":"1","content-type":"application/json",...headers},body:JSON.stringify(body)});
-  const req=request(url+"/check",{headers:{host:"evil.test",origin}});
-  req.end();
-  const [reply]=await once(req,"response");
-  assert.equal(reply.statusCode,403);
-  reply.resume();
-  assert.equal((await post("/check",{}, {origin:"https://evil.test"})).status,403);
-  assert.equal((await post("/check",{}, {cookie:"unexpected"})).status,403);
-  assert.equal((await post("/check")).headers.get("access-control-allow-origin"),origin);
-  assert.equal((await post("/bind",{channel,expected})).status,200);
-  assert.equal((await post("/bind",{channel,expected})).status,409);
-  const callback=url+"/auth/callback?state="+state+(denied?"&error=access_denied":"&code="+code);
-  assert.equal((await fetch(callback+"&state=bad")).status,400);
-  assert.equal((await fetch(callback.replace(state,"wrong"))).status,400);
-  assert.ok((await (await post("/read")).json()).pending);
-  // The page follows the theme chosen in the Hub, with only its own style.
-  const response=await fetch(callback,{headers:{cookie:"hub-theme=dark"}});
-  assert.equal(response.status,200);
-  const page=await response.text();
-  const [nonce]=/(?<=style-src 'nonce-)[0-9a-f]{32}(?='$)/.exec(response.headers.get("content-security-policy"));
-  assert.ok(!page.includes(code));
-  assert.ok(page.includes('<html data-theme="dark"')&&page.includes('<style nonce="'+nonce+'">')&&!page.includes("style="));
-  assert.equal((await fetch(callback)).status,400);
-  assert.equal((await post("/read",{channel:random()})).status,403);
-  assert.deepEqual(await (await post("/read")).json(),denied?{denied:true}:{state,code});
-  assert.ok(!server.listening);
 });

@@ -1,8 +1,8 @@
 // The message box: text with highlighted names, one file, and who it goes to.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowUp, FileText, Paperclip, SlidersHorizontal, Square, X } from "lucide-react";
+import { ArrowUp, FileText, Monitor, Paperclip, SlidersHorizontal, Square, X } from "lucide-react";
 import { AgentName, MentionText } from "./agent-tags";
-import type { Account, View } from "./hub";
+import { textOf, type Account, type View } from "./hub";
 import { Mark, title } from "./marks";
 import { decoratedTag, scanTags } from "./mentions.mjs";
 import { ModelChoice, describe } from "./models";
@@ -21,8 +21,8 @@ const most = 24000;
 
 async function read(f: File) {
   if (f.size > 60000) throw Error("Tệp đính kèm tối đa 60 KB. Tệp lớn hơn thì thêm vào dự án.");
-  const text = await f.text();
-  if (text.includes("\0")) throw Error("Chỉ đính kèm được tệp văn bản.");
+  const text = textOf(await f.arrayBuffer());
+  if (text === undefined) throw Error("Chỉ đính kèm được tệp văn bản lưu dạng UTF-8.");
   return { name: f.name, text, size: f.size };
 }
 
@@ -35,7 +35,7 @@ export function Composer({
   stop,
   connect,
   blocked,
-  local,
+  pc,
 }: {
   room: Room;
   data?: View;
@@ -47,8 +47,9 @@ export function Composer({
   connect?: () => void;
   // Why nothing can be sent right now.
   blocked?: string;
-  // Extra choices for runs with the programs on this PC.
-  local?: { ordered: boolean; tools: React.ReactNode };
+  // Set when the programs on a computer do the work: this one, or another one
+  // that only answers questions.
+  pc?: { ordered: string; tools?: React.ReactNode; note?: string };
 }) {
   const { draft, write } = room;
   const text = draft.text;
@@ -191,6 +192,12 @@ export function Composer({
         void attach(e.dataTransfer.files[0]);
       }}
     >
+      {pc?.note && (
+        <p className="placeNote">
+          <Monitor aria-hidden="true" />
+          {pc.note}
+        </p>
+      )}
       {draft.file && (
         <div className="chip">
           <FileText aria-hidden="true" />
@@ -282,7 +289,7 @@ export function Composer({
           <>
             <PeoplePicker
               {...{ people: roster, chosen, toggle, auto, connect }}
-              ordered={local?.ordered}
+              ordered={pc?.ordered}
             />
             {data?.models && (
               <button
@@ -299,7 +306,7 @@ export function Composer({
                 <span>{modelText}</span>
               </button>
             )}
-            {local?.tools}
+            {pc?.tools}
           </>
         )}
         {models && (

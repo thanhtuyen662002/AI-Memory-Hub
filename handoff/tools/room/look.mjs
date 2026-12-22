@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
-const out = resolve(process.argv[2]), dir = resolve(".local/room");
+const out = resolve(process.argv[2]), dir = resolve(process.env.ROOM_OUT || ".local/room");
 mkdirSync(out, { recursive: true });
 const mime = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", svg: "image/svg+xml", woff2: "font/woff2" };
 const srv = createServer((q, r) => {

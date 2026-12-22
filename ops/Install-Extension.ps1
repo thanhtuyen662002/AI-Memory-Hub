@@ -1,7 +1,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-p]{32}$')][string]$ExtensionId,[ValidateSet('Chrome','Edge')][string]$Browser='Chrome')
 $ErrorActionPreference='Stop'
 $dir=Join-Path $env:LOCALAPPDATA 'AI-Memory-Hub'
-if(!(Test-Path -LiteralPath "$dir\client")){throw 'Run Open-Hub.cmd first'}
+if(!(Test-Path -LiteralPath "$dir\client")){throw 'Run Open-Hub.vbs first'}
 $node=(Get-Command node.exe).Source
 $script=(Resolve-Path "$PSScriptRoot\..\agent\native.mjs").Path
 $entry=Join-Path $dir 'native.cmd'

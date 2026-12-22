@@ -31,10 +31,47 @@ const run = {
 };
 async function until(check) {
   for (let i = 0; i < 300; i++) {
-    if (check()) return;
+    if (await check()) return;
     await delay(20);
   }
   assert.fail("Timeout: " + check);
+}
+// Does something right before the next call of this kind, once.
+function once(owner, name, job, op) {
+  const real = owner[name];
+  owner[name] = async (...x) => {
+    if (op && JSON.parse(x[1]).op !== op) return real.apply(owner, x);
+    owner[name] = real;
+    await job();
+    return real.apply(owner, x);
+  };
+}
+// The next answer of the other machine arrives here when somebody presses.
+function unread(hub) {
+  const { promise, resolve } = Promise.withResolvers();
+  once(hub, "call", () => promise, "reply");
+  once(hub.connector, "withdraw", resolve);
+}
+// A machine that stores what it is asked and runs nothing.
+function quiet(hub) {
+  const seen = [], { dispatch } = hub;
+  hub.dispatch = async (v, cli, peer) => {
+    if (v.op !== "run" || !v.text) return dispatch.call(hub, v, cli, peer);
+    seen.push(v);
+    const task = v.task || randomUUID();
+    hub.log.add(task, { type: "user", text: v.text, project, from: peer.from }, { id: peer.request });
+    return { task };
+  };
+  return seen;
+}
+// A message to the other machine, how it ends, and the press that takes it back.
+function letter(hub, more) {
+  const m = { ...run, id: randomUUID(), task: randomUUID(), new: true, ...more };
+  return {
+    ...m,
+    end: hub.dispatch(m).then(() => "began", (e) => e.kind || e.message),
+    back: () => hub.dispatch({ op: "stop", project, task: m.task }).then((v) => v?.withdrawn === true),
+  };
 }
 async function pair(t) {
   const dir = mkdtempSync(join(tmpdir(), "hub-handoff-"));
@@ -290,27 +327,21 @@ test("withdrawal during sync prevents dispatch, completed replies do not consume
 });
 
 test("a message for another machine keeps its id, goes once and can be taken back before it starts", async (t) => {
-  const { a, b, queue, call } = await pair(t), seen = [];
-  b.dispatch = async (v, _cli, peer) => {
-    seen.push(v);
-    const task = v.task || randomUUID();
-    b.log.add(task, { type: "user", text: v.text, project, from: peer.from }, { id: peer.request });
-    return { task };
-  };
+  const { a, b, queue, call } = await pair(t), seen = quiet(b);
   const ask = (more) => ({ op: "run", project, task: randomUUID(), id: randomUUID(), new: true, text: "Xem giúp mình", members: [], ...more });
   const first = ask(), sent = [a.dispatch(first), a.dispatch(first)];
   await until(() => queue.size);
   await b.connector.pulse();
-  const [{ task, id, remote }, again] = await Promise.all(sent);
-  assert.deepEqual([id, remote, again.task, (await a.dispatch(first)).task], [first.id, true, task, task]);
+  const [{ task, id }, again] = await Promise.all(sent);
+  assert.deepEqual([id, again.task, (await a.dispatch(first)).task], [first.id, task, task]);
   // Without a name the machine uses its default, and it only reads.
   assert.deepEqual(seen.map((v) => [v.flow, v.modes, v.write, v.approved]), [[["codex"], ["do"], false, false]]);
 
   for (const next of [ask(), ask({ task, new: undefined, members: ["antigravity", "codex"] })]) {
-    const pending = assert.rejects(a.dispatch(next), /Đã rút lại/);
+    const pending = assert.rejects(a.dispatch(next), { kind: "withdrawn", message: /Đã rút lại/ });
     await until(() => queue.has(next.id));
     await assert.rejects(a.dispatch({ ...next, id: randomUUID() }), /Tin trước còn đang được gửi/);
-    await a.dispatch({ op: "stop", project, task: next.task });
+    assert.deepEqual(await a.dispatch({ op: "stop", project, task: next.task }), { withdrawn: true });
     await pending;
     await b.connector.pulse();
   }
@@ -328,8 +359,208 @@ test("a message for another machine keeps its id, goes once and can be taken bac
   const second = a.dispatch(late);
   await delay(300);
   await b.connector.pulse();
-  assert.equal((await second).remote, true);
+  assert.equal((await second).id, late.id);
   assert.deepEqual(seen.map((v) => v.text), ["Xem giúp mình", "Lần nữa"]);
+});
+
+test("a message that was taken back never runs, and one that began is never called taken back", async (t) => {
+  const { a, b, queue } = await pair(t), there = b.connector;
+  quiet(b);
+  const listed = (m) => queue.get(m.id)?.body, begun = (m) => b.log.events.has(m.id);
+  // An empty message took its place. The machine has to say what it knows.
+  const emptied = (m, first) => until(() => listed(m) && listed(m) !== first);
+  const moments = [
+    ["the machine did not ask yet", "withdrawn", (m, press) => press()],
+    ["it asked, and catches up before it begins", "withdrawn", async (m, press) => {
+      const first = listed(m);
+      let pressed;
+      once(there, "syncHandoff", () => {
+        pressed = press();
+        return emptied(m, first);
+      });
+      await there.pulse();
+      assert(!begun(m));
+      await there.pulse();
+      return pressed;
+    }],
+    ["it asks right after the message is off the list", "withdrawn", async (m, press) => {
+      const first = listed(m);
+      once(a, "call", () => there.pulse(), "devices");
+      const pressed = press();
+      await emptied(m, first);
+      await there.pulse();
+      return pressed;
+    }],
+    ["it has begun and is about to answer", "began", async (m, press) => {
+      const first = listed(m);
+      let pressed;
+      once(b, "call", () => {
+        pressed = press();
+        return emptied(m, first);
+      }, "respond");
+      await there.pulse();
+      return pressed;
+    }],
+    ["it answers after the last look and before the message is off the list", "began", async (m, press) => {
+      const first = listed(m);
+      once(a, "call", () => there.pulse(), "withdraw");
+      const pressed = press();
+      await emptied(m, first);
+      await there.pulse();
+      return pressed;
+    }],
+    ["it answers when the message is off the list", "began", async (m, press) => {
+      const off = Promise.withResolvers(), heard = Promise.withResolvers();
+      let pressed;
+      once(a, "call", () => {
+        off.resolve();
+        return heard.promise;
+      }, "devices");
+      once(b, "call", () => {
+        pressed = press();
+        return off.promise;
+      }, "respond");
+      await assert.rejects(there.pulse(), /hết hạn/);
+      heard.resolve();
+      await until(() => listed(m));
+      await there.pulse();
+      return pressed;
+    }],
+    ["it has answered, and nobody read that yet", "began", async (m, press) => {
+      unread(a);
+      await there.pulse();
+      return press();
+    }],
+  ];
+  for (const [when, end, act] of moments) {
+    const m = letter(a);
+    await until(() => listed(m));
+    const presses = await act(m, () => Promise.all([m.back(), m.back()]));
+    assert.deepEqual([await m.end, ...presses], [end, ...Array(2).fill(end === "withdrawn")], when);
+    // Nothing of it comes later.
+    await there.pulse();
+    assert.equal(begun(m), end === "began", when);
+  }
+  // Pressed before it is on the list, it never gets there.
+  let early;
+  once(a.connector, "syncHandoff", async () => {
+    await delay(1);
+    early = m.back();
+  });
+  once(a, "call", () => assert.fail("the message was sent"), "enqueue");
+  const m = letter(a);
+  assert.deepEqual([await m.end, await early], ["withdrawn", true]);
+});
+
+test("without a network nothing is called taken back, and a later try asks the machine", async (t) => {
+  const { a, b, queue, call } = await pair(t), there = b.connector, { now } = Date;
+  quiet(b);
+  let skip = 0, tries = 0;
+  t.mock.method(Date, "now", () => now() + skip);
+  const cut = async () => {
+    tries++;
+    throw new TypeError("offline");
+  };
+  // The line is back in time.
+  const first = letter(a);
+  await until(() => queue.has(first.id));
+  a.call = cut;
+  const back = first.back();
+  await until(() => tries > 2);
+  a.call = call;
+  assert.deepEqual([await first.end, await back], ["withdrawn", true]);
+  await there.pulse();
+  assert(!b.log.events.has(first.id));
+
+  // It is not. The message is still on the list, and nobody says otherwise.
+  const second = letter(a);
+  await until(() => queue.has(second.id));
+  a.call = cut;
+  tries = 0;
+  const late = second.back();
+  await until(() => tries);
+  skip += 16000;
+  assert.match(await second.end, /Máy kia chưa trả lời/);
+  assert.equal(await late, false);
+  a.call = call;
+  await there.pulse();
+  assert(b.log.events.has(second.id));
+
+  // The machine began and lost its own line before it could say so.
+  const third = letter(a);
+  await until(() => queue.has(third.id));
+  once(b, "dispatch", () => void (b.sync = cut));
+  await assert.rejects(there.pulse(), /offline/);
+  assert(b.log.events.has(third.id));
+  skip += 30000;
+  await assert.rejects(there.pulse(), /offline/);
+  assert.match(await third.end, /Máy kia chưa trả lời/);
+  assert(!queue.has(third.id));
+  const again = letter(a, { id: third.id, task: third.task });
+  await until(() => queue.has(third.id));
+  const { body } = queue.get(third.id), last = again.back();
+  await until(() => queue.has(third.id) && queue.get(third.id).body !== body);
+  delete b.sync;
+  await there.pulse();
+  assert.deepEqual([await again.end, await last], ["began", false]);
+});
+
+test("the service restarts and forgets a message that began, so the machine is asked", async (t) => {
+  const { a, b, bridge, actor } = await pair(t), there = b.connector;
+  quiet(b);
+  const user = () => bridge.users.get(actor);
+  // It writes down once a minute when a machine asked. This time is one of those.
+  user().devices.get(b.log.device).kept = 0;
+  await there.pulse();
+  const m = letter(a);
+  await until(() => user().requests.has(m.id));
+  once(b, "call", () => bridge.users.delete(actor), "respond");
+  await assert.rejects(there.pulse(), /hết hạn/);
+  assert(b.log.events.has(m.id));
+  let looked;
+  once(a, "call", () => (looked = true), "devices");
+  const back = m.back();
+  await until(() => looked);
+  // Only now the machine asks again.
+  await until(() => user().requests.size || there.pulse());
+  await there.pulse();
+  assert.deepEqual([await m.end, await back], ["began", false]);
+});
+
+test("taken back too late, a new conversation is stopped on the other machine", async (t) => {
+  const { a, b, queue } = await pair(t);
+  execFileSync("git", ["init", "-q", b.connector.binding(project)], { windowsHide: true });
+  const m = letter(a);
+  await until(() => queue.has(m.id));
+  unread(a);
+  await b.connector.pulse();
+  const { task } = b.log.events.get(m.id);
+  assert.notEqual(task, m.task);
+  await until(() => b.runs.get(task)?.approval);
+  const back = m.back();
+  // The other machine hears of it when it syncs.
+  await until(async () => {
+    await b.sync();
+    return !b.runs.size;
+  });
+  assert.deepEqual([await m.end, await back], ["began", false]);
+  assert.equal(a.log.lease(task), null);
+  assert.equal(a.log.rows(task).filter((e) => e.type === "finish").length, 1);
+});
+
+test("a message the other machine refused can be sent again", async (t) => {
+  const { a, b, queue } = await pair(t), m = letter(a);
+  quiet(b);
+  await until(() => queue.has(m.id));
+  once(b, "dispatch", () => {
+    throw Error("Đang có 2 lượt chạy trên máy này.");
+  });
+  await b.connector.pulse();
+  assert.equal(await m.end, "Đang có 2 lượt chạy trên máy này.");
+  const again = letter(a, { id: m.id, task: m.task });
+  await until(() => queue.has(m.id));
+  await b.connector.pulse();
+  assert.equal(await again.end, "began");
 });
 
 test("auto push is restricted to selected files and stale downloads cannot write after unbind", async (t) => {

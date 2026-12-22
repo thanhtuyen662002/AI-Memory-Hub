@@ -36,9 +36,27 @@ export default async ({ open }) => {
       await check(t || "blank");
     }
     await button("Mở Ghi nhớ").click();
+    await page.getByRole("button", { name: /^Đã bỏ/ }).click();
     await check("memory");
     if (w < 1060) await page.keyboard.press("Escape");
-    if (w < 780) { await button("Mở thanh bên").click(); await check("rail"); }
+    const rail = page.getByRole("searchbox", { name: "Tìm cuộc trò chuyện" });
+    if (!(await rail.isVisible())) { await button("Mở thanh bên").click(); await check("rail"); }
+    await rail.fill("lưu trữ");
+    await button("Tìm trong mọi dự án").click();
+    await page.locator(".hit").nth(1).waitFor();
+    await check("search");
+    await go(at("t2"));
+    await button("bang-gia.csv").click();
+    await page.locator(".fileText").waitFor();
+    await check("file");
+    await page.keyboard.press("Escape");
+    // A message on its way to another machine.
+    await page.evaluate(() => { window.hub.hold = new Promise(() => {}); window.hub.set((s) => Object.assign(s.view, { target: "m2", targetName: "LAPTOP-02" })); });
+    await page.locator(".placeNote").waitFor();
+    await page.getByLabel("Tin nhắn", { exact: true }).fill("Hỏi máy kia");
+    await button("Gửi").click();
+    await button("Rút lại").waitFor();
+    await check("machine");
     await b.context.close();
   };
   await Promise.all([one("light", 1440, 900), one("dark", 1440, 900), one("light", 320, 640), one("dark", 390, 800), one("light", 844, 390), one("dark", 1024, 768)]);

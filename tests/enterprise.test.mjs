@@ -25,8 +25,10 @@ import {
   openOnDevice,
 } from "../enterprise/crypto.mjs";
 function fixture(t) {
+  // The people whose open AI sessions were told to end.
+  const rested = [];
   const dir = mkdtempSync(join(tmpdir(), "web-test-")),
-    db = createPortal(dir, randomBytes(32));
+    db = createPortal(dir, randomBytes(32), () => ({ rest: (who) => rested.push(who), stop() {}, close() {} }));
   const ticket = randomBytes(32).toString("hex"),
     email = "admin@example.test";
   db.bootstrap(email, digest(ticket));
@@ -47,11 +49,12 @@ function fixture(t) {
     dir,
     email,
     ticket,
+    rested,
     act: (op, a = {}) => db.act({ op, ...a }, ctx),
   };
 }
 test("invitation activated once, MFA replay, roles, encrypted versions, isolation, revocation", async (t) => {
-  const { ctx, db, dir, email, ticket, act } = fixture(t);
+  const { ctx, db, dir, email, ticket, act, rested } = fixture(t);
   const { salt } = await act("invitation", { ticket });
   const { proof, wrap } = await derive("test-only password", salt, email);
   const args = { ticket, email, proof, ...(await createVault(wrap, email)) };
@@ -105,8 +108,10 @@ test("invitation activated once, MFA replay, roles, encrypted versions, isolatio
   await assert.rejects(db.act({ op: "sessions" }, other), { status: 401 });
   await act("unblock", { email: target });
   await assert.rejects(db.act({ op: "sessions" }, other), { status: 401 });
+  assert.deepEqual(rested.splice(0), [target]);
   const recovered = await act("login", { email, proof, code: rescue });
   assert.equal(recovered.mfa, false);
+  assert.deepEqual(rested.splice(0), [email]);
   ctx.sid = recovered.sid;
   const update = await changePassword(
     "test-only password",
@@ -115,12 +120,15 @@ test("invitation activated once, MFA replay, roles, encrypted versions, isolatio
     salt,
   );
   await act("password", update);
+  assert.deepEqual(rested.splice(0), [email]);
   await assert.rejects(act("sessions"), { status: 401 });
   await assert.rejects(act("login", { email, proof }), { status: 403 });
   const next = await derive("new test only password", update.salt, email);
   const login = await act("login", { email, proof: next.proof });
   const opened = await unlock(next.wrap, login);
   assert.equal(await read(opened.vault, ["record", email, id, 1], body), text);
+  // Signing in is no reason.
+  assert.deepEqual(rested, []);
   await db.snapshot();
   const backup = readFileSync(
     join(

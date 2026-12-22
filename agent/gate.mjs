@@ -125,7 +125,7 @@ export class Gate {
           const result = await authenticate(this.call, a, this.id);
           if (this.member) {
             if (result.vault !== this.hub.log.key.toString("hex"))
-              throw Error("Kho trên máy này thuộc tài khoản khác.");
+              throw Error("Dữ liệu trên máy này thuộc tài khoản khác. Đăng nhập bằng tài khoản đã ghép máy này.");
             replaceFile(this.hub.dir, "access", result.access);
             this.hub.suspended = false;
           }
@@ -144,7 +144,7 @@ export class Gate {
         )
       ) {
         if (!this.hub.merger || !this.member)
-          return send({ error: "Hãy mở kho chính trên laptop." }, 403);
+          return send({ error: "Mở dữ liệu chung trên laptop rồi thử lại." }, 403);
         if (this.busy) throw Error("Đang xử lý. Vui lòng chờ.");
         this.busy = true;
         try {
@@ -187,9 +187,9 @@ export class Gate {
       }
       if (a.op === "switchVault" && this.switchTo && this.switchVault) {
         if (this.vaultState?.() !== "ready")
-          throw Error("Kho đích chưa sẵn sàng. Kho hiện tại vẫn mở.");
+          throw Error("Phần dữ liệu kia chưa sẵn sàng. Phần đang mở vẫn dùng bình thường.");
         if (this.hub.runs.size || this.busy)
-          throw Error("Chờ công việc đang chạy kết thúc trước khi đổi kho.");
+          throw Error("Hub đang bận. Đợi việc đang chạy xong rồi thử lại.");
         this.lock();
         res.once("finish", this.switchVault);
         return send({ ok: true });

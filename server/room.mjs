@@ -37,15 +37,20 @@ export function roomPool(accounts, routes = {}, members, lead) {
   throw refusal("Các tài khoản AI đều đã hết hạn mức. Sớm nhất dùng lại được lúc " + clock(Math.min(...free.map((p) => p.blocked))) + ".", "quota");
 }
 
+// A Hub released before sends a list of notes. The brief finds the rules by their heading.
+const headed = (notes) => [["Quy tắc của chủ dự án", true], ["Ghi nhớ và trao đổi gần đây, để tham khảo", false]].map(([head, rules]) => {
+  const some = notes.filter((n) => typeof n?.text === "string" && /^Quy tắc/.test(n.source) === rules);
+  return some.length && "# " + head + "\n" + some.map((n) => "- " + n.source + ": " + n.text.replace(/\n/g, "\n  ")).join("\n");
+}).filter(Boolean).join("\n\n");
 // The Hub sends one JSON text. A secret in it stays out of every prompt and file.
 function read(context) {
   let v;
   try {
     v = JSON.parse(context);
   } catch {}
-  const text = (x) => clean(typeof x === "string" ? x : "");
+  const text = (x) => clean(typeof x === "string" ? x : ""), memory = v?.memory;
   return {
-    memory: text(v?.memory), history: text(v?.history), notes: text(v?.notes), draft: text(v?.draft),
+    memory: text(Array.isArray(memory) ? headed(memory) : memory), history: text(v?.history), notes: text(v?.notes), draft: text(v?.draft),
     file: text(v?.file?.text) ? { name: text(v.file.name) || "không tên", text: text(v.file.text) } : undefined,
   };
 }
@@ -168,7 +173,7 @@ export async function runRoom(engine, s, a, j) {
     for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
     Object.assign(j, { crew, events: crew.events, halt: () => crew.stop(), stage: "", step: "" });
     const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = now();
-    stays = !!session && !session.closed && after === before;
+    stays = !!session && !session.closed && after === before && !j.rest;
     if (stays) engine.warm.keep({ ...key, profile: crew.lead.profile, revision: before, session, told, root });
     else crew.shut(crew.lead);
     return { ...summary, revision: after };

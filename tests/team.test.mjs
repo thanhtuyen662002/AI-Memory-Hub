@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {mentions,decoratedTag,scanTags} from "../src/mentions.mjs";
 import {forProject} from "../server/profile-routing.mjs";
+import {planPrompt} from "../agent/planner.mjs";
+import {modelGuide} from "../agent/models.mjs";
 
 const profiles=forProject(["Mây ☁️","Mochi","Lan","Ngọc","Ngoài"].map((name,i)=>({
   name,id:"profile-"+i,agent:i===1?"antigravity":"codex",
@@ -39,4 +41,10 @@ test("Icons survive input, old tags and multi-codepoint emoji without polluting 
   assert.equal(scanTags("abc@Mochi.test",profiles).found.length,0);
   assert.equal(mentions("@Mây ☁️ @Mochi chào",profiles,"team").team,true);
   assert(mentions("@Mây ☁️ ",profiles).error);
+});
+test("A PC plans with the same advice about models as a room on the VPS",()=>{
+  const agents=["codex","antigravity"], guide=modelGuide(agents);
+  assert(planPrompt("Sửa giá",agents,false,[],null).includes("\n"+guide+"\n"));
+  // The owner chose the models. Then nobody is told to pick one.
+  assert(!planPrompt("Sửa giá",agents,false,[],null,false).includes("model"));
 });

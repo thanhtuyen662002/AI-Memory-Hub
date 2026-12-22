@@ -41,8 +41,8 @@ export function PeoplePicker({
   toggle: (id: string) => void;
   auto: () => void;
   connect?: () => void;
-  // They work one after another, not together.
-  ordered?: boolean;
+  // On a computer they work one after another. This says who does when nobody is chosen.
+  ordered?: string;
 }) {
   const [open, show] = useState(false),
     button = useRef<HTMLButtonElement>(null);
@@ -87,7 +87,7 @@ export function PeoplePicker({
             <Sparkles />
             <span>
               <span>Tự động</span>
-              <small>{ordered ? "Codex làm, Antigravity phản biện." : "Hub chọn người phụ trách. Người đó tự gọi thêm AI khi cần."}</small>
+              <small>{ordered || "Hub chọn người phụ trách. Người đó tự gọi thêm AI khi cần."}</small>
             </span>
             <i className="radio" />
           </button>

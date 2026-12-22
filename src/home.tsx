@@ -78,7 +78,7 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
             </Line>
           </Lines>
         )}
-        <Button wide kind={root?.folder && !stuck && !asked.length ? "primary" : "plain"} icon={<ExternalLink />} onClick={openWeb}>
+        <Button wide kind={root?.folder && !stuck && !asked.length ? "primary" : "plain"} icon={<ExternalLink />} onClick={() => openWeb()}>
           Mở Finora trên web
         </Button>
         {data && root && (

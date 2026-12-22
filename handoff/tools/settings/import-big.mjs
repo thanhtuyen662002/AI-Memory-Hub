@@ -20,7 +20,9 @@ export default async ({ page, d, shot, size, button }) => {
   console.log("counted in", Date.now() - t0, seen.map((x) => x[1] + " " + (x[2] / 1e6).toFixed(1) + "MB").join(", "));
   seen.length = 0;
   const t1 = Date.now();
-  await button("Thêm vào Cá nhân").click();
+  // The page has the press at once. The browser tool needs seconds to say so while the large requests go out.
+  await button("Thêm vào Cá nhân").click({ noWaitAfter: true });
+  console.log("pressed in", Date.now() - t1);
   await page.waitForTimeout(1500);
   await shot("import-big-add");
   await page.locator(".notice.good").waitFor({ timeout: 90000 });

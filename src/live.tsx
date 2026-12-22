@@ -43,10 +43,10 @@ export function Elapsed({ since }: { since?: number }) {
 }
 
 const roles: Record<string, string> = { lead: "Phụ trách", writer: "Viết", reviewer: "Phản biện" };
-function Mate({ m, pick }: { m: Member; pick?: (tag: string) => void }) {
+function Mate({ m, all, pick }: { m: Member; all: Member[]; pick?: (tag: string) => void }) {
   const doing =
     m.state === "waiting" && m.waitingFor?.length
-      ? "Chờ " + m.waitingFor.map((t) => "@" + t).join(", ")
+      ? "Chờ " + m.waitingFor.map((t) => all.find((x) => x.tag === t)?.name || t).join(", ")
       : m.state === "queued"
         ? "Chờ tới lượt"
         : m.state === "failed"
@@ -66,7 +66,9 @@ function Mate({ m, pick }: { m: Member; pick?: (tag: string) => void }) {
           {roles[m.role] && <small>{roles[m.role]}</small>}
           {m.tuning?.model && <small className="model">{describe("", m.tuning)}</small>}
         </span>
-        <span className="doing">{doing}</span>
+        <span className="doing">
+          <AgentName name={doing} />
+        </span>
       </span>
       {m.state === "working" ? (
         <>
@@ -127,7 +129,7 @@ export function Live({
       {team && (
         <ul className="mates" aria-label="Các AI đang làm việc">
           {crew.members.map((m) => (
-            <Mate key={m.tag} m={m} pick={running.canSay ? pick : undefined} />
+            <Mate key={m.tag} m={m} all={crew.members} pick={running.canSay ? pick : undefined} />
           ))}
         </ul>
       )}

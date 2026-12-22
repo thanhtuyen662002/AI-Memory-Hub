@@ -149,6 +149,9 @@
 .railList > .fold {
   margin-top: 10px;
 }
+.railList .railRow {
+  width: 100%;
+}
 .railList .foldBody {
   padding: 2px 0;
 }
@@ -254,7 +257,7 @@
   font-size: 13px;
 }
 .hit small {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 12px;
 }
 .railFoot {
@@ -410,6 +413,8 @@ button.railRow:hover,
 }
 .turn > * {
   min-width: 0;
+  /* Room for the round button that leads to the end. */
+  scroll-margin-block: 16px 56px;
 }
 .ask {
   justify-self: end;
@@ -490,6 +495,10 @@ button.attached:hover,
   flex: none;
   width: 20px;
   height: 20px;
+}
+/* A black sign would sink into a dark page. */
+:root[data-theme="dark"] .agentLogo.ink {
+  filter: invert(1);
 }
 .answer > .agentLogo {
   width: 24px;
@@ -679,6 +688,7 @@ button.attached:hover,
 }
 .workRows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 .workSum .foldBody {
@@ -695,7 +705,7 @@ button.attached:hover,
 .workRow > .agentLogo {
   width: 18px;
   height: 18px;
-  margin-top: 5px;
+  margin-top: calc((var(--fold) - 18px) / 2);
   color: var(--faint);
 }
 .workRow.good > svg {
@@ -1041,6 +1051,18 @@ ul.paths code {
   border: 1px dashed var(--ring);
   background: var(--soft);
 }
+.placeNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.placeNote svg {
+  width: 15px;
+  height: 15px;
+}
 .chip {
   display: flex;
   align-items: center;
@@ -1348,7 +1370,7 @@ ul.paths code {
   justify-content: flex-start;
   margin-bottom: 8px;
 }
-.suggested .foldBody {
+.noteFold .foldBody {
   padding-left: 0;
 }
 
@@ -1433,7 +1455,7 @@ ul.paths code {
     flex: 1;
   }
 }
-/* On a narrow box the model keeps its icon and the people keep their names. */
+/* On a narrow box the model and the machine keep their icon, the people keep their names. */
 @media (max-width: 600px) {
   .mate .model {
     display: none;
@@ -1442,6 +1464,7 @@ ul.paths code {
     flex-basis: 100%;
   }
   .modelTool span,
+  .chatHead .btn span,
   .toolNote:not([role]) {
     display: none;
   }

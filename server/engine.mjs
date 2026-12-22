@@ -591,8 +591,10 @@ export class Engine {
       return [...now, ...past.filter((j) => !now.some((x) => x.id === j.id))].slice(0, 12);
     };
     const status = (stored = files()) => ({
+      // A Hub released before does not say `hub: 2`. Its rooms work here and want
+      // a 1. Its team edits do not, and a 2 stops them before any AI starts.
       teamBuildVersion: 2,
-      crewVersion: 2,
+      crewVersion: a.hub === 2 ? 2 : 1,
       profiles: accounts.map((x) => {
         const auth = this.logins.get(x.id);
         return {
@@ -620,8 +622,10 @@ export class Engine {
       jobs: jobs(),
     });
     switch (a.op) {
-      // The person signed out. Nothing of theirs keeps running for a later message.
+      // The person signed out. What is at work goes on, but nothing of theirs
+      // stays open for a later message.
       case "rest":
+        for (const j of active) j.rest = true;
         this.warm.end((e) => e.actor === actor);
         return { ok: true };
       case "codexToken":
@@ -859,7 +863,7 @@ export class Engine {
         if (this.jobs.has(actor + a.job) || this.past(s, project, a.job)) return { id: a.job };
         a.models = preferences(a.models);
         // Files change only through an approved plan.
-        guard(a.teamBuild || !(a.write || a.sequence?.some?.((x) => x?.write)), "Hub này sửa tệp theo cách cũ. Cập nhật Hub rồi gửi lại.");
+        guard(a.teamBuild?.plan || !(a.write || a.sequence?.some?.((x) => x?.write)), "Hub này sửa tệp theo cách cũ. Cập nhật Hub rồi gửi lại.");
         guard(a.agent === undefined || a.agent === "test" || providers.includes(a.agent));
         if (a.tuning !== undefined) preferences({ [a.agent]: a.tuning });
         if (a.teamBuild !== undefined) {

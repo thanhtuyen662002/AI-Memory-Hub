@@ -1,6 +1,6 @@
 // Messages and edits on the VPS, from the owner's press to the row that says
 // how it ended. The test plays the VPS, so every bad moment can be made.
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -9,6 +9,7 @@ import { basename, join } from "node:path";
 import { randomBytes, randomUUID as uuid } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { Hub } from "../agent/hub.mjs";
+import { stable } from "../agent/log.mjs";
 import { Engine } from "../server/engine.mjs";
 import { revision } from "../server/files.mjs";
 import { Ledger } from "../server/ledger.mjs";
@@ -66,6 +67,9 @@ class Vps {
   starts = [];
   asked = [];
   stale = [];
+  // The person's own machines, and the messages that wait for them.
+  machines = [];
+  mail = new Map();
   // `down`: nobody answers. `lose`: does what this operation says, but its reply never arrives.
   down = false;
   lose = "";
@@ -80,9 +84,17 @@ class Vps {
     const j = this.jobs.get(a.job);
     switch (a.op) {
       case "info":
-        return { ...this.info, profiles: this.people };
+        // A Hub that does not say `hub: 2` is an older one.
+        return { ...this.info, crewVersion: a.hub === 2 ? this.info.crewVersion : 1, profiles: this.people };
       case "devices":
-        return { devices: [] };
+        return { devices: this.machines };
+      case "enqueue":
+        this.mail.set(a.id, a);
+        return { ok: true };
+      case "reply":
+        return { result: null };
+      case "withdraw":
+        return { ok: this.mail.delete(a.id) };
       case "start": {
         this.starts.push(a);
         if (j) return { id: a.job };
@@ -125,8 +137,13 @@ class Real {
   constructor(answer) {
     this.answer = answer;
   }
+  // A restart breaks what is under way.
   boot(dir = this.dir) {
-    this.dir = dir;
+    this.cut?.(new TypeError("fetch failed"));
+    for (const j of this.engine?.jobs.values() || []) j.status = "gone";
+    const line = Promise.withResolvers();
+    line.promise.catch(() => {});
+    Object.assign(this, { dir, line: line.promise, cut: line.reject });
     this.engine = new Engine(dir, this.key, async (opts, seat, prompt) => {
       if (opts.id !== "test") return { text: await this.answer(this.people.find((p) => p.id === basename(opts.home)).name, prompt, seat) };
       const { NODE_TEST_CONTEXT, ...env } = process.env;
@@ -140,9 +157,9 @@ class Real {
     return this.engine.handle(this.actor, { op, project, ...more });
   }
   async handle(a) {
-    return a.op === "devices" ? { devices: [] } : this.engine.handle(this.actor, a).catch((e) => {
+    return a.op === "devices" ? { devices: [] } : Promise.race([this.line, this.engine.handle(this.actor, a).catch((e) => {
       throw Object.assign(e, { refused: true });
-    });
+    })]);
   }
 }
 
@@ -214,12 +231,56 @@ async function planned(w, more) {
   return { ...m, plan: w.rows(m.task, "plan")[0] };
 }
 
+// A small project, and what the AIs of the real VPS say about one edit in it.
+const files = [
+  { path: "menu.mjs", text: "export const coffee = 25;\n" },
+  { path: "menu.test.mjs", text: "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { coffee } from './menu.mjs';\ntest('có giá', () => assert(coffee > 0));\n" },
+];
+const dearer = "export const coffee = 30;\n";
+const block = (v) => "\n```hub\n" + JSON.stringify(v) + "\n```";
+const edit = { summary: "Tăng giá cà phê", work: [{ member: "@Mây", paths: ["menu.mjs"], task: "Đổi 25 thành 30" }], reviews: [{ member: "@Bơ", task: "Soát giá" }] };
+const edits = (prompt) =>
+  prompt.includes("TEAM_EDIT") ? JSON.stringify({ note: "Đã tăng giá", edits: [{ path: "menu.mjs", before: "25", after: "30" }] })
+    : prompt.includes("TEAM_REVIEW") ? JSON.stringify({ ok: true, note: "Đúng yêu cầu", issues: [] })
+      : "Giá nằm trong menu.mjs." + block({ edit });
+// A Hub with that VPS and that project.
+async function shop(t, answer) {
+  const vps = new Real(answer), w = start(t, vps);
+  await vps.op("upload", { files, base: revision([]) });
+  w.menu = async () => (await vps.op("download")).files[0].text;
+  return w;
+}
+// The conversation as one reads it, a line for each row.
+const told = (w, task) => w.rows(task).map((e) =>
+  [e.type, e.state, e.alias || e.source, e.conclusion && "last", e.cut && "cut", e.failed && "failed", e.error, e.text].filter(Boolean).join(" | "));
+// The rows up to a plan that waits, and the approval of it.
+async function agreed(w) {
+  const m = await w.send("Tăng giá cà phê lên 30 nghìn", { members: [w.vps.people[0].id] });
+  await w.idle();
+  const before = told(w, m.task), [{ id }] = w.rows(m.task, "plan");
+  assert.deepEqual(before, [
+    "user | Chính | Tăng giá cà phê lên 30 nghìn",
+    "lease",
+    "start | codex | Bắt đầu",
+    "answer | Mây | last | Giá nằm trong menu.mjs.",
+    "plan | Mây | Tăng giá cà phê",
+    "progress | Yêu cầu · Tăng giá cà phê lên 30 nghìn\nKết quả · Giá nằm trong menu.mjs.",
+    "finish | approval | Kế hoạch sửa 1 tệp đang chờ bạn duyệt.",
+    "unlease",
+  ]);
+  await w.op("grant", { task: m.task, id, confirmed: true });
+  // What was told since then.
+  return { task: m.task, plan: id, since: () => told(w, m.task).slice(before.length) };
+}
+const saved = "Đã lưu 1 tệp, 1 bài kiểm thử đạt, @Bơ đã phản biện.";
+
 test("a message is stored at once with its people, and the same id starts nothing again", async (t) => {
-  const w = start(t), { vps } = w, m = { task: uuid(), id: uuid(), new: true, text: "Viết lời chào cho khách", members: [vps.person("Mây").id, vps.person("Bơ").id], file: { name: "mau.txt", text: "Chào bạn" } };
+  const w = start(t), { vps } = w, m = { task: uuid(), id: uuid(), new: true, text: "Viết lời chào cho khách", members: [vps.person("Mây").id, vps.person("Bơ").id], file: { name: "mau.txt", text: "\uFEFFChào bạn\r\n" } };
   assert.deepEqual(await w.op("run", m), { task: m.task, id: m.id });
   const [ask, file] = w.rows(m.task);
   assert.deepEqual([ask.id, ask.type, ask.title, ask.people, ask.file], [m.id, "user", m.text, ["Mây", "Bơ"], "mau.txt"]);
-  assert.deepEqual([file.type, file.ref], ["artifact", m.id]);
+  // The file is kept to the letter, so a download gives the same file.
+  assert.deepEqual([file.type, file.ref, Buffer.from(file.data, "base64").toString()], ["artifact", m.id, m.file.text]);
   const again = await Promise.all([w.op("run", m), w.op("run", m)]);
   assert.deepEqual(again, Array(2).fill({ task: m.task, id: m.id }));
 
@@ -466,10 +527,9 @@ test("a run with hundreds of steps and a lost connection still ends, started onc
   for (let i = 0; i < 150; i++) job.say(lead, "Đọc tệp " + i, { kind: "note" });
   await until(() => w.rows(m.task, "step").length >= 150);
   vps.down = true;
-  await until(() => /Mất kết nối/.test(w.hub.runs.get(m.task)?.stage), "the page to hear of it");
   for (let i = 150; i < 300; i++) job.say(lead, "Đọc tệp " + i, { kind: "note" });
   job.answer("Đã đọc xong 300 tệp.");
-  await wait(1200);
+  await until(() => /Mất kết nối/.test(w.hub.runs.get(m.task)?.stage), "the page to hear of it");
   assert.equal(w.rows(m.task, "finish").length, 0);
   vps.down = false;
   await w.idle();
@@ -552,43 +612,218 @@ test("three runs at once, one in each conversation", async (t) => {
   for (const m of all) assert.equal(w.rows(m.task, "finish")[0].state, "done");
 });
 
-test("with the real VPS: two people agree on a plan, the approved edit is tested, reviewed, saved and taken back", async (t) => {
-  const seen = [];
-  const vps = new Real(async (name, prompt) => {
-    seen.push([name, prompt]);
-    if (prompt.includes("TEAM_EDIT")) return JSON.stringify({ note: "Đã tăng giá", edits: [{ path: "menu.mjs", before: "25", after: "30" }] });
-    if (prompt.includes("TEAM_REVIEW")) return JSON.stringify({ ok: true, note: "Đúng yêu cầu", issues: [] });
-    if (name === "Bơ") return "Chỉ cần đổi menu.mjs.";
-    return "Giá nằm trong menu.mjs.\n```hub\n" + JSON.stringify({
-      title: "Giá cà phê",
-      edit: { summary: "Tăng giá cà phê", work: [{ member: "@Mây", paths: ["menu.mjs"], task: "Đổi 25 thành 30" }], reviews: [{ member: "@Bơ", task: "Soát giá" }] },
-    }) + "\n```";
-  });
-  const w = start(t, vps), before = [
-    { path: "menu.mjs", text: "export const coffee = 25;\n" },
-    { path: "menu.test.mjs", text: "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { coffee } from './menu.mjs';\ntest('có giá', () => assert(coffee > 0));\n" },
-  ];
-  await vps.op("upload", { files: before, base: revision([]) });
-  const m = await w.send("Tăng giá cà phê lên 30 nghìn", { members: vps.people.map((p) => p.id), file: { name: "gia.txt", text: "Cà phê: 30" } });
+test("a project changes its place while another one is busy, and a plan that waits stays on the VPS", async (t) => {
+  const w = start(t), { vps } = w, other = "Quán Gió";
+  const laptop = { id: uuid(), name: "Laptop", at: Date.now(), projects: [project, other].map((p) => stable("workspace:" + p)) };
+  vps.machines = [laptop];
+  const configure = (name, more) => w.hub.dispatch({ op: "hybrid", project: name, action: "configure", ...more });
+  const busy = { message: "Các AI đang làm trong dự án này. Đợi xong rồi đổi nơi chạy." };
+  const m = await w.send("Tăng giá cà phê lên 30 nghìn"), job = await w.started();
+  await assert.rejects(configure(project, { target: laptop.id }), busy);
+  await configure(other, { target: laptop.id });
+  assert.equal(w.hub.connector.target(other), laptop.id);
+  // Letting other machines work here still needs a Hub where nothing runs.
+  await assert.rejects(configure(other, { allow: true }), /Đợi các tác vụ hoàn tất/);
+  job.answer("Giá nằm trong menu.js.", { edit: plan(vps) });
   await w.idle();
-  const [end] = w.rows(m.task, "finish"), { approval, tasks } = await w.op("view", { task: m.task });
-  assert.equal(end.state, "approval", end.text);
-  assert.equal(tasks[0].title, "Giá cà phê");
-  assert.deepEqual([approval.parts[0].name, approval.parts[0].paths, approval.reviewers[0].name], ["Mây", ["menu.mjs"], "Bơ"]);
-  assert(seen.some(([, prompt]) => prompt.includes("Cà phê: 30")), "the file reaches the AIs");
-  assert.equal(w.rows(m.task, "answer").filter((e) => e.conclusion).length, 1);
-  assert(!w.rows(m.task).some((e) => e.text?.includes("```hub")));
-  // The VPS restarts while the plan waits. Nothing of it was only in memory.
-  vps.boot();
+  assert.equal(w.rows(m.task, "finish")[0].state, "approval");
+
+  await configure(project, { target: laptop.id });
+  const { approval, target } = await w.op("view", { task: m.task });
+  assert.deepEqual([approval.id, target], [w.rows(m.task, "plan")[0].id, laptop.id]);
+  // The next message goes to the new place. On its way it holds the project too.
+  const next = w.send("Đọc lại giúp mình", { task: m.task }).then(() => "began", (e) => e.kind);
+  await until(() => vps.mail.size);
+  assert.equal([...vps.mail.values()][0].to, laptop.id);
+  await assert.rejects(configure(project, { target: "cloud" }), busy);
+  await configure(other, { target: "cloud" });
+  assert.deepEqual(await w.op("stop", { task: m.task }), { withdrawn: true });
+  assert.deepEqual([await next, vps.mail.size, vps.starts.length], ["withdrawn", 0, 1]);
+  // The approved edit still happens where the plan was made.
   await w.op("grant", { task: m.task, id: approval.id, confirmed: true });
+  assert.deepEqual(vps.starts[1].teamBuild.plan, plan(vps));
+  await assert.rejects(configure(project, { target: "cloud" }), busy);
+  vps.job.set({ status: "done", summary: { applied: true, paths: ["menu.js"], save: vps.job.a.job, turns: 2, people: 2, revision: "r2", text: "Đã lưu 1 tệp." } });
   await w.idle();
-  const done = w.rows(m.task, "finish").at(-1);
-  assert.deepEqual([done.state, done.saved, done.people], ["done", ["menu.mjs"], 2], done.text);
-  assert.equal((await vps.op("download")).files[0].text, "export const coffee = 30;\n");
-  assert.deepEqual(w.rows(m.task, "test").map((e) => [e.ok, e.report.passed]), [[true, 1]]);
-  assert.deepEqual((await w.op("changes", { task: m.task, id: done.id })).files, [{ path: "menu.mjs", before: before[0].text, after: "export const coffee = 30;\n" }]);
-  await w.op("undo", { task: m.task, id: done.id, confirmed: true });
-  assert.deepEqual((await vps.op("download")).files, before);
+  assert.equal(w.rows(m.task, "finish").at(-1).state, "done");
+  await configure(project, { target: "cloud" });
+});
+
+// Here the tests of the project really run, so these go side by side.
+describe("with the real VPS", { concurrency: true }, () => {
+  test("two people agree on a plan, the approved edit is tested, reviewed, saved and taken back", async (t) => {
+    const seen = [];
+    const w = await shop(t, async (name, prompt) => {
+      seen.push([name, prompt]);
+      if (name === "Bơ" && !prompt.includes("TEAM_REVIEW")) return "Chỉ cần đổi menu.mjs.";
+      return prompt.includes("TEAM_") ? edits(prompt) : "Giá nằm trong menu.mjs." + block({ title: "Giá cà phê", edit });
+    });
+    const { vps } = w, m = await w.send("Tăng giá cà phê lên 30 nghìn", { members: vps.people.map((p) => p.id), file: { name: "gia.txt", text: "Cà phê: 30" } });
+    await w.idle();
+    const [end] = w.rows(m.task, "finish"), { approval, tasks } = await w.op("view", { task: m.task });
+    assert.equal(end.state, "approval", end.text);
+    assert.equal(tasks[0].title, "Giá cà phê");
+    assert.deepEqual([approval.parts[0].name, approval.parts[0].paths, approval.reviewers[0].name], ["Mây", ["menu.mjs"], "Bơ"]);
+    assert(seen.some(([, prompt]) => prompt.includes("Cà phê: 30")), "the file reaches the AIs");
+    assert.equal(w.rows(m.task, "answer").filter((e) => e.conclusion).length, 1);
+    assert(!w.rows(m.task).some((e) => e.text?.includes("```hub")));
+    // The VPS restarts while the plan waits. Nothing of it was only in memory.
+    vps.boot();
+    await w.op("grant", { task: m.task, id: approval.id, confirmed: true });
+    await w.idle();
+    const done = w.rows(m.task, "finish").at(-1);
+    assert.deepEqual([done.state, done.saved, done.people], ["done", ["menu.mjs"], 2], done.text);
+    assert.equal(await w.menu(), dearer);
+    assert.deepEqual(w.rows(m.task, "test").map((e) => [e.ok, e.report.passed]), [[true, 1]]);
+    assert.deepEqual((await w.op("changes", { task: m.task, id: done.id })).files, [{ path: "menu.mjs", before: files[0].text, after: dearer }]);
+    await w.op("undo", { task: m.task, id: done.id, confirmed: true });
+    assert.deepEqual((await vps.op("download")).files, files);
+  });
+
+  test("a late remark makes the lead conclude again", async (t) => {
+    const { promise: gate, resolve: speak } = Promise.withResolvers(), first = "Chỉ đổi cà phê, giữ giá bánh.";
+    let words = 0;
+    const w = await shop(t, async (name) => {
+      if (name === "Mây") return words++ ? "Kết luận: chỉ đổi cà phê, bánh giữ nguyên theo ý Bơ." : first;
+      await gate;
+      return "Mình thấy nên đổi cả bánh." + block({ send: [{ to: "@Mây", text: "Bánh cũng tăng nhé?" }] });
+    });
+    const m = await w.send("Nên đổi giá gì", { members: w.vps.people.map((p) => p.id) });
+    await until(() => w.hub.runs.get(m.task)?.live?.text === first, "the first word of the lead");
+    speak();
+    await w.idle();
+    assert.deepEqual(told(w, m.task), [
+      "user | Chính | Nên đổi giá gì",
+      "lease",
+      "start | codex | Bắt đầu",
+      "answer | Mây | " + first,
+      "answer | Bơ | Mình thấy nên đổi cả bánh.",
+      "answer | Mây | last | Kết luận: chỉ đổi cà phê, bánh giữ nguyên theo ý Bơ.",
+      "progress | Yêu cầu · Nên đổi giá gì\nKết quả · Kết luận: chỉ đổi cà phê, bánh giữ nguyên theo ý Bơ.",
+      "finish | done | 2 AI đã cùng trả lời.",
+      "unlease",
+    ]);
+  });
+
+  test("a stop in the middle of an answer keeps it", async (t) => {
+    const text = "Cà phê đến từ Ethiopia";
+    const w = await shop(t, async (name, prompt, seat) => {
+      Object.assign(seat, { partial: text, step: "Đang viết" });
+      await new Promise((stop) => (seat.abort = { abort: stop }));
+      throw Error("Đã dừng.");
+    });
+    const m = await w.send("Kể về cà phê", { members: [w.vps.people[0].id] });
+    const { live, stage } = await until(() => w.hub.runs.get(m.task)?.live && w.hub.runs.get(m.task));
+    assert.deepEqual([live, stage], [{ tag: "Mây", name: "Mây", agent: "codex", text }, "Mây · Đang viết"]);
+    await w.op("stop", { task: m.task });
+    await w.idle();
+    assert.deepEqual(told(w, m.task), [
+      "user | Chính | Kể về cà phê",
+      "lease",
+      "start | codex | Bắt đầu",
+      "answer | Mây | last | cut | " + text,
+      "finish | cancelled | Đã dừng.",
+      "unlease",
+    ]);
+  });
+
+  test("one of two runs out of quota, the other one concludes", async (t) => {
+    const { promise: gate, resolve: fail } = Promise.withResolvers(), mine = "Phần của mình xong.";
+    const w = await shop(t, async (name) => {
+      if (name === "Mây") return mine;
+      await gate;
+      throw Object.assign(Error("QUOTA"), { kind: "quota" });
+    });
+    const m = await w.send("So sánh hai loại hạt", { members: w.vps.people.map((p) => p.id) });
+    await until(() => w.hub.runs.get(m.task)?.live?.text === mine, "the word of the lead");
+    fail();
+    await w.idle();
+    assert.deepEqual(told(w, m.task), [
+      "user | Chính | So sánh hai loại hạt",
+      "lease",
+      "start | codex | Bắt đầu",
+      "answer | Mây | " + mine,
+      "answer | Bơ | failed | Chưa hoàn thành: đã hết hạn mức",
+      "answer | Mây | last | " + mine,
+      "progress | Yêu cầu · So sánh hai loại hạt\nKết quả · " + mine,
+      "finish | partial | quota | Còn phần chưa xong. Nhắn tiếp để làm tiếp.",
+      "unlease",
+    ]);
+    const [{ turns, people, missing, account }] = w.rows(m.task, "finish");
+    assert.deepEqual([turns, people, missing, account], [3, 2, ["Bơ chưa xong: đã hết hạn mức"], "Bơ"]);
+  });
+
+  test("the web service restarts during an edit, and the next one tells the rest", async (t) => {
+    const { promise: gate, resolve: write } = Promise.withResolvers();
+    const w = await shop(t, async (name, prompt) => {
+      if (prompt.includes("TEAM_EDIT")) await gate;
+      return edits(prompt);
+    });
+    const { task, plan, since } = await agreed(w);
+    await until(() => w.hub.runs.get(task)?.crew?.used, "the writer to begin");
+    const { stage, crew } = w.hub.runs.get(task);
+    assert.deepEqual([stage, crew.used, crew.limit], ["Đang viết thay đổi", 1, 10]);
+    assert.deepEqual(crew.members.map((p) => [p.name, p.role, p.state, p.task]), [["Mây", "writer", "working", "Đổi 25 thành 30"], ["Bơ", "reviewer", "queued", "Soát giá"]]);
+    assert.deepEqual(await w.op("say", { task, id: uuid(), text: "Nhớ ghi chú trong mã" }), { ok: true });
+    await w.close(w.hub);
+    write();
+    await until(async () => (await w.vps.op("poll", { job: plan })).outputs.length, "the edit to go on alone");
+    w.hub = w.open();
+    await w.hub.sync();
+    await w.idle();
+    assert.deepEqual(since(), [
+      "lease",
+      "decision | granted",
+      "start | codex | Bắt đầu",
+      "user | Chính | Nhớ ghi chú trong mã",
+      "answer | Mây | Đã tăng giá",
+      "test | Node.js | 1 bài đạt.",
+      "answer | Bơ | Đồng ý · Đúng yêu cầu",
+      "progress | Yêu cầu · Tăng giá cà phê lên 30 nghìn\n" + saved,
+      "finish | done | " + saved,
+      "unlease",
+    ]);
+    assert.equal(await w.menu(), dearer);
+  });
+
+  test("it restarts itself during an edit, and its draft goes on", async (t) => {
+    let held = false;
+    const w = await shop(t, async (name, prompt) => {
+      if (prompt.includes("TEAM_REVIEW") && !held) {
+        held = true;
+        await new Promise(() => {});
+      }
+      return edits(prompt);
+    });
+    const { task, plan, since } = await agreed(w);
+    await until(() => held && w.rows(task, "test").length, "the test and the reviewer");
+    w.vps.boot();
+    await w.idle();
+    const broken = since(), end = w.rows(task, "finish").at(-1);
+    assert.deepEqual(broken, [
+      "lease",
+      "decision | granted",
+      "start | codex | Bắt đầu",
+      "answer | Mây | Đã tăng giá",
+      "test | Node.js | 1 bài đạt.",
+      "finish | failed | lost | VPS khởi động lại giữa chừng. Phần đã viết vẫn còn trong bản nháp.",
+      "unlease",
+    ]);
+    assert.deepEqual([end.ref, end.draft], [plan, plan]);
+    assert.equal(await w.menu(), files[0].text);
+    await w.op("resume", { task, id: end.id, confirmed: true });
+    await w.idle();
+    assert.deepEqual(since().slice(broken.length), [
+      "lease",
+      "start | codex | Bắt đầu",
+      "test | Node.js | 1 bài đạt.",
+      "answer | Bơ | Đồng ý · Đúng yêu cầu",
+      "progress | Yêu cầu · Tăng giá cà phê lên 30 nghìn\n" + saved,
+      "finish | done | " + saved,
+      "unlease",
+    ]);
+    assert.equal(await w.menu(), dearer);
+  });
 });
 
 test("a VPS from before this version still answers", async (t) => {

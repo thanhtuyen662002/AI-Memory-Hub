@@ -93,8 +93,12 @@ export function engineCall(key) {
 export function rooms(dir, key, db, execute, model, updating = () => false) {
   let draining = false,
     closing = false;
-  const acceptRun = () => guard(!draining && !updating(),
-    "Hub đang cập nhật. Yêu cầu chưa được gửi. Vui lòng thử lại sau ít giây.");
+  const unsent = "Hub đang cập nhật. Yêu cầu chưa được gửi. Vui lòng thử lại sau ít giây.";
+  const acceptRun = () => guard(!draining && !updating(), unsent);
+  // No answer is not a refusal: the PC keeps its files and asks again.
+  const silent = () => Object.assign(Error("VPS không phản hồi. Thử lại sau ít phút."), { transient: true });
+  // PCs that wait for news of their runs.
+  const polls = new Set();
   const shared = model && sharedEncoder(model);
   const users = new Map(),
     peers = new Bridge({ db }, key.toString("hex"));
@@ -166,12 +170,9 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
     };
   }
   // The file never gets smaller, but what was deleted leaves room in it.
-  function roomLeft({ hub }) {
+  function full({ hub }) {
     const of = (name) => Object.values(hub.log.db.prepare("PRAGMA " + name).get())[0];
-    guard(
-      (of("page_count") - of("freelist_count")) * of("page_size") < 256 * 1024 * 1024,
-      "Hub đã hết chỗ lưu. Xóa bớt cuộc trò chuyện cũ rồi thử lại.",
-    );
+    return (of("page_count") - of("freelist_count")) * of("page_size") >= 256 * 1024 * 1024;
   }
   function remove(r) {
     r.hub.dismiss();
@@ -250,11 +251,27 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
   }
   // A page that waits for news. That is no work, so nothing waits for it.
   async function watch(r, a) {
-    guard(!closing, "Hub đang cập nhật. Trang sẽ tự kết nối lại.");
     if (!r.hub.online) await r.hub.sync();
     return r.hub.watch(a);
   }
+  // The same for a PC. It ends with the service, and the PC asks the next one.
+  async function poll(r, data) {
+    const { promise, reject } = Promise.withResolvers();
+    polls.add(reject);
+    try {
+      return await Promise.race([r.hub.call("/api/hybrid", JSON.stringify(data)), promise]);
+    } finally {
+      polls.delete(reject);
+    }
+  }
+  // What a stop of the service would lose or do twice: a request, a message the
+  // AI service does not have yet, a stop it has not heard of, a result that is
+  // being written. Any other run goes on there, and the next Hub gets its end.
+  const midway = ({ hub, busy }) =>
+    busy || [...hub.runs.values()].some((run) =>
+      run.ending || run.controller.signal.aborted || !hub.log.events.has(run.row("start")));
   async function dispatch(email, a) {
+    guard(!closing, a?.op === "view" ? "Hub đang cập nhật. Trang sẽ tự kết nối lại." : unsent);
     guard(user(email));
     guard(
       a && typeof a === "object" && allowed.has(a.op),
@@ -320,7 +337,8 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
           withheld: a.withheld,
         });
       }
-      if (["run", "note", "import", "project"].includes(a.op)) roomLeft(r);
+      if (["run", "note", "import", "project"].includes(a.op))
+        guard(!full(r), "Hub đã hết chỗ lưu. Xóa bớt cuộc trò chuyện cũ rồi thử lại.");
       if (a.op === "backup") {
         await hub.sync();
         if (hub.log.saving) throw Error("Đang sao lưu, vui lòng đợi.");
@@ -349,15 +367,22 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
     };
   }
   async function device(email, a) {
+    if (closing) throw silent();
     guard(user(email));
     const r = room(email),
-      data = a.data;
-    r.busy++;
+      data = a.data,
+      waits = data?.op === "poll";
+    if (!waits) r.busy++;
     try {
       if (a.op === "status") return status();
       if (a.op === "sync") {
         guard(Array.isArray(data?.batch) && data.batch.length <= 100);
-        if (data.batch.length) roomLeft(r);
+        // What only takes something away makes room.
+        if (data.batch.some((x) => x?.kind !== "delete") && full(r))
+          throw Object.assign(
+            Error("Chỗ lưu của bạn trên web đã đầy. Mở trang web và xóa bớt cuộc trò chuyện cũ, máy này sẽ tự gửi tiếp."),
+            { kind: "full" },
+          );
         for (const entry of data.batch) {
           const content = open(r.hub.log.key, entry);
           guard(
@@ -376,9 +401,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
         guard(data.confirm === true);
         checkFiles(data.files);
       }
-      // No answer is not a refusal: the PC keeps its files and asks again.
-      const silent = () => Object.assign(Error("VPS không phản hồi. Thử lại sau ít phút."), { transient: true });
-      const response = await r.hub.call("/api/hybrid", JSON.stringify(data)).catch((e) => {
+      const response = await (waits ? poll(r, data) : r.hub.call("/api/hybrid", JSON.stringify(data))).catch((e) => {
         throw unreachable(e) ? silent() : e;
       });
       if (response.status >= 500) throw silent();
@@ -390,7 +413,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       if (data.op === "pulse") r.hub.renew("machines");
       return v;
     } finally {
-      r.busy--;
+      if (!waits) r.busy--;
     }
   }
   return {
@@ -414,17 +437,29 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       if (action === "commit") users.get(email)?.hub.renew("accounts");
       return value;
     },
-    async drain() {
+    // Before the service stops. `longest`: the AI service may not answer at all.
+    async drain(longest = 60000) {
       draining = true;
-      while ([...users.values()].some(r => r.busy || r.hub.runs.size))
+      const until = Date.now() + longest;
+      while ([...users.values()].some(midway) && Date.now() < until)
         await new Promise(resolve => setTimeout(resolve, 150));
+      closing = true;
+      for (const { hub } of users.values()) {
+        hub.suspended = true;
+        hub.dismiss();
+      }
+      for (const end of polls) end(silent());
       for (const { hub } of users.values()) {
         await hub.log.syncing;
         if (hub.log.pending) await hub.sync();
       }
-      // Until now the open pages could follow what was still running.
-      closing = true;
-      for (const { hub } of users.values()) hub.dismiss();
+    },
+    // The AI service keeps a session open for the next message of this person,
+    // which will not come. Nobody waits for this, and it may fail.
+    async rest(email) {
+      try {
+        await (await execute(actor(email), { op: "rest" })).text();
+      } catch {}
     },
     dispatch,
     status,

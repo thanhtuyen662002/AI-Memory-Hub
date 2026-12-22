@@ -143,7 +143,7 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
                     </Button>
                   )}
                   {now.fix === "token" && !hosted && (
-                    <Button size="s" icon={<ExternalLink />} onClick={openWeb}>
+                    <Button size="s" icon={<ExternalLink />} onClick={() => openWeb("#settings/accounts")}>
                       Thay trên web
                     </Button>
                   )}

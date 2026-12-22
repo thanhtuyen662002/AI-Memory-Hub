@@ -308,7 +308,7 @@ export class Root {
   discover(taken) {
     const next = new Set(),
       ignored = [],
-      projects = this.hub.projects();
+      projects = [...this.hub.projects(), ...this.hub.hidden()];
     let loose = 0;
     for (const e of readdirSync(this.folder, { withFileTypes: true })) {
       const folder = join(this.folder, e.name);
@@ -316,17 +316,19 @@ export class Root {
       if (e.isFile()) loose++;
       if (!e.isDirectory() && !e.isSymbolicLink()) continue;
       // A project title can hold signs that its folder cannot.
-      const name =
-        projects.find((p) => folderName(p).toLowerCase() === e.name.toLowerCase()) ??
-        e.name.normalize("NFC").trim();
+      const typed = e.name.normalize("NFC").trim(),
+        known = projects.find((p) => folderName(p).toLowerCase() === typed.toLowerCase()),
+        name = known ?? typed;
       const k = this.id(name);
       const why = e.isSymbolicLink()
         ? "Liên kết tới nơi khác"
         : this.hub.bindings[k]?.folder
           ? "Dự án này dùng một thư mục khác"
           : this.connector.cfg.rootSkip?.[k]
-            ? "Dự án này đang tắt trên máy này"
-            : (!projects.includes(name) && unfit(name)) || hollow(folder);
+            ? this.hub.isHidden(name)
+              ? "Dự án này đang ẩn. Hiện lại dự án trước rồi bật"
+              : "Dự án này đang tắt trên máy này"
+            : !known && (unfit(name) || hollow(folder));
       if (why) {
         if (why !== empty) ignored.push({ name: e.name, why });
         continue;
@@ -334,8 +336,11 @@ export class Root {
       if (!this.hub.online) continue;
       next.add(e.name);
       if (!this.seen.has(e.name)) continue;
-      if (!projects.includes(name))
-        this.hub.log.add(k, { project: name, type: "project" }, { id: k });
+      if (!known) this.hub.log.add(k, { project: name, type: "project" }, { id: k });
+      // A folder made for a hidden project brings it back. One that was synced
+      // before is not new, so there the project stays hidden.
+      else if (this.hub.isHidden(name) && !Object.keys(this.mirror.known(k, folder)).length)
+        this.hub.log.add(k, { project: name, type: "project", hidden: false });
       this.join(name, realpathSync(folder));
     }
     this.seen = next;

@@ -1,14 +1,77 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { Log, secret } from "../agent/log.mjs";
 import { Ledger } from "../server/ledger.mjs";
 import { pack, unpack } from "../agent/transfer.mjs";
 import { recover } from "../agent/recover.mjs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
+test("The personal server gets every file that server/ needs", () => {
+  const packed = readFileSync("ops/Deploy.ps1", "utf8").match(/^tar\.exe -czf \$bundle (.+)/m)[1].trim().split(" ");
+  // Grows while it is read, until no import leads to another file.
+  const needed = new Set(readdirSync("server").map((name) => "server/" + name));
+  for (const path of needed)
+    for (const [, to] of readFileSync(path, "utf8").matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']+)["']/g))
+      needed.add(posix.join(posix.dirname(path), to));
+  assert(needed.has("agent/log.mjs"));
+  assert.deepEqual([...needed].filter((path) => !packed.some((p) => path === p || path.startsWith(p + "/"))), []);
+});
+
+// The one that comes with Git. The one of Windows itself would start Linux.
+const bash = process.platform === "win32" ? join(process.env.ProgramFiles || "C:\\Program Files", "Git\\bin\\bash.exe") : "/bin/bash";
+test("An update of the website waits for the AIs only when their own program changes", { skip: !existsSync(bash) }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hub-install-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // The real script from the point where it looks at the running release. Every
+  // program it calls only writes down what it was asked.
+  const script = readFileSync("ops/web/install.sh", "utf8").replaceAll("\r\n", "\n");
+  const from = script.indexOf("old=$(readlink");
+  assert(from > 0);
+  writeFileSync(join(dir, "part.sh"), `set -euo pipefail
+cd "$(dirname "$0")"
+root=$PWD release=$PWD/new
+said() { echo "$*" >> said; }
+systemctl() { case "$1" in is-active) ;; restart|stop) said "$*";; esac; }
+sudo() {
+  shift
+  case "$1" in
+    mkdir|rmdir) "$@";;
+    systemctl) "$@";;
+    ln) echo "$3" > now;;
+    test) false;;
+    /opt/*) said "idle?"; return "$BUSY";;
+  esac
+}
+readlink() { cat now; }
+sleep() { :; }
+curl() { case "$*" in */execute) echo 403;; *) return "$DEAD";; esac; }
+ss() { echo "127.0.0.1:47840 "; }
+` + script.slice(from));
+  const run = (engine, { busy = 0, dead = 0 } = {}) => {
+    for (const name of ["old", "new"]) mkdirSync(join(dir, name), { recursive: true });
+    writeFileSync(join(dir, "new/engine.mjs"), "2");
+    rmSync(join(dir, "old/engine.mjs"), { force: true });
+    if (engine) writeFileSync(join(dir, "old/engine.mjs"), engine);
+    rmSync(join(dir, "said"), { force: true });
+    const at = execFileSync(bash, ["-c", 'cd "$1" && echo "$PWD/old" > now && pwd', "x", dir], { encoding: "utf8" }).trim();
+    const { status } = spawnSync(bash, [join(dir, "part.sh")], { env: { ...process.env, BUSY: String(busy), DEAD: String(dead) } });
+    assert(!existsSync(join(dir, "updating")));
+    const said = existsSync(join(dir, "said")) ? readFileSync(join(dir, "said"), "utf8").trim().split("\n").map((x) => x.replace(/finora-|\.service/g, "")) : [];
+    return [status, readFileSync(join(dir, "now"), "utf8").trim().replace(at + "/", ""), said];
+  };
+  // Only the website is new. Nobody waits, and the AIs go on.
+  assert.deepEqual(run("2", { busy: 75 }), [0, "new", ["restart web", "restart https"]]);
+  assert.deepEqual(run("2", { dead: 7 }), [7, "old", ["restart web", "restart web https"]]);
+  // Their program is new, too.
+  assert.deepEqual(run("1"), [0, "new", ["idle?", "restart engine", "restart web", "restart https"]]);
+  assert.deepEqual(run("1", { busy: 75 }), [75, "old", ["idle?"]]);
+  assert.deepEqual(run("1", { dead: 7 }), [7, "old", ["idle?", "restart engine", "restart web", "restart web https", "restart engine"]]);
+  // The release before had none.
+  assert.deepEqual(run("", { dead: 7 })[2].at(-1), "stop engine");
+});
 test("encrypted pairing, wrong passphrase, independent replica, local and server clean restore", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hub-recovery-"));
   const folder = () => mkdtempSync(join(dir, "db-"));

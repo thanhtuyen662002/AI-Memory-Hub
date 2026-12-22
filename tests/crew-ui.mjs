@@ -92,7 +92,7 @@ try {
   const pass = "Sample-password-2026!";
   await label("Mật khẩu").fill(pass);
   await label("Nhập lại mật khẩu").fill(pass);
-  await button("Kích hoạt và đăng nhập").click();
+  await button("Kích hoạt tài khoản").click();
   const input = label("Tin nhắn");
   await input.waitFor();
 

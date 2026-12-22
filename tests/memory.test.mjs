@@ -9,7 +9,7 @@ import { Hub } from "../agent/hub.mjs";
 import { Log } from "../agent/log.mjs";
 import { Semantic } from "../agent/semantic.mjs";
 import { modelFiles } from "../agent/model.mjs";
-import { collect, commit, noteList, notesOf, parseExport, roomContext, suggest, wishes } from "../agent/memory.mjs";
+import { collect, commit, dropped, noteList, notesOf, parseExport, roomContext, suggest, wishes } from "../agent/memory.mjs";
 
 const project = "Quán Mây";
 function start(t) {
@@ -83,6 +83,75 @@ test("one operation writes, changes, removes and brings back a memory, also afte
   // The operations of older pages still work.
   await act("review", { task, ref: old[0], status: "retired" });
   assert(!notes().some((n) => n.id === old[0]));
+});
+
+test("what was taken out stays at hand and comes back as it was", async (t) => {
+  const { dir, key, log, act, notes, talk, context } = start(t), other = "Quán Gió";
+  const keep = async (text, more) => (await act("note", { text, ...more })).id;
+  const out = (p = project, from = log) => dropped(from, p).map((n) => [n.text, n.always, n.shared, n.project]);
+  const rule = await keep("Luôn ghi giá có dấu chấm", { always: true, shared: true });
+  const own = await keep("Nghỉ bán ngày rằm"), foreign = await keep("Mở cửa lúc bảy giờ", { project: other });
+  const told = async () => JSON.stringify([
+    context(uuid(), "Nghỉ bán ngày rằm, giá có dấu chấm"),
+    await act("context", { text: "Nghỉ bán ngày rằm, giá có dấu chấm" }),
+  ]).match(/Nghỉ bán ngày rằm|Luôn ghi giá/g);
+  assert.deepEqual([out(), out(other), new Set(await told()).size], [[], [], 2]);
+  for (const id of [rule, own, foreign]) await act("note", { id, remove: true });
+  const [day, price] = [["Nghỉ bán ngày rằm", false, false, project], ["Luôn ghi giá có dấu chấm", true, true, project]];
+  // The last one first. What another project kept to itself is never shown here.
+  assert.deepEqual(out(), [day, price]);
+  assert.deepEqual(out(other), [["Mở cửa lúc bảy giờ", false, false, other], price]);
+  assert(Math.abs(dropped(log, project)[0].removed - Date.now()) < 60000);
+  assert.equal(await told(), null, "no AI hears of them any more");
+
+  const again = new Log(dir, () => {}, key);
+  t.after(() => again.db.close());
+  assert.deepEqual(out(project, again), [day, price]);
+  // Brought back from another project it returns to its own.
+  await act("note", { project: other, id: rule, remove: false });
+  assert.deepEqual(notes().map((n) => [n.text, n.always, n.shared, n.project]), [price]);
+  assert.deepEqual(notes(other).map((n) => n.id), [rule]);
+  assert.deepEqual([out(), out(other).length], [[day], 1]);
+  // Two machines took it out at the same time.
+  await act("note", { id: rule, remove: true });
+  log.add(log.events.get(rule).task, { project, type: "review", ref: rule, status: "retired" });
+  assert.deepEqual(out()[0], price);
+  await act("note", { id: rule, remove: false });
+  assert.equal(notes(other)[0].shared, true);
+
+  // Suggestions nobody ever used are not missed. The released page wrote "retired" as well.
+  const task = talk("Giá trà đào?", "35.000 đ"), old = { project, type: "note", tag: "Bài học", source: "codex" };
+  const never = log.add(task, { ...old, text: "Khách thích trà đào", status: "candidate" });
+  const used = log.add(task, { ...old, text: "Trà đào có size lớn", status: "accepted" });
+  await act("note", { ids: [never], use: false });
+  await act("review", { task, ref: used, status: "retired" });
+  assert.deepEqual(out().map(([text]) => text), ["Trà đào có size lớn", "Nghỉ bán ngày rằm"]);
+  assert.equal(dropped(log, project)[0].task, task);
+  assert.deepEqual((await act("view")).dropped, dropped(log, project), "a page from before the long poll gets it too");
+
+  for (let i = 0; i < 25; i++) await act("note", { id: await keep("Bàn số " + i), remove: true });
+  assert.equal(out().length, 20);
+  assert.deepEqual([out()[0][0], out()[19][0]], ["Bàn số 24", "Bàn số 5"]);
+});
+
+test("a note that was written again meanwhile does not come back as a second one", async (t) => {
+  const { log, act, notes, talk } = start(t);
+  const { id } = await act("note", { text: "Nghỉ bán ngày rằm", always: true });
+  await act("note", { id, remove: true });
+  const { id: second } = await act("note", { text: "nghỉ bán  ngày rằm." });
+  assert.deepEqual(dropped(log, project), []);
+  await assert.rejects(act("note", { id, remove: false }), /đã có trong Ghi nhớ/);
+  assert.deepEqual(notes().map((n) => n.id), [second]);
+  // Taken out as well, the words are listed once, as they were last.
+  await act("note", { id: second, remove: true });
+  assert.deepEqual(dropped(log, project).map((n) => n.id), [second]);
+  // An old suggestion with the same words makes room.
+  const task = talk("Ngày rằm có bán không?", "Quán nghỉ.");
+  log.add(task, { project, type: "note", tag: "Bài học", source: "codex", text: "Nghỉ bán ngày rằm", status: "candidate" });
+  assert.deepEqual(dropped(log, project).map((n) => n.id), [second]);
+  await act("note", { id, remove: false });
+  assert.deepEqual(notes().map((n) => [n.id, n.always, n.wait]), [[id, true, undefined]]);
+  assert.deepEqual(dropped(log, project), []);
 });
 
 test("a deleted conversation keeps what was remembered in it, once", async (t) => {
@@ -195,6 +264,13 @@ test("search finds the place, not the start, and leaves hidden projects out", as
   assert.deepEqual(hits.map((h) => [h.task, h.type, h.title, h.project]), [[task, "answer", "Kể về quán", project]]);
   assert(hits[0].text.includes("bảo hành 24 tháng") && hits[0].text.length < 220, hits[0].text);
   assert.equal((await act("search", { text: "bảo hành", all: true })).hits.length, 2);
+  // A conversation of another project is found by the name it goes by now.
+  const other = uuid();
+  log.add(other, { project: "Quán hai", type: "user", source: "Bạn", text: "Chọn màu tường" });
+  await act("rename", { project: "Quán hai", task: other, text: "Sơn lại mặt tiền" });
+  const names = async (text, all = true) => (await act("search", { text, all })).hits.map((h) => [h.task, h.title, h.project, h.id]);
+  assert.deepEqual(await names("mat tien"), [[other, "Sơn lại mặt tiền", "Quán hai", undefined]]);
+  assert.deepEqual([await names("mặt tiên"), await names("mặt tiền", false)], [[], []]);
   await act("project", { project: "Kho cũ", hidden: true });
   assert.equal((await act("search", { text: "bảo hành", all: true })).hits.length, 1);
   // A page from before this version sends another field and expects a list.

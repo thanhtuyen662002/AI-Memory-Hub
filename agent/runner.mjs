@@ -1,14 +1,9 @@
 import { managed } from "./cli.mjs";
 import { tokens, recordClaude } from "./meter.mjs";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFile, execFileSync } from "node:child_process";
 import { createInterface } from "node:readline";
-import {
-  existsSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-  realpathSync,
-} from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join, basename, resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -131,50 +126,35 @@ export function parseEvent(id, e) {
   }
   return {};
 }
-export function revision(cwd) {
-  const run = (args) =>
-    execFileSync(
+const git = (cwd, ...args) =>
+  new Promise((done, fail) =>
+    execFile(
       join(process.env.ProgramFiles, "Git", "cmd", "git.exe"),
       ["-C", cwd, ...args],
-      {
-        encoding: "utf8",
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        timeout: 10000,
-        maxBuffer: 10000000,
-      },
-    );
+      { encoding: "buffer", windowsHide: true, timeout: 10000, maxBuffer: 10000000 },
+      (e, out) => (e ? fail(e) : done(out)),
+    ),
+  );
+// One mark for everything in a Git folder: another mark means that a file changed.
+// Git runs beside the Hub. A page, a button and the sync wait for this same process.
+export async function revision(cwd) {
   try {
-    let head = "";
-    try {
-      head = run(["rev-parse", "--verify", "HEAD"]).trim();
-    } catch {
-      run(["rev-parse", "--git-dir"]);
-      head = "unborn";
-    }
-    const list = run(["ls-files", "--others", "--exclude-standard", "-z"])
-      .split("\0")
-      .filter(Boolean);
-    const hash = createHash("sha256")
-      .update(head)
-      .update(
-        run([
-          "diff",
-          "--no-ext-diff",
-          "--binary",
-          ...(head === "unborn" ? [] : ["HEAD"]),
-        ]),
-      )
-      .update(run(["ls-files", "--stage"]));
+    const [head, others, stage] = await Promise.all([
+      git(cwd, "rev-parse", "--verify", "HEAD").then(
+        (id) => String(id).trim(),
+        () => git(cwd, "rev-parse", "--git-dir").then(() => "unborn"),
+      ),
+      git(cwd, "ls-files", "--others", "--exclude-standard", "-z"),
+      git(cwd, "ls-files", "--stage"),
+    ]);
+    const diff = await git(cwd, "diff", "--no-ext-diff", "--binary", ...(head === "unborn" ? [] : ["HEAD"]));
+    const hash = createHash("sha256").update(head).update(diff).update(stage),
+      inside = (await realpath(cwd)) + "\\";
     let size = 0;
-    for (const name of list) {
+    for (const name of String(others).split("\0").filter(Boolean)) {
       const p = join(cwd, name);
-      if (
-        !realpathSync(p).startsWith(realpathSync(cwd) + "\\") ||
-        (size += statSync(p).size) > 50000000
-      )
-        return null;
-      hash.update(name).update(readFileSync(p));
+      if (!(await realpath(p)).startsWith(inside) || (size += (await stat(p)).size) > 50000000) return null;
+      hash.update(name).update(await readFile(p));
     }
     return hash.digest("hex");
   } catch {
@@ -234,7 +214,7 @@ export async function run({
     return { text: clean(text), usage: tokens(id, gem.usageMetadata), reported: reportedModel(id, gem) };
   }
   const isTest = id === "test";
-  const before = isTest ? revision(cwd) : null;
+  const before = isTest ? await revision(cwd) : null;
   const bin = isTest ? process.execPath : locate(id);
   const args =
     id === "codex"
@@ -394,7 +374,7 @@ export async function run({
       Number(tap.match(new RegExp("^# " + k + " (\\d+)", "m"))?.[1] ?? -1);
     const report = {
       revision: before,
-      after: revision(cwd),
+      after: await revision(cwd),
       exit: code,
       denied,
       tests: number("tests"),

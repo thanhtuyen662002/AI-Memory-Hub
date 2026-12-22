@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { checkFiles, materialize, pathIssue, scan, textIssue, visible } from "../server/files.mjs";
+import { checkFiles, location, materialize, pathIssue, scan, textIssue, visible } from "../server/files.mjs";
 
 test("Project files · real keys and passwords stay out", () => {
   for (const text of [
@@ -63,6 +63,27 @@ test("Project files · everything left out is named with its reason", () => {
     assert.throws(() => checkFiles([{ path: "a.js", text: "" }, { path: "A.js", text: "" }]), /cùng tên A\.js/);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Project files · nothing outside the folder gets in, and each text is read once", () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "hub-files-"))), root = join(top, "du-an"), other = join(top, "khac");
+  try {
+    for (const dir of [root, join(root, "src"), other]) mkdirSync(dir);
+    writeFileSync(join(root, "src/a.ts"), "export const a = 1;\n");
+    writeFileSync(join(other, "rieng.ts"), "export const secret = 2;\n");
+    symlinkSync(other, join(root, "lien-ket"), "junction");
+    linkSync(join(other, "rieng.ts"), join(root, "hai-ten.ts"));
+    const found = scan(root);
+    assert.deepEqual(found.files, [{ path: "src/a.ts", text: "export const a = 1;\n" }]);
+    assert.equal(found.withheld.find((w) => w.path === "hai-ten.ts")?.why, "Không đọc được");
+    assert(!JSON.stringify(found).includes("secret"));
+    // The time belongs to the text that was read, so nobody has to read it again.
+    assert.deepEqual([...found.times], [["src/a.ts", statSync(join(root, "src/a.ts")).mtimeMs]]);
+    assert.throws(() => location(root, "lien-ket/rieng.ts"), /liên kết/);
+    assert.throws(() => location(root, "hai-ten.ts"), /liên kết/);
+  } finally {
+    rmSync(top, { recursive: true, force: true });
   }
 });
 

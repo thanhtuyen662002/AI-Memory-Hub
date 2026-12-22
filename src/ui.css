@@ -332,6 +332,10 @@
   min-height: calc(var(--h) - 2px);
   outline: none;
 }
+/* Edge puts an eye of its own beside ours. */
+.input > input::-ms-reveal {
+  display: none;
+}
 .input.searchBox {
   gap: 9px;
   padding-left: 11px;
@@ -717,12 +721,15 @@
 .track.bad > i {
   background: var(--bad);
 }
+:root {
+  --fold: 28px;
+}
 .foldHead {
   display: flex;
   align-items: center;
   gap: 7px;
   max-width: 100%;
-  min-height: 28px;
+  min-height: var(--fold);
   padding: 3px 8px 3px 4px;
   margin-left: -4px;
   border-radius: 7px;
@@ -731,8 +738,8 @@
   text-align: left;
 }
 @media (pointer: coarse), (max-width: 600px) {
-  .foldHead {
-    min-height: 40px;
+  :root {
+    --fold: 40px;
   }
 }
 .foldHead > span {

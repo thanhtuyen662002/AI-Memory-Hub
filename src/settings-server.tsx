@@ -102,7 +102,7 @@ function Programs({ vps, data, me, go }: { vps: VpsState; data: Vps; me?: Me; go
         data.admin
           ? "Hub kiểm tra bản mới rồi mới thay bản cũ."
           : manager
-            ? "Bật xác thực hai bước trong mục Bảo mật để cập nhật từ đây."
+            ? "Bật xác minh hai bước trong mục Bảo mật để cập nhật từ đây."
             : "Quản trị viên cập nhật các phần mềm này trên web."
       }
       action={

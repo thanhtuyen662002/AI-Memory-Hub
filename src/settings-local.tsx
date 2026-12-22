@@ -12,6 +12,7 @@ import {
   PackagePlus,
   RefreshCw,
   Search,
+  UserRound,
 } from "lucide-react";
 import { gauge } from "./account-words";
 import { download, type Me } from "./hub";
@@ -224,7 +225,9 @@ const findSaved = () => hub("semantic") as Promise<Finder>;
 function Extras({ room, pc }: { room: Room; pc: Pc }) {
   const { data, busy, act, ask: call } = pc,
     { data: finder, load } = usePolled(findSaved, 3000);
-  const { folder, capture, alias } = room.data!;
+  const { folder, capture, alias } = room.data!,
+    [naming, name] = useState(false);
+  const bind = (next: object) => hub("bind", { project: room.project, folder, capture, alias, ...next });
   const found: Record<Finder["state"], string> = {
     missing: "Tìm được tin cũ dù bạn dùng từ khác. Tải 135 MB, chạy ngay trên máy này.",
     downloading: "Đang tải, đã nhận " + Math.floor((finder?.downloaded || 0) / 1e6) + "/135 MB…",
@@ -265,7 +268,7 @@ function Extras({ room, pc }: { room: Room; pc: Pc }) {
                 checked={capture}
                 disabled={!!busy}
                 onChange={(on) =>
-                  void act("capture", () => hub("bind", { project: room.project, folder, alias, capture: on }), on ? "Đang lưu hội thoại trong thư mục này." : "Đã dừng lưu trong thư mục này.")
+                  void act("capture", () => bind({ capture: on }), on ? "Đang lưu hội thoại trong thư mục này." : "Đã dừng lưu trong thư mục này.")
                 }
                 label="Lưu hội thoại ngay khi AI trả lời trong thư mục này"
                 hint="Chỉ với ứng dụng bạn đã chọn lưu cả lịch sử cũ. Bật xong hãy bấm Nối với Hub một lần nữa."
@@ -290,7 +293,27 @@ function Extras({ room, pc }: { room: Room; pc: Pc }) {
             </Button>
           )}
         </Line>
+        <Line
+          icon={<UserRound />}
+          title={"Tên tài khoản: " + alias}
+          hint={"Ghi cạnh hội thoại bạn nhập vào " + room.project + ", để phân biệt khi có nhiều tài khoản."}
+        >
+          <Button size="s" onClick={() => name(true)}>
+            Đổi tên
+          </Button>
+        </Line>
       </Lines>
+      {naming && (
+        <Rename
+          title="Tên tài khoản của dự án"
+          label="Tên tài khoản"
+          hint="Chỉ để phân loại hội thoại. AI vẫn dùng tài khoản đang đăng nhập."
+          max={50}
+          name={alias}
+          save={(alias) => bind({ alias })}
+          close={() => name(false)}
+        />
+      )}
     </Group>
   );
 }
@@ -358,7 +381,7 @@ function ThisPc({ room, me }: { room: Room; me?: Me }) {
         <Group title="Thêm máy Windows khác" hint="Chỉ dành cho máy của chính bạn. Máy mới dùng chung cuộc trò chuyện, ghi nhớ và dự án với máy này.">
           {local.member ? (
             <Lines>
-              <Line icon={<FileKey2 />} title="Tệp kết nối" hint="Mở Open-Hub.vbs trên máy mới, chọn Dùng tệp kết nối rồi nhập mật khẩu bạn dùng để đăng nhập Hub này.">
+              <Line icon={<FileKey2 />} title="Tệp kết nối" hint="Trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Dùng tệp kết nối rồi nhập mật khẩu bạn dùng để đăng nhập Hub này.">
                 <Button size="s" busy={busy === "file"} disabled={!!busy} onClick={() => void act("file", () => account("deviceFile").then(saveFile), "Đã tải tệp kết nối.")}>
                   Tải tệp
                 </Button>
@@ -373,13 +396,30 @@ function ThisPc({ room, me }: { room: Room; me?: Me }) {
           )}
         </Group>
       )}
-      {naming && <Rename name={local.name} save={(next) => call("configure", { name: next }).then(sync.load)} close={() => name(false)} />}
+      {naming && (
+        <Rename
+          title="Đổi tên máy"
+          label="Tên máy"
+          max={48}
+          name={local.name}
+          save={(next) => call("configure", { name: next }).then(sync.load)}
+          close={() => name(false)}
+        />
+      )}
       {adding && <AddPc pc={pc} signed={!!me?.email} close={() => add(false)} />}
     </>
   );
 }
 const saveFile = ({ file }: { file: string }) => download("Hub-may-ca-nhan.aimember", file);
-function Rename({ name: old, save, close }: { name: string; save: (name: string) => Promise<unknown>; close: () => void }) {
+function Rename({ title, label, hint, max, name: old, save, close }: {
+  title: string;
+  label: string;
+  hint?: string;
+  max: number;
+  name: string;
+  save: (name: string) => Promise<unknown>;
+  close: () => void;
+}) {
   const [name, type] = useState(old),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
@@ -396,7 +436,7 @@ function Rename({ name: old, save, close }: { name: string; save: (name: string)
   }
   return (
     <Dialog
-      title="Đổi tên máy"
+      title={title}
       size="s"
       close={close}
       locked={busy}
@@ -405,20 +445,20 @@ function Rename({ name: old, save, close }: { name: string; save: (name: string)
           <Button onClick={close} disabled={busy}>
             Hủy
           </Button>
-          <Button kind="primary" type="submit" form="pcName" busy={busy} disabled={!name.trim()}>
+          <Button kind="primary" type="submit" form="rename" busy={busy} disabled={!name.trim()}>
             Lưu tên
           </Button>
         </>
       }
     >
       <form
-        id="pcName"
+        id="rename"
         onSubmit={(e) => {
           e.preventDefault();
           void done();
         }}
       >
-        <Input label="Tên máy" maxLength={48} value={name} error={error} onChange={type} data-focus />
+        <Input label={label} hint={hint} maxLength={max} value={name} error={error} onChange={type} data-focus />
       </form>
     </Dialog>
   );
@@ -440,16 +480,16 @@ function AddPc({ pc, signed, close }: { pc: Pc; signed: boolean; close: () => vo
       if (way === "pack") {
         const { data } = await pc.ask("pair", { pass: password });
         download("Memory-Hub.aimh", data);
-        finish("Mở Open-Hub.vbs trên máy mới, chọn Dùng tệp kết nối, chọn tệp Memory-Hub.aimh rồi nhập mật khẩu vừa đặt.");
+        finish("Trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Dùng tệp kết nối, chọn tệp Memory-Hub.aimh rồi nhập mật khẩu vừa đặt.");
       } else {
         const v = await account(way === "vps" ? "prepareDirect" : "companion", { password });
         if (way === "file") saveFile(v);
         finish(
           way === "vps"
-            ? "Trong 24 giờ tới, mở Open-Hub.vbs trên máy mới, chọn Trực tiếp với VPS, bấm Kiểm tra VPS, chọn mã " +
+            ? "Trong 24 giờ tới, trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Trực tiếp với VPS, bấm Kiểm tra VPS, chọn mã " +
                 v.device +
                 " rồi nhập mật khẩu vừa đặt. Mã chỉ dùng một lần."
-            : "Mở Open-Hub.vbs trên máy mới, chọn Dùng tệp kết nối, chọn tệp Hub-may-ca-nhan.aimember rồi nhập mật khẩu vừa đặt.",
+            : "Trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Dùng tệp kết nối, chọn tệp Hub-may-ca-nhan.aimember rồi nhập mật khẩu vừa đặt.",
         );
       }
       type("");

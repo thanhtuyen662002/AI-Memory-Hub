@@ -102,6 +102,24 @@ test("nothing internal travels, and a changed old row sends all rows", async (t)
   assert.deepEqual(next.notes, []);
 });
 
+test("removed memories travel only when the list of them changes", async (t) => {
+  const { hub, page, say } = await start(t), p = page("Shop"), q = page("Khác");
+  const { id } = await hub.dispatch({ op: "note", project: "Shop", text: "Xưng mình, gọi bạn", always: true });
+  assert.deepEqual([(await p.ask()).dropped, (await q.ask()).dropped], [[], []]);
+  await hub.dispatch({ op: "note", project: "Shop", id, remove: true });
+  const gone = await p.ask();
+  assert.deepEqual([gone.notes, gone.dropped.map((n) => [n.id, n.always])], [[], [[id, true]]]);
+  say(uuid(), "Đổi màu nút");
+  assert.equal("dropped" in (await p.ask()), false);
+  await hub.dispatch({ op: "note", project: "Shop", id, remove: false });
+  const back = await p.ask();
+  assert.deepEqual([back.notes.map((n) => [n.id, n.always]), back.dropped], [[[id, true]], []]);
+  // Nothing of it was for the other project.
+  hub.patience = 300;
+  const d = await q.ask();
+  assert(!("dropped" in d) && !("notes" in d));
+});
+
 test("another project, a conversation of another project, a deleted one", async (t) => {
   const { hub, page, say } = await start(t);
   const task = uuid(), p = page("Shop", task);

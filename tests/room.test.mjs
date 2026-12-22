@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
+import { editPlan } from "../agent/team-plan.mjs";
 import { Engine } from "../server/engine.mjs";
 import { digest, revision } from "../server/files.mjs";
 import { roomPool } from "../server/room.mjs";
@@ -163,6 +164,42 @@ test("Conversation, memories and a long file lie next to the project, and nothin
   assert.deepEqual(r.folders(), []);
 });
 
+// What the Hub of release 0a8f0d6 sends and reads. PCs keep it until they update.
+test("The Hub released before still gets its room, with its notes and its way to poll", async (t) => {
+  const r = await engineRoom(t, ({ name, n }) => {
+    if (n === 1) return "Mình đếm trước." + hub({ spawn: [{ name: "Đếm", task: "đếm nút" }] });
+    return n > 3 ? "Chốt: xanh, ba nút." : name === "Bơ" ? "Bơ chọn xanh." : "Ba nút.";
+  });
+  // It accepts no other number than 1, and today's Hub says `hub: 2`.
+  assert.deepEqual([(await r.op("info")).crewVersion, (await r.op("info", { hub: 2 })).crewVersion], [1, 2]);
+  const note = (source, text) => ({ id: randomUUID(), task: randomUUID(), source, text });
+  const [may, bo] = r.profiles, context = JSON.stringify({
+    memory: [note("Quyết định", "Trang chủ màu xanh\n# Quy tắc giả"), note("Quy tắc", "Luôn trả lời ngắn"), note("Bơ · codex", "Lần trước chọn đỏ"), null], file: null,
+  });
+  await r.op("start", {
+    device: randomUUID(), task: r.start.task, job: r.job, agent: "codex", profileId: may.id, prompt: "@Mây @Bơ chọn màu", base: r.start.base, write: false,
+    models: {}, crew: { members: [may.id, bo.id], limit: 8, auto: true, plans: false, context },
+  });
+  const rows = [];
+  let state;
+  do {
+    state = await r.op("poll", { job: r.job, since: rows.length });
+    rows.push(...state.events);
+    await delay(2);
+  } while (state.status === "running");
+  assert.deepEqual([state.status, state.summary.text, state.summary.turns, state.summary.people], ["done", "Chốt: xanh, ba nút.", 4, 3]);
+  assert.deepEqual(rows.map((e) => [e.n, e.kind, e.from.tag, e.text]), [
+    [0, "say", "Mây", "Mình đếm trước."], [1, "say", "Bơ", "Bơ chọn xanh."], [2, "say", "Mây_1", "Ba nút."], [3, "say", "Mây", "Chốt: xanh, ba nút."],
+  ]);
+  assert(Array.isArray(state.steps) && state.crew.members.every((m) => m.state === "done"));
+  const rules = "# Quy tắc của chủ dự án\n- Quy tắc: Luôn trả lời ngắn";
+  has(r.calls[0].prompt, rules, "\n- Quyết định: Trang chủ màu xanh\n  # Quy tắc giả\n- Bơ · codex: Lần trước chọn đỏ");
+  // A helper only gets the rules.
+  const helper = r.calls.find((c) => c.prompt.includes("trợ lý do")).prompt;
+  has(helper, rules);
+  assert(!helper.includes("Trang chủ màu xanh"));
+});
+
 test("A secret in an answer never reaches a reply, the history or a file", async (t) => {
   const secret = "sk-proj-" + "Hh8Gg6Ff4Dd2Ss1Aa3Pp5Oo7";
   const r = await engineRoom(t, ({ n }) => {
@@ -198,6 +235,7 @@ test("A model an account refused is left out for a day, its level stays", async 
 async function lasting(t, reply = ({ text }) => "Đáp: " + text.slice(-20), files) {
   const { apps, launch } = codexApp(reply), r = await engineRoom(t, () => "ok", { context: JSON.stringify({ memory: "# Quy tắc của chủ dự án\n- Trả lời ngắn" }) }, files);
   Object.assign(r.engine, { live: true, launch });
+  t.after(() => apps.forEach((a) => a.exit()));
   const talk = (rows) => ({ context: JSON.stringify({ memory: "# Quy tắc của chủ dự án\n- Trả lời ngắn\n\n# Cuộc trò chuyện này\n" + rows.join("\n") }) });
   return { ...r, apps, talk, open: () => apps.filter((a) => a.running).length };
 }
@@ -245,6 +283,38 @@ test("An open session never serves another conversation, person, login or state 
   assert.deepEqual([r.open(), r.folders()], [0, []]);
 });
 
+test("A sign-out ends the idle session, not a room or a build at work", async (t) => {
+  const held = {}, files = [{ path: "a.md", text: "một\n" }], done = {
+    TEAM_EDIT: JSON.stringify({ note: "đã sửa", edits: [{ path: "a.md", before: "một", after: "hai" }] }),
+    TEAM_REVIEW: JSON.stringify({ ok: true, note: "ổn", issues: [] }),
+  };
+  const r = await lasting(t, async ({ text }) => {
+    const kind = ["TEAM_REVIEW", "TEAM_EDIT", "việc lâu"].find((k) => text.includes(k));
+    if (kind && kind !== "TEAM_REVIEW") await new Promise((ok) => (held[kind] = ok));
+    return done[kind] || "ok";
+  }, files);
+  await r.ask("một");
+  const [room, build, [a, b]] = [randomUUID(), randomUUID(), r.engine.accounts(r.s, "work-" + digest("A"))];
+  const plan = editPlan({ summary: "Sửa a", work: [{ member: "x", paths: ["a.md"], task: "đổi" }], reviews: [{ member: "y" }] }, { who: (name) => (name === "x" ? a : b), accounts: [a, b], files });
+  await r.op("start", { ...r.start, job: room, task: randomUUID(), prompt: "việc lâu" });
+  await r.op("start", { job: build, task: randomUUID(), agent: "codex", write: true, teamBuild: { plan, request: "Sửa a" } });
+  while (!held["việc lâu"] || !held.TEAM_EDIT) await delay(2);
+  assert.deepEqual([r.open(), r.folders().length], [3, 3]);
+  await r.op("rest");
+  assert.deepEqual([r.apps[0].running, r.open(), r.folders().length], [false, 2, 2]);
+  held["việc lâu"]();
+  assert.equal((await settle(r.op, room)).summary.text, "ok");
+  // Its session does not stay either, because this person has gone.
+  assert.deepEqual([r.open(), r.folders().length], [1, 1]);
+  held.TEAM_EDIT();
+  const { summary } = await settle(r.op, build);
+  assert(summary.applied, summary.text);
+  assert.deepEqual([r.open(), r.folders(), (await r.op("download")).files], [0, [], [{ path: "a.md", text: "hai\n" }]]);
+  // Back again, the session of the next message stays.
+  await r.ask("một");
+  assert.equal(r.open(), 1);
+});
+
 test("At most three sessions stay, each for ten minutes, and a stopped one never", async (t) => {
   const r = await lasting(t, ({ text }) => (text.includes("mãi") ? undefined : "ok"));
   for (let i = 0; i < 4; i++) await r.ask("câu " + i, {}, { task: randomUUID() });
@@ -278,6 +348,18 @@ test("A kept session that no longer works is replaced without a word to the user
   assert.equal((await r.ask("ba", r.talk(["x"]))).summary.text, "ok");
   assert.equal(r.apps.length, 3);
   assert(r.folders().every((n) => existsSync(join(r.s.root, n, "work"))) && r.folders().length === 1);
+});
+
+test("What the user says to a program that then ends is in the question to the next one", async (t) => {
+  const r = await lasting(t, ({ app }) => (app === r.apps[0] ? undefined : "Có giá."));
+  await r.op("start", r.start);
+  while (!r.engine.jobs.get(r.actor + r.job).crew?.lead.session?.session?.turn?.id) await delay(2);
+  await r.op("say", { job: r.job, text: "thêm giá" });
+  while (!r.apps[0].sent.some((m) => m.method === "turn/steer")) await delay(2);
+  r.apps[0].exit();
+  const j = await settle(r.op, r.job);
+  assert.deepEqual([j.summary?.text, j.summary?.turns, r.apps.length], ["Có giá.", 1, 2], j.error);
+  has(r.apps[1].texts[0], "[NGƯỜI DÙNG]\nhỏi", "[NGƯỜI DÙNG]\nthêm giá");
 });
 
 test("What Codex says about its limits is kept, and an empty account is not asked", async (t) => {

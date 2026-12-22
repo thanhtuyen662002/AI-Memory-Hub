@@ -30,7 +30,8 @@ async function one(seed) {
   const dead = new Set(), errorRate = pick([0, 0, 0.1, 0.3]), chaos = pick([0.2, 0.5, 0.8]);
   const busy = new Map(), accountBusy = new Map();
   let running = 0, opened = 0, closed = 0, says = 0, stopped = false, turn = 0;
-  const heard = [], said = [];
+  // The room takes an error inside a turn for a failing AI, so a broken rule is only noted there.
+  const heard = [], said = [], broken = [], rule = (ok, text) => ok || broken.push(text);
   let clock = 0;
   const crew = new Crew({
     members: named.map((p) => p.id), pool, limit, auto: chance(0.8), request, spare, stays: chance(0.5), instead: "",
@@ -43,16 +44,16 @@ async function one(seed) {
         persistent, closed: false,
         ...(persistent && chance(0.6) && { steer: async (t) => { if (!busy.get(actor)) return false; await delay(r() * 2); if (busy.get(actor) && chance(0.7)) { heard.push(t); return true; } return false; } }),
         async ask(prompt) {
-          assert(!s.closed, "asked a closed session");
-          assert(!busy.get(actor), "two turns of one person at once");
+          rule(!s.closed, "asked a closed session");
+          rule(!busy.get(actor), "two turns of one person at once");
           busy.set(actor, true);
           running++;
           const at = actor.profile.id;
           accountBusy.set(at, (accountBusy.get(at) || 0) + 1);
-          assert(running <= 4 && accountBusy.get(at) <= 3, "too many at once");
+          rule(running <= 4 && accountBusy.get(at) <= 3, "too many at once");
           heard.push(prompt);
           turn++;
-          assert(turn < 200, "endless");
+          rule(turn < 200, "endless");
           try {
             if (chance(0.5)) actor.seat.partial = "đang viết " + turn;
             if (chance(wild ? 0.3 : 0.12) && says < 8) {
@@ -98,6 +99,7 @@ async function one(seed) {
   await delay(4);
   const why = () => crew.events.map((e) => e.n + " " + e.kind + " " + e.from?.tag + " → " + (e.to || []).map((t) => t.tag) + ": " + e.text + (e.conclusion ? " [KẾT]" : "")).join("\n");
   try {
+    assert(!broken.length, "broken: " + broken);
     assert(crew.used <= crew.limit, "over the limit " + crew.used + "/" + crew.limit);
     assert(crew.limit <= limit + 40, "limit grew");
     const last = crew.events.filter((e) => e.conclusion);

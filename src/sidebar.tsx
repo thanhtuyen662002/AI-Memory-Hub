@@ -1,11 +1,13 @@
 // Projects, conversations and the way to settings.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowLeft,
   ChevronDown,
   CircleAlert,
   Ellipsis,
   Folder,
   FolderSync,
+  Folders,
   House,
   LogOut,
   Monitor,
@@ -18,37 +20,43 @@ import {
   Sun,
   TriangleAlert,
 } from "lucide-react";
-import { finds, relative, type Machine, type Me, type Thread, type View } from "./hub";
+import { finds, problem, relative, type Machine, type Me, type Thread, type View } from "./hub";
 import type { Room } from "./room-state";
 import { setTheme, useTheme } from "./theme";
 import { Button, Fold, IconButton, Input, Menu, Popover, SearchBox, Spinner, Waiting, ask, cx, type Tone } from "./ui";
 
-type Hit = { task: string; title: string; id: string; at: number; text: string; project: string };
+// Without `id` only the name of the conversation fits.
+type Hit = { task: string; title: string; id?: string; at: number; text: string; project: string };
 type Props = {
   room: Room;
   me?: Me;
   go: (hash: string) => void;
-  open: (task: string, row?: string) => void;
+  open: (task: string, row?: string, project?: string) => void;
   hide: () => void;
 };
 
 export function Sidebar({ room, me, go, open, hide }: Props) {
   const { data, task, project } = room;
   const [query, search] = useState(""),
+    [all, widen] = useState(false),
     [hits, found] = useState<Hit[]>(),
+    [error, fail] = useState(""),
     [looking, look] = useState(false);
-  const text = query.trim();
+  const text = query.trim(),
+    // Opening one hit after another keeps the list, also across projects.
+    where = all ? "" : project;
   useEffect(() => {
     found(undefined);
+    fail("");
     look(text.length > 1);
     if (text.length < 2) return;
     let current = true;
     const t = setTimeout(async () => {
       try {
-        const v = await room.call("search", { text });
+        const v = await room.call("search", { text, all: !where });
         if (current) found(Array.isArray(v) ? v : v.hits);
-      } catch {
-        if (current) found([]);
+      } catch (e) {
+        if (current) fail(problem(e));
       }
       if (current) look(false);
     }, 350);
@@ -56,20 +64,14 @@ export function Sidebar({ room, me, go, open, hide }: Props) {
       current = false;
       clearTimeout(t);
     };
-  }, [text, room.call]);
+  }, [text, where]);
 
   const tasks = data?.tasks;
   const groups = useMemo(() => arrange(tasks || []), [tasks]);
-  const named = text ? (tasks || []).filter((t) => finds(t.title, text)) : [];
+  const named = text && !all ? (tasks || []).filter((t) => finds(t.title, text)) : [];
   // The request a title was made of would only say the same twice.
   const inside = hits?.filter((h) => !named.some((t) => t.id === h.task) || !finds(h.text, h.title));
-  const rows = (list: Thread[]) => (
-    <ul className="threads">
-      {list.map((t) => (
-        <ThreadRow key={t.id} {...{ t, room, open }} on={t.id === task} />
-      ))}
-    </ul>
-  );
+  const rows = (list: Thread[]) => <Threads {...{ list, room, open }} />;
   return (
     <>
       <div className="railHead">
@@ -88,30 +90,55 @@ export function Sidebar({ room, me, go, open, hide }: Props) {
       <Button wide kind="primary" icon={<SquarePen />} onClick={() => open("")}>
         Cuộc trò chuyện mới
       </Button>
-      <SearchBox label="Tìm cuộc trò chuyện" value={query} onChange={search} busy={looking} />
+      <SearchBox
+        label="Tìm cuộc trò chuyện"
+        value={query}
+        onChange={(v) => {
+          search(v);
+          if (!v.trim()) widen(false);
+        }}
+        busy={looking}
+      />
       <nav className="railList" aria-label="Các cuộc trò chuyện">
         {!data ? (
           <Waiting lines={5} />
         ) : text ? (
           <>
+            {all && (
+              <button type="button" className="railRow" autoFocus onClick={() => widen(false)}>
+                <ArrowLeft />
+                <span>Chỉ tìm trong dự án này</span>
+              </button>
+            )}
             {!!named.length && rows(named)}
             {!!inside?.length && (
               <>
-                <h2>Trong nội dung</h2>
+                <h2>{all ? "Trong mọi dự án" : "Trong nội dung"}</h2>
                 <ul className="threads">
                   {inside.map((h) => (
-                    <li key={h.id}>
-                      <button type="button" className="hit" onClick={() => open(h.task, h.id)}>
+                    <li key={h.id || h.task}>
+                      <button type="button" className="hit" onClick={() => open(h.task, h.id, h.project)}>
                         <b>{h.title}</b>
-                        <span>{h.text}</span>
-                        <small>{relative(h.at)}</small>
+                        {h.text && <span>{h.text}</span>}
+                        <small>{(all ? h.project + " · " : "") + relative(h.at)}</small>
                       </button>
                     </li>
                   ))}
                 </ul>
               </>
             )}
-            {!named.length && inside && !inside.length && <p className="faint">Không tìm thấy “{text}” trong {project}.</p>}
+            {!named.length && inside && !inside.length && (
+              <p className="faint">
+                Không tìm thấy “{text}” trong {all ? "dự án nào" : project}.
+              </p>
+            )}
+            {error && <p className="faint">{error}</p>}
+            {!all && hits && data.projects.length > 1 && (
+              <button type="button" className="railRow" onClick={() => widen(true)}>
+                <Folders />
+                <span>Tìm trong mọi dự án</span>
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -191,6 +218,28 @@ export const threadActions = (t: Thread, room: Room, rename: () => void) => [
     },
   },
 ];
+// Thousands may come from another app. Drawing them all makes the page slow.
+export function Threads({ list, room, open }: { list: Thread[]; room: Room; open: Props["open"] }) {
+  const [most, raise] = useState(100),
+    rest = list.length - most;
+  return (
+    <>
+      <ul className="threads">
+        {list
+          .filter((t, i) => i < most || t.id === room.task)
+          .map((t) => (
+            <ThreadRow key={t.id} {...{ t, room, open }} on={t.id === room.task} />
+          ))}
+      </ul>
+      {rest > 0 && (
+        <button type="button" className="railRow" onClick={() => raise(most + 200)}>
+          <ChevronDown />
+          <span>Xem thêm {Math.min(rest, 200)} cuộc trò chuyện</span>
+        </button>
+      )}
+    </>
+  );
+}
 function ThreadRow({ t, room, open, on }: { t: Thread; room: Room; open: Props["open"]; on: boolean }) {
   const [naming, name] = useState(false);
   const mark = marks[t.needsApproval ? "approval" : t.state];
@@ -351,11 +400,17 @@ export function syncState(machines: Machine[] = []): { text: string; tone?: Tone
   if (!live.length) return { text: machines.length > 1 ? "Các máy đang ngoại tuyến" : machines[0].name + " đang ngoại tuyến" };
   return { text: live.length === 1 ? live[0].name + " đang đồng bộ" : live.length + " máy đang đồng bộ", tone: "good" };
 }
-function SyncLine({ data, go }: { data?: View; go: Props["go"] }) {
+export function SyncLine({ data, go }: { data?: View; go: Props["go"] }) {
   if (!data) return null;
-  const now = data.issue ? { text: "Đang nối lại máy chủ", tone: "warn" as Tone } : syncState(data.machines);
+  const { issue, full, online } = data,
+    told = full || (online && issue),
+    now = full
+      ? { text: "Web đã hết chỗ lưu", tone: "bad" as Tone }
+      : issue
+        ? { text: online ? "Chưa sao lưu được" : "Đang nối lại máy chủ", tone: "warn" as Tone }
+        : syncState(data.machines);
   return (
-    <button type="button" className="railRow" onClick={() => go("#settings/sync")} data-tip="Mở đồng bộ">
+    <button type="button" className="railRow" onClick={() => go("#settings/sync")} data-tip={told ? issue : "Mở đồng bộ"}>
       <FolderSync />
       <span>{now.text}</span>
       <i className={cx("dot", now.tone)} />

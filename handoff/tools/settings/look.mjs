@@ -2,6 +2,7 @@
 // HUB_OUT=.local/peek node handoff/tools/settings/look.mjs .local/pictures handoff/tools/settings/accounts.mjs
 // import.mjs and address.mjs need make-exports.mjs first.
 // The script exports default async ({ page, d, ids, shot, theme, size, button, label }) => {}
+import "../guard.mjs";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -51,7 +52,7 @@ try {
   await (await import(pathToFileURL(script).href)).default({ page, context, browser, d, ids, shot, theme, size, button, label });
   console.log("done", out);
 } catch (e) {
-  console.log("FAILED", e.message.split("\n").slice(0, 6).join("\n"));
+  console.log("FAILED", e.message.split("\n").slice(0, 14).join("\n"));
   const p = browser.contexts()[0]?.pages()[0];
   await p?.screenshot({ path: join(out, "failed.png") }).catch(() => {});
   process.exitCode = 1;

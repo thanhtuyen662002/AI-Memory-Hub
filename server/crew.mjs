@@ -3,6 +3,7 @@ import { clean } from "../agent/log.mjs";
 import { suggested } from "../agent/models.mjs";
 import { brief, quote, short } from "./brief.mjs";
 import { guard } from "./files.mjs";
+import { comesLater } from "./order.mjs";
 import { list, splitReply } from "./reply.mjs";
 import { empty, RAW } from "./sandbox.mjs";
 
@@ -25,20 +26,6 @@ const trouble = (e) => (e.late ? "chưa trả lời kịp" : troubles[e.kind]) |
 const refusal = (model) => "Tài khoản này không dùng được model " + model + ". Đang dùng model mặc định.";
 // The user asked for something that holds from now on, not only for this answer.
 const rule = /từ giờ|từ nay|từ lần sau|lần sau|mọi lần|lần nào cũng|quy tắc|mặc định|không bao giờ|đừng bao giờ|luôn luôn|luôn (?!đi|nhé|nha|cho|giúp|được|không)\p{L}|\balways\b|\bnever\b/iu;
-
-// "@Mây viết, rồi @Bơ phản biện": Bơ has nothing to look at before Mây is done.
-// Everybody else starts at once.
-const checks = /^[\s:,→-]*(?:(?:hãy|giúp|thì|sẽ|và)\s+)*(?:phản biện|review|kiểm tra|đánh giá|soát|rà soát|góp ý|nhận xét)/i;
-const then = /(?:rồi|sau đó|tiếp theo|xong|cuối cùng)(?:\s+(?:thì|để|cho|nhờ|gọi|đến|tới|là))*[\s,:→-]*$/i;
-const idle = new Set(["", "và", "với", "cùng", "rồi", "hãy", "nhờ"]);
-function comesLater(text, first, member) {
-  const names = [...text.normalize("NFC").matchAll(/@([\p{L}\p{M}\p{N}_]+)/gu)];
-  const [a, b] = [first, member].map((x) => names.find((m) => fold(m[1]) === fold(x.tag)));
-  if (!a || !b || b.index < a.index) return false;
-  const work = b.input.slice(a.index + a[0].length, b.index), own = b.input.slice(b.index + b[0].length);
-  const busy = work.replace(/@\S+/g, " ").split(/[^\p{L}\p{M}\p{N}]+/u).some((w) => !idle.has(w.toLowerCase()));
-  return busy && (then.test(work) || (checks.test(own) && !checks.test(work)));
-}
 
 // What an open session has not been told yet. A long text that changed only
 // brings its new lines, under its first line.
@@ -196,16 +183,20 @@ export class Crew {
   }
   ready(actor) {
     if (actor.running || !(actor.forced ? actor.inbox.length : this.pending(actor))) return false;
-    if ([...this.active].filter((a) => a.profile.id === actor.profile.id).length >= limits.account) return false;
+    if (this.load(actor.profile) >= limits.account) return false;
     // Collect every answer before spending a turn, unless someone asks something.
     if (!actor.forced && actor.waiting.size && !actor.inbox.some(asks)) return false;
     return this.affords(actor);
   }
+  load(p) {
+    return [...this.active].filter((a) => a.profile.id === p.id).length;
+  }
   // Nobody may use up the turns that others still need: one for the conclusion,
-  // and one for each person the user named or wrote to.
+  // and one for each person the user named or wrote to. Once there is a plan, who
+  // comes later checks the change instead and needs none.
   affords(actor) {
     const left = this.left(), lead = this.lead;
-    const due = (a) => a.inbox.some((m) => m.from === USER) || (a.role === "member" && !a.turns && !a.failed);
+    const due = (a) => a.inbox.some((m) => m.from === USER) || (a.role === "member" && !a.turns && !a.failed && !(a.later && this.edit));
     const held = actor !== lead && due(actor) ? 0 : this.actors.filter((a) => a !== actor && a !== lead && due(a)).length;
     if (left > 1 + held) return true;
     if (left < 1) return false;
@@ -231,6 +222,8 @@ export class Crew {
       return summary;
     } finally {
       this.done = true;
+      // Nobody waits for a free place any more.
+      this.poke();
       // The lead of a finished room may stay for the next message. The engine decides.
       for (const a of this.actors) if (!ended || !this.stays || a !== this.lead) this.shut(a);
     }
@@ -391,7 +384,10 @@ export class Crew {
       } catch (e) {
         // A session kept from the last message may be stale. A new one decides.
         const kind = actor.session?.warm && e.kind !== "quota" ? "warm" : e.kind;
-        if (this.over || tried.has(kind) || !(await this.cure(actor, kind, e)) || this.over) throw e;
+        if (this.over || tried.has(kind) || !(await this.cure(actor, kind, e))) throw e;
+        // The next try also holds what was on its way into this one.
+        await Promise.all(actor.joining);
+        if (this.over) throw e;
         tried.add(kind);
         nudge = kind === "empty" && actor.session?.persistent && !actor.session.closed
           ? this.render([{ from: HUB, text: "Bạn chưa viết câu trả lời. Trả lời ngay tin vừa rồi bằng văn bản." }]) : "";
@@ -441,6 +437,8 @@ export class Crew {
       actor.tuning = rest;
     } else if (kind !== "warm" && kind !== "lost" && !this.move(actor, error)) return false;
     this.shut(actor);
+    // Another account may have enough to do already.
+    while (!this.over && this.load(actor.profile) > limits.account) await this.wake.promise;
     return true;
   }
   // An AI chose the account of a helper, so another one may take its place.
@@ -458,9 +456,8 @@ export class Crew {
   }
   // Another account that can work and costs nothing extra.
   free(not, taken = []) {
-    const load = (p) => [...this.active].filter((a) => a.profile.id === p.id).length;
     return this.pool.filter((p) => p.id !== not.id && !taken.includes(p.id) && p.method !== "api" && this.works(p))
-      .sort((a, b) => load(a) - load(b) || (b.agent === not.agent) - (a.agent === not.agent))[0];
+      .sort((a, b) => this.load(a) - this.load(b) || (b.agent === not.agent) - (a.agent === not.agent))[0];
   }
   fail(actor, error) {
     this.shut(actor);

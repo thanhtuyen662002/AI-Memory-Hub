@@ -195,9 +195,15 @@ func (b *bridge) callback(w http.ResponseWriter, raw string) {
 		w.WriteHeader(400)
 	}
 	fmt.Fprintf(w, `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
- <title>Finora · Codex</title><script nonce="%s">history.replaceState(null,"","/")</script>
- <style nonce="%s">body{font:17px/1.6 system-ui;background:#f5f6fc;color:#212446;padding:7vw}main{margin:auto;max-width:480px;background:white;padding:32px;border-radius:18px}b{color:#5945c5}h1{font-size:24px}</style>
- <main><b>Memory Hub · Finora</b><h1>%s</h1>Quay lại thẻ Memory Hub để kiểm tra kết quả. Bạn có thể đóng thẻ này.</main></html>`, nonce, nonce, msg)
+ <title>Memory Hub</title><script nonce="%s">history.replaceState(null,"","/")</script>
+ <style nonce="%s">
+ :root{color-scheme:light dark;--bg:#f5f5f8;--card:#ffffff;--line:#e3e3ea;--text:#1a1a23;--muted:#565668}
+ @media(prefers-color-scheme:dark){:root{--bg:#101014;--card:#17171c;--line:#2b2b35;--text:#ececf1;--muted:#b0b0bf}}
+ body{display:grid;place-items:center;box-sizing:border-box;min-height:100vh;margin:0;padding:24px 16px;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,"Segoe UI",sans-serif}
+ main{box-sizing:border-box;width:min(404px,100%%);padding:26px 28px 28px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
+ b{font-size:15px;font-weight:600}h1{margin:16px 0 8px;font-size:21px;line-height:1.3}p{margin:0;color:var(--muted)}
+ </style>
+ <main><b>Memory Hub</b><h1>%s</h1><p>Quay lại thẻ Memory Hub để xem kết quả. Bạn có thể đóng thẻ này.</p></main></html>`, nonce, nonce, msg)
 }
 
 func serve(l net.Listener, b *bridge) {

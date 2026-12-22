@@ -1,7 +1,8 @@
-// One sync folder per machine: two real Hubs, one VPS copy, folders on disk.
+// One sync folder per machine: two real Hubs, the real website gate in front of
+// the real AI service, folders on disk.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync,
   rmSync, unlinkSync, utimesSync, writeFileSync,
@@ -11,18 +12,46 @@ import { tmpdir } from "node:os";
 import { Hub } from "../agent/hub.mjs";
 import { checkRoot, folderName, lastRoot } from "../agent/root.mjs";
 import { Engine } from "../server/engine.mjs";
-import { Bridge } from "../server/bridge.mjs";
-import { Ledger } from "../server/ledger.mjs";
-import { DatabaseSync } from "node:sqlite";
+import { createPortal, digest, Fault } from "../enterprise/service.mjs";
+import { rooms } from "../enterprise/rooms.mjs";
 
-function world(t) {
-  const dir = mkdtempSync(join(tmpdir(), "hub-root-")),
-    key = randomBytes(32), actor = randomUUID();
-  const engine = new Engine(dir, key.toString("hex")), ledger = new Ledger(dir);
-  const db = new DatabaseSync(":memory:"), web = { bridge: new Bridge({ db }, "k") };
-  const hubs = new Set(), calls = [];
-  // `refuse(a)` answers a request instead of the VPS.
-  const net = { down: false, refuse: () => "" };
+async function world(t) {
+  const dir = mkdtempSync(join(tmpdir(), "hub-root-")), token = () => randomBytes(32).toString("hex");
+  const engine = new Engine(dir, token()), key = randomBytes(32), hubs = new Set(), calls = [];
+  // `editing` names the project the AIs change now. `refuse(a)` answers instead of the VPS.
+  const net = { down: false, editing: "", refuse: () => "" };
+  let portal;
+  const boot = () => {
+    portal?.close();
+    portal = createPortal(dir, key, (d, k, db) =>
+      rooms(d, k, db, async (actor, a) => {
+        const error = net.refuse(a);
+        if (error) return Response.json({ error }, { status: 400 });
+        // An approved edit holds the project the way the service marks it.
+        if (net.editing) engine.jobs.set("held", { actor, project: "work-" + digest(net.editing), id: "held", locks: true, status: "running", steps: [], at: Date.now() });
+        else engine.jobs.delete("held");
+        try {
+          return Response.json(await engine.handle(actor, a));
+        } catch (e) {
+          return Response.json({ error: e.message, kind: e.kind, stale: e.stale, account: e.account }, { status: 400 });
+        }
+      }));
+  };
+  boot();
+  const ticket = token(), email = "owner@example.test", ip = "127.0.0.1";
+  portal.bootstrap(email, digest(ticket));
+  const ctx = { ip, setCookie(v) { this.cookie = v; } };
+  ctx.sid = (await portal.act({
+    op: "activate", email, ticket, proof: token(),
+    wrapped: randomBytes(100).toString("base64"), pub: randomBytes(65).toString("base64"),
+  }, ctx)).sid;
+  const paired = {};
+  for (const name of ["pc", "laptop"]) {
+    const verifier = token();
+    const { code } = await portal.act({ op: "hub", data: { op: "pairWindows", challenge: digest(verifier) } }, ctx);
+    paired[name] = await portal.device({ op: "enroll", code, verifier, keep: true, name }, { ip });
+  }
+  const actor = paired.pc.id;
   async function close(h) {
     clearInterval(h.poll); clearInterval(h.heartbeat);
     clearTimeout(h.timer); clearTimeout(h.debounce);
@@ -35,28 +64,26 @@ function world(t) {
   }
   t.after(async () => {
     for (const h of hubs) await close(h);
-    ledger.db.close(); db.close();
+    portal.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 6 });
   });
   const machine = (name) => {
-    const base = join(dir, "profile-" + name), root = join(dir, "sync-" + name);
+    const base = join(dir, "profile-" + name), root = join(dir, "sync-" + name), s = paired[name];
     mkdirSync(base, { recursive: true });
     const hub = new Hub(base, async (path, body) => {
       if (net.down) throw new TypeError("fetch failed");
-      const a = JSON.parse(body);
-      if (path === "/api/sync") return Response.json(ledger.sync(a));
-      calls.push(name + ":" + a.op);
-      const error = net.refuse(a);
-      if (error) return Response.json({ error }, { status: 400 });
-      const { bridge } = web;
+      const op = path.slice(5), data = JSON.parse(body);
+      if (op === "hybrid") calls.push(name + ":" + data.op);
       try {
-        return Response.json(["pulse", "devices"].includes(a.op) ? bridge.peers(actor, a) : await engine.handle(actor, a));
+        return Response.json(await portal.device({ op, data }, s));
       } catch (e) {
-        return Response.json({ error: e.message }, { status: 400 });
+        // What enterprise/http.mjs answers.
+        if (!(e instanceof Fault)) throw e;
+        return Response.json({ error: e.message, ...e.more }, { status: e.status });
       }
-    }, key, true);
+    }, Buffer.from(s.vault, "hex"), true);
     hubs.add(hub);
-    hub.member = "account-1";
+    hub.member = s.id;
     const file = (p) => join(root, p);
     const act = (action, a = {}, project = "Cá nhân") =>
       hub.dispatch({ op: "hybrid", project, action, ...a });
@@ -80,12 +107,12 @@ function world(t) {
   };
   const cloud = async (path, project = "Cá nhân") =>
     (await engine.handle(actor, { op: "download", project })).files.find((f) => f.path === path)?.text ?? null;
-  return { dir, machine, calls, net, engine, actor, web, db, cloud };
+  return { dir, machine, calls, net, engine, actor, boot, cloud };
 }
 const start = async (m) => { await m.act("rootSet", { folder: m.root }); await m.go(2); };
 
 test("one folder and one press keep every project equal on both machines", async (t) => {
-  const { machine, calls } = world(t);
+  const { machine, calls } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
   await pc.hub.dispatch({ op: "project", project: "Web: bán hàng" });
   await start(pc);
@@ -110,8 +137,36 @@ test("one folder and one press keep every project equal on both machines", async
   await pc.go();
   assert.deepEqual(calls.filter((c) => c.startsWith("pc:")), ["pc:heads"]);
 });
+test("a folder named like a hidden project brings that project back, and no second one", async (t) => {
+  const { machine } = await world(t);
+  const pc = machine("pc"), laptop = machine("laptop");
+  const names = ["Sổ tay", "Web: bán hàng", "Để dành"];
+  const hide = (project) => laptop.hub.dispatch({ op: "project", project, hidden: true });
+  const seen = (m) => [m.hub.projects().sort(), m.hub.hidden().sort()];
+  for (const project of names) await laptop.hub.dispatch({ op: "project", project });
+  await start(laptop);
+  laptop.put("Sổ tay/a.md", "a\n"); laptop.put("Web- bán hàng/b.js", "b\n");
+  await laptop.go();
+  for (const project of names) await hide(project);
+  await laptop.go();
+  await start(pc);
+  assert.deepEqual([seen(pc), readdirSync(pc.root).sort()], [[["Cá nhân"], [...names].sort()], [".finora-sync", "Cá nhân"]]);
+  // An empty folder, and one in other letters without the sign Windows forbids.
+  mkdirSync(pc.file("Sổ tay")); pc.put("web- BÁN HÀNG/c.js", "c\n");
+  await pc.go(3); await laptop.go();
+  const now = [["Cá nhân", "Sổ tay", "Web: bán hàng"], ["Để dành"]];
+  assert.deepEqual([seen(pc), seen(laptop)], [now, now]);
+  assert.deepEqual([pc.get("Sổ tay/a.md"), pc.get("web- BÁN HÀNG/b.js")], ["a\n", "b\n"]);
+  assert.equal(laptop.get("Web- bán hàng/c.js"), "c\n");
+  // A project that was hidden while its folder was here stays hidden after a stop.
+  await hide("Sổ tay");
+  await laptop.go(); await pc.go();
+  await pc.act("rootOff", { confirm: true });
+  await start(pc);
+  assert.ok(pc.hub.hidden().includes("Sổ tay") && pc.state("Sổ tay").inside);
+});
 test("deletions travel with a copy kept, and an emptied folder waits", async (t) => {
-  const { machine } = world(t);
+  const { machine } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
   await start(pc); await start(laptop);
   for (const n of ["a", "b", "c"]) pc.put("Cá nhân/" + n + ".md", n + "\n");
@@ -144,7 +199,7 @@ test("deletions travel with a copy kept, and an emptied folder waits", async (t)
   assert.equal(laptop.get("Cá nhân/c.md"), "c\n");
 });
 test("a lost folder or drive never deletes anything", async (t) => {
-  const { machine, net } = world(t);
+  const { machine, net } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
   await start(pc); await start(laptop);
   pc.put("Cá nhân/a.md", "a\n");
@@ -170,7 +225,7 @@ test("a lost folder or drive never deletes anything", async (t) => {
   assert.equal(laptop.get("Cá nhân/a.md"), "offline\n");
 });
 test("only an empty or known folder is accepted, and own folders stay untouched", async (t) => {
-  const { machine, dir } = world(t);
+  const { machine, dir } = await world(t);
   const pc = machine("pc");
   const full = join(dir, "full"), own = join(dir, "own");
   mkdirSync(full); writeFileSync(join(full, "x.txt"), "x");
@@ -207,7 +262,7 @@ test("only an empty or known folder is accepted, and own folders stay untouched"
   assert.ok(readdirSync(pc.root).includes(".finora-sync"));
 });
 test("a name that only changes upper and lower case travels and blocks nothing", async (t) => {
-  const { machine, cloud, engine, actor } = world(t);
+  const { machine, cloud, engine, actor } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
   await start(pc); await start(laptop);
   pc.put("Cá nhân/Readme.md", "đọc\n"); pc.put("Cá nhân/Docs/A.md", "a\n"); pc.put("Cá nhân/b.md", "b\n");
@@ -233,7 +288,7 @@ test("a name that only changes upper and lower case travels and blocks nothing",
   assert.deepEqual([pc, laptop].map((m) => m.state().mirror.state), ["ok", "ok"]);
 });
 test("off and on, stop and start, and a new pairing keep what is known", async (t) => {
-  const { machine, dir } = world(t);
+  const { machine, dir } = await world(t);
   let pc = machine("pc");
   const laptop = machine("laptop");
   await start(pc); await start(laptop);
@@ -265,7 +320,7 @@ test("off and on, stop and start, and a new pairing keep what is known", async (
   assert.equal(laptop.get("Cá nhân/mine.md"), "ở đây\n");
 });
 test("choosing the same folder again repairs it, and nothing moves in a foreign one", async (t) => {
-  const { machine, cloud } = world(t);
+  const { machine, cloud } = await world(t);
   const pc = machine("pc"), mark = pc.file(".finora-sync");
   await start(pc);
   pc.put("Cá nhân/a.md", "1\n");
@@ -298,7 +353,7 @@ test("choosing the same folder again repairs it, and nothing moves in a foreign 
   assert.equal(pc.state().mirror.state, "ok");
 });
 test("a large change shows its files and direction, and can be applied or taken back", async (t) => {
-  const { machine, cloud, net } = world(t);
+  const { machine, cloud, net } = await world(t);
   let pc = machine("pc");
   const laptop = machine("laptop");
   await start(pc); await start(laptop);
@@ -322,10 +377,10 @@ test("a large change shows its files and direction, and can be applied or taken 
   await pc.go(2);
   m = pc.state().mirror;
   assert.deepEqual([m.held, m.heldList[0]], [30, { path: "m0.md", side: "vps", gone: true }]);
-  net.refuse = (a) => a.op === "upload" && "Dự án đang chạy.";
+  net.editing = "Cá nhân";
   await assert.rejects(pc.act("mirrorHeld", { choice: "apply", confirm: true }), /AI đang làm việc/);
   assert.deepEqual([pc.state().mirror.state, pc.state().mirror.issue], ["wait", ""]);
-  net.refuse = () => "";
+  net.editing = "";
   pc = await pc.restart();
   await pc.go(2);
   assert.equal(await cloud("m0.md"), null);
@@ -344,17 +399,20 @@ test("a large change shows its files and direction, and can be applied or taken 
   assert.equal(await cloud("m29.md"), null);
 });
 test("a run on the VPS is waiting, a read-only file names itself, and the others go on", async (t) => {
-  const { machine, cloud, net } = world(t);
+  const { machine, cloud, net } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
   await start(pc); await start(laptop);
   pc.put("Cá nhân/a.md", "1\n"); pc.put("Cá nhân/b.md", "1\n");
   await pc.go(); await laptop.go();
-  net.refuse = (a) => a.op === "upload" && "Dự án đang chạy.";
   pc.put("Cá nhân/a.md", "2\n");
-  assert.deepEqual(await pc.act("rootNow"), {
-    ok: true, done: false, text: "AI đang làm việc trong Cá nhân. Hub đồng bộ tiếp khi xong.",
-  });
-  assert.deepEqual([pc.state().mirror.state, pc.state().mirror.issue], ["wait", ""]);
+  // The VPS before this release tells it only in words.
+  for (const busy of [{ editing: "Cá nhân" }, { refuse: (a) => a.op === "upload" && "Dự án đang chạy." }]) {
+    Object.assign(net, { editing: "" }, busy);
+    assert.deepEqual(await pc.act("rootNow"), {
+      ok: true, done: false, text: "AI đang làm việc trong Cá nhân. Hub đồng bộ tiếp khi xong.",
+    });
+    assert.deepEqual([pc.state().mirror.state, pc.state().mirror.issue], ["wait", ""]);
+  }
   net.refuse = () => "";
   pc.put("Cá nhân/b.md", "2\n");
   assert.equal((await pc.act("rootNow")).done, true);
@@ -378,13 +436,18 @@ test("a run on the VPS is waiting, a read-only file names itself, and the others
   assert.equal(laptop.state().mirror.state, "ok");
 });
 test("the button says done only when it is done", async (t) => {
-  const { machine, cloud, net } = world(t);
+  const { machine, cloud, net } = await world(t);
   const pc = machine("pc");
   await start(pc);
   // Saved this very second, as an editor does.
   writeFileSync(pc.file("Cá nhân/now.md"), "vừa lưu\n");
   assert.deepEqual(await pc.act("rootNow"), { ok: true, done: true, text: "Đã đồng bộ xong." });
   assert.equal(await cloud("now.md"), "vừa lưu\n");
+  // A later version holds a password. It stays here, and the button says so.
+  writeFileSync(pc.file("Cá nhân/now.md"), 'password: "Hunter2!"\n');
+  const kept = await pc.act("rootNow");
+  assert.deepEqual([kept.done, await cloud("now.md")], [false, "vừa lưu\n"]);
+  assert.match(kept.text, /^Còn 1 tệp chưa đồng bộ được\./);
   net.down = true;
   const v = await pc.act("rootNow");
   assert.equal(v.done, false);
@@ -393,8 +456,20 @@ test("the button says done only when it is done", async (t) => {
   renameSync(pc.root, pc.root + "-off");
   assert.match((await pc.act("rootNow")).text, /Không thấy thư mục đồng bộ/);
 });
+test("too many requests in one minute are not told as a lost connection", async (t) => {
+  const { machine, cloud } = await world(t), pc = machine("pc");
+  await start(pc);
+  pc.put("Cá nhân/a.md", "1\n");
+  const ask = () => pc.hub.connector.rpc("heads", { projects: [] });
+  for (let i = 0; i < 160; i++) await ask().catch(() => {});
+  await assert.rejects(ask(), /Quá nhiều yêu cầu/);
+  const v = await pc.act("rootNow");
+  assert.equal(v.done, false);
+  assert.match(v.text, /Có quá nhiều thay đổi cùng lúc\. Hub gửi tiếp sau một phút\.$/);
+  assert.equal(await cloud("a.md"), null);
+});
 test("what stays out is listed with its reason, and a lost project can leave this machine", async (t) => {
-  const { machine, cloud, engine, actor, calls } = world(t);
+  const { machine, cloud, engine, actor, calls } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
   await pc.hub.dispatch({ op: "project", project: "Web" });
   await start(pc); await start(laptop);
@@ -429,8 +504,30 @@ test("what stays out is listed with its reason, and a lost project can leave thi
   await pc.go();
   assert.equal(pc.get("Web/a.js"), "1\n");
 });
+test("names the VPS did not take are no failed sync, and follow later", async (t) => {
+  const { machine, engine, actor, net, calls } = await world(t);
+  const pc = machine("pc"), laptop = machine("laptop");
+  await start(pc); await start(laptop);
+  const heard = async () => (await engine.handle(actor, { op: "info", project: "Cá nhân" })).withheld.map((f) => f.path);
+  net.refuse = (a) => a.op === "upload" && a.withheld && !a.files.length && "Không nhận được danh sách.";
+  pc.put("Cá nhân/a.md", "1\n"); pc.put("Cá nhân/logo.png", "png");
+  assert.deepEqual(await pc.act("rootNow"), { ok: true, done: true, text: "Đã đồng bộ xong." });
+  await pc.go(2); await laptop.go();
+  const { state, issue, last } = pc.state().mirror;
+  assert.deepEqual([state, issue, last > 0, laptop.get("Cá nhân/a.md")], ["ok", "", true, "1\n"]);
+  assert.equal(pc.hub.connector.mirror.report()[0].issue, undefined);
+  assert.deepEqual(await heard(), []);
+  net.refuse = () => "";
+  await pc.go();
+  assert.deepEqual([await heard(), pc.state().mirror.state], [["logo.png"], "ok"]);
+  // Told once is enough.
+  await pc.go();
+  calls.length = 0;
+  await pc.go();
+  assert.deepEqual(calls, ["pc:heads"]);
+});
 test("machines stay in the list after a restart, tell their trouble and can be removed", async (t) => {
-  const { machine, web, db } = world(t);
+  const { machine, boot } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
   await start(pc); await start(laptop);
   pc.put("Cá nhân/a.md", "1\n");
@@ -445,13 +542,13 @@ test("machines stay in the list after a restart, tell their trouble and can be r
   assert.match((await list())[1].mirror[0].issue, /Không thấy thư mục/);
   await assert.rejects(pc.act("forgetMachine", { id: other }), /đang kết nối/);
   // The service was updated. Nobody has reported again yet.
-  web.bridge = new Bridge({ db }, "k");
+  boot();
   t.mock.method(Date, "now", (now => () => now() + 60000)(Date.now));
   const later = await list();
   assert.deepEqual(later.map((d) => [d.id, d.live]), [[me, false], [other, false]]);
   assert.equal(later[1].mirror[0].files, 1);
   assert.deepEqual((await pc.act("forgetMachine", { id: other })).devices.map((d) => d.id), [me]);
-  web.bridge = new Bridge({ db }, "k");
+  boot();
   assert.deepEqual((await list()).map((d) => d.id), [me]);
   await laptop.hub.connector.pulse(true);
   assert.equal((await list()).length, 2);

@@ -34,7 +34,7 @@ function meta(known, salt) {
   return { kind, id: salt, task: digest(hostKey(known)) };
 }
 export async function wrapVault(known, password, vault) {
-  if (!validKey(vault)) throw Error("Không có khóa kho hợp lệ.");
+  if (!validKey(vault)) throw Error("Không đọc được khóa dữ liệu trên máy này.");
   if (
     typeof password !== "string" ||
     password !== password.trim() ||
@@ -157,13 +157,13 @@ export async function ownerStore(dir) {
 }
 
 export async function verifyVault(call, vault) {
-  if (!validKey(vault)) throw Error("Khóa kho không hợp lệ.");
+  if (!validKey(vault)) throw Error("Khóa dữ liệu không hợp lệ.");
   const r = await call("/api/sync", JSON.stringify({ cursor: 0, batch: [] }));
-  if (!r.ok) throw Error("Không xác minh được kho trên VPS.");
+  if (!r.ok) throw Error("Chưa kiểm tra được dữ liệu trên VPS. Thử lại sau ít phút.");
   const { items, head } = await r.json();
   if (Array.isArray(items) && items.length === 0 && head === 0)
     throw Error(
-      "Kho chính chưa có dữ liệu để kiểm tra khóa. Hãy đồng bộ một ghi chú trên PC trước.",
+      "VPS chưa có dữ liệu để kiểm tra khóa. Lưu một ghi nhớ trên PC, đợi Hub gửi lên rồi thử lại.",
     );
   if (
     !Array.isArray(items) ||
@@ -171,12 +171,12 @@ export async function verifyVault(call, vault) {
     head < 1 ||
     !items.length
   )
-    throw Error("Chưa đọc được trạng thái kho.");
+    throw Error("Chưa đọc được dữ liệu trên VPS. Thử lại sau ít phút.");
   const key = Buffer.from(vault, "hex");
   try {
     for (const item of items) open(key, item);
   } catch {
-    throw Error("Khóa không khớp dữ liệu trên VPS. Đã dừng để giữ nguyên kho.");
+    throw Error("Khóa không khớp dữ liệu trên VPS. Đã dừng, dữ liệu vẫn giữ nguyên.");
   } finally {
     key.fill(0);
   }

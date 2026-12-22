@@ -16,6 +16,15 @@ test("the small pages use the colours and sizes of the Hub", () => {
   // What changes in the dark there also changes here.
   for (const name of Object.keys(values(light))) assert.equal(name in values(dark), name in night, name);
 });
+test("the page after the sign-in with ChatGPT has them too", () => {
+  // The helper is a program of its own, so it carries a few values with it.
+  const css = read("windows/codex/bridge.go").match(/<style nonce="%s">([^]*?)<\/style>/)[1],
+    part = (from) => Object.fromEntries([...css.slice(css.indexOf(from)).split("}")[0].matchAll(/(--[\w-]+):([^;}]+)/g)].map((m) => m.slice(1)));
+  for (const [mine, theirs] of [[part(":root{color-scheme"), values(light)], [part("dark){:root{"), values(dark)]]) {
+    assert.deepEqual(Object.keys(mine), ["--bg", "--card", "--line", "--text", "--muted"]);
+    for (const [name, value] of Object.entries(mine)) assert.equal(value, theirs[name === "--card" ? "--surface" : name], name);
+  }
+});
 test("they only use values that exist, and follow the choice made in the Hub", () => {
   const known = { ...values(light), "--h": "" };
   for (const file of ["agent/finora.html", "agent/first.html"]) {

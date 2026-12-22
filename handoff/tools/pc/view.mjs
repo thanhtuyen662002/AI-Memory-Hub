@@ -27,7 +27,7 @@ export async function browser() {
   const wide = (p) =>
     p.evaluate(() =>
       [...document.querySelectorAll("body *")]
-        .filter((e) => e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden"].includes(getComputedStyle(e).overflowX) && e.clientWidth > 0)
+        .filter((e) => !e.matches("input") && e.scrollWidth > e.clientWidth + 1 && !["visible", "hidden"].includes(getComputedStyle(e).overflowX) && e.clientWidth > 0)
         .map((e) => e.className || e.tagName)
         .concat(document.documentElement.scrollWidth > innerWidth ? ["page"] : []),
     );

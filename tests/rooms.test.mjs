@@ -291,10 +291,10 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
   const short = await hub(direct());
   for (let i = 0; i < 100 && jobs.length < 3; i++) await delay(10);
   assert.equal(hasActiveRun(root), true);
-  // A page keeps following the run while the service waits for it to end, and
-  // is not work the service has to wait for.
+  // Neither the run nor a page that waits for news is work the service has to
+  // wait for before it stops.
   const view = (seen) => hub({ op: "view", task: short.task, seen });
-  let page = await view({});
+  const page = await view({});
   assert.equal(page.running.kind, "room");
   // Another window waits where nothing happens.
   const quiet = (seen) => hub({ op: "view", project: "Khác", seen });
@@ -305,23 +305,19 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
   const idle = quiet(other.seen), begin = Date.now();
   const drain = service.drain();
   await assert.rejects(hub(direct()), /đang cập nhật/);
-  page = await view(page.seen);
-  const last = view(page.seen);
-  hold = false;
   await drain;
-  assert(Date.now() - begin < 6000);
+  assert(Date.now() - begin < 3000);
   assert.equal((await idle).same, true);
-  assert((await last).seen);
-  await assert.rejects(view(page.seen), /đang cập nhật/);
+  await assert.rejects(view(page.seen), /tự kết nối lại/);
+  await assert.rejects(hub({ op: "note", text: "Muộn" }), /chưa được gửi/);
   assert.equal(r.hub.waiting.size, 0);
-  assert.equal(hasActiveRun(root), false);
   assert.equal(jobs.length, 3);
   assert.equal(jobs[2].models.antigravity.effort, "low");
   assert.deepEqual(jobs[2].crew.members, [people[1].id]);
-  const reply = r.hub.log.rows(short.task);
-  assert.equal(reply.filter(x => x.type === "answer").length, 1);
-  assert.equal(reply.some(x => x.type === "plan"), false);
-  assert.equal(reply.at(-1).kind, "release");
+  // The AIs go on without the service. The next one writes how it ended.
+  assert.equal(hasActiveRun(root), true);
+  const types = r.hub.log.rows(short.task).map((x) => x.type);
+  assert(types.includes("start") && !types.some((x) => ["answer", "finish", "unlease"].includes(x)), types.join());
 });
 
 test("A loaded workspace stays for hours, and with many people the longest idle one makes room", (t) => {

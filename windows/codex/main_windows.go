@@ -73,7 +73,7 @@ func show(b *bridge, completed <-chan struct{}) {
 	update := func() {
 		match, seconds := b.status()
 		text := "Sẵn sàng kết nối"
-		detail := "Quay lại thẻ memory.finora.io.vn và bấm Bắt đầu đăng nhập. Giữ cửa sổ này mở, tiện ích sẽ tự đóng."
+		detail := "Quay lại thẻ memory.finora.io.vn và bấm Bắt đầu. Giữ cửa sổ này mở, nó sẽ tự đóng khi xong."
 		if match != "" {
 			text = "Mã đối chiếu   " + match
 			detail = "Kiểm tra mã trên Memory Hub. Chỉ đăng nhập với OpenAI khi hai mã giống nhau. Không chia sẻ liên kết."

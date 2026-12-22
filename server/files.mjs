@@ -99,19 +99,23 @@ export function checkFiles(files) {
 export function visible(files) {
   const withheld = [];
   const seen = files.filter((f) => {
-    const key = digest(f.path + "\n" + f.text);
-    if (!looked.has(key)) {
-      if (looked.size > 6000) looked.clear();
-      looked.set(key, issue(f));
-    }
-    const why = looked.get(key);
+    const why = reason(f);
     if (why) withheld.push({ path: f.path, why });
     return !why;
   });
   return { files: seen, withheld };
 }
-// A project is asked about every few seconds, so each text is read only once.
+// A project is looked at every few seconds, so each text is searched for keys only once.
 const looked = new Map();
+function reason(f) {
+  const key = digest(f.path + "\n" + f.text);
+  if (!looked.has(key)) {
+    if (looked.size > 12000) looked.clear();
+    looked.set(key, issue(f));
+  }
+  return looked.get(key);
+}
+// The root is a real folder and no part below it is a link, so the answer is the real place.
 export function location(root, path, create = false) {
   guard(validPath(path), "Đường dẫn không được cấp quyền.");
   guard(
@@ -133,7 +137,6 @@ export function location(root, path, create = false) {
     }
     guard(
       !st.isSymbolicLink() &&
-        realpathSync(here) === here &&
         (i === parts.length - 1
           ? st.isFile() && st.nlink === 1
           : st.isDirectory()),
@@ -146,6 +149,7 @@ export function location(root, path, create = false) {
 // `skipped` counts only files that someone would expect to be included.
 export function scan(root) {
   const files = [],
+    times = new Map(),
     withheld = [],
     usual = [];
   let skipped = 0,
@@ -173,19 +177,20 @@ export function scan(root) {
         continue;
       }
       try {
-        if (e.isDirectory() && depth < 15 && realpathSync(p) === p) {
+        // Links were left out above, so one look at each entry is enough.
+        if (e.isDirectory() && depth < 15) {
           visit(p, depth + 1);
           continue;
         }
-        const size = lstatSync(p).size;
-        let why = pathIssue(path) || (e.isFile() ? size > large && tooLarge : "Không đọc được");
-        if (!why && (files.length >= most || bytes + size > cap)) {
+        const st = lstatSync(p);
+        let why = pathIssue(path) || (st.isFile() && st.nlink === 1 ? st.size > large && tooLarge : "Không đọc được");
+        if (!why && (files.length >= most || bytes + st.size > cap)) {
           clipped = true;
           leave(withheld, path, files.length >= most ? "Dự án đã đủ 600 tệp" : "Dự án đã đủ 3 MB");
           continue;
         }
-        const text = why ? "" : readFileSync(location(root, path), "utf8");
-        why ||= textIssue(text);
+        const text = why ? "" : readFileSync(p, "utf8");
+        why ||= reason({ path, text });
         if (why) {
           skipped++;
           leave(withheld, path, why);
@@ -193,6 +198,7 @@ export function scan(root) {
         }
         bytes += Buffer.byteLength(text);
         files.push({ path, text });
+        times.set(path, st.mtimeMs);
       } catch {
         skipped++;
         leave(withheld, path, "Không đọc được");
@@ -200,7 +206,7 @@ export function scan(root) {
     }
   }
   visit(root, 0);
-  return { files, skipped, clipped, withheld: [...withheld, ...usual].slice(0, listed) };
+  return { files, times, skipped, clipped, withheld: [...withheld, ...usual].slice(0, listed) };
 }
 export const summary = (files) =>
   files.map((f) => ({

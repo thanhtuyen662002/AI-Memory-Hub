@@ -1,5 +1,6 @@
 import { Workflow } from "lucide-react";
 import { logo, type Id } from "./catalog";
+import { cx } from "./ui";
 
 export const title: Record<string, string> = {
   codex: "Codex",
@@ -12,7 +13,7 @@ export const title: Record<string, string> = {
 };
 export function Mark({ id }: { id: string }) {
   return id in title && id !== "test" ? (
-    <img className="agentLogo" alt="" src={logo(id as Id)} />
+    <img className={cx("agentLogo", id === "openai" && "ink")} alt="" src={logo(id as Id)} />
   ) : (
     <Workflow />
   );

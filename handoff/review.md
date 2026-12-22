@@ -48,7 +48,7 @@ Start with: every request against the server side (names, fields, errors); races
 or import; keys and tokens on the screen or in memory longer than needed; large folders and large exports; two-step set-up, recovery, lock and unlock; members.
 
 ## local-ui
-src/{home,accounts,sources,settings-local,settings-sync,local}.tsx, sync-words.ts, this-pc.ts, agent/{gate,web,open,start,finora,first,browser-login,keep}.mjs and their html files.
+src/{home,accounts,sources,settings-local,settings-sync,local}.tsx, sync-words.ts, this-pc.ts, agent/{gate,web,open,start,finora,first,keep}.mjs and their html files.
 Start with: the start page never says "in sync" when it is not; a wrong folder, a missing drive, no network, a locked session; approvals for work that comes from
 the web; both Hub kinds (companion and personal) with their own functions; the protections of the local page (origin, token, other programs on this PC).
 
@@ -77,7 +77,7 @@ that apply to the wrong place; test results that are misread (crash, no tests, t
 later change; a draft that goes on after the project changed; limits and cleaning of temporary folders; the file filter: real keys that pass, normal code that is held back.
 
 ## security
-Everything that protects: enterprise/{service,http,crypto,rooms}.mjs, server/{sandbox,browser-login,codex-token,link,bridge,files}.mjs, agent/{log,gate,member,browser-login}.mjs, ops/web/*.
+Everything that protects: enterprise/{service,http,crypto,rooms}.mjs, server/{sandbox,browser-login,codex-token,link,bridge,files}.mjs, agent/{log,gate,member}.mjs, ops/web/*.
 Start with: one account reading or changing data of another; an operation reachable without the right role, session, project right or repeated password; keys and passwords in
 logs, prompts, answers, errors, files, backups; text of an AI or a file that becomes a link, HTML, a command or an approval; CSP and headers; limits against flooding (also
 the long poll); what a program on the same PC can do with the local ports; sandbox rights of AI processes; session ends really end everything.

@@ -15,7 +15,8 @@ type State = {
   email: string;
   locked: boolean;
   // A laptop can hold data of its own next to the data it shares with the PC.
-  switchTo?: string;
+  // The part that is not open now.
+  switchTo?: "main" | "own";
   vaultState?: "unpaired" | "ready" | "incomplete";
   merge?: "ready" | "pending" | "attention";
 };
@@ -147,7 +148,7 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
         <p>
           Mở lại <b>Finora-Windows.cmd</b> trên máy này để tiếp tục. Tệp và cuộc trò chuyện vẫn còn.
         </p>
-        <Button wide icon={<ExternalLink />} onClick={openWeb}>
+        <Button wide icon={<ExternalLink />} onClick={() => openWeb()}>
           Mở Finora trên web
         </Button>
       </Page>
@@ -391,8 +392,8 @@ function Invite({ load, close }: { load: () => Promise<unknown>; close: () => vo
     return (
       <Dialog title="Đã tạo tệp mời" close={close} foot={<Button kind="primary" onClick={close}>Xong</Button>}>
         <p>
-          Gửi riêng tệp vừa tải cho <b>{sent}</b> trong 24 giờ. Người đó mở Open-Hub.vbs, chọn Dùng tệp kết nối rồi đặt mật khẩu
-          của mình.
+          Gửi riêng tệp vừa tải cho <b>{sent}</b> trong 24 giờ. Người đó mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn
+          Dùng tệp kết nối rồi đặt mật khẩu của mình.
         </p>
       </Dialog>
     );
@@ -524,7 +525,10 @@ function RecoveryDialog({ close }: { close: () => void }) {
       ) : (
         <>
           <Notice tone="good">Đang bật.</Notice>
-          <p>Khi cần: mở Open-Hub.vbs trên máy mới, chọn Trực tiếp với VPS, bấm Kiểm tra VPS rồi chọn khôi phục.</p>
+          <p>
+            Khi cần: trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Trực tiếp với VPS, bấm Kiểm tra VPS rồi
+            chọn khôi phục.
+          </p>
           <div className="acts">
             <Button onClick={() => go("save")}>Đổi mật khẩu khôi phục</Button>
             <Button onClick={() => go("remove")}>Tắt khôi phục</Button>
@@ -541,8 +545,7 @@ function Laptop({ state, leave }: { state: State; leave: () => void }) {
   const [link, keep] = useState(""),
     [merging, merge] = useState(false),
     { busy, error, send } = useSend();
-  // The Hub names both places in its own words.
-  const other = state.switchTo === "kho chính" ? "dữ liệu chung" : "dữ liệu riêng của laptop";
+  const other = state.switchTo === "main" ? "dữ liệu chung" : "dữ liệu riêng của laptop";
   function pair() {
     // Opened by the click itself, or the browser would block it.
     const tab = window.open("about:blank", "_blank");

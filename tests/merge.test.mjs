@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { DatabaseSync } from "node:sqlite";
 import { LaptopMerge, commitMerge } from "../agent/merge.mjs";
 import { planMerge } from "../agent/merge-plan.mjs";
 import { facts } from "../agent/memory.mjs";
 import { pending } from "../agent/approval.mjs";
+import { configureVaultSwitch } from "../agent/vault-switch.mjs";
 import { fixture } from "./merge-fixture.mjs";
 const setup = async (t) => {
   const f = await fixture();
@@ -71,7 +73,7 @@ test("merge rejects stale previews, expiry, logout, queued laptop edits and fail
     f.run({ op: "mergeCommit", token: r.token }, "s", () => false),
   );
   f.laptop.add(f.task, { project: f.project, type: "user", text: "unsynced" });
-  await assert.rejects(f.preview(), /đồng bộ/);
+  await assert.rejects(f.preview(), /chưa gửi hết/);
   const first = f.laptop.events.get(f.entry);
   assert.throws(() => commitMerge(log, [first, first], randomUUID()));
   assert(!log.events.has(first.id));
@@ -180,6 +182,30 @@ test("a concurrent VPS deletion wins over a merge without permanently blocking t
   assert(f.hub.log.deleted.has(f.task));
   assert(f.laptop.events.has(f.entry));
   assert.equal((await f.preview()).events, 0);
+});
+test("the page hears by a fixed value which data the switch opens", async (t) => {
+  const { gate, hub, dir, root } = await setup(t);
+  // What the page asks, without a port.
+  const ask = (a) =>
+    new Promise((ok) => {
+      const headers = { origin: "http://127.0.0.1:47830", "x-hub-session": hub.token };
+      const req = Object.assign(Readable.from([JSON.stringify(a)]), { method: "POST", headers });
+      void gate.api(req, { setHeader() {}, writeHead() {}, end: (v) => ok(JSON.parse(v)) });
+    });
+  configureVaultSwitch(gate, dir, true);
+  assert.equal((await ask({ op: "state" })).switchTo, "own");
+  configureVaultSwitch(gate, root, false);
+  assert.equal((await ask({ op: "state" })).switchTo, "main");
+});
+test("nothing the Windows program says calls the data a kho", () => {
+  const root = new URL("../", import.meta.url),
+    word = /(?<!\p{L})kho(?!\p{L})/iu;
+  for (const folder of ["agent/", "extension/", "./"])
+    for (const name of readdirSync(new URL(folder, root)))
+      if (/\.(?:mjs|js|html|cmd|vbs)$/.test(name)) {
+        const raw = readFileSync(new URL(folder + name, root));
+        assert.doesNotMatch(raw.toString(raw[0] === 0xff ? "utf16le" : "utf8"), word, folder + name);
+      }
 });
 test("only one preview runs at a time; invalidated session cannot resume a merge", async (t) => {
   const f = await setup(t);

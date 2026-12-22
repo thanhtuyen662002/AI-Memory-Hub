@@ -110,11 +110,12 @@ export function facts(rows) {
       if (e.tag) n.tag = e.tag;
     }
     if (e.type === "review") {
-      n.status = e.status;
       if (e.status !== "accepted") {
-        n.wasShared = n.shared;
+        // Taken out twice, for example on two machines, it was shared all the same.
+        n.wasShared = n.shared || (n.status !== "accepted" && n.wasShared);
         n.shared = false;
       }
+      n.status = e.status;
       n.verified = e.status === "accepted";
       n.evidence = e.evidence;
       n.reviewed = e.at;
@@ -151,7 +152,20 @@ function noteView(log, n) {
 // Later changes are events next to the note, wherever it lives.
 const beside = (n, data) => [n.task, { project: n.project, ref: n.id, ...data }];
 const verdict = (n, status) => beside(n, { type: "review", status, evidence: "Người dùng xác nhận" });
-const same = (a, b) => (norm(a) || a) === (norm(b) || b);
+const bare = (text) => norm(text) || text;
+const same = (a, b) => bare(a) === bare(b);
+// What was in use here and was taken out, the last one first, as it would come
+// back. One that is known again in the same words needs no way back.
+export const dropped = (log, project) =>
+  once(log, "dropped " + project, () => {
+    const known = new Set(notesOf(log, project).filter((n) => n.status === "accepted").map((n) => bare(n.text)));
+    return allNotes(log)
+      .filter((n) => n.status === "retired" && (n.project === project || n.wasShared))
+      .sort((a, b) => b.reviewed - a.reviewed)
+      .filter((n) => !known.has(bare(n.text)) && known.add(bare(n.text)))
+      .slice(0, 20)
+      .map((n) => ({ ...noteView(log, n), shared: !!n.wasShared, removed: n.reviewed }));
+  });
 // Keeps a note in a conversation of its own, so it stays when the chat it came
 // from is deleted. False when it is known already.
 export function remember(log, { project, text, always: rule, shared, by = "Bạn", task, ref, id }) {
@@ -193,6 +207,10 @@ export function change(log, id, { text, always: rule, shared, remove }) {
   if (rule !== undefined && rule !== (n.tag === always))
     list.push(beside(n, { type: "amend", tag: rule ? always : sometimes }));
   if (remove !== undefined && remove === ["accepted", "candidate"].includes(n.status)) {
+    // The same may have been written again meanwhile. A suggestion of it gives way.
+    const twins = remove ? [] : notesOf(log, n.project).filter((o) => same(o.text, text ?? n.text));
+    check(!twins.some((o) => o.status === "accepted"), "Điều này đã có trong Ghi nhớ.");
+    list.push(...twins.map((o) => verdict(o, "rejected")));
     list.push(verdict(n, !remove ? "accepted" : n.status === "candidate" ? "rejected" : "retired"));
     if (!remove && n.wasShared) list.push(beside(n, { type: "share", shared: true }));
   }
@@ -503,6 +521,16 @@ export function search(log, projects, text, semantic, vector) {
       text: around(e.text, q, part),
       ...(e.type === "import" && { imported: true }),
     }));
+}
+
+// Conversations with such a name. Typed with accents, the accents count.
+export function titled(log, projects, text) {
+  const q = norm(text), typed = text.trim().toLowerCase().normalize("NFC");
+  const fits = (title) => norm(title).includes(q) && (typed === norm(typed) || title.toLowerCase().normalize("NFC").includes(typed));
+  return !q ? [] : projects
+    .flatMap((project) => threads(log, project).filter((t) => fits(t.title)).map(({ id, title, at }) => ({ task: id, title, project, at, text: "" })))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 10);
 }
 
 // ---- Conversations from other apps

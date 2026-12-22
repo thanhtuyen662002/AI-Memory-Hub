@@ -30,12 +30,14 @@ import {
   allNotes,
   notesOf,
   noteList,
+  dropped,
   remember,
   change,
   settle,
   copies,
   wishes,
   search,
+  titled,
   uuid,
 } from "./memory.mjs";
 import { ask, find } from "./words.mjs";
@@ -59,8 +61,8 @@ function field(s, n = 1000) {
   );
   return clean(s.trim());
 }
-// A file that comes with a message.
-const input = (f) => f && { name: field(basename(f.name), 100), text: field(f.text, 60000) };
+// A file that comes with a message. Its text is kept to the letter.
+const input = (f) => f && { name: field(basename(f.name), 100), text: field(f.text, 60000) && clean(f.text) };
 const give = (res, v, code = 200) => {
   res.writeHead(code, {
     "Content-Type": "application/json",
@@ -120,6 +122,9 @@ export class Hub {
     this.last = 0;
     this.online = false;
     this.issue = "";
+    this.full = false;
+    // The daily copy on this machine failed.
+    this.unsaved = false;
     // Answers of the VPS, and the pages that wait for news.
     this.known = new Map();
     this.waiting = new Set();
@@ -129,8 +134,9 @@ export class Hub {
 
     this.send = async (body) => {
       const r = await call("/api/sync", JSON.stringify(body));
-      if (!r.ok) throw Error("Đồng bộ bị từ chối (" + r.status + ").");
-      return r.json();
+      if (r.ok) return r.json();
+      const { error, kind } = await r.json().catch(() => ({}));
+      throw Object.assign(Error(error || "Đồng bộ bị từ chối (" + r.status + ")."), { kind });
     };
     this.poll = setInterval(() => this.sync().catch(() => {}), 6000);
     this.heartbeat = setInterval(() => {
@@ -156,11 +162,12 @@ export class Hub {
     const previous = this.online;
     try {
       await this.log.sync(async (body) => {
+        // The VPS takes 8 at once.
         const renew = [...this.runs].flatMap(([task, run]) =>
           run.ticket && !this.suspended && !run.controller.signal.aborted
             ? [{ task, device: this.log.device, ticket: run.ticket }]
             : [],
-        );
+        ).slice(0, 8);
         const reply = await this.send({ ...body, renew });
         if (Array.isArray(reply.leases))
           this.leases = new Map(reply.leases.map((l) => [l.task, l]));
@@ -170,18 +177,22 @@ export class Hub {
       this.last = Date.now();
       this.online = true;
       this.issue = "";
+      this.full = false;
       if (!previous) this.ping();
       this.heed();
       if (this.log.events.size)
-        this.log.snapshot().catch(() => {
-          this.issue = "Lỗi sao lưu Windows";
+        this.log.snapshot().then(() => false, () => true).then((failed) => {
+          if (failed === this.unsaved) return;
+          this.unsaved = failed;
           this.ping();
         });
     } catch (e) {
       this.online = false;
-      this.issue = "Chưa gửi được lên VPS. Dữ liệu vẫn nằm trên máy này.";
+      // Only the owner can make room on the web. Everything else passes by itself.
+      this.full = e.kind === "full";
+      this.issue = this.full ? e.message : "Chưa gửi được lên VPS. Dữ liệu vẫn nằm trên máy này.";
       if (previous) this.ping();
-      throw Error(this.issue);
+      throw Object.assign(Error(this.issue), { kind: e.kind });
     }
   }
   // Runs on the VPS that nobody here follows, and runs here that were stopped
@@ -192,17 +203,22 @@ export class Hub {
       if (run?.ticket) {
         if (this.log.rows(task).some((e) => e.stop === run.ticket)) run.controller.abort();
       } else if (lease?.device === this.log.device) this.recover(lease);
-      // The machine that started it has been away too long.
-      else if (this.hosted && lease?.ref && remaining <= 0) void this.unlock(lease).catch(() => {});
+      // The machine that started it has been away too long. Its lease stays
+      // until the end is written, so a restart of this Hub finds the run again.
+      else if (this.hosted && !run && lease?.ref && remaining <= 0) {
+        if (!this.recover(lease, true)) void this.unlock(lease).catch(() => {});
+      }
     }
   }
   // The VPS went on while this Hub was away. Only the result is fetched.
-  recover(lease, freed) {
+  // `any`: also what another machine started.
+  recover(lease, any) {
     const { log } = this, row = log.events.get(lease?.ref), plan = row?.approval ? row : log.events.get(row?.ref);
-    if (!row || this.runs.has(lease.task) || (lease.device !== log.device && !freed)) return;
+    if (!row || this.runs.has(lease.task) || (lease.device !== log.device && !any)) return;
     if (row.type !== "user" && !plan?.approval) return;
     const run = row.type === "user" ? new Room(this, row) : new Build(this, plan, row === plan ? undefined : row);
-    if (!freed) run.ticket = lease.id;
+    // What was freed before needs no release at the end.
+    if (log.lease(lease.task)) run.ticket = lease.id;
     void run.go();
     return run;
   }
@@ -314,6 +330,7 @@ export class Hub {
     return {
       projects: this.projects(),
       hidden: this.hidden(),
+      dropped: dropped(this.log, project),
       // An older VPS sends no state, and only those that are ready.
       accounts: target !== "cloud" ? [] : this.recent("accounts " + project, () =>
         this.connector.rpc("info", { project, rosterOnly: true }).then((v) => (v.profiles || []).map((p) => ({ state: "ready", ...p })))),
@@ -333,7 +350,8 @@ export class Hub {
       sourceIssues: Object.values(this.inbox.settings).filter((s) => s.enabled && s.issue).length,
       queued: this.hosted || this.companion ? 0 : queued(this.dir).length,
       online: this.online,
-      issue: this.issue,
+      issue: this.issue || (this.unsaved && !this.hosted ? "Chưa sao lưu được dữ liệu trên máy này. Kiểm tra dung lượng ổ đĩa." : ""),
+      full: this.full,
       last: this.last,
       folder: local?.folder || "",
       capture: !!local?.capture,
@@ -509,7 +527,7 @@ export class Hub {
     if (path !== "/hub/action" || req.method !== "POST" || (!web && !cli))
       return give(
         res,
-        { error: "Mở " + (this.companion ? "Finora-Windows.cmd" : "Open-Hub.cmd") + " trên máy này để vào Hub." },
+        { error: "Mở " + (this.companion ? "Finora-Windows.cmd" : "Open-Hub.vbs") + " trên máy này để vào Hub." },
         403,
       );
     try {
@@ -710,7 +728,10 @@ export class Hub {
       case "search": {
         // An older page sends `query` and expects a plain list.
         const text = field(a.text ?? a.query, 500);
-        const hits = search(log, a.all === true ? this.projects() : [project], text, this.semantic, await this.meaning(text));
+        const all = a.all === true, projects = all ? this.projects() : [project];
+        const hits = search(log, projects, text, this.semantic, await this.meaning(text));
+        // The page finds the names of the open project itself.
+        if (all) hits.unshift(...titled(log, projects, text).filter((t) => !hits.some((h) => h.task === t.task)));
         return a.text === undefined ? hits : { hits };
       }
       case "context":
@@ -979,7 +1000,7 @@ export class Hub {
       }
       case "stop": {
         // The other machine has not started yet.
-        if (await this.connector.withdraw(task)) break;
+        if (await this.connector.withdraw(task)) return { withdrawn: true };
         if (!this.runs.has(task)) await this.sync().catch(() => {});
         const r = this.runs.get(task), lease = !r && log.lease(task);
         r?.controller.abort();
@@ -1264,7 +1285,7 @@ export class Hub {
         .rows(task)
         .filter((e) => e.revision)
         .at(-1);
-      const before = folder ? revision(cwd) : null;
+      const before = folder ? await revision(cwd) : null;
       const invoke = (options) => run({ ...options, models: withTuning(models, options.id, options.tuning) });
       let delegated;
       if (peer && !tagged?.auto && (write || flow.includes("test"))) {
@@ -1275,14 +1296,15 @@ export class Hub {
           () => this.ping(),
         );
         await this.connector.syncHandoff();
-        const held = log.lease(task);
+        const now = await revision(folder),
+          held = log.lease(task);
         check(
           !this.suspended &&
             !r.controller.signal.aborted &&
             this.connector.cfg.permissions[projectId(project)] &&
             held?.id === ticket &&
             version() === sameVersion &&
-            revision(folder) === before,
+            now === before,
           "Quyền, tiến độ hoặc mã nguồn đã đổi.",
         );
       }
@@ -1347,7 +1369,7 @@ export class Hub {
             () => this.ping(),
           );
           check(
-            revision(folder) === before,
+            (await revision(folder)) === before,
             "Mã nguồn đã đổi trong lúc chờ duyệt.",
           );
           add({
@@ -1558,7 +1580,7 @@ export class Hub {
           }
         }
       }
-      const rev = folder ? revision(cwd) : null;
+      const rev = folder ? await revision(cwd) : null;
       if (latestTest && latestTest.revision !== rev) confirmed = false;
       add(
         {

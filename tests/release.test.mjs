@@ -2,14 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
 import {
+  copyFileSync,
+  cpSync,
   mkdtempSync,
   writeFileSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
+  rmSync,
   existsSync,
 } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { Inbox } from "../agent/ingest.mjs";
 import { Log } from "../agent/log.mjs";
 import { Semantic } from "../agent/semantic.mjs";
@@ -17,7 +23,113 @@ import { transcript } from "../agent/desktop.mjs";
 import { collect, uuid } from "../agent/memory.mjs";
 import { mentions } from "../src/mentions.mjs";
 import { validatePlan, waitForConsent } from "../agent/planner.mjs";
-const tmp = () => mkdtempSync(join(tmpdir(), "hub-release-"));
+import { windows } from "./windows-fixture.mjs";
+const tmp = (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hub-release-"));
+  t?.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 6 }));
+  return dir;
+};
+const system = join(process.env.SystemRoot || "", "System32");
+// Opens a file the way a double click does. Nobody answers its "press any key".
+const press = (file, PATH = process.env.PATH) =>
+  spawnSync(join(system, "cmd.exe"), ["/d", "/s", "/c", '""' + file + '""'], {
+    cwd: tmpdir(),
+    env: { ...process.env, PATH },
+    input: "",
+    encoding: "utf8",
+    windowsVerbatimArguments: true,
+    timeout: 20000,
+  }).stdout;
+test(
+  "the file to open says in Vietnamese what is missing, and starts the Hub from any folder",
+  { skip: process.platform !== "win32" },
+  (t) => {
+    const dir = join(tmp(t), "Thư mục của tôi & bạn"),
+      file = join(dir, "Finora-Windows.cmd"),
+      ran = join(dir, "ran");
+    mkdirSync(join(dir, "agent"), { recursive: true });
+    copyFileSync("Finora-Windows.cmd", file);
+    writeFileSync(
+      join(dir, "agent", "finora-open.mjs"),
+      'import { writeFileSync } from "node:fs"; writeFileSync("ran", process.cwd());',
+    );
+    // Only System32 on the path, so there is no Node.js.
+    assert.match(press(file, system), /chưa có Node\.js.* https:\/\/nodejs\.org,/);
+    assert(!existsSync(ran));
+    // A window reads accents as UTF-8 only below this line, and a mark in front
+    // of the first one would make it show every command.
+    const lines = readFileSync(file, "utf8").split("\r\n");
+    assert.equal(lines[0], "@echo off");
+    assert.equal(lines.findIndex((x) => /[^\x00-\x7f]/.test(x)), lines.indexOf("chcp 65001 >nul") + 1);
+    press(file);
+    assert.equal(readFileSync(ran, "utf8"), dir);
+  },
+);
+test(
+  "the older launcher finds its Hub from the top and from the folder ops",
+  { skip: process.platform !== "win32" },
+  (t) => {
+    const dir = join(tmp(t), "Hub của tôi"),
+      ran = join(dir, "ran");
+    for (const name of ["agent", "ops"]) mkdirSync(join(dir, name), { recursive: true });
+    writeFileSync(
+      join(dir, "agent", "open.mjs"),
+      'import { writeFileSync } from "node:fs"; writeFileSync("ran", process.cwd());',
+    );
+    for (const at of ["", "ops"]) {
+      const file = join(dir, at, "Open-Hub.vbs");
+      copyFileSync("Open-Hub.vbs", file);
+      // No profile of this computer, so it asks nothing.
+      spawnSync(join(system, "cscript.exe"), ["//B", file], {
+        env: { ...process.env, LOCALAPPDATA: dir },
+        timeout: 20000,
+      });
+      assert.equal(readFileSync(ran, "utf8"), dir, at);
+      rmSync(ran);
+    }
+  },
+);
+test(
+  "the Windows package has one file to open, no secrets, and all that its programs load",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const dir = tmp(t),
+      from = join(dir, "from"),
+      root = join(dir, "Hub của tôi");
+    // Packed from a copy with a page of its own: the real one may be built right now.
+    for (const name of ["agent", "docs", "extension", "ops", "server", "src", "Finora-Windows.cmd", "Open-Hub.vbs", "package.json", "package-lock.json"]
+      .concat(["asn1", "bcrypt-pbkdf", "safer-buffer", "ssh2", "tweetnacl"].map((n) => "node_modules/" + n)))
+      cpSync(name, join(from, name), { recursive: true });
+    mkdirSync(join(from, "dist"));
+    writeFileSync(join(from, "dist", "index.html"), "<!doctype html>");
+    execFileSync("pwsh.exe", ["-NoProfile", "-File", join(from, "ops", "Package-Windows.ps1")], { stdio: "pipe" });
+    mkdirSync(root);
+    execFileSync(join(system, "tar.exe"), ["-xf", join(from, ".local", "AI-Memory-Hub-Windows.zip")], { cwd: root });
+    const files = readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => join(e.parentPath, e.name).slice(root.length + 1).replaceAll("\\", "/"));
+    assert.deepEqual(files.filter((f) => !f.includes("/")).sort(), ["Finora-Windows.cmd", "package-lock.json", "package.json"]);
+    for (const f of ["extension/icon.png", "extension/manifest.json", "ops/Open-Hub.vbs"]) assert(files.includes(f), f);
+    assert.deepEqual(files.filter((f) => /\.(?:key|pem|aimh|aimember|db|sqlite|log|env)$|(?:^|\/)(?:tests?|\.local|\.git)\//.test(f)), []);
+    // Fails at the first import that does not lead to a file of the package. The
+    // named ones are fetched by the Hub itself when somebody asks for them.
+    await build({
+      absWorkingDir: root,
+      entryPoints: files.filter((f) => /^(?:agent|server|src)\/.*\.mjs$/.test(f)),
+      external: ["@huggingface/tokenizers", "@modelcontextprotocol/sdk", "onnxruntime-node", "yauzl", "zod"],
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      outdir: dir,
+      write: false,
+      logLevel: "silent",
+    });
+    // It really starts there, up to the page that asks for the sync folder.
+    const w = await windows(pathToFileURL(root + "/"));
+    t.after(w.end);
+    assert.match(await w.boot().next(), /^http:\/\/127\.0\.0\.1:\d+\/#/);
+  },
+);
 test("explicit ordered assignments and single lead are separate; email never routes", () => {
   const route = mentions(
     "@Claude lên kế hoạch, @Codex thực hiện @Antigravity phản biện @Test",
@@ -137,7 +249,7 @@ test(
     );
     writeFileSync(join(dir, "ignore.txt"), "Not part of transcript");
     execFileSync(
-      "tar.exe",
+      join(system, "tar.exe"),
       [
         "-a",
         "-cf",

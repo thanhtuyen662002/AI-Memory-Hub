@@ -62,7 +62,7 @@ try {
   await p.getByLabel("Nhập lại mật khẩu", { exact: true }).fill(pass);
   // Keep the session through the reload below.
   await p.getByLabel(/Ghi nhớ đăng nhập/).check();
-  await button("Kích hoạt và đăng nhập").click();
+  await button("Kích hoạt tài khoản").click();
   const input = p.getByLabel("Tin nhắn", { exact: true });
   await input.waitFor();
   await p.locator(".execTarget").getByText("Oracle VPS").waitFor();

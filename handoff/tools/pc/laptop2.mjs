@@ -5,7 +5,7 @@ await run(alone, async (w, v) => {
   const { gate } = w;
   gate.member = true;
   gate.save("laptop@device.local");
-  gate.switchTo = "kho chính";
+  gate.switchTo = "main";
   let state = "unpaired";
   gate.vaultState = () => state;
   let asked = 0;

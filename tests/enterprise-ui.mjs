@@ -105,7 +105,7 @@ async function enter(p, link, email) {
   else await label(p, "Nhập lại mật khẩu").fill(pass);
   await label(p, "Mật khẩu").fill(pass);
   await fits(p);
-  await click(p, email ? "Đăng nhập" : "Kích hoạt và đăng nhập");
+  await click(p, email ? "Đăng nhập" : "Kích hoạt tài khoản");
   await label(p, "Tin nhắn").waitFor();
   await p
     .locator(".execTarget")

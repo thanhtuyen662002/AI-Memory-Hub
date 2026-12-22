@@ -15,13 +15,13 @@ export default async ({ page, d, shot, theme, size, button, label }) => {
   scope.save(key, [...stored, { path: "config/pay.json", text: secret }, { path: "src/mail.mjs", text: 'export const a = 1;\nconst password = "Hunter2!";\n' }]);
   await page.evaluate(() => (location.hash = "#settings/look"));
   await page.evaluate(() => (location.hash = "#settings/files"));
-  await page.getByText("AI không thấy 2 tệp").waitFor();
+  await page.getByText("AI không thấy 2 mục").waitFor();
   await page.locator(".setPage").evaluate((x) => x.scrollTo(0, 9999));
   await shot("withheld-light");
   scope.save(key, [...stored, ...Array.from({ length: 9 }, (_, i) => ({ path: "config/kênh bán hàng/pay-" + i + ".json", text: secret }))]);
   await page.evaluate(() => (location.hash = "#settings/look"));
   await page.evaluate(() => (location.hash = "#settings/files"));
-  await page.getByText("AI không thấy 9 tệp").waitFor();
+  await page.getByText("AI không thấy 9 mục").waitFor();
   await theme("dark");
   await size(390, 844);
   await page.locator(".setPage").evaluate((x) => x.scrollTo(0, 9999));

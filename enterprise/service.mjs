@@ -73,6 +73,9 @@ export function createPortal(dir, key, workspace) {
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const user = (email) => get("SELECT * FROM users WHERE email=?", email);
   const hub = workspace?.(dir, key, db);
+  // What still waits for this person's next message ends. Signing out never
+  // depends on it.
+  const rest = (email) => void hub?.rest?.(email);
   const pairs = new Map();
   function deviceSession(ctx) {
     check(hex(ctx.access) && uuid(ctx.sid), 401);
@@ -150,6 +153,7 @@ export function createPortal(dir, key, workspace) {
       limit("jobs:" + u.email, 24, 60000);
     if (a.op === "logout") {
       run("DELETE FROM sessions WHERE id=?", s.id);
+      rest(u.email);
       return { ok: true };
     }
     try {
@@ -458,6 +462,7 @@ export function createPortal(dir, key, workspace) {
     });
     if (result.sid)
       ctx.setCookie(cookie, result.device ? remembered / 1000 : undefined);
+    if (result.rescued) rest(email);
     return result;
   }
   async function act(a, ctx) {
@@ -586,7 +591,7 @@ export function createPortal(dir, key, workspace) {
       } finally {
         busy--;
       }
-      return atomic(() => {
+      atomic(() => {
         const { u: current } = session(ctx);
         check(
           current.salt === u.salt && current.otp === u.otp,
@@ -610,12 +615,14 @@ export function createPortal(dir, key, workspace) {
         );
         run("DELETE FROM sessions WHERE email=?", email);
         audit(email, "Đổi mật khẩu");
-        return {};
       });
+      rest(email);
+      return {};
     }
     if (a.op === "logout") {
       run("DELETE FROM sessions WHERE id=?", s.id);
       ctx.setCookie("");
+      rest(email);
       return {};
     }
     if (a.op === "sessions")
@@ -845,7 +852,10 @@ export function createPortal(dir, key, workspace) {
         run("DELETE FROM sessions WHERE email=?", target);
         audit(email, a.op === "block" ? "Khóa" : "Mở khóa", target);
       });
-      if (a.op === "block") hub?.stop(target);
+      if (a.op === "block") {
+        hub?.stop(target);
+        rest(target);
+      }
       return {};
     }
     throw new Fault(404, "Không tìm thấy thao tác.");

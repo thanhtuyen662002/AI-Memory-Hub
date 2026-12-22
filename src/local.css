@@ -295,7 +295,7 @@ li:has(> .syncState) ~ .line .lineIcon {
 .homeCard {
   display: grid;
   gap: 14px;
-  padding: 18px;
+  padding: 16px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   background: var(--raised);

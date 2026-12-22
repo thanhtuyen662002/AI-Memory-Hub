@@ -1,7 +1,7 @@
 // The settings at 320 px, light and dark: no small button on a line of its own.
 export default async ({ page, shot, theme, size }) => {
   await size(320, 700);
-  for (const part of ["accounts", "files", "sync", "import", "look", "security", "people", "server"]) {
+  for (const part of ["accounts", "files", "sync", "import", "look", "security", "members", "server"]) {
     await page.evaluate((p) => (location.hash = "#settings/" + p), part);
     await page.waitForTimeout(500);
     const bad = await page.evaluate(() => [...document.querySelectorAll(".line")].filter((l) => {

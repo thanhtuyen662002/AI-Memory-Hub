@@ -38,7 +38,7 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
         <Lost />
       ) : (
         <>
-          <Place key={room.project + "/place"} data={data} name={room.data?.targetName} vps={vps} />
+          <Place key={room.project + "/place"} data={data} room={room} vps={vps} />
           <Stored key={room.project} data={data} room={room} vps={vps} go={go} />
         </>
       )}
@@ -161,28 +161,40 @@ function Projects({ room }: { room: Room }) {
 }
 
 // Only worth a question when there is more than one place.
-function Place({ data, name, vps }: { data: Vps; name?: string; vps: VpsState }) {
-  const { busy, error, act } = useAct(vps);
+function Place({ data, room, vps }: { data: Vps; room: Room; vps: VpsState }) {
+  const { busy, error, fail, act } = useAct(vps);
   const { target, device, id } = data.local;
+  const working = !!room.data?.tasks.some((t) => t.state === "working");
+  // The Hub refuses while the AIs work here. When they are done, its reason is no longer true.
+  useEffect(() => {
+    if (!working) fail("");
+  }, [working]);
+  const on = (d: Vps["devices"][number]) => d.live ?? Date.now() - d.at < 35000;
   const spots = [
     ...(hosted ? [] : [{ value: "local", label: "Máy này", hint: "Dùng AI cài trên máy này", icon: <Monitor /> }]),
     { value: "cloud", label: "VPS", hint: "Chạy cả khi máy của bạn tắt", icon: <Cloud /> },
     ...data.devices
-      .filter((d) => d.id !== device && d.projects.includes(id) && (d.live ?? Date.now() - d.at < 35000))
-      .map((d) => ({ value: d.id, label: d.name, hint: "Dùng AI và thư mục trên máy đó", icon: <Monitor /> })),
+      .filter((d) => d.id !== device && d.projects.includes(id) && on(d))
+      .map((d) => ({ value: d.id, label: d.name, hint: "Đọc thư mục trên máy đó và trả lời, không sửa tệp", icon: <Monitor /> })),
   ];
-  const lost = !spots.some((s) => s.value === target);
-  if (spots.length < 2 && !lost) return null;
+  const lost = !spots.some((s) => s.value === target),
+    name = room.data?.targetName || "Máy đã chọn",
+    closed = data.devices.some((d) => d.id === target && on(d));
+  if (lost) spots.push({ value: target, label: name, hint: closed ? "Không nhận việc của dự án này" : "Đang ngoại tuyến", icon: <Monitor /> });
+  if (spots.length < 2) return null;
   return (
     <Group title="Nơi AI làm việc" hint="Áp dụng từ tin nhắn tiếp theo của dự án này.">
       {lost && (
-        <Notice tone="warn">{name || "Máy đã chọn"} đang ngoại tuyến. Hãy mở máy đó, hoặc chọn nơi khác để làm ngay.</Notice>
+        <Notice tone="warn">
+          {closed
+            ? name + " đang mở nhưng không nhận việc của dự án này. Hãy bật nhận việc trên máy đó, hoặc chọn nơi khác."
+            : name + " đang ngoại tuyến. Hãy mở máy đó, hoặc chọn nơi khác để làm ngay."}
+        </Notice>
       )}
       {error && <Notice tone="bad">{error}</Notice>}
       <Select
         label="Nơi AI làm việc"
         hideLabel
-        placeholder={name || "Chọn nơi làm việc"}
         disabled={!!busy}
         value={target}
         options={spots}

@@ -1,13 +1,16 @@
 # Run after npm ci and npm run build. Ship runtime JS only, never SSH fixtures.
+param([string]$Out = "$PSScriptRoot\..\.local\AI-Memory-Hub-Windows.zip")
 $ErrorActionPreference = 'Stop'
+$zip = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
+$null = New-Item -ItemType Directory -Force -Path (Split-Path $zip)
+# Another tar on the PATH may not know ZIP files.
+$tar = "$env:SystemRoot\System32\tar.exe"
 Push-Location (Split-Path $PSScriptRoot)
 try {
-    $null = New-Item -ItemType Directory -Force -Path .local
-    $zip = Join-Path (Resolve-Path .local) 'AI-Memory-Hub-Windows.zip'
     $files = @(
         'src/mentions.mjs', 'server/files.mjs', 'server/schema.mjs',
         'ops/Install-Extension.ps1', 'ops/Read-Chat.ps1',
-        'Open-Hub.cmd', 'Open-Hub.vbs', 'Login-Claude.cmd','Finora-Windows.cmd',
+        'Finora-Windows.cmd',
         'package-lock.json', 'package.json', 'docs/HUONG-DAN.vi.md', 'docs/NGHIEM-THU.vi.md', 'docs/FINORA-WEB.vi.md',
         'node_modules/safer-buffer/safer.js', 'node_modules/bcrypt-pbkdf/index.js',
         'node_modules/tweetnacl/nacl-fast.js'
@@ -21,9 +24,14 @@ try {
         } | ForEach-Object { (Resolve-Path -Relative $_.FullName).Substring(2).Replace('\','/') })
     }
     if ($files -notcontains 'agent/direct.mjs' -or $files -notcontains 'dist/index.html') { throw 'Missing build' }
-    tar.exe -a -cf $zip @files
+    & $tar -a -cf $zip @files
     if ($LASTEXITCODE -ne 0) { throw 'ZIP failed' }
-    $items = @(tar.exe -tf $zip)
+    # On top lies one file to open. The older Hub of a single person has its own in ops.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::Open($zip, 'Update')
+    $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, "$PWD\Open-Hub.vbs", 'ops/Open-Hub.vbs')
+    $archive.Dispose()
+    $items = @(& $tar -tf $zip)
     if ($LASTEXITCODE -ne 0 -or ($items -match '(?:\.key|\.aimh|\.aimember|\.db|\.pem|\.sqlite|\.env|\.log)$|profile.json|\.local/|/test/')) { throw 'Unexpected ZIP entry' }
     Get-FileHash -LiteralPath $zip
 } finally { Pop-Location }

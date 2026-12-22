@@ -7,7 +7,10 @@ import {
   readdirSync,
   existsSync,
   readFileSync,
+  rmSync,
+  writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Log, clean, open } from "../agent/log.mjs";
@@ -23,7 +26,7 @@ import {
   checkpoint,
 } from "../agent/memory.mjs";
 import { ask, find } from "../agent/words.mjs";
-import { resultOfTest, parseEvent } from "../agent/runner.mjs";
+import { resultOfTest, parseEvent, revision } from "../agent/runner.mjs";
 function create() {
   const root = mkdtempSync(join(tmpdir(), "hub-test-"));
   const folder = () => mkdtempSync(join(root, "db-"));
@@ -81,6 +84,33 @@ test("T03 + T04 · two devices, different aliases, same checkpoint version", asy
     collect(b, "A", task, "").find((e) => e.source === "Tiến độ").text,
     "approved",
   );
+});
+test("every change in a Git folder gets another mark, and the Hub goes on meanwhile", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hub-git-")), put = (name, text) => writeFileSync(join(dir, name), text);
+  const git = (...args) => execFileSync(join(process.env.ProgramFiles, "Git", "cmd", "git.exe"),
+    ["-C", dir, "-c", "user.name=Thử", "-c", "user.email=thu@example.test", "-c", "core.autocrlf=false", ...args], { stdio: "ignore", windowsHide: true });
+  try {
+    assert.equal(await revision(dir), null, "no Git folder, no mark");
+    const marks = [], mark = async () => marks.push(await revision(dir));
+    git("init", "-q"); await mark();
+    put("a.txt", "một\n"); await mark();
+    git("add", "a.txt"); await mark();
+    git("commit", "-qm", "Đầu tiên"); await mark();
+    put("a.txt", "hai\n"); await mark();
+    put("mới.txt", "ba\n"); await mark();
+    put("mới.txt", "bốn\n");
+    // A page waits for this same process: the clock must go on while Git works.
+    let ticks = 0;
+    const clock = setInterval(() => ticks++, 5);
+    await mark();
+    clearInterval(clock);
+    assert(ticks > 3, "the Hub stood still: " + ticks);
+    assert(marks.every((m) => /^[0-9a-f]{64}$/.test(m)), String(marks));
+    assert.equal(new Set(marks).size, marks.length, "two states share one mark");
+    assert.equal(await revision(dir), marks.at(-1), "nothing changed, the same mark");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 6 });
+  }
 });
 test("T05 exit 0, denied, no tests or stale revision never verifies", () => {
   const v = {

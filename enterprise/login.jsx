@@ -325,7 +325,7 @@ export function Activate({ ticket, enter, leave }) {
         <Remember on={remember} set={keep} />
         <Wrong>{error?.message}</Wrong>
         <Button type="submit" kind="primary" wide busy={busy}>
-          Kích hoạt và đăng nhập
+          Kích hoạt tài khoản
         </Button>
       </form>
       {error?.status && back}

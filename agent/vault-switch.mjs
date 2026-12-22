@@ -1,7 +1,8 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 export function configureVaultSwitch(gate, dir, primary) {
-  gate.switchTo = primary ? "kho riêng laptop" : "kho chính";
+  // What the button opens: the laptop's own data, or the data shared with the PC.
+  gate.switchTo = primary ? "own" : "main";
   const destination = join(dir, primary ? ".." : "primary");
   gate.vaultState = () => {
     if (!existsSync(join(destination, "profile.json")))

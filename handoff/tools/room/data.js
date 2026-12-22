@@ -13,11 +13,18 @@ export const accounts = [
 const [may, bo, mochi] = accounts;
 const rows = {};
 const tasks = [];
-function talk(title, at, state, build, more = {}) {
+// Files by the id of their row: a table as Excel writes it, a picture, one that is gone.
+const files = {}, base64 = (bytes) => btoa(String.fromCharCode(...bytes));
+const table = "\uFEFFNhà cung cấp,20 GB,100 GB\r\nKho A,12000,58000\r\nKho B,15000,61000\r\n";
+function talk(title, at, state, build, { project = shop, ...more } = {}) {
   const id = uid(), list = (rows[id] = []);
-  const put = (v) => list.push({ id: uid(), task: id, project: shop, source: "", text: "", at, ...v });
+  const put = ({ file, ...v }) => {
+    const e = { id: uid(), task: id, project, source: "", text: "", at, ...v };
+    if (file) files[e.id] = file;
+    list.push(e);
+  };
   build(put);
-  tasks.push({ id, title, at, state, version: 1, ...more });
+  tasks.push({ id, title, at, state, version: 1, project, ...more });
   return id;
 }
 const by = (p) => ({ source: p.agent, alias: p.name });
@@ -39,10 +46,13 @@ const t1 = talk("Thêm mã giảm giá vào giỏ hàng", now - 50 * MIN, "saved
 const long = "**Khuyến nghị: lưu trữ đối tượng (tương thích S3), có CDN phía trước.** Dưới 50 GB thì chi phí gần như bằng không.\n\n| Cách | Chi phí | Phù hợp khi |\n|---|---|---|\n| Máy chủ hiện có | Không thêm phí | Dưới 5 GB ảnh |\n| Lưu trữ đối tượng | Theo GB | Ảnh tăng đều |\n| Dịch vụ ảnh | Theo lượt | Cần cắt, nén tự động |\n\n### Ba việc nên làm trước\n\n1. Đặt tên tệp theo mã băm để không trùng.\n2. Tạo hai cỡ ảnh khi tải lên.\n3. Giữ bản gốc ở nơi riêng.\n\n```js\nexport const key = (hash, size) => `products/${hash}/${size}.webp`;\n```\n\n> Giá có thể đổi theo khu vực, nên kiểm tra lại trước khi ký hợp đồng.\n\nCần mình viết luôn phần tải ảnh lên không?";
 const t2 = talk("Nên lưu ảnh sản phẩm ở đâu?", now - 5 * HOUR, "done", (put) => {
   put({ type: "user", text: "Nên lưu ảnh sản phẩm ở đâu? So sánh giúp mình ba cách, ưu tiên chi phí thấp." });
+  put({ type: "artifact", name: "bang-gia.csv", text: "Tệp đầu vào · bang-gia.csv", file: base64(new TextEncoder().encode(table)) });
   put({ type: "start", run: "r2" });
   put({ type: "answer", run: "r2", ...by(may), text: "Mình nhờ một trợ lý tra giá trong lúc đọc phần tải ảnh hiện có.", to: [{ tag: "Mây_1", name: "Tra giá lưu trữ" }], asks: [{ tag: "Mây_1", text: "Tra bảng giá lưu trữ đối tượng của ba nhà cung cấp phổ biến, tính cho 20 GB và 100 GB mỗi tháng.", tuning: { model: "gpt-6-luna", effort: "low" } }] });
   put({ type: "answer", run: "r2", ...by(may), helper: { tag: "Mây_1", name: "Tra giá lưu trữ", parent: "Mây" }, text: "Bảng giá: lưu trữ đối tượng tính theo GB và lượt tải; máy chủ hiện có thì không thêm phí nhưng tốn dung lượng.", tuning: { model: "gpt-6-luna", effort: "low" } });
   put({ type: "answer", run: "r2", ...by(may), conclusion: true, text: long, tuning: { model: "gpt-6.3-astra", effort: "high" }, reported: "gpt-6.3-astra", usage: { input: 31000, output: 1500, total: 32500 }, remembered: [{ id: "n9", text: "Ảnh sản phẩm lưu ở kho đối tượng, đặt tên theo mã băm." }] });
+  put({ type: "artifact", run: "r2", name: "so-do.png", text: "Sơ đồ", file: "iVBORw0KGgo=" });
+  put({ type: "artifact", run: "r2", name: "tep-cu.txt", text: "Tệp cũ" });
   put({ type: "finish", run: "r2", state: "done", text: "Hoàn tất.", took: 74000, people: 2, turns: 3 });
   put({ type: "user", text: "Viết luôn phần tải ảnh lên, giới hạn 5 MB mỗi ảnh nhé." });
   put({ type: "start", run: "r3" });
@@ -99,6 +109,12 @@ for (const [title, ago, state] of [
   talk(title, now - ago, state, (put) => { put({ type: "user", text: title }); put({ type: "answer", ...by(may), text: "Đã trả lời.", conclusion: true }); put({ type: "finish", state: "done", text: "Hoàn tất." }); });
 for (const [title, ago] of [["Kế hoạch ra mắt (từ ChatGPT)", 30 * DAY], ["So sánh khung giao diện", 41 * DAY]])
   talk(title, now - ago, "imported", (put) => { put({ type: "import", role: "user", source: "chatgpt", text: title }); put({ type: "import", role: "assistant", source: "chatgpt", text: "Nội dung nhập." }); }, { imported: true });
+const other = "Thử nhóm";
+const t7 = talk("Chọn nơi lưu ảnh đại diện", now - 3 * DAY, "done", (put) => {
+  put({ type: "user", text: "Ảnh đại diện của nhóm lưu ở đâu?" });
+  put({ type: "answer", ...by(mochi), conclusion: true, text: "Lưu trữ cùng kho đối tượng với ảnh sản phẩm, trong thư mục riêng." });
+  put({ type: "finish", state: "done", text: "Hoàn tất." });
+}, { project: other });
 const notes = [
   { id: "n1", text: "Giá luôn lưu bằng số nguyên theo đồng, không dùng số thực.", always: true, shared: true, project: shop, at: now - 9 * DAY, by: "Bạn" },
   { id: "n2", text: "Ảnh sản phẩm lưu ở kho đối tượng, đặt tên theo mã băm.", always: false, shared: false, project: shop, task: t2, at: now - 5 * HOUR, by: may.name },
@@ -106,14 +122,18 @@ const notes = [
   { id: "n4", text: "Kiểm thử mã giảm giá phải truyền thời điểm, không dùng giờ hệ thống.", always: false, shared: false, project: shop, at: now - DAY, by: bo.name, wait: true },
   { id: "n5", text: "Nút chính luôn đặt bên phải.", always: false, shared: false, project: shop, at: now - DAY, by: "Mochi", wait: true },
 ];
+const dropped = [
+  { id: "n6", text: "Tên biến viết bằng tiếng Việt không dấu.", always: false, shared: false, project: shop, at: now - 20 * DAY, by: "Bạn", removed: now - 40 * MIN },
+  { id: "n7", text: "Báo giá luôn gồm thuế.", always: true, shared: true, project: other, at: now - 30 * DAY, by: "Bạn", removed: now - 6 * DAY },
+];
 const machines = [
   { id: "m1", name: "PC-01", live: true, works: true, files: 42, waiting: 0, at: now },
   { id: "m2", name: "LAPTOP-02", live: true, works: false, files: 42, waiting: 0, at: now },
 ];
 export const state = {
-  ids: { t1, t2, t3, t4, t5, t6 },
+  ids: { t1, t2, t3, t4, t5, t6, t7 },
   shop,
-  view: { projects: ["Cá nhân", shop, "Thử nhóm"], hidden: [], accounts, models: { codex: { model: "gpt-6.3-astra", effort: "medium" } }, autoModel: true, target: "cloud", machines, tasks, notes, online: true, pending: 0, importing: 0, sourceIssues: 0, queued: 0, issue: "", last: now, device: "", folder: "", capture: false, alias: "", gemini: false },
+  view: { projects: ["Cá nhân", shop, other], hidden: [], accounts, models: { codex: { model: "gpt-6.3-astra", effort: "medium" } }, autoModel: true, target: "cloud", machines, tasks, notes, dropped, online: true, pending: 0, importing: 0, sourceIssues: 0, queued: 0, issue: "", last: now, device: "", folder: "", capture: false, alias: "", gemini: false },
   rows, running, approvals: { [t5]: plan }, calls: [], version: 1, wait: [], fail: null, plan,
   set(change) { change?.(state); state.version++; for (const w of state.wait.splice(0)) w(); },
 };
@@ -123,11 +143,28 @@ export async function answer(op, a = {}) {
   if (op === "view") {
     if (a.seen?.v === state.version && a.seen.k === a.project + a.task) await new Promise((ok) => { state.wait.push(ok); setTimeout(ok, 20000); });
     const v = structuredClone({ ...state.view, seen: { v: state.version, k: a.project + a.task }, rows: rows[a.task] || [], running: running[a.task] || null, approval: state.approvals[a.task] || null });
-    if (a.project !== shop) Object.assign(v, { tasks: [], notes: v.notes.filter((x) => x.shared) });
+    v.tasks = v.tasks.filter((t) => t.project === a.project);
+    for (const part of ["notes", "dropped"]) v[part] = v[part].filter((x) => x.shared || x.project === a.project);
     return v;
   }
   if (op === "hybrid") throw Error("Chưa kết nối được máy chủ.");
-  if (op === "search") return { hits: [{ task: t2, title: "Nên lưu ảnh sản phẩm ở đâu?", id: rows[t2][4].id, at: now - 5 * HOUR, project: shop, text: "…lưu trữ đối tượng tính theo GB và lượt tải; máy chủ hiện có thì không thêm phí…" }] };
+  if (op === "search") {
+    const hits = [
+      { task: t2, title: "Nên lưu ảnh sản phẩm ở đâu?", id: rows[t2].find((e) => e.helper).id, at: now - 5 * HOUR, project: shop, text: "…lưu trữ đối tượng tính theo GB và lượt tải; máy chủ hiện có thì không thêm phí…" },
+      { task: t7, title: "Chọn nơi lưu ảnh đại diện", id: rows[t7][1].id, at: now - 3 * DAY, project: other, text: "Lưu trữ cùng kho đối tượng với ảnh sản phẩm, trong thư mục riêng." } ];
+    return { hits: hits.filter((h) => (a.all || h.project === a.project) && (!/zzz/.test(a.text))) };
+  }
+  if (op === "artifact") {
+    if (state.hold) await state.hold;
+    if (!files[a.ref]) throw Error("Không tìm thấy tệp.");
+    return { name: Object.values(rows).flat().find((e) => e.id === a.ref).name, data: files[a.ref] };
+  }
+  if (op === "project") {
+    state.set((s) => s.view.projects.includes(a.project) || s.view.projects.push(a.project));
+    return { project: a.project };
+  }
+  // On its way to another machine: `take` says whether it can still be taken back.
+  if (op === "stop" && state.take) return state.take();
   if (op === "changes") return { files: [
     { path: "src/cart.mjs", before: "import { money } from './money.mjs';\n\n// Tổng tiền của giỏ hàng.\nexport function total(list) {\n  let sum = 0;\n  for (const item of list) {\n    sum += item.price * item.qty;\n  }\n  return money(sum);\n}\n\nexport function count(list) {\n  return list.reduce((n, item) => n + item.qty, 0);\n}\n", after: "import { money } from './money.mjs';\nimport { discount } from './coupon.mjs';\n\n// Tổng tiền của giỏ hàng, sau khi trừ mã giảm giá.\nexport function total(list, code, now) {\n  let sum = 0;\n  for (const item of list) {\n    sum += item.price * item.qty;\n  }\n  return money(sum - discount(sum, code, now));\n}\n\nexport function count(list) {\n  return list.reduce((n, item) => n + item.qty, 0);\n}\n" },
     { path: "src/coupon.mjs", before: null, after: "export function discount(sum, code, now) {\n  if (!code || code.until < now) return 0;\n  return Math.floor((sum * code.percent) / 100);\n}\n" } ], problems: a.id && state.draft ? ["Bài kiểm thử “tìm đơn theo số điện thoại” không đạt."] : undefined };
@@ -135,11 +172,12 @@ export async function answer(op, a = {}) {
     if (state.hold) await state.hold;
     const id = a.task || uid();
     state.set((s) => {
-      if (!rows[id]) { rows[id] = []; tasks.unshift({ id, title: a.text.slice(0, 60), at: Date.now(), state: "working", version: 1 }); }
-      rows[id].push({ id: a.id, type: "user", text: a.text, task: id, project: a.project, at: Date.now(), source: "", people: (a.members || []).map((m) => accounts.find((p) => p.id === m)?.tag) });
+      if (!rows[id]) { rows[id] = []; tasks.unshift({ id, title: a.text.slice(0, 60), at: Date.now(), state: "working", version: 1, project: a.project }); }
+      const more = op === "say" ? { live: true, run: s.running[id]?.run, sentTo: a.to || "Mây" } : { people: (a.members || []).map((m) => accounts.find((p) => p.id === m)?.tag) };
+      rows[id].push({ id: a.id, type: "user", text: a.text, task: id, project: a.project, at: Date.now(), source: "", ...more });
     });
     return op === "say" ? { ok: true } : { task: id, id: a.id };
   }
-  if (op === "note") { state.set((s) => { if (a.remove !== undefined) s.view.notes = a.remove ? s.view.notes.filter((x) => x.id !== a.id) : [...s.view.notes, notes.find((x) => x.id === a.id)].filter(Boolean); else if (a.ids) s.view.notes = s.view.notes.flatMap((x) => (a.ids.includes(x.id) ? (a.use ? [{ ...x, wait: false }] : []) : [x])); else if (a.id) s.view.notes = s.view.notes.map((x) => (x.id === a.id ? { ...x, ...a } : x)); else s.view.notes = [{ id: uid(), text: a.text, always: !!a.always, shared: false, project: a.project, at: Date.now(), by: "Bạn" }, ...s.view.notes]; }); return { id: state.view.notes[0]?.id }; }
+  if (op === "note") { state.set((s) => { if (a.remove !== undefined) { const [from, to] = a.remove ? ["notes", "dropped"] : ["dropped", "notes"], n = s.view[from].find((x) => x.id === a.id); s.view[from] = s.view[from].filter((x) => x !== n); if (n) s.view[to] = [{ ...n, removed: a.remove ? Date.now() : undefined }, ...s.view[to]]; } else if (a.ids) s.view.notes = s.view.notes.flatMap((x) => (a.ids.includes(x.id) ? (a.use ? [{ ...x, wait: false }] : []) : [x])); else if (a.id) s.view.notes = s.view.notes.map((x) => (x.id === a.id ? { ...x, ...a } : x)); else s.view.notes = [{ id: uid(), text: a.text, always: !!a.always, shared: false, project: a.project, at: Date.now(), by: "Bạn" }, ...s.view.notes]; }); return { id: state.view.notes[0]?.id }; }
   return { ok: true };
 }

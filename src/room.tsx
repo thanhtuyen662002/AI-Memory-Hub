@@ -12,8 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { Composer, type Outgoing } from "./composer";
-import { Turn, exchanges, type Acts, type Exchange } from "./feed";
-import type { Me, Row } from "./hub";
+import { Turn, exchanges, requestOf, type Acts } from "./feed";
+import { bytesOf, textOf, type Me, type Row } from "./hub";
 import { Approve, Live } from "./live";
 import { decoratedTag } from "./mentions.mjs";
 import { Memory } from "./panel";
@@ -29,7 +29,7 @@ import { Button, IconButton, Menu, Notice, Waiting, ask, cx, toast } from "./ui"
 type Props = { room: State; me?: Me; go: (hash: string) => void; memory?: boolean };
 
 export function Room({ room, me, go, memory }: Props) {
-  const { data, task, project, call, act, pick, write } = room;
+  const { data, task, project, call, act, pick, change, write } = room;
   const panes = usePanes();
   const [side, cover] = useState<Side | "">(memory && panes.right.over ? "right" : ""),
     [naming, name] = useState(false),
@@ -40,11 +40,14 @@ export function Room({ room, me, go, memory }: Props) {
   const feed = useRef<HTMLDivElement>(null),
     follow = useRef(true),
     lastTop = useRef(0),
-    target = useRef("");
+    target = useRef(""),
+    stay = useRef("");
 
   useEffect(() => {
     if (memory && !panes.right.over) toggle("right", true);
   }, []);
+  // On a window that grew, no pane stays over the chat.
+  if (side && !panes[side].over) cover("");
   const shown = (s: Side) => panes[s].open || side === s;
   const flip = (s: Side, on = !shown(s)) => {
     const over = panes[s].over;
@@ -70,8 +73,14 @@ export function Room({ room, me, go, memory }: Props) {
   const roster = useRoster(data);
   const running = data?.running;
   const thread = data?.tasks.find((t) => t.id === task);
-  const cloud = !data || (data.target || "cloud") === "cloud";
+  const cloud = !data || (data.target || "cloud") === "cloud",
+    // The other computer that answers for this project, by its name.
+    elsewhere = !cloud && data?.target !== "local" ? data?.targetName || "Máy khác" : "";
   const list = useMemo(() => exchanges(data?.rows || []), [data?.rows]);
+  // Where the AIs are at work. A draft that goes on does so in its own, older turn.
+  const last = list.at(-1),
+    at = running ? requestOf(list, running.run) : undefined,
+    older = at && at !== last ? at.id : "";
   const sticky = useMemo(() => {
     const last = data?.rows.findLast((e) => e.type === "user" && !e.live);
     // Only the person in charge. They call the others when the work needs it.
@@ -81,21 +90,33 @@ export function Room({ room, me, go, memory }: Props) {
   }, [data?.rows, roster]);
 
   const open = useCallback(
-    (id: string, row = "") => {
+    (id: string, row = "", from = project) => {
       cover("");
       name(false);
       follow.current = !row;
       target.current = row;
+      stay.current = "";
       leave(false);
-      pick(id);
+      if (from === project) pick(id);
+      else change(from, id);
     },
-    [pick],
+    [project, pick, change],
   );
 
+  // The view goes with the work into an older turn, and stays with its result
+  // until the reader goes on.
+  useLayoutEffect(() => {
+    if (!older) return;
+    stay.current = older;
+    follow.current ||= !target.current;
+  }, [older]);
+  const place = () => document.getElementById("turn-" + stay.current)?.lastElementChild;
   // Follow the newest text until the reader scrolls up.
   const bottom = () => {
-    const el = feed.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    const el = feed.current,
+      end = place();
+    if (end) end.scrollIntoView({ block: "nearest" });
+    else if (el) el.scrollTop = el.scrollHeight;
   };
   useLayoutEffect(() => {
     if (target.current) {
@@ -119,8 +140,8 @@ export function Room({ room, me, go, memory }: Props) {
   }, []);
 
   // Everything one can do with a finished row. Stable, so old turns stay as they are.
-  const now = useRef({ room, go, plan, roster });
-  now.current = { room, go, plan, roster };
+  const now = useRef({ room, go, plan, roster, older });
+  now.current = { room, go, plan, roster, older };
   const deliver = useCallback(async (m: Sent, say?: string | true) => {
     const { room } = now.current;
     const file = m.file && { name: m.file.name, text: m.file.text };
@@ -154,6 +175,7 @@ export function Room({ room, me, go, memory }: Props) {
     )
       return;
     follow.current = true;
+    stay.current = now.current.older;
     const id = crypto.randomUUID();
     if (local) {
       await room.act(async () => {
@@ -161,7 +183,6 @@ export function Room({ room, me, go, memory }: Props) {
         if (!args) return;
         const v = await room.call("run", { ...args, base: data.tasks.find((t) => t.id === task)?.version || 0 });
         room.write({ text: "", file: undefined });
-        if (v.remote) toast("Đã gửi tới máy đích. Duyệt trên máy đó nếu cần sửa tệp.");
         room.pick(v.task);
       });
       return;
@@ -189,8 +210,8 @@ export function Room({ room, me, go, memory }: Props) {
         let file: Outgoing["file"];
         const load = async () => {
           const { name, data } = await call("artifact", { ref: f!.id });
-          const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-          file = { name, text: new TextDecoder().decode(bytes), size: bytes.length };
+          const bytes = bytesOf(data);
+          file = { name, text: textOf(bytes) || "", size: bytes.length };
         };
         if (!f || (await act(load))) void post({ text: e.text, file, people: idsOf(e, now.current.roster) });
       },
@@ -231,7 +252,6 @@ export function Room({ room, me, go, memory }: Props) {
     write({ text: "@" + (m.role === "helper" ? m.tag : decoratedTag(m)) + " " + text });
     document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus();
   };
-  const last = list.at(-1);
   const blank = !task && !room.sent.length;
   const title = thread?.title || room.sent.at(-1)?.text.slice(0, 80) || "Cuộc trò chuyện mới";
   useTabTitle(blank ? "Memory Hub" : title, !!running, !!data?.approval);
@@ -243,6 +263,9 @@ export function Room({ room, me, go, memory }: Props) {
   const live = running && (
     <Live running={running} accounts={roster} pick={running.canSay ? address : undefined} />
   );
+  const sent = room.sent.map((m) => (
+    <Pending key={m.id} m={m} room={room} elsewhere={!!elsewhere} again={(s) => void room.send(s, (x) => deliver(x))} />
+  ));
   return (
     <div
       className={cx("room", panes.left.open && "withRail", panes.right.open && "withPanel")}
@@ -276,9 +299,9 @@ export function Room({ room, me, go, memory }: Props) {
             </Menu>
           )}
           <span className="space" />
-          {!cloud && data?.target !== "local" && (
-            <Button size="s" kind="quiet" icon={<Monitor />} onClick={() => settings("files")}>
-              {data?.targetName || "Máy khác"}
+          {elsewhere && (
+            <Button size="s" kind="quiet" icon={<Monitor />} aria-label={"Nơi AI làm việc: " + elsewhere} onClick={() => settings("files")}>
+              {elsewhere}
             </Button>
           )}
           <IconButton
@@ -295,13 +318,17 @@ export function Room({ room, me, go, memory }: Props) {
           className={cx("feed", blank && "blank")}
           ref={feed}
           onScroll={(e) => {
-            const b = e.currentTarget;
-            const gap = b.scrollHeight - b.scrollTop - b.clientHeight;
+            const b = e.currentTarget,
+              gap = b.scrollHeight - b.scrollTop - b.clientHeight;
+            if (gap < 80) stay.current = "";
+            const end = place()?.getBoundingClientRect(),
+              box = b.getBoundingClientRect();
+            if (end) follow.current = end.top >= box.top && end.bottom <= box.bottom;
+            else if (gap < 80) follow.current = true;
             // New rows also fire this event. Only moving up means the reader left the end.
-            if (gap < 80) follow.current = true;
             else if (b.scrollTop < lastTop.current) follow.current = false;
             lastTop.current = b.scrollTop;
-            leave(!follow.current && gap > 240);
+            leave(gap > 240 && (!!end || !follow.current));
           }}
         >
           <div className="column">
@@ -312,14 +339,18 @@ export function Room({ room, me, go, memory }: Props) {
             ) : (
               <>
                 {list.map((x) => (
-                  <Turn key={x.id} x={x} last={x === last} live={!!running && x === last} accounts={roster} acts={acts}>
-                    {x === last && !room.sent.length && live}
+                  <Turn key={x.id} x={x} last={x === last} live={x === at} accounts={roster} acts={acts}>
+                    {/* One child only, so finished turns are not drawn again. */}
+                    {x === at && (older || !sent.length) && (
+                      <>
+                        {sent}
+                        {live}
+                      </>
+                    )}
                   </Turn>
                 ))}
-                {room.sent.map((m) => (
-                  <Pending key={m.id} m={m} room={room} again={(s) => void room.send(s, (x) => deliver(x))} />
-                ))}
-                {(!last || !!room.sent.length) && live}
+                {!older && sent}
+                {!older && (!last || !!sent.length) && live}
                 {thread?.state === "remote" && (
                   <Notice tone="info" action={back}>
                     {thread.needsApproval
@@ -356,6 +387,7 @@ export function Room({ room, me, go, memory }: Props) {
                 label="Xuống cuối"
                 onClick={() => {
                   follow.current = true;
+                  stay.current = "";
                   leave(false);
                   bottom();
                 }}
@@ -370,13 +402,7 @@ export function Room({ room, me, go, memory }: Props) {
                   key={r.id}
                   tone="warn"
                   action={
-                    <Button
-                      size="s"
-                      onClick={() => {
-                        if (project !== r.project) room.change(r.project);
-                        open(r.id);
-                      }}
-                    >
+                    <Button size="s" onClick={() => open(r.id, "", r.project)}>
                       Xem
                     </Button>
                   }
@@ -412,7 +438,13 @@ export function Room({ room, me, go, memory }: Props) {
               stop={() => void act(() => call("stop"))}
               connect={cloud ? () => settings("accounts") : undefined}
               blocked={held}
-              local={data?.target === "local" ? { ordered: true, tools: <LocalTools plan={plan} change={setPlan} /> } : undefined}
+              pc={
+                elsewhere
+                  ? { ordered: "Codex trả lời.", note: elsewhere + " chỉ trả lời câu hỏi, không sửa tệp." }
+                  : cloud
+                    ? undefined
+                    : { ordered: "Codex làm, Antigravity phản biện.", tools: <LocalTools plan={plan} change={setPlan} /> }
+              }
             />
           </div>
         </div>
@@ -432,7 +464,7 @@ export function Room({ room, me, go, memory }: Props) {
           {panes.right.open && <Divider side="right" pane={panes.right} close={() => flip("right", false)} />}
         </aside>
       )}
-      {viewing && <FileView e={viewing} close={() => view(undefined)} />}
+      {viewing && <FileView e={viewing} call={call} close={() => view(undefined)} />}
       {comparing && <Changes e={comparing} call={call} close={() => compare(undefined)} />}
     </div>
   );
@@ -461,31 +493,44 @@ const idsOf = (e: Row, roster: { id: string; tag: string }[]) =>
     .map((t) => roster.find((p) => p.tag === t)?.id)
     .filter((id): id is string => !!id);
 
-// A message the Hub has not confirmed yet.
-function Pending({ m, room, again }: { m: Sent; room: State; again: (m: Sent) => void }) {
+// A message the Hub has not confirmed yet. On its way to another computer it
+// can still be taken back, as long as that one has not begun.
+function Pending({ m, room, elsewhere, again }: { m: Sent; room: State; elsewhere: boolean; again: (m: Sent) => void }) {
+  const [backing, back] = useState(false);
+  const problem = !backing && m.problem;
+  function edit() {
+    room.unsend(m);
+    document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus();
+  }
+  async function takeBack() {
+    back(true);
+    // Too late, or no answer: then it simply goes on.
+    const v = await room.call("stop", { task: m.task }).catch(() => null);
+    if (v?.withdrawn) edit();
+    else back(false);
+  }
   return (
     <section className="turn">
       <div className="ask">
         <div className="bubble">{m.text}</div>
         {m.file && <span className="attached">{m.file.name}</span>}
-        {!m.problem && (
+        {!problem && (
           <div className="askFoot">
-            <span role="status">Đang gửi</span>
+            <span role="status">{backing ? "Đang rút lại" : "Đang gửi"}</span>
+            {elsewhere && (
+              <Button size="s" kind="quiet" disabled={backing} onClick={takeBack}>
+                Rút lại
+              </Button>
+            )}
           </div>
         )}
       </div>
-      {m.problem && (
+      {problem && (
         <Notice
           tone="bad"
           action={
             <>
-              <Button
-                size="s"
-                onClick={() => {
-                  room.unsend(m.id);
-                  room.write({ text: m.text, file: m.file, people: m.people });
-                }}
-              >
+              <Button size="s" onClick={edit}>
                 Sửa lại
               </Button>
               <Button size="s" onClick={() => again(m)}>
@@ -494,7 +539,7 @@ function Pending({ m, room, again }: { m: Sent; room: State; again: (m: Sent) =>
             </>
           }
         >
-          Chưa gửi được. {m.problem}
+          Chưa gửi được. {problem}
         </Notice>
       )}
     </section>

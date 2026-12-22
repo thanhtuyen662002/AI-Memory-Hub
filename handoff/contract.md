@@ -235,6 +235,8 @@ As today (`state`, `info`, `account`, `add`, `finishLogin`, `drop`, `limits`, `r
 ## 5. Hub ↔ engine (`start`, `poll`, …)
 
 `info.crewVersion` becomes 2 and `info.teamBuildVersion` 2. The hub uses new fields only when it sees them.
+The hub sends `hub: 2` with `info`. Without it (the Windows Hub of release 0a8f0d6) the engine answers `crewVersion: 1`, so
+its rooms still work. `teamBuildVersion` is 2 for every hub, so that an old one stops before it edits.
 
 Start of a room (one `start` with `crew`):
 ```ts
@@ -308,7 +310,7 @@ Installed Windows hubs still use the old device operations: never remove or chan
 | engine-build | server/team-build.mjs, agent/team-plan.mjs, server/files.mjs, server/profile-routing.mjs, server/engine.mjs: everything else |
 | settings | src/settings.tsx, settings-accounts.tsx, settings-files.tsx, settings-import.tsx, settings-server.tsx, settings-look.tsx, models panel in src/models.tsx; removes hybrid.tsx, infra.tsx, browser-login.tsx, codex-token.tsx |
 | portal | enterprise/app.jsx and new enterprise/*.jsx, enterprise/app.css → auth.css, enterprise/service.mjs, http.mjs, build.mjs, index.html, ops/web/deploy.mjs (file list only), tests/enterprise.test.mjs |
-| sync-core | agent/root.mjs, mirror.mjs, finora.mjs, keep.mjs, finora.html, first.mjs, first.html, browser-login.mjs, server/bridge.mjs, agent/hybrid.mjs (`act`: mirror and root actions only) |
+| sync-core | agent/root.mjs, mirror.mjs, finora.mjs, keep.mjs, finora.html, first.mjs, first.html, server/bridge.mjs, agent/hybrid.mjs (`act`: mirror and root actions only) |
 | local-ui | src/settings-sync.tsx, settings-local.tsx, home.tsx, sources.tsx, accounts.tsx; removes library.tsx, cli.tsx, sync.tsx, mirror.tsx, knowledge.tsx |
 
 ## 10. Agreed details

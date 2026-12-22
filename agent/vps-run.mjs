@@ -119,7 +119,9 @@ export class Run {
   // next Hub of this machine can go on with it.
   async claim() {
     const { hub, project, task } = this, { log } = hub, id = randomUUID();
-    await hub.sync().catch(() => check(false, offline));
+    await hub.sync().catch((e) => {
+      throw e.kind === "full" ? e : Error(offline);
+    });
     const base = log.rows(task).filter((e) => e.kind === "checkpoint").length;
     const lease = log.make(task, { project, type: "lease", machine: "Oracle VPS", ref: this.run }, { kind: "claim", id, base });
     const { ack } = await hub.send({ cursor: log.cursor, batch: [lease] });

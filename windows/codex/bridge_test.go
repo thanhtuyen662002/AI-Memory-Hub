@@ -92,3 +92,28 @@ func TestNoCrossChannelOrMalformed(t *testing.T) {
 		}
 	}
 }
+
+// The page after the sign-in: its words, both themes, and nothing of the address.
+func TestPage(t *testing.T) {
+	b := newBridge()
+	s := strings.Repeat("s", 43)
+	h := sha256.Sum256([]byte(s))
+	b.expected, b.channel = hex.EncodeToString(h[:]), strings.Repeat("f", 64)
+	for _, want := range []struct {
+		query, words string
+		code         int
+	}{
+		{"state=" + s + "&code=sample-code", "Đã nhận phản hồi của OpenAI.", 200},
+		{"state=" + s + "&code=sample-code", "Liên kết đã hết hạn hoặc không thuộc lượt này.", 400},
+	} {
+		w := httptest.NewRecorder()
+		b.callback(w, want.query)
+		page := w.Body.String()
+		if w.Code != want.code || !strings.Contains(page, "<h1>"+want.words+"</h1>") {
+			t.Fatal(w.Code, page)
+		}
+		if !strings.Contains(page, "prefers-color-scheme:dark") || strings.Contains(page, "%!") || strings.Contains(page, "sample-code") || strings.Contains(page, s) {
+			t.Fatal(page)
+		}
+	}
+}
