@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { clean } from "../agent/log.mjs";
 import { editPlan } from "../agent/team-plan.mjs";
 import { CodexSession } from "./codex-live.mjs";
-import { paste, projectMap, short } from "./brief.mjs";
+import { paste, projectMap, quote, short } from "./brief.mjs";
 import { clock } from "../agent/words.mjs";
 import { Crew } from "./crew.mjs";
 import { guard, materialize, revision } from "./files.mjs";
@@ -13,7 +13,7 @@ import { assignedModels } from "./profile-routing.mjs";
 
 const refusal = (text, kind, account) => Object.assign(Error(text), { kind, ...(account && { account }) });
 const blocked = (p) => p.blocked > Date.now();
-// A longer file lies in the folder too, and only its two ends are in the prompt.
+// Of a longer file only the two ends are in the prompt. The folder has all of it.
 const LONG = 40000;
 
 // Paid accounts join only when the user names them, or as the backup the user
@@ -56,7 +56,8 @@ function read(context) {
     earlier: (Array.isArray(v?.earlier) ? v.earlier : []).slice(0, 20).map((f) => ({ name: text(f?.name), text: text(f?.text) })).filter((f) => f.text),
   };
 }
-// Beside the project, in a folder of its own: what the first prompt cannot hold.
+// Beside the project, in a folder of its own: what the first prompt cannot hold,
+// and the attached file for those who get another prompt.
 function beside({ history, notes, file, earlier }, files) {
   let folder = "hub";
   while (files.some((f) => f.path.split("/")[0].toLowerCase() === folder)) folder += "_";
@@ -70,7 +71,7 @@ function beside({ history, notes, file, earlier }, files) {
   return { folder, papers: [
     history && { path: folder + "/lich-su.md", text: history, use: "Toàn bộ cuộc trò chuyện" },
     notes && { path: folder + "/ghi-chu.md", text: notes, use: "Mọi ghi nhớ của dự án" },
-    file?.text.length > LONG && { path: at(file.name, "tep-dinh-kem.txt"), text: file.text, use: "Bản đầy đủ của tệp gửi kèm" },
+    file && { path: at(file.name, "tep-dinh-kem.txt"), text: file.text, use: "Bản đầy đủ của tệp gửi kèm" },
     ...earlier.filter((f) => f.name !== file?.name).map((f, i) => ({ path: at(f.name, "tep-truoc-" + (i + 1) + ".txt"), text: f.text, use: "Tệp người dùng gửi trước đó, " + JSON.stringify(f.name) })),
   ].filter(Boolean) };
 }
@@ -109,14 +110,16 @@ function lasting(engine, s, p, opts, actor, run, kept) {
   return seat;
 }
 // The other programs start again for each turn. `files` is for those that cannot open the folder.
-function single(engine, p, opts, actor, run, files) {
+function single(engine, p, opts, actor, run, tune, files) {
   const job = Object.assign(actor.seat, { steps: [], whole: true });
   return {
     ask: (text, tuning, again) => run(() => {
       // Antigravity often ends without a word after it has opened files. The
-      // light model answers when it finds them in its prompt.
-      const light = again && p.agent === "antigravity", model = light && !p.model ? { model: "gemini-4-hydrogen", effort: "medium" } : tuning;
-      return engine.perform({ ...opts, models: { [p.agent]: model } }, job, light || p.agent === "gemini" ? text + "\n\n" + files() : text);
+      // light model answers when it finds them in its prompt. A model that the
+      // user chose stays, and the page names the one that works.
+      const light = again && p.agent === "antigravity";
+      if (light && !tune().model) tuning = actor.tuning = tune({ model: "gemini-4-hydrogen", effort: "medium" });
+      return engine.perform({ ...opts, models: { [p.agent]: tuning } }, job, light || p.agent === "gemini" ? text + "\n\n" + files() : text);
     }),
     close: () => {
       job.abort?.abort();
@@ -128,8 +131,10 @@ function single(engine, p, opts, actor, run, files) {
 export async function runRoom(engine, s, a, j) {
   const project = j.project, { limit, auto, plans } = a.crew, context = read(a.crew.context), { memory, draft, file } = context;
   const seats = roomPool(engine.accounts(s, project), s.load("routes", {})[project], a.crew.members, a.crew.lead);
-  const { files, withheld } = engine.project(s, project), { folder, papers } = beside(context, files);
-  const now = () => revision(s.load(project, [])), before = now(), key = { actor: s.actor, project, task: j.task };
+  const { files, withheld } = engine.project(s, project), { folder, papers } = beside(context, files), map = projectMap(files, withheld);
+  // The rules and the team. An open session would go on with one that is gone.
+  const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc/.test(x)).join("\n").split("\n").filter(Boolean)];
+  const now = () => revision(s.load(project, [])), before = now(), key = { actor: s.actor, project, task: j.task, basis };
   // Without memory the AI must not know the conversation, so nothing is reused.
   let old = engine.warm.take({ ...key, revision: before, profile: memory ? seats.pool[0] : undefined }), stays = false;
   const root = old?.root ?? mkdtempSync(join(s.root, "session-")), work = join(root, "work");
@@ -140,7 +145,7 @@ export async function runRoom(engine, s, a, j) {
     about: (p) => [
       p.agent === "gemini" ? "Bạn không mở được thư mục của dự án. Nội dung tệp nằm ở cuối tin."
         : "Đọc tệp liên quan trong thư mục hiện tại trước khi kết luận về dự án." + papers.map((x) => " " + x.use + ": " + x.path + ".").join(""),
-      projectMap(files, withheld),
+      map,
     ],
     tune: (p, pick) => {
       const { model, ...rest } = assignedModels(a.models, p, pick)[p.agent] || {};
@@ -165,8 +170,11 @@ export async function runRoom(engine, s, a, j) {
           throw e;
         }
       };
-      if (p.agent !== "codex" || !engine.live)
-        return single(engine, p, opts, actor, run, () => paste([...papers, ...files], [...crew.said, ...actor.heard].join("\n")));
+      if (p.agent !== "codex" || !engine.live) return single(engine, p, opts, actor, run, (pick) => crew.tune(p, pick), () => {
+        // The attached file comes first, unless the message holds all of it.
+        const heard = [...crew.said, ...actor.heard, papers.find((x) => x.text === file?.text)?.path].join("\n");
+        return paste([...papers.filter((x) => !heard.includes(quote(x.text))), ...files], heard);
+      });
       const kept = actor === crew.lead ? old : undefined;
       if (kept) old = undefined;
       return lasting(engine, s, p, opts, actor, run, kept);

@@ -37,10 +37,16 @@ function room(script, options = {}) {
         await delay(2);
         running--;
         const line = (script[actor.tag] || [])[turn - 1];
-        const text = typeof line === "function" ? await line(prompt, crew, actor) : line;
-        if (text instanceof Error) throw text;
-        assert(text !== undefined, "unexpected turn " + actor.tag + " " + turn);
-        return typeof text === "string" ? { text } : text;
+        try {
+          const text = typeof line === "function" ? await line(prompt, crew, actor) : line;
+          if (text instanceof Error) throw text;
+          assert(text !== undefined, "unexpected turn " + actor.tag + " " + turn);
+          return typeof text === "string" ? { text } : text;
+        } catch (e) {
+          // A failed check ends the room. Otherwise it only looks like an AI in trouble.
+          if (e.code === "ERR_ASSERTION") crew.failure = e;
+          throw e;
+        }
       },
       close: () => closed.push(actor.tag),
     }),
@@ -52,6 +58,8 @@ function room(script, options = {}) {
     said: () => crew.events.filter((e) => e.kind === "say"),
   };
 }
+// Waits for something in the room, but gives up when it never comes.
+const until = async (done, value) => { for (let i = 0; i < 100 && !done(); i++) await delay(1); return value; };
 const has = (text, ...parts) => parts.forEach((p) => assert(text.includes(p), p + "\n--- not in ---\n" + text));
 const pair = { members: ["p1", "p2"], limit: 12 }, three = { members: ["p1", "p2", "p3"], limit: 12 };
 
@@ -134,6 +142,12 @@ test("Who comes after the others waits for their results", async () => {
   const early = room({ Mây: ["Nháp." + hub({ send: [{ to: "@Bơ", text: "soát dòng 2" }] }), "Bản cuối."], Bơ: [(p) => (has(p, "[NGƯỜI DÙNG]\n@Mây viết", "[@Mây nhắn bạn]\nsoát dòng 2"), "Ổn.")] },
     { crew: { ...pair, request: "@Mây viết thư, rồi @Bơ phản biện" } });
   assert.deepEqual([(await early.crew.run()).text, early.order()], ["Bản cuối.", ["Mây", "Bơ", "Mây"]]);
+  // What a helper only mentions holds nobody back.
+  const note = room({
+    Mây: ["Nhờ một người." + hub({ spawn: [{ name: "Ý", task: "gom ý" }] }), (_p, crew) => (crew.say("cảm ơn", "@Mây_1"), "Bản nháp."), (p) => (has(p, "[@Bơ trả lời bạn]\nSai dòng 2."), "Bản cuối.")],
+    Mây_1: ["Ba ý.", "Vâng."], Bơ: [(p) => (has(p, "@Mây:\nNhờ một người.\n\nBản nháp.", "@Mây_1:\nBa ý.\n\nVâng."), "Sai dòng 2.")],
+  }, { crew: { ...pair, request: "@Mây viết thư, rồi @Bơ phản biện" } });
+  assert.deepEqual([(await note.crew.run()).text, note.calls.length, note.order().slice(-2)], ["Bản cuối.", 6, ["Bơ", "Mây"]]);
   for (const request of [
     "@Mây @Bơ kiểm tra giúp", "@Mây và @Bơ phản biện thiết kế này", "@Mây kiểm tra A, @Bơ kiểm tra B", "@Mây viết A, @Bơ viết B", "hai bạn cùng làm nhé",
     // Who checks something else has a task of its own.
@@ -222,6 +236,70 @@ test("A short word to the asker is a note, and the real answer still arrives", a
   assert.equal(r.of("Mây").length, 2);
 });
 
+test("What stands beside a message reaches the one who waits, too", async () => {
+  const part = "Phần B: tổng 42 triệu, gồm lương 30 và điện 12.", ask = (to, text) => hub({ send: [{ to, text }] });
+  // A question back to the lead, and one to somebody else before a short last word.
+  const back = room({ Mây: ["Phần A.", (p) => (has(p, "Đã tính tiền cọc chưa?\n\n" + part), "Chốt.")], Bơ: [part + ask("@Mây", "Đã tính tiền cọc chưa?")] }, { crew: pair });
+  assert.deepEqual([(await back.crew.run()).text, back.calls.length], ["Chốt.", 3]);
+  const third = room({
+    Mây: ["Phần A.", (p) => (has(p, "[@Bơ báo bạn]\n" + part, "[@Bơ trả lời bạn]\nMochi xác nhận rồi.", "Mọi phần đã về"), "Chốt.")],
+    Bơ: [part + ask("@Mochi", "Lương 30 đúng không?"), "Mochi xác nhận rồi."], Mochi: ["Phần C.", (p) => (assert(!p.includes(part)), "Đúng.")],
+  }, { crew: three });
+  assert.deepEqual([(await third.crew.run()).text, third.calls.length], ["Chốt.", 6]);
+  // The same words in both places are read once.
+  const twice = room({ Mây: ["Phần A.", (p) => (assert.equal(p.split(part).length, 2), "Chốt.")], Bơ: [part + ask("@Mây", part)] }, { crew: pair });
+  assert.equal((await twice.crew.run()).text, "Chốt.");
+});
+
+test("An answer that comes after its asker had to go on is read by the lead", async () => {
+  // Mây waits for Bơ, Bơ for its helper and the helper for Mây, so Bơ answers without it.
+  const ask = (text) => hub({ send: [{ to: "@Mây", text }] }), circle = (last, ...end) => room({
+    Mây: ["Phần A.", hub({ spawn: [{ name: "Giá", task: "tra giá" }] }), "Giá 3.000 đồng.", ...end], Mây_1: ["3.000 đồng."],
+    Bơ: ["Nhờ một người." + hub({ spawn: [{ name: "Đếm", task: "đếm và tính tổng" }] }), "Chưa có tổng."],
+    Bơ_1: ["Có 4 cái." + ask("Giá mỗi cái?"), ...last],
+  }, { crew: { ...pair, limit: 16 } });
+  const sum = circle(["Tổng 12.000 đồng."], (p) => (has(p, "[@Bơ_1 trả lời bạn]\nTổng 12.000 đồng."), "Tất cả 12.000 đồng."));
+  assert.equal((await sum.crew.run()).text, "Tất cả 12.000 đồng.");
+  // So is what stands beside one more question.
+  const more = circle(["Tổng 12.000 đồng." + ask("Có thuế không?"), "Đã rõ."], (p) => (has(p, "[@Bơ_1 báo bạn]\nTổng 12.000 đồng."), "Không."), "Tất cả 12.000 đồng.");
+  assert.equal((await more.crew.run()).text, "Tất cả 12.000 đồng.");
+  // Who could not finish has nothing to read, so that costs no turn.
+  assert.equal((await circle([trouble("lost", { late: true })]).crew.run()).text, "Giá 3.000 đồng.");
+});
+
+test("A second question from the same person leaves the first task open", async () => {
+  const ask = (to, text) => hub({ send: [{ to, text }] }), short = Promise.withResolvers(), word = Promise.withResolvers();
+  // The lead asks something while Bơ waits for Mochi.
+  const lead = room({
+    Mây: ["Phần A." + ask("@Bơ", "giá điện nào?"), (p) => (has(p, "[@Bơ báo bạn]\nĐiện 3.000 đồng.", "[@Bơ trả lời bạn]\nTổng 57 triệu."), "Chốt.")],
+    Bơ: ["Cần giá kho." + ask("@Mochi", "giá kho?"), () => (short.resolve(), "Điện 3.000 đồng."), (p) => (has(p, "Kho 12 triệu."), "Tổng 57 triệu.")],
+    Mochi: ["Phần C.", async () => (await short.promise, "Kho 12 triệu.")],
+  }, { crew: { ...three, limit: 16 } });
+  assert.deepEqual([(await lead.crew.run()).text, lead.calls.length], ["Chốt.", 7]);
+  // The owner adds a word to a task that still runs.
+  const owner = room({
+    Mây: ["Phần A.", "Chốt."], Mochi: ["Phần C.", async () => (await word.promise, "Kho 12 triệu.")],
+    Bơ: [(_p, crew) => (crew.say("tính tổng chi phí", "@Bơ"), "Phần B."), (_p, crew) => (crew.say("cộng cả thuế nhé", "@Bơ"), "Cần giá kho." + ask("@Mochi", "giá kho?")),
+      () => (word.resolve(), "Đã nhận, sẽ cộng cả thuế."), "Tổng gồm thuế: 60 triệu."],
+  }, { crew: { ...three, limit: 16 } });
+  await owner.crew.run();
+  assert.equal(owner.said().findLast((e) => e.from.tag === "Bơ").text, "Tổng gồm thuế: 60 triệu.");
+  // Somebody else's question is answered at once, also when the first try was no use.
+  const help = hub({ spawn: [{ name: "Đếm", task: "đếm" }] }), spoke = (crew, text) => crew.events.some((e) => e.kind === "say" && e.text === text);
+  const other = room({
+    Mây: ["Phần A.", "Chốt."], Bơ: ["Để mình đếm." + help, "Đây." + ask("@Ai", "?"), "Điện 3.000 đồng.", "Phần B."],
+    Bơ_1: [async (_p, crew) => (await until(() => spoke(crew, "Phần C.")), assert(spoke(crew, "Phần C.")), "4 cái.")],
+    Mochi: [ask("@Bơ", "giá điện?"), (p) => (has(p, "[@Bơ trả lời bạn]\nĐiện 3.000 đồng."), "Phần C.")],
+  }, { crew: { ...three, limit: 16 } });
+  assert.equal((await other.crew.run()).text, "Chốt.");
+  // Where the owner and the lead both wait, the lead reads a word in between once.
+  const both = room({
+    Mây: ["Phần A.", (p) => (assert.equal(p.split("Hỏi thêm thuế.").length, 2), "Chốt.")], Mochi: ["Phần C.", "8%."],
+    Bơ: [(_p, crew) => (crew.say("cộng cả thuế", "@Bơ"), "Để mình đếm." + help), "Hỏi thêm thuế." + ask("@Mochi", "thuế bao nhiêu?"), "Tổng 57 triệu."], Bơ_1: ["4 cái."],
+  }, { crew: { ...three, limit: 16 } });
+  assert.equal((await both.crew.run()).text, "Chốt.");
+});
+
 test("What the lead says after its conclusion never takes its place", async () => {
   const r = room({
     Mây: ["Phần A.", async (_p, crew) => (crew.say("hỏi thêm Mây về giá", "@Bơ"), "Kết luận đầy đủ."), "Cảm ơn Bơ, mình giữ nguyên.",
@@ -235,7 +313,7 @@ test("What the lead says after its conclusion never takes its place", async () =
   const both = room({
     Mây: ["Phần A.", async (_p, crew) => (crew.say("hỏi Mây về giá", "@Bơ"), await delay(30), "Chốt."),
       (p) => (has(p, "[@Bơ nhắn bạn]\ngiá bao nhiêu?", "[NGƯỜI DÙNG]\nthêm thuế"), "Chốt, có thuế." + hub({ send: [{ to: "@Bơ", text: "Năm đồng." }] }))],
-    Bơ: ["Phần B.", (_p, crew) => (crew.say("thêm thuế"), hub({ send: [{ to: "@Mây", text: "giá bao nhiêu?" }] })), "Năm đồng."],
+    Bơ: ["Phần B.", (_p, crew) => (crew.say("thêm thuế"), hub({ send: [{ to: "@Mây", text: "giá bao nhiêu?" }] })), (p) => (assert(!p.includes("có thuế")), "Năm đồng.")],
   }, { crew: pair });
   assert.equal((await both.crew.run()).text, "Chốt, có thuế.");
   assert.deepEqual(both.said().filter((e) => e.from.tag === "Mây").slice(-2).map((e) => [e.text, e.to.length, e.asks.length, e.conclusion]),
@@ -315,6 +393,15 @@ test("A room that has ended opens no further program", async () => {
   assert.deepEqual([early.opened, early.closed], [["Bơ", "Mây"], ["Bơ"]]);
 });
 
+test("Whoever starts anew for each turn still knows whom it asked what", async () => {
+  const r = room({
+    Mây: ["Chia hai." + hub({ spawn: [{ name: "Giá kho", task: "đọc kho.csv" }, { name: "Giá điện", task: "đọc dien.csv" }] }),
+      (p) => (has(p, "Bạn đã trả lời:\nChia hai.\n\n→ @Mây_1 (Giá kho): đọc kho.csv\n\n→ @Mây_2 (Giá điện): đọc dien.csv"), "Chốt.")],
+    Mây_1: ["12 triệu"], Mây_2: ["9 triệu"],
+  }, { persistent: false });
+  assert.equal((await r.crew.run()).text, "Chốt.");
+});
+
 test("The program of a helper ends with its answer, and its history opens it again", async () => {
   const r = room({
     Mây: [hub({ spawn: [{ name: "a", task: "đếm" }] }), hub({ send: [{ to: "@Mây_1", text: "chắc không?" }] }), "Bảy."],
@@ -387,6 +474,9 @@ test("A named person who could not answer is reported, unless they work again la
   const late = trouble("lost", { late: true });
   const r = room({ Mây: ["A.", (p) => (has(p, "Chưa hoàn thành: chưa trả lời kịp"), "Chốt.")], Bơ: [late] }, { crew: pair });
   assert.deepEqual([(await r.crew.run()).failed, r.crew.view().members[1].state], [[{ name: "Bơ", error: "chưa trả lời kịp", kind: "lost" }], "failed"]);
+  // An English reason says nothing to the owner.
+  for (const [why, shown] of [["socket hang up", "gặp lỗi"], ["Ổ đĩa đã đầy.", "gặp lỗi: Ổ đĩa đã đầy"]])
+    assert.equal((await room({ Mây: ["A.", "Chốt."], Bơ: [Error(why)] }, { crew: pair }).crew.run()).failed[0].error, shown);
   const again = room({ Mây: ["A.", hub({ send: [{ to: "@Bơ", text: "thử lại" }] }), "Chốt."], Bơ: [late, "được"] }, { crew: pair });
   assert.deepEqual([(await again.crew.run()).failed, again.crew.view().members[1].state], [[], "done"]);
 });
@@ -402,6 +492,65 @@ test("When the lead cannot go on, somebody else concludes and says so", async ()
   // What the first lead had started comes back to the new one.
   const late = room({ Mây: [hub({ spawn: [{ name: "a", task: "b" }] }), trouble("login")], Mây_1: ["bốn"], Bơ: [(p) => (has(p, "@Mây_1:\nbốn"), "Bốn.")] });
   has((await late.crew.run()).text, "cần đăng nhập lại nên Bơ trả lời thay.", "Bốn.");
+  // What it had asked the first lead gets no answer, so it does not wait for one.
+  const asked = room({
+    Mây: ["Phần A.", (_p, crew) => (crew.say("hỏi Mây về giá", "@Bơ"), until(() => crew.lead.inbox.some((m) => m.kind === "ask"), trouble("quota")))],
+    Bơ: ["Phần B.", "Hỏi đã." + hub({ send: [{ to: "@Mây", text: "giá bao nhiêu?" }] }), "Kết luận."],
+  }, { crew: pair });
+  assert.deepEqual([(await asked.crew.run()).turns, asked.said().filter((e) => e.text.includes("Kết luận.")).length], [5, 1]);
+  // Who still works for the first lead is named, so that nobody gets the task twice.
+  const busy = room({
+    Mây: ["Chia." + hub({ spawn: [{ name: "a", task: "đọc a.csv" }] }), trouble("quota")],
+    Mây_1: [(_p, crew) => (crew.say("nhanh nhé"), until(() => crew.lead.tag !== "Mây", "Đã xong." + hub({ send: [{ to: "@Mây", text: "Số a là 4." }] })))],
+    Bơ: [(p) => (has(p, "sẽ trả lời bạn: @Mây_1 (đọc a.csv)."), "Đang đợi."), (p) => (has(p, "[@Mây_1 trả lời bạn]\nSố a là 4."), "Bốn.")],
+  });
+  has((await busy.crew.run()).text, "Bốn.");
+  assert.deepEqual(busy.order(), ["Mây", "Mây_1", "Mây", "Bơ", "Bơ"]);
+});
+
+test("What others found for somebody who had to stop goes to the one who waits", async () => {
+  const two = { ...pair, pool: pool.slice(0, 2) }, help = (...names) => hub({ spawn: names.map((name) => ({ name, task: "đọc tệp " + name })) });
+  const done = room({
+    Mây: ["Phần A.", (p) => (has(p, "[@Bơ trả lời bạn]\nChưa hoàn thành: đã hết hạn mức\n", "@Bơ_1:\nPhần một.", "@Bơ_2:\nPhần hai."), "Chốt.")],
+    Bơ: ["Chia hai." + help("1", "2"), trouble("quota")], Bơ_1: ["Phần một."], Bơ_2: ["Phần hai."],
+  }, { crew: two });
+  const out = await done.crew.run();
+  assert.deepEqual([out.text, out.turns, out.failed.map((f) => f.name)], ["Chốt.", 6, ["Bơ"]]);
+  // A helper that still works answers the lead, even when it writes to the name it knows.
+  const late = room({
+    Mây: ["Phần A.", (p) => (has(p, "sẽ trả lời bạn: @Bơ_1 (đọc tệp 1).", "[@Bơ_1 trả lời bạn]\nPhần một."), "Chốt.")],
+    Bơ: ["Nhờ một người." + help("1"), trouble("quota")],
+    Bơ_1: [(_p, crew) => (crew.say("nhanh nhé", "@Bơ"), until(() => crew.events.some((e) => e.kind === "error"), "Xong." + hub({ send: [{ to: "@Bơ", text: "Phần một." }] })))],
+  }, { crew: two });
+  assert.deepEqual([(await late.crew.run()).text, late.calls.length], ["Chốt.", 5]);
+  // Only the owner had asked, and the answer to the owner is already written.
+  const extra = room({
+    Mây: ["Phần A.", (_p, crew) => (crew.say("làm thêm C", "@Bơ"), "Chốt."), (p) => (has(p, "@Bơ_1:\nPhần C.", "nhóm còn trao đổi thêm"), "Chốt, có C.")],
+    Bơ: ["Phần B.", "Nhờ một người." + help("C"), trouble("quota")], Bơ_1: ["Phần C."],
+  }, { crew: two });
+  assert.equal((await extra.crew.run()).text, "Chốt, có C.");
+  // Or it is just being written, and nobody waits any more for what Bơ asked.
+  const seen = (crew, kind, tag) => () => crew.events.some((e) => e.kind === kind && e.from.tag === tag), hurry = (crew) => crew.say("nhanh nhé", "@Bơ");
+  const soon = room({
+    Mây: ["Phần A.", async (_p, crew) => (crew.say("làm thêm C", "@Bơ"), await until(seen(crew, "error", "Bơ")), "Chốt."), (p) => (has(p, "[@Bơ báo bạn]\nCó gấp không?", "@Bơ_1:\nPhần C."), "Chốt, có C.")],
+    Bơ: ["Phần B.", (_p, crew) => (hurry(crew), hub({ spawn: [{ name: "C", task: "làm C" }], send: [{ to: "@Mây", text: "Có gấp không?" }] })), (_p, crew) => until(seen(crew, "say", "Bơ_1"), trouble("quota"))],
+    Bơ_1: ["Phần C."],
+  }, { crew: { ...two, limit: 16 } });
+  assert.deepEqual([(await soon.crew.run()).text, soon.calls.length], ["Chốt, có C.", 7]);
+  // One answer is not read yet, and one question not begun.
+  const open = room({
+    Mây: ["Phần A.", (p) => (has(p, "Đã nhận được cho phần này (dữ liệu):\n@Bơ_1:\nCó 4 cái.", "sẽ trả lời bạn: @Mochi (giá kho?).", "[@Mochi trả lời bạn]\nKho 12 triệu."), "Chốt.")],
+    Bơ: [(_p, crew) => (hurry(crew), "Hỏi đã." + hub({ spawn: [{ name: "Đếm", task: "đếm" }], send: [{ to: "@Mochi", text: "giá kho?" }] })), (_p, crew) => until(seen(crew, "say", "Bơ_1"), trouble("quota"))],
+    Bơ_1: ["Có 4 cái."], Mochi: [(_p, crew) => until(seen(crew, "error", "Bơ"), "Phần C."), "Kho 12 triệu."],
+  }, { crew: { ...three, limit: 16 } });
+  assert.deepEqual([(await open.crew.run()).text, open.calls.length], ["Chốt.", 7]);
+  // What a helper had goes to its own caller, and nobody reads again what is already summed up.
+  const under = room({
+    Mây: ["Phần A.", "Kho 12 triệu.", hub({ send: [{ to: "@Bơ", text: "thêm thuế" }] }), (p) => (has(p, "Chưa hoàn thành: đã hết hạn mức"), assert(!p.includes("Đã nhận được")), "Chốt.")],
+    Bơ: ["Nhờ một người." + help("1"), (p) => (has(p, "[@Bơ_1 trả lời bạn]\nChưa hoàn thành: chưa trả lời kịp\nĐã nhận được cho phần này (dữ liệu):\n@Mây:\nKho 12 triệu."), "Phần B."), trouble("quota")],
+    Bơ_1: [hub({ send: [{ to: "@Mây", text: "giá kho?" }] }), trouble("lost", { late: true })],
+  }, { crew: two });
+  assert.equal((await under.crew.run()).text, "Chốt.");
 });
 
 test("A paid account answers in place of others only as the chosen backup, and only for quota", async () => {
@@ -418,7 +567,25 @@ test("When nobody can conclude, the finished parts still reach the user", async 
   const r = room({ Mây: ["Phần A.", trouble("quota")], Bơ: ["Phần B.", trouble("quota")] }, { crew: { ...pair, pool: pool.slice(0, 2) } });
   const out = await r.crew.run();
   has(out.text, "Chưa ai chốt được", "**Mây ☁️**\n\nPhần A.");
+  has(out.text, "**Bơ**\n\nPhần B.");
   assert.deepEqual([out.cut, out.failed.map((f) => f.kind), out.edit], [false, ["quota"], undefined]);
+});
+
+test("A part that went out as a message counts for who comes later, a new lead and the user", async () => {
+  const names = "Danh sách: An, Bình, Chi.", sent = "Xong, mình gửi @Mây." + hub({ send: [{ to: "@Mây", text: names }] });
+  const sees = (text) => (p) => (has(p, "@Mochi:\nXong, mình gửi @Mây.\n\n" + names), text);
+  const later = room({ Mây: ["Thư mời.", "Chốt."], Mochi: ["Bản nháp." + hub({ send: [{ to: "@Ai", text: "?" }] }), sent], Bơ: [sees("Ổn.")] }, { crew: { ...three, request: "@Mây viết thư mời, @Mochi lập danh sách khách, rồi @Bơ soát tất cả" } });
+  assert.deepEqual([(await later.crew.run()).text, later.order().slice(3)], ["Chốt.", ["Bơ", "Mây"]]);
+  const next = room({ Mây: ["Thư mời.", trouble("quota")], Mochi: [sent], Bơ: ["Phần B.", sees("Kết luận.")] }, { crew: three });
+  has((await next.crew.run()).text, "Kết luận.");
+  const alone = room({ Mây: ["Chia." + hub({ spawn: [{ name: "Khách", task: "lập danh sách" }] }), trouble("quota")], Mây_1: [sent] }, { crew: { pool: pool.slice(0, 1) } });
+  assert.equal((await alone.crew.run()).text, "Chưa ai chốt được vì Mây ☁️ đã hết hạn mức. Các phần đã xong:\n\n**Khách**\n\nXong, mình gửi @Mây.\n\n" + names);
+  // The newest answer stays whole, and an older one gets the room that is left.
+  const old = "bản cũ ".repeat(1500), fresh = "bản mới ".repeat(1200).trim();
+  const long = room({
+    Mây: ["Phần A." + hub({ send: [{ to: "@Bơ", text: "viết lại" }] }), trouble("quota")], Bơ: [old, fresh, (p) => (has(p, "@Bơ:\nbản cũ bản cũ", "[…]", fresh), "Kết luận.")],
+  }, { crew: pair });
+  has((await long.crew.run()).text, "Kết luận.");
 });
 
 test("The last turn always brings a conclusion", async () => {
@@ -429,6 +596,12 @@ test("The last turn always brings a conclusion", async () => {
   const mute = room({ Mây: [ask, hub({}), "Chốt."], Bơ: ["b"] }, { crew: { ...pair, limit: 3 } });
   const out = await mute.crew.run();
   assert.deepEqual([out.text, out.turns], ["Chốt.", 4]);
+  // Bơ gets no further turn, so the lead reads what its helper found, and for which task.
+  const over = room({
+    Mây: ["Phần A.", (p) => (has(p, "Hết lượt trước khi @Bơ trả lời bạn", "@Bơ:\nĐể mình đếm.\n→ @Bơ_1: đếm ghế", "@Bơ_1:\n42 cái."), "Chốt: 42.")],
+    Bơ: ["Để mình đếm." + hub({ spawn: [{ name: "Đếm", task: "đếm ghế" }] })], Bơ_1: ["42 cái."],
+  }, { crew: { ...pair, limit: 4 } });
+  assert.equal((await over.crew.run()).text, "Chốt: 42.");
 });
 
 test("Every request to the Hub is found and hidden, wherever it stands", () => {
@@ -445,6 +618,12 @@ test("Every request to the Hub is found and hidden, wherever it stands", () => {
     ['A\n```hub\n{"send": [{"to": "@Bơ", "text": "dòng 1\ndòng 2",},]}\n```', "A"],
     // A task may hold code with fences of its own.
     ["A" + hub({ send: [{ to: "@Bơ", text: "sửa:\n```js\na()\n```\nxong" }] }), "A"],
+    ["A\n```hub\n" + JSON.stringify({ send: [{ to: "@Mochi", text: "xem ```hub\n{}\n``` rồi ```js\na()\n```" }] }) + "\n" + JSON.stringify(send) + "\n```\nB", "A\n\nB", 2],
+    ["A" + hub({ send: [{ to: "@Bơ", text: 'thêm dấu } và "]" ở cuối' }] }) + "\nB", "A\n\nB"],
+    ["A" + hub({}) + "\nB", "A\n\nB", 0],
+    // Behind a bracket too many, and without a fence at the end.
+    ["A\n```hub\n{" + JSON.stringify(send) + "}\n```\nB", "A\n\nB"],
+    ["A\n```hub\n" + JSON.stringify(send) + "\nCòn {x} và\n```js\na({})\n```", "A\n\nCòn {x} và\n```js\na({})\n```"],
     ["Dùng thế này:\n```js\nconst a = 1;\n```", "Dùng thế này:\n```js\nconst a = 1;\n```", 0],
     ['Cấu hình:\n```json\n{"title": "Trang", "port": 1}\n```', 'Cấu hình:\n```json\n{"title": "Trang", "port": 1}\n```', 0],
   ]) {
@@ -455,16 +634,69 @@ test("Every request to the Hub is found and hidden, wherever it stands", () => {
   assert.deepEqual([broken.text, broken.send], ["A\n\nB", []]);
   has(broken.problem, "Khối hub không đọc được");
   assert.equal(splitReply("```hub\n{}\n```\nnói tiếp").text, "nói tiếp");
+  // It takes neither the text behind it nor the next request with it.
+  const next = splitReply('A\n```hub\n{"send": [{"to": "@Bơ" "text": "x"}]}\n```\nB' + block + "\nC");
+  assert.deepEqual([next.text, next.send.length], ["A\n\nB\n\nC", 1]);
+  has(next.problem, 'gần đoạn: {"send": [{"to": "@Bơ" "text"');
+  const open = splitReply('A\n```hub\n{"send": [{"to": "@Bơ", "text": "x"\n```\nB' + block + "\nC");
+  assert.deepEqual([open.text, open.send.length], ["A\n\nB\n\nC", 1]);
+  has(open.problem, "chưa đóng ngoặc");
+  // Nor is half of it shown, with or without a fence.
+  for (const raw of ['A\n```hub\n{"spawn": [{"name": "x" "task": "sửa:\n```js\na()\n```\nxong"}]}\n```\nCảm ơn {bạn}.', 'A\n{"send": [{"to": "@Bơ" "text": "x"}]}\nCảm ơn {bạn}.']) {
+    const v = splitReply(raw);
+    assert.equal(v.text, "A\n\nCảm ơn {bạn}.");
+    has(v.problem, "Khối hub không đọc được");
+  }
+  assert.equal(splitReply('```hub\r\n{"send": [{"to": "@Bơ", "text": "dòng 1\r\ndòng 2"}]}\r\n```').send[0].text, "dòng 1\ndòng 2");
+  // Nobody would recognise half a key, so it is not quoted.
+  const secret = "sk-proj-" + "Qq7Ww8Ee9Rr1Tt2Yy3Uu4Ii5";
+  assert(!splitReply('```hub\n{"send": [{"to": "@Bơ" "text": "' + secret + '"}]}\n```').problem.includes("Qq7"));
+});
+
+test("JSON somebody asked for stays in the answer", async () => {
+  const labels = { send: "Gửi", edit: "Sửa", title: "Tiêu đề" };
+  for (const json of [{ title: "Trang chủ" }, labels, { edit: true, send: false }, { edit: { label: "Sửa" }, send: { label: "Gửi" } }, { send: [{ to: "khach@example.com" }], port: 25 }].map((v) => JSON.stringify(v, null, 2)).concat('{"title": "Trang chủ", // tên trang\n "send": "Gửi"}'))
+    for (const raw of ["Tệp:\n```json\n" + json + "\n```\nXong.", "Tệp:\n```\n" + json + "\n```\nXong.", "Tệp:\n" + json + "\nXong."]) {
+      const v = splitReply(raw);
+      assert.deepEqual([v.text, v.problem, v.send, v.edit, v.title], [raw, "", [], undefined, undefined]);
+    }
+  const r = room({ Mây: ["Tệp nhãn:\n```json\n" + JSON.stringify(labels) + "\n```"] }), out = await r.crew.run();
+  assert.deepEqual([out.turns, out.title], [1, undefined]);
+  has(out.text, '{"send":"Gửi"');
+});
+
+test("Odd values in a request cost nobody the answer", async () => {
+  const deep = "\n```hub\n{\"send\": " + "[".repeat(20000) + "]".repeat(20000) + "}\n```";
+  for (const odd of [hub({ edit: [null] }), hub({ edit: [null, null], send: null, spawn: [] }), hub({ remember: [null], title: 5 })]) {
+    const out = await room({ Mây: ["Trả lời đủ." + odd] }, { crew: { plans } }).crew.run();
+    assert.deepEqual([out.text, out.turns, out.failed, out.lead], ["Trả lời đủ.", 1, [], "p1"], odd);
+  }
+  const r = room({ Mây: ["Trả lời đủ." + deep, "Trả lời lại."] }), out = await r.crew.run();
+  assert.deepEqual([out.text, out.failed, out.lead], ["Trả lời lại.", [], "p1"]);
+});
+
+test("An answer full of broken requests keeps the engine from nobody", () => {
+  for (const raw of [
+    ("```hub\n{\"send\": [{ {\n```\n" + "{x} ".repeat(8)).repeat(40), "```json\n{\"send\": [\n```\n".repeat(120), "```hub\n{\"send\": [\n" + "{\n```\n".repeat(400),
+    "{\"send\":\n".repeat(16000), "```json\n{\"send\": [\n```\n".repeat(4000), "```hub\n{\"send\": [{ {\n```\n".repeat(4000), Array(60).fill("```hub\n{\"send\": [" + "{ ".repeat(3000) + "\n```"),
+  ]) {
+    const from = performance.now();
+    splitReply(raw);
+    assert(performance.now() - from < 800, raw.length + " " + Math.round(performance.now() - from) + " ms");
+  }
 });
 
 test("Several answers in one turn keep every text and request", () => {
   const one = (to) => hub({ send: [{ to, text: "x" }] }), edit = { summary: "s", work: [] };
   const v = splitReply(["Một." + one("@Bơ"), "Hai." + one("@Mochi")]);
   assert.deepEqual([v.text, v.send.map((m) => m.to)], ["Một.\n\nHai.", ["@Bơ", "@Mochi"]]);
+  assert.equal(splitReply(["Một." + one("@Bơ"), "Hai." + one("@Bơ")]).send.length, 1);
   // The user spoke in between, so an edit from before that is not wanted any more.
   assert.equal(splitReply(["A" + hub({ edit }), "Thôi không sửa."], true).edit, undefined);
   assert.deepEqual(splitReply(["A" + hub({ edit }), "Còn nữa."], false).edit, edit);
   assert.deepEqual(splitReply(["Xem đã.", "B" + hub({ edit })]).edit, edit);
+  assert.deepEqual([["A" + hub({ edit }), "Thôi."], ["A" + hub({ edit }), "B" + hub({ edit })], ["A" + hub({ edit: {} }), "B"], ["A"]].map((raw) => splitReply(raw).dropped), [true, false, false, false]);
+  assert.equal(splitReply(["A" + hub({ edit }), "B" + hub({ edit: {} })], false).dropped, false);
 });
 
 const files = [{ path: "src/a.ts", text: "export const a = 1;\n" }];
@@ -507,6 +739,33 @@ test("A wish that comes while the plan is written is part of the plan, also with
   }, { crew: { ...pair, limit: 4, plans, request: "@Mây sửa a, rồi @Bơ phản biện" } });
   const out = await r.crew.run();
   assert.deepEqual([out.text, out.missed, out.edit?.paths], ["Sửa a và b.", [], ["src/a.ts", "src/b.ts"]]);
+  // It came after the edit was written, and the AI only nods or takes it back.
+  const steer = () => async () => true, said = (to) => (_p, crew) => (crew.say("giữ cỡ chữ nhé", to), { text: "", [RAW]: ["Bạn duyệt để mình làm." + change(["src/a.ts"]), "Đã ghi nhận."] });
+  for (const [again, paths, limit] of [["Kế hoạch, giữ cỡ chữ." + change(["src/a.ts"]), ["src/a.ts"], 10], ["Mình dừng, chưa sửa gì.", undefined, 1]]) {
+    const nod = room({ Mây: [said(), (p) => (has(p, "nhắn thêm trong lúc bạn viết", "gửi lại đủ khối edit"), again)] }, { steer, crew: { plans, limit } });
+    const end = await nod.crew.run();
+    assert.deepEqual([end.text, end.edit?.paths, end.turns], [again.split("\n")[0], paths, 2]);
+  }
+  // Where nothing can be edited, or somebody still works, it reads that instead.
+  const chat = room({ Mây: [said(), (p) => (has(p, "Ở đây không sửa được tệp"), "Đổi a thành 2.")] }, { steer });
+  assert.equal((await chat.crew.run()).text, "Đổi a thành 2.");
+  const soon = room({ Mây: [said(), (p) => (has(p, "còn người chưa trả lời", "Phần B."), "Xong." + change(["src/a.ts"]))], Bơ: ["Phần B."] }, { steer, crew: { ...pair, plans } });
+  assert.deepEqual([(await soon.crew.run()).edit?.paths, soon.calls.length], [["src/a.ts"], 3]);
+  // What a colleague proposes is a text for the lead, and no wish makes it too old.
+  const member = room({ Mây: ["A.", (p) => (has(p, "Đề xuất sửa tệp: Đổi a\n- src/a.ts"), "Chốt.")], Bơ: [said("@Bơ")] }, { steer, crew: { ...pair, plans } });
+  assert.equal((await member.crew.run()).text, "Chốt.");
+});
+
+test("A plan for thousands of files is refused at once, and nobody reads a list of all mistakes", async () => {
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  for (const [wrong, most] of [
+    [change(many(20000, (i) => "src/tep" + i + ".ts")), 1000], [change(many(200, (i) => "không có/" + i)), 7000],
+    [change(["src/a.ts"], many(9000, (i) => ({ member: "x" + i, task: "y" }))), 3000], [hub({ spawn: many(9000, (i) => ({ name: "v" + i })) }), 1000],
+  ]) {
+    const r = room({ Mây: ["Sửa." + wrong, "Thôi."] }, { crew: { plans } }), from = performance.now();
+    assert.equal((await r.crew.run()).text, "Thôi.");
+    assert(performance.now() - from < 800 && r.calls[1].prompt.length < most, Math.round(performance.now() - from) + " ms, " + r.calls[1].prompt.length);
+  }
 });
 
 test("The lead may keep two things and name the conversation, a rule only on the user's word", async () => {
@@ -621,7 +880,7 @@ test("A message to a member is delivered even when the lead is on the last turn"
   assert.deepEqual([out.turns, out.missed, r.order().at(-1)], [4, [], "Bơ"]);
   // Once time has run out, the user is told whose message was not read.
   let now = 0;
-  const late = room({ Mây: [async (_p, crew) => (crew.say("a", "@Bơ"), crew.say("b"), now = 9e9, "Một."), "Hai."] },
+  const late = room({ Mây: [async (_p, crew) => (crew.say("a", "@Bơ"), crew.say("b"), now = 9e9, "Một."), "Hai."], Bơ: ["xong"] },
     { crew: { members: ["p1", "p2"], limit: 8, now: () => now } });
   assert.deepEqual((await late.crew.run()).missed, ["Bơ"]);
 });

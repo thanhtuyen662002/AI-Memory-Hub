@@ -1,55 +1,24 @@
 import { stripTypeScriptTypes } from "node:module";
 import { checkSize, textIssue } from "./files.mjs";
-import { clean } from "../agent/log.mjs";
+import { objectAt } from "./reply.mjs";
 import { testPath } from "../agent/team-plan.mjs";
 
-// The complete JSON object that starts at `from`, or null when it never ends.
-// Models forget to escape a line break inside a string or leave a last comma.
-function objectAt(text, from) {
-  const out = [];
-  let quoted = false, depth = 0;
-  for (let i = from; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === "\\") out.push(c, text[++i] ?? "");
-      else {
-        out.push(c === "\n" ? "\\n" : c === "\r" ? "" : c === "\t" ? "\\t" : c);
-        quoted = c !== '"';
-      }
-      continue;
-    }
-    if (c === "}" || c === "]") {
-      while (/\s/.test(out.at(-1))) out.pop();
-      if (out.at(-1) === ",") out.pop();
-    }
-    out.push(c);
-    if (c === '"') quoted = true;
-    else if (c === "{" || c === "[") depth++;
-    else if ((c === "}" || c === "]") && !--depth) return { end: i + 1, json: out.join("") };
-  }
-  return null;
-}
 // Every JSON object in a reply that has one of the keys. Text around it does
 // not matter. The error says what is wrong, so the AI can correct it.
 export function readReplies(text, keys) {
   const found = [];
   let problem = "Không thấy JSON có " + keys.map((k) => '"' + k + '"').join(" hoặc ");
-  for (let i = text.indexOf("{"), tries = 0; i >= 0 && tries < 200; tries++) {
-    const v = objectAt(text, i);
-    let next = i + 1;
-    if (!v) problem = "JSON chưa đóng ngoặc, có thể bị cắt giữa chừng";
-    else
-      try {
-        const value = JSON.parse(v.json);
-        if (keys.some((k) => Object.hasOwn(value, k))) found.push(value);
-        next = v.end;
-      } catch (e) {
-        const at = Number(e.message.match(/position (\d+)/)?.[1]);
-        if (keys.some((k) => v.json.includes('"' + k + '"')))
-          // Half a key is no longer recognised as one, so look before cutting.
-          problem = "JSON sai cú pháp" + (at && clean(v.json) === v.json ? " gần đoạn: " + v.json.slice(Math.max(0, at - 40), at + 20) : "");
-      }
-    i = text.indexOf("{", next);
+  // In characters looked at. No reply keeps the engine from everybody else.
+  let left = 5000000;
+  for (let i = text.indexOf("{"), tries = 0; i >= 0 && tries < 200 && left > 0; tries++) {
+    const { value, end, why } = objectAt(text, i);
+    if (value) {
+      if (keys.some((k) => Object.hasOwn(value, k))) found.push(value);
+    } else {
+      if (!end || keys.some((k) => text.slice(i, end).includes('"' + k + '"'))) problem = why;
+      left -= end ? 5000 + 10 * (end - i) : text.length - i;
+    }
+    i = text.indexOf("{", value ? end : i + 1);
   }
   if (!found.length) throw Error(problem);
   return found;

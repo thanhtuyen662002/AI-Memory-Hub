@@ -5,8 +5,8 @@ import { CodexSession } from "../server/codex-live.mjs";
 import { RAW } from "../server/sandbox.mjs";
 import { codexApp } from "./codex-app.mjs";
 
-const start = (reply, opts = {}) => {
-  const { apps, launch } = codexApp(reply), seat = { step: "", partial: "" };
+const start = (reply, opts = {}, own) => {
+  const { apps, launch } = codexApp(reply, own), seat = { step: "", partial: "" };
   const session = new CodexSession({ id: "codex", ...opts }, seat, launch);
   return { session, seat, app: apps[0] };
 };
@@ -24,8 +24,22 @@ test("One thread takes every turn and counts each one by itself", async (t) => {
   assert.deepEqual([two.text, two.usage.total, app.sent.filter((m) => m.method === "thread/start").length], ["đáp 2", 100, 1]);
   const { params } = app.sent.find((m) => m.method === "thread/start");
   assert.deepEqual([params.sandbox, params.approvalPolicy, params.config.agents.enabled], ["read-only", "never", false]);
-  const turns = app.sent.filter((m) => m.method === "turn/start").map((m) => m.params);
-  assert.deepEqual([turns[0].model, turns[0].effort, turns[0].serviceTier, turns[1].model], ["gpt-6-luna", "low", "fast", undefined]);
+});
+
+test("What one turn runs on is not left to the next one", async (t) => {
+  const run = async (own, ...choices) => {
+    const { session: s, app } = start(() => "xong", {}, own);
+    t.after(() => s.close());
+    for (const c of choices) await s.ask("x", c);
+    return app.ran.map((r) => [r.model, r.effort, r.serviceTier]);
+  };
+  const easy = { model: "gpt-6-luna", effort: "low", speed: "fast" }, luna = ["gpt-6-luna", "low", "fast"];
+  // Codex began without a level, then with one and a speed, then with a level that the models here do not have.
+  assert.deepEqual(await run({}, easy, {}, { effort: "high" }, { model: "gpt-6.3-astra" }, undefined),
+    [luna, ["gpt-6.2-sol", "medium", null], ["gpt-6.2-sol", "high", null], ["gpt-6.3-astra", "medium", null], ["gpt-6.2-sol", "medium", null]]);
+  assert.deepEqual(await run({ effort: "xhigh", serviceTier: "flex" }, easy, { model: "gpt-6.3-astra", effort: "", speed: "standard" }, {}),
+    [luna, ["gpt-6.3-astra", "xhigh", "default"], ["gpt-6.2-sol", "xhigh", "flex"]]);
+  assert.deepEqual(await run({ effort: "minimal" }, easy, { model: "gpt-6.3-astra" }, {}), [luna, ["gpt-6.3-astra", "medium", null], ["gpt-6.2-sol", "minimal", null]]);
 });
 
 test("Requests for more rights are declined, whatever they ask for", async (t) => {

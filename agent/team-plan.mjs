@@ -147,7 +147,9 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
       wrong(at + ".member", JSON.stringify(w?.member ?? "") + " không phải tài khoản Codex. Chọn trong: " + codex.map((c) => "@" + c.tag).join(", "));
     const task = say(w?.task, at + ".task", TASK), own = [...new Set(list(w?.paths).map(tidy))];
     if (!own.length) wrong(at + ".paths", "ghi rõ các tệp sẽ sửa hoặc tạo");
-    for (const path of own) {
+    // Far too many are only counted. Comparing them all would take seconds.
+    if (own.length + paths.length > 10 * FILES) paths.push(...own);
+    else for (const path of own) {
       const why = scopeIssue(path, files, withheld, paths);
       if (why) wrong(at + ".paths", JSON.stringify(path) + " " + why);
       else paths.push(path);
@@ -192,7 +194,7 @@ export function approvedPlan(plan, { accounts, files, withheld = [] }) {
     if (!now) throw Object.assign(Error("Tài khoản " + clean(String(p.alias || "")) + " không còn dùng được. Hãy lập lại kế hoạch."), { account: p.profileId });
   }
   for (const p of parts) {
-    guard(p.agent === "codex" && list(p.paths).length, invalid);
+    guard(p.agent === "codex" && list(p.paths).length && p.paths.length <= FILES, invalid);
     for (const path of p.paths) {
       guard(!scopeIssue(path, files, withheld, paths), invalid);
       paths.push(path);

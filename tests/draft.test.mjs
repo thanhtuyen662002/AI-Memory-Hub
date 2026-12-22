@@ -6,6 +6,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { judge, readReplies, syntaxErrors } from "../server/draft.mjs";
+
+test("A broken reply of a writer or a reviewer keeps the engine from nobody", () => {
+  for (const text of ['{"edits":['.repeat(40000), '{"edits": "x" y} '.repeat(24000), "{".repeat(400000)]) {
+    const at = Date.now();
+    assert.throws(() => readReplies(text, ["edits"]), /JSON/);
+    assert(Date.now() - at < 1500, "took " + (Date.now() - at) + " ms");
+  }
+  assert.deepEqual(readReplies('Trước {x} \n{"edits":[1,],} rồi {"need":["a.js"]}', ["edits", "need"]), [{ edits: [1] }, { need: ["a.js"] }]);
+});
 import { RAW, testArgs, testReport } from "../server/sandbox.mjs";
 
 const head = "import test, { describe } from 'node:test';\nimport assert from 'node:assert/strict';\n";

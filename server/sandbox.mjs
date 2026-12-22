@@ -41,12 +41,13 @@ export function failure(text, { code = "", token = false } = {}) {
 export const empty = () => wrong("empty", "AI không trả lời.");
 export const late = () => wrong("lost", "AI chưa trả lời kịp trong 8 phút.", { late: true });
 // What may be shown while an answer is being written: masked as a whole, without
-// the request to the Hub, and without a last long word, which may be half a key.
+// the request to the Hub as server/reply.mjs knows it, and without a last long
+// word, which may be half a key.
 export function shown(text) {
   let end = text.length;
   while (end && !/\s/.test(text[end - 1])) end--;
   return clean(text.length - end < 8 ? text : text.slice(0, end))
-    .split(/^[ \t]*```(?:hub\b|(?:json)?[ \t]*\r?\n\s*\{\s*"(?:send|spawn|edit|remember|title)")|```hub[ \t]*\r?\n/m)[0]
+    .split(/^[ \t]*```(?:hub\b|(?:json)?[ \t]*\r?\n\s*\{\s*(?:"title"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)?(?:"(?:send|spawn|edit|remember)"\s*:\s*(?:[[{]|(?![^]))|(?![^])))|```hub[ \t]*\r?\n/m)[0]
     .replace(/\n?[ \t]*`{1,3}(?:hu?)?$/, "").trimEnd();
 }
 // Masking reads the whole text each time, so it runs only a few times a second.

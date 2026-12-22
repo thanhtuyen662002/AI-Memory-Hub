@@ -1,6 +1,6 @@
 import { modelGuide } from "../agent/models.mjs";
 import { clock } from "../agent/words.mjs";
-import { runsAsTest } from "../agent/team-plan.mjs";
+import { missing, runsAsTest } from "../agent/team-plan.mjs";
 
 export const short = (t, n) => (t.length > n ? t.slice(0, n / 2) + "\n[…]\n" + t.slice(-n / 2) : t);
 // Only the Hub writes labels. One inside somebody's text loses its bracket,
@@ -11,13 +11,16 @@ export const quote = (t) => t.replace(/^\[(?=(.{0,30}))/gm, (bracket, next) => (
 // What the project holds, so that no turn is spent on a look around.
 export function projectMap(files, withheld = []) {
   if (!files.length && !withheld.length) return "Dự án chưa có tệp nào trên VPS.";
-  const paths = files.map((f) => f.path).sort();
+  const paths = files.map((f) => f.path).sort(), size = files.reduce((n, f) => n + f.text.length, 0);
   let tree = paths.join(", ");
   if (tree.length > 2200) {
     const folders = Map.groupBy(paths, (p) => p.split("/").slice(0, -1).slice(0, 3).join("/") || "thư mục gốc");
     tree = short([...folders].map(([at, own]) => at + " (" + own.length + " tệp)").join(", "), 2200);
   }
-  const tests = paths.filter(runsAsTest);
+  // Some need a runner or a package that is not here. To look at one means to
+  // read all that it imports, so a large project shows only a few.
+  const own = paths.filter(runsAsTest), lack = missing(own, files), some = lack ? [] : own.slice(0, Math.min(15, 1 + 5e6 / size));
+  const tests = some.filter((p) => !missing([p], files));
   let scripts = [];
   try {
     scripts = Object.keys(JSON.parse(files.find((f) => f.path === "package.json").text).scripts);
@@ -28,9 +31,11 @@ export function projectMap(files, withheld = []) {
     hidden.push(w.path + " (" + w.why[0].toLowerCase() + w.why.slice(1) + ")");
   }
   return [
-    "Dự án có " + files.length + " tệp, " + Math.ceil(files.reduce((n, f) => n + f.text.length, 0) / 1024) + " KB: " + tree + ".",
+    "Dự án có " + files.length + " tệp, " + Math.ceil(size / 1024) + " KB: " + tree + ".",
     scripts.length ? "Lệnh trong package.json: " + scripts.slice(0, 20).join(", ") + "." : "",
-    tests.length ? "Kiểm thử chạy được bằng node --test: " + short(tests.join(", "), 500) + "." : "Chưa có kiểm thử chạy được bằng node --test.",
+    tests.length ? "Kiểm thử chạy được bằng node --test: " + short(tests.join(", "), 500) + (some.length < own.length ? ", …" : ".")
+      : some.length ? "Chỉ một số kiểm thử chạy được bằng node --test."
+      : "Chưa có kiểm thử chạy được bằng node --test" + (lack ? ". Bài có sẵn cần " + lack + ", ở đây không có." : "."),
     hidden.length ? "Có trong dự án nhưng bạn không xem được, đừng đoán nội dung: " + hidden.join(", ") +
       (withheld.length > hidden.length ? " và " + (withheld.length - hidden.length) + " tệp khác" : "") + "." : "",
   ].filter(Boolean).join("\n");
@@ -40,7 +45,7 @@ export function projectMap(files, withheld = []) {
 export function paste(files, text, limit = 90000) {
   const said = text.normalize("NFC"), named = (f) => said.includes(f.path.split("/").at(-1).normalize("NFC")), shown = [], rest = [];
   for (const f of files.toSorted((a, b) => named(b) - named(a) || a.text.length - b.text.length)) {
-    const piece = "=== " + f.path + "\n" + f.text;
+    const piece = "=== " + f.path + "\n" + quote(f.text);
     if (piece.length > limit) rest.push(f.path);
     else {
       limit -= piece.length;
@@ -87,7 +92,7 @@ export function brief(room, actor, limits) {
     lead && "Chọn một cách:\n1. Trả lời được ngay thì trả lời, không gọi ai.\n" +
       "2. Có từ hai phần độc lập, hoặc một phần cần AI khác: giao cùng lúc, send cho người đã có trong phòng, spawn cho trợ lý mới. Mỗi phần ghi mục tiêu, tệp cần đọc và kết quả phải trả. Không giao trùng việc. Trợ lý chỉ biết yêu cầu của người dùng và task, nên ghi đủ điều họ cần.\n" +
       (writes
-        ? "3. Cần sửa hoặc tạo tệp: đọc đủ tệp liên quan rồi gửi edit, kèm vài câu cho người dùng về thay đổi. Chỉ tài khoản codex viết được. Mỗi phần một nhóm tệp riêng, ghi đường dẫn từng tệp. Người phản biện khác tài khoản với người viết. Hub xin người dùng duyệt một lần, rồi mới viết, chạy kiểm thử, phản biện và lưu, nên đừng nói là đã sửa. Hub chưa xóa hay đổi tên tệp được, việc đó thì nêu tên tệp để người dùng tự làm."
+        ? "3. Cần sửa hoặc tạo tệp: đọc đủ tệp liên quan rồi gửi edit, kèm vài câu cho người dùng về thay đổi. Chỉ tài khoản codex viết được. Mỗi phần một nhóm tệp riêng, ghi đường dẫn từng tệp. Người phản biện khác tài khoản với người viết. Hub xin người dùng duyệt một lần, rồi mới viết, chạy kiểm thử, phản biện và lưu, nên đừng nói là đã sửa. Người dùng nhắn thêm khi bạn đang viết thì khối edit viết trước đó không còn dùng được, hãy gửi lại đủ khối đã tính lời nhắn mới. Hub chưa xóa hay đổi tên tệp được, việc đó thì nêu tên tệp để người dùng tự làm."
         : "3. Cần sửa hoặc tạo tệp: ở đây chưa làm được" + (room.plans ? " vì không có tài khoản Codex nào sẵn sàng" : "") + ". Nêu rõ tệp và thay đổi cần làm."),
     !helper && (room.auto ? modelGuide(ready.map((p) => p.agent)) : "Model do người dùng cố định. Không ghi model hay effort."),
     lead && "remember: tối đa 2 điều người dùng vừa nói rõ và còn đúng về sau, như quyết định, sở thích, quy tắc. always chỉ là true khi người dùng yêu cầu một quy tắc luôn áp dụng. Không nhớ kết quả của riêng lượt này. " +

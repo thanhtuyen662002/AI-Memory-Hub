@@ -9,24 +9,26 @@ const login = (p) => digest(JSON.stringify([p.id, p.state, p.method, p.version, 
 // After an answer the lead's session stays open for a while. The next message
 // of the same conversation then starts at once, and the AI still knows what it
 // has read. A kept session belongs to one person, project, conversation and
-// login, and to files that did not change. Anything else ends it.
+// login, to files that did not change, and to a `basis` of which nothing is
+// gone. Anything else ends it.
 export class Warm {
   kept = [];
   constructor({ stay = STAY, most = MOST } = {}) {
     Object.assign(this, { stay, most });
   }
   // Hands out the session of this conversation once, or ends it.
-  take({ actor, project, task, profile, revision }) {
+  take({ actor, project, task, basis, profile, revision }) {
     const e = this.kept.find((x) => x.actor === actor && x.project === project && x.task === task);
     if (!e) return;
     // Half an hour is left for the coming answer.
-    const fits = profile && e.login === login(profile) && e.revision === revision && !e.session.closed && Date.now() - e.session.born < LIFE - 1800000;
+    const fits = profile && e.login === login(profile) && e.revision === revision && e.basis.every((x) => basis.includes(x)) &&
+      !e.session.closed && Date.now() - e.session.born < LIFE - 1800000;
     if (!fits) return this.end((x) => x === e);
     clearTimeout(e.timer);
     this.kept = this.kept.filter((x) => x !== e);
     return e;
   }
-  // { actor, project, task, profile, revision, session, told, root }
+  // { actor, project, task, basis, profile, revision, session, told, root }
   keep({ profile, ...entry }) {
     const e = { ...entry, account: profile.id, login: login(profile) };
     e.timer = setTimeout(() => this.end((x) => x === e), this.stay);

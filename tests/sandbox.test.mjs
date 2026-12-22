@@ -53,6 +53,10 @@ test("A key in an answer is hidden from the page and stays in memory only", asyn
   // Half a key at the end of the text is not shown either.
   assert.equal(shown("Khóa của bạn là " + key.slice(0, 20)), "Khóa của bạn là");
   assert.equal(shown("Xong rồi"), "Xong rồi");
+  // A request to the Hub is hidden, also while it begins. JSON somebody asked for is not.
+  for (const v of ['{"send": [{"to": "Mây"', '{"title": "Trang chủ", "edit": {"work"', '{"send": ', "{ "]) assert.equal(shown("Đây:\n```json\n" + v), "Đây:");
+  for (const v of ['{"title": "Trang chủ", "lang": "vi" }', '{"send": "mỗi sáng", '])
+    assert.equal(shown("Đây:\n```json\n" + v), ("Đây:\n```json\n" + v).trimEnd());
 });
 
 test("A room keeps a half answer, a draft never does", async () => {

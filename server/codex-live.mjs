@@ -1,6 +1,7 @@
 import { box, execute, failure, empty, late, shown, painter, RAW, TURN } from "./sandbox.mjs";
 import { clean } from "../agent/log.mjs";
 import { tokens, codexLimits } from "../agent/meter.mjs";
+import { efforts } from "../agent/models.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 
 // Long enough for a room and a few follow-up messages.
@@ -124,15 +125,18 @@ export class CodexSession {
   async start() {
     await this.call("initialize", { clientInfo: { name: "memory_hub", version: "2.0.0" } });
     this.write({ method: "initialized" });
-    const { thread } = await this.call("thread/start", {
+    const { thread, model, reasoningEffort, serviceTier } = await this.call("thread/start", {
       cwd: "/work", sandbox: "read-only", approvalPolicy: "never", ephemeral: true,
       // The Hub calls helpers itself, so each one is visible and counted.
       config: { agents: { enabled: false }, features: { multi_agent: false, multi_agent_v2: false, goals: false } },
     });
     this.thread = thread.id;
+    // Where nobody chose a level, Codex works on medium.
+    this.own = { model, effort: reasoningEffort || "medium", tier: serviceTier ?? null };
   }
   async ask(text, { model, effort, speed } = {}) {
     await this.ready;
+    const { own } = this, fits = !model || efforts("codex", model).includes(own.effort);
     const turn = (this.turn = { said: [], ...Promise.withResolvers() });
     turn.ok = turn.resolve;
     turn.fail = turn.reject;
@@ -147,8 +151,9 @@ export class CodexSession {
     try {
       const started = await this.call("turn/start", {
         threadId: this.thread, input: [{ type: "text", text, text_elements: [] }],
-        ...(model && { model }), ...(effort && { effort }),
-        ...(speed && { serviceTier: speed === "fast" ? "fast" : "default" }),
+        // A choice stays for all later turns. So each one says what it runs on.
+        model: model || own.model, effort: effort || (fits ? own.effort : "medium"),
+        serviceTier: speed ? (speed === "fast" ? "fast" : "default") : own.tier,
       });
       turn.id ||= started?.turn?.id;
       await turn.promise;

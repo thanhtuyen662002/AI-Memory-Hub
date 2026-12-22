@@ -124,6 +124,14 @@ test("Edit plan · a new test lacks what the tests of the project lack", () => {
   // What the plan itself brings is not missing.
   assert.equal(card([t('import test from "node:test";\nimport { b } from "./b.mjs";')], "b.mjs", "c.test.mjs"), undefined);
 });
+test("Edit plan · a plan for thousands of files is refused at once", () => {
+  const paths = Array.from({ length: 20000 }, (_, i) => "src/deep/folder/file-" + i + ".mjs"), at = Date.now();
+  assert.match(problem({ work: [{ member: "@Mây", task: "Sửa hết", paths }] }), /có 20000 tệp, tối đa 20 tệp/);
+  const good = plan({});
+  assert.throws(() => approvedPlan({ ...good, parts: [{ ...good.parts[0], paths }] }, { accounts: [may, lan, mochi], files }), /không hợp lệ/);
+  assert(Date.now() - at < 800, "took " + (Date.now() - at) + " ms");
+});
+
 test("Edit plan · only what the code really imports can be missing", () => {
   const card = (text, path = "a.mjs") => plan({ work: [{ member: "@Mây", task: "x", paths: ["b.mjs"] }] }, {
     files: [{ path, text }, { path: "a.test.mjs", text: 'import test from "node:test";\nimport "./' + path + '?v=1";\n' }],
