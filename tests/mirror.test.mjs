@@ -407,6 +407,9 @@ test("A folder with too many files to look at is not called equal", async (t) =>
   await pc.sync();
   const { state, issue, skippedList } = pc.state();
   assert.deepEqual([state, issue, skippedList.map((f) => f.why), await cloud("note.js")], ["ok", "", ["Dự án đã đủ 3 MB"], "new"]);
+  assert.equal(pc.state().unsent, 1);
+  assert.equal(pc.mirror.report()[0].issue, "Còn 1 tệp chưa đồng bộ được.");
+  assert.equal(pc.mirror.outcome(Object.values(pc.mirror.cfg)).done, false);
 });
 
 test("Sync stops for a changed folder, a locked session and a local run", async (t) => {

@@ -36,6 +36,10 @@ test("one sentence tells the state of this PC, the most urgent one first", () =>
   assert.equal(say(root(place("A", {}, mirror({ last: 0 })))).tone, "busy");
   assert.deepEqual(say(root(place("A"), place("B", {}, mirror({ state: "busy" })))), { text: "Đang đồng bộ…", hint: "B", tone: "busy" });
   assert.equal(say(root(place("A"), place("B", {}, mirror({ state: "wait" })))).text, "Đang có việc trong B");
+  // Not all is well while files have no room on the VPS.
+  const full = place("B", {}, mirror({ unsent: 15 }));
+  assert.deepEqual(say(root(place("A"), full)), { text: "Còn 15 tệp chưa đồng bộ được", hint: "Lý do nằm trong Cài đặt, mục Đồng bộ.", tone: "warn" });
+  assert.deepEqual(placed(full, false, now), { text: "Còn 15 tệp chưa đồng bộ được", tone: "warn" });
   const failed = place("B", {}, mirror({ issue: "Chưa cập nhật được a.js.", state: "error" }));
   assert.deepEqual(say(root(place("A"), failed)), { text: "B chưa đồng bộ được", hint: "Chưa cập nhật được a.js.", tone: "bad" });
   const waiting = [

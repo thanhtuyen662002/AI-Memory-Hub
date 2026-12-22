@@ -94,9 +94,12 @@ export type SyncData = {
     device: string;
     name: string;
     allow: boolean;
+    // In how many projects this PC takes work.
+    allowed?: number;
     auto: string[];
     folder: string;
     member: boolean;
+    companion?: boolean;
     mirror: MirrorState | null;
     // Only in the Windows program of the website: one folder for every project.
     root?: RootState;

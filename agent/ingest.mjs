@@ -252,6 +252,7 @@ export class Inbox {
     const prev = this.settings[id];
     if (mode === "off") {
       if (prev) {
+        if (prev.enabled) prev.off = Date.now();
         prev.enabled = false;
         prev.desktop = false;
         prev.downloads = false;
@@ -266,6 +267,7 @@ export class Inbox {
     if (mode === "resume") {
       if (!prev || prev.project !== project)
         throw Error("Chọn đúng dự án đã cấu hình.");
+      if (!prev.enabled && !webSources.includes(id)) this.pass(id, prev);
       prev.enabled = true;
     } else {
       if (prev?.enabled)
@@ -292,6 +294,15 @@ export class Inbox {
     void this.scan(id).catch(() => {
       this.settings[id].issue = "Không thể lưu tiến độ quét.";
     });
+  }
+  // What was said while it was off stays out, also in a talk that goes on later.
+  pass(id, s) {
+    const since = s.off ?? s.checked ?? 0;
+    for (const f of this.files(id)) {
+      if (f.mtime <= since) continue;
+      const key = getSession(id, f);
+      s.offsets[key] = { ...s.offsets[key], pos: f.size, size: f.size, mtime: f.mtime, ino: f.ino, birth: f.birth, skip: f.size > 0 };
+    }
   }
   async tick() {
     for (const id of sources)

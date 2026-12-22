@@ -540,7 +540,10 @@ async function files({ world, enter }) {
   // The way Excel writes it: with a mark in front and Windows line ends.
   const excel = "\uFEFFMón,Giá\r\nCà phê sữa,29000\r\nTrà đào,35000\r\n", plain = "Món,Giá\nBánh mì,15000";
   await p.locator('.composer input[type="file"]').setInputFiles({ name: "to.txt", mimeType: "text/plain", buffer: Buffer.alloc(70000, 65) });
-  await p.getByText(/Tệp đính kèm tối đa 60 KB/).waitFor();
+  await p.getByText("Tệp đính kèm tối đa 60 KB. Tệp lớn hơn thì tải lên trong Cài đặt → Dự án & tệp.").waitFor();
+  // A project would refuse this one.
+  await p.locator('.composer input[type="file"]').setInputFiles({ name: "to.csv", mimeType: "text/csv", buffer: Buffer.alloc(70000, 65) });
+  await p.getByText("Tệp đính kèm tối đa 60 KB. Hãy chia thành nhiều tệp nhỏ hơn.").waitFor();
   await p.locator('.composer input[type="file"]').setInputFiles({ name: "anh.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13]) });
   await p.getByText(/^Chưa đọc được tệp này\./).waitFor();
   await attach("gia.csv", excel);

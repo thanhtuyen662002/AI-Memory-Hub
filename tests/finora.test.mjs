@@ -20,7 +20,7 @@ function visit(url) {
     async ask(key, op, more, from = origin) {
       const r = await fetch(origin, {
         method: "POST",
-        headers: { "X-Link": key, Origin: from },
+        headers: { ...(key && { "X-Link": key }), Origin: from },
         body: JSON.stringify({ op, ...more }),
       });
       return { status: r.status, ...(await r.json()) };
@@ -44,6 +44,7 @@ test("a PC connects after a failed try, and one wrong refusal does not end it", 
   const folder = join(dir, "Của tôi"),
     full = join(dir, "đầy");
   assert.equal((await page.ask(secret(), "begin", { folder })).status, 403);
+  for (const op of ["begin", "choose", "leave"]) assert.equal((await page.ask(undefined, op, { folder })).status, 403, op + " without a key");
   assert.equal((await page.ask(page.key, "begin", { folder }, "https://example.test")).status, 403);
   assert.equal((await page.ask(page.key, "leave")).status, 403);
   mkdirSync(full);

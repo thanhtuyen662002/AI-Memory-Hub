@@ -252,11 +252,19 @@ test("a run that nobody could take says what to do, and only at the newest reque
   // One of them can answer, or nothing is known yet: the words of the Hub stay.
   for (const all of [undefined, [{ state: "login" }, { state: "ready" }]]) assert.match(says(all), /Mở Cài đặt → Tài khoản AI để đăng nhập\.Đăng nhập lại/);
   assert.doesNotMatch(read(...turn(login, { last: false })), /Đăng nhập lại|Gửi lại/);
+  // Where that button is not offered, the words of the Hub tell what to do.
+  const draft = failed({ error: "login", account: "Mây", draft: "n1", text: "Chưa lưu: Mây cần đăng nhập lại. Bản nháp được giữ lại." });
+  assert.match(read(...turn(draft, {})), /Chưa lưu: Mây cần đăng nhập lại\. Bản nháp được giữ lại\..*Làm tiếp/);
+  const part = failed({ state: "partial", error: "login", account: "Bơ", text: "Còn phần chưa xong. Nhắn tiếp để làm tiếp." });
+  assert.match(read(...turn(part, {})), /Nhắn tiếp để làm tiếp\./);
+  for (const x of [draft, part]) assert.doesNotMatch(read(...turn(x, {})), /Gửi lại/);
 
   const at = Date.now() + 3600000, account = (name, more) => ({ id: name, tag: name, name, state: "blocked", left: 0, ...more });
   const quota = read(...turn(failed({ error: "quota", text: "Mây đã hết hạn mức." }), {
     accounts: [account("Mây", { reset: at + 9e6 }), account("Bơ", { reset: at }), account("Quế", { method: "api", reset: at - 1000 }), account("Mochi", { state: "ready", left: 40, reset: at - 2000 })],
   }));
+  const told = read(...turn(failed({ error: "quota", text: "Các tài khoản AI đều đã hết hạn mức. Sớm nhất dùng lại được lúc 02:21." }), { accounts: [account("Bơ", { reset: at })] }));
+  assert.equal(told.match(/Sớm nhất/g).length, 1);
   assert.match(quota, new RegExp("Sớm nhất là Bơ, dùng lại được lúc " + when(at) + "\\.Xem hạn mức"));
 });
 

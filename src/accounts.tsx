@@ -27,6 +27,7 @@ const code = (email: string) => /^(may|laptop)-(.+)@device\.local$/.exec(email)?
 export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
   const [state, set] = useState<State>(),
     [error, fail] = useState(""),
+    [refused, refuse] = useState(false),
     [moved, leave] = useState(false);
   // Asked every few seconds. The page only hears of a change.
   const change: Change = useCallback(
@@ -49,13 +50,16 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
           history.replaceState(null, "", "#home");
         first = false;
         misses = 0;
+        refuse(false);
         fail("");
         change(next);
       } catch (e) {
         if (!alive) return;
+        const no = (e as { status?: number }).status === 403;
+        refuse(no);
         fail((e as Error).message);
         // One lost answer is normal, so it is asked once more. A refusal is not.
-        if (++misses > 1 || (e as { status?: number }).status === 403)
+        if (++misses > 1 || no)
           set((old) => (old?.companion ? { ...old, locked: true } : old));
         else again = setTimeout(look, 1500);
       }
@@ -117,7 +121,8 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
     };
   }, [state, change]);
 
-  if (!token)
+  // The time of this page is over, and asking again does not help.
+  if (!token || (refused && !state))
     return (
       <Page title="Mở Hub từ máy này">
         <p>

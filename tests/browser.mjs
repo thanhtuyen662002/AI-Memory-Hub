@@ -24,9 +24,9 @@ async function door({ world, visit }) {
   // The key of a Hub that was reset.
   await strange.p.goto("about:blank");
   await strange.p.goto(pc.origin + "/#unlock/" + "a".repeat(64));
-  await strange.p.getByRole("heading", { name: "Chưa mở được Hub" }).waitFor();
-  await strange.p.getByText("Trang này đã cũ.").waitFor();
-  await strange.button("Thử lại").waitFor();
+  // To ask again would never help, so the page says where the Hub is opened.
+  await strange.p.getByRole("heading", { name: "Mở Hub từ máy này" }).waitFor();
+  assert.equal(await strange.button("Thử lại").count(), 0);
   assert.equal(await strange.p.locator(".room").count(), 0);
 
   const t = await visit(pc.url), { p } = t;

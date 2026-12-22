@@ -20,6 +20,8 @@ export type MirrorState = {
   held: number;
   conflicts: Conflict[];
   blocked: string[];
+  // Files that have to go to the VPS and cannot.
+  unsent?: number;
   // Newer Hubs only.
   state?: "ok" | "busy" | "held" | "choose" | "missing" | "wait" | "error";
   heldList?: Held[];
@@ -71,6 +73,9 @@ const matched = (files: number, at: number, now: number) =>
   files ? "Đã khớp " + files + " tệp " + moment(at, now) : "Chưa có tệp nào";
 const total = <T,>(list: T[], count: (x: T) => number) => list.reduce((n, x) => n + count(x), 0);
 
+const kept = (n: number) => "Còn " + n + " tệp chưa đồng bộ được";
+export const unsent = (root: RootState) => total(root.projects, (p) => p.mirror?.unsent || 0);
+
 // One project on this PC.
 export function placed(p: Place, offline = false, now = Date.now()): Say {
   const m = p.mirror;
@@ -85,6 +90,7 @@ export function placed(p: Place, offline = false, now = Date.now()): Say {
   if (m.issue && !offline) return { text: m.issue, tone: "bad" };
   if (!m.last) return { text: "Đang đồng bộ lần đầu…", tone: "busy" };
   if (m.state === "busy" && !offline) return { text: "Đang đồng bộ…", tone: "busy" };
+  if (m.unsent && !offline) return { text: kept(m.unsent), tone: "warn" };
   return { text: matched(m.count, m.last, now), tone: "good" };
 }
 // What only the owner can decide.
@@ -152,6 +158,8 @@ export function overall(root: RootState, offline = false, now = Date.now()): Say
   const waits = on.find((x) => x.say.tone === "info");
   if (waits)
     return { text: "Đang có việc trong " + waits.p.name, hint: "Dự án này đồng bộ tiếp khi việc xong.", tone: "info" };
+  const short = unsent(root);
+  if (short) return { text: kept(short), hint: "Lý do nằm trong Cài đặt, mục Đồng bộ.", tone: "warn" };
   const files = total(on, (x) => x.p.mirror!.count);
   return {
     text: "Mọi thứ đã khớp",

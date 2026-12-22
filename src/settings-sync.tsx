@@ -36,6 +36,7 @@ import {
   placed,
   syncing,
   undecided,
+  unsent,
   type Device,
   type MirrorState,
   type Place,
@@ -129,9 +130,16 @@ function MachineLine({ d, sync }: { d: Device; sync: Sync }) {
   const say = machine(d),
     on = alive(d);
   async function forget() {
+    const lost =
+      "Nếu máy bị mất hoặc đã cho người khác, hãy " +
+      (hosted
+        ? "đăng xuất máy trong mục Bảo mật nữa."
+        : sync.data?.local.companion
+          ? "mở Finora trên web, vào Cài đặt, mục Bảo mật để đăng xuất máy đó."
+          : "khóa máy đó trong mục Tài khoản và thành viên trên máy chính.");
     const yes = await ask({
       title: "Gỡ " + d.name + " khỏi danh sách?",
-      text: "Tệp trên máy đó giữ nguyên. Nếu máy bị mất hoặc đã cho người khác, hãy đăng xuất máy trong mục Bảo mật nữa.",
+      text: "Tệp trên máy đó giữ nguyên. " + lost,
       action: "Gỡ máy",
       danger: true,
     });
@@ -507,7 +515,7 @@ const ofProject = (sync: Sync, name: string) => (action: string, args?: Record<s
 // What stops when the folder of this PC changes or goes.
 const leaves = (root: RootState) => (undecided(root) ? undecided(root) + " tệp chưa đồng bộ xong sẽ ở lại như bây giờ. " : "");
 const working = ({ local, devices }: SyncData) =>
-  local.allow || !!devices.find((d) => d.id === local.device)?.projects.length;
+  local.allow || !!(local.allowed ?? devices.find((d) => d.id === local.device)?.projects.length);
 // This PC in one card: its state, what only the owner can decide, its folder.
 // The first page and the settings show the same one, so a question is answered
 // where it is read.
@@ -546,15 +554,20 @@ export function FolderCard({ sync, data, root, main, children }: {
                 </Button>
               )
             ) : (
-              <Button
-                kind={main === "now" && calm && !offline ? "primary" : "plain"}
-                icon={<RefreshCw />}
-                busy={busy === "now"}
-                disabled={still}
-                onClick={() => void syncNow(sync)}
-              >
-                Đồng bộ ngay
-              </Button>
+              <>
+                {main !== "now" && calm && !offline && !!unsent(root) && (
+                  <Button onClick={() => (location.hash = "#settings/sync")}>Xem lý do</Button>
+                )}
+                <Button
+                  kind={main === "now" && calm && !offline ? "primary" : "plain"}
+                  icon={<RefreshCw />}
+                  busy={busy === "now"}
+                  disabled={still}
+                  onClick={() => void syncNow(sync)}
+                >
+                  Đồng bộ ngay
+                </Button>
+              </>
             )}
           </State>
         </li>

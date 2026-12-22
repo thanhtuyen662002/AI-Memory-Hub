@@ -2,6 +2,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, CircleAlert, FileText, Monitor, Paperclip, SlidersHorizontal, Square, X } from "lucide-react";
 import { AgentName } from "./agent-tags";
+import { pathIssue } from "./file-rules";
 import { fold, textOf, type Account, type View } from "./hub";
 import type { Member } from "./live";
 import { Mark, title } from "./marks";
@@ -9,6 +10,7 @@ import { decoratedTag, nameIcon, scanTags } from "./mentions.mjs";
 import { ModelChoice, describe } from "./models";
 import { PeoplePicker, standing } from "./people";
 import type { Room } from "./room-state";
+import { hosted } from "./transport";
 import { IconButton, Popover, cx } from "./ui";
 
 export type Outgoing = {
@@ -65,7 +67,7 @@ export function readdress(text: string, all: Account[], to: Account) {
   return "@" + written(to) + " " + rest.trimStart();
 }
 
-const places = "tải lên trong Cài đặt → Dự án & tệp.",
+const places = hosted ? "tải lên trong Cài đặt → Dự án & tệp." : "chép vào thư mục của dự án, xem trong Cài đặt → Đồng bộ.",
   onlyOne = "Mỗi tin nhắn chỉ kèm một tệp. Nhiều tệp thì " + places;
 // Excel and older programs write their text in other ways than the web does.
 export function decode(bytes: Uint8Array<ArrayBuffer>) {
@@ -77,7 +79,9 @@ export function decode(bytes: Uint8Array<ArrayBuffer>) {
 async function read(f: File) {
   const part = async (end = f.size) => decode(new Uint8Array(await f.slice(0, end).arrayBuffer()));
   const start = await part(4000).catch(() => undefined);
-  if (start !== undefined && f.size > 60000) throw Error("Tệp đính kèm tối đa 60 KB. Tệp lớn hơn thì " + places);
+  if (start !== undefined && f.size > 60000) 
+    // A project takes no tables and no logs.
+    throw Error("Tệp đính kèm tối đa 60 KB. " + (pathIssue(f.name) ? "Hãy chia thành nhiều tệp nhỏ hơn." : "Tệp lớn hơn thì " + places));
   const text = start === undefined ? start : await part();
   if (text === undefined)
     throw Error(

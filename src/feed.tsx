@@ -492,16 +492,17 @@ function Outcome({ x, last, none, accounts, acts }: Omit<Shared, "notes"> & { x:
         .filter((p) => p.method !== "api" && (p.state === "blocked" || p.left === 0) && p.reset! > Date.now())
         .sort((a, b) => a.reset! - b.reset!)
     : [];
+  const again = last && !!x.ask && !e.draft && !same && e.state !== "partial";
   const refused = e.state === "declined" && x.work.some((w) => w.type === "plan" && w.id === e.ref);
   return (
     <Notice quiet tone={e.state === "failed" ? "bad" : !same && ["partial", "unverified"].includes(e.state || "") ? "warn" : "info"}>
       <p>
-        {login && none
+        {login && again && none
           ? none.text + " rồi bấm Gửi lại."
-          : login && e.account
+          : login && again && e.account
             ? "Tài khoản " + e.account + " cần đăng nhập lại. Đăng nhập rồi bấm Gửi lại."
             : (refused ? "Bạn chọn không làm. " : "") + e.text}
-        {next && " Sớm nhất là " + next.name + ", dùng lại được lúc " + when(next.reset!) + "."}
+        {next && !/dùng lại được lúc/.test(e.text) && " Sớm nhất là " + next.name + ", dùng lại được lúc " + when(next.reset!) + "."}
       </p>
       {!!missing.length && (
         <ul className="missing">
@@ -536,7 +537,7 @@ function Outcome({ x, last, none, accounts, acts }: Omit<Shared, "notes"> & { x:
             {login ? none?.button || "Đăng nhập lại" : "Xem hạn mức"}
           </Button>
         )}
-        {last && x.ask && !e.draft && !same && e.state !== "partial" && (
+        {again && (
           <Button size="s" icon={<RotateCcw />} onClick={() => acts.retry(x.ask!, x.files.find(given))}>
             {refused ? "Lập lại kế hoạch" : "Gửi lại"}
           </Button>

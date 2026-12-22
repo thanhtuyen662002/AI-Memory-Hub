@@ -17,7 +17,7 @@ Trên máy của riêng bạn, chọn **Ghi nhớ đăng nhập trên máy này*
 - **Tự chọn AI:** gõ `@` rồi chọn tên, tối đa 4 AI. AI đầu tiên phụ trách.
 - **Nhắn thêm khi AI đang làm:** cứ viết và gửi, tin đến người phụ trách. Muốn nhắn riêng một AI thì bấm vào tên của AI đó.
 - **Dừng lại:** bấm **Dừng**. Muốn chạy lại thì bấm **Gửi lại**.
-- **Đính kèm:** bấm **Đính kèm tệp văn bản**, mỗi tin một tệp `.txt`, `.md` hoặc `.csv` đến 60 KB. Tệp lớn hơn thì đưa vào [dự án](#dự-án-và-tệp).
+- **Đính kèm:** bấm **Đính kèm tệp văn bản**, mỗi tin một tệp `.txt`, `.md` hoặc `.csv` đến 60 KB. Tệp lớn hơn thì đưa vào [dự án](#dự-án-và-tệp), riêng `.csv` thì chia thành nhiều tệp nhỏ hơn.
 - **Đổi model:** bấm **Model tự động** dưới ô tin nhắn. Để nguyên thì người phụ trách tự chọn model hợp với từng việc.
 - **Tìm lại:** gõ vào **Tìm cuộc trò chuyện**. Chưa thấy thì bấm **Tìm trong mọi dự án**.
 - **Đổi tên hoặc xóa:** bấm **Tùy chọn cuộc trò chuyện** ở đầu trang. Xóa thì cuộc đó mất trên mọi máy, còn điều đã ghi nhớ vẫn giữ.

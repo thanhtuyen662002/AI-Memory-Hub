@@ -371,7 +371,7 @@ const page = createServer(async (req, res) => {
     const a = JSON.parse(raw),
       link = req.headers["x-link"];
     // Back from the web, the page only knows the key of its own request.
-    if (link !== token && link !== asked?.state) return reply(403);
+    if (link !== token && !(asked && link === asked.state)) return reply(403);
     if (a.op === "choose") return reply(200, { folder: await choosePath("sync") });
     if (a.op === "leave" && ended) {
       stayClosed();

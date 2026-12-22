@@ -74,13 +74,22 @@ test("local consent, split bytes, restart, redaction, pause and dedup with hook"
   appendFileSync(path, row("new", 3) + "\n");
   await copy.tick();
   assert.equal(log.all.length, 3);
+  // What was said while it was off stays out. What comes after is taken.
+  const other = path.replace(/[^\\/]+$/, "rollout-2026-01-01-" + "b".repeat(8) + "-1111-4111-8111-" + "b".repeat(12) + ".jsonl");
+  writeFileSync(other, row("private", 5) + "\n");
   await copy.configure("codex", "A", "P", "resume");
   await idle(copy);
-  assert.equal(log.all.length, 4);
+  assert.equal(log.all.length, 3);
+  appendFileSync(path, row("after", 6) + "\n");
+  appendFileSync(other, row("later", 7) + "\n");
+  await copy.tick();
+  assert.equal(log.all.length, 5);
+  assert.doesNotMatch(JSON.stringify(log.all), /private/);
   await copy.configure("codex", "A", "P", "off");
   await copy.configure("codex", "A", "P", "all");
   await idle(copy);
-  assert.equal(log.all.length, 4);
+  // Asked for everything, it takes everything.
+  assert.equal(log.all.length, 7);
   assert(
     !readFileSync(join(dir, "source-settings.json"), "utf8").includes(
       "Xin chào",

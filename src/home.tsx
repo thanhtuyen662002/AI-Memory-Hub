@@ -85,7 +85,8 @@ function Talks({ pc, go }: { pc: Pc; go: (hash: string) => void }) {
   const { data, busy, act, ask } = pc;
   const all = data?.sources.filter((s) => programs.includes(s.id)) || [],
     on = all.filter((s) => s.enabled);
-  const places = [...new Set(on.map((s) => s.project))];
+  // One that is turned on again goes on where it was.
+  const places = [...new Set((on.length ? on : all).map((s) => s.project || "Cá nhân"))];
   const turn = (next: boolean) =>
     void act(
       "talks",
@@ -106,8 +107,8 @@ function Talks({ pc, go }: { pc: Pc; go: (hash: string) => void }) {
         label="Lưu hội thoại trên máy này"
         hint={
           on.length
-            ? "Đang lưu " + joined(on.map((s) => title[s.id])) + " vào " + joined(places as string[]) + "."
-            : "Chép tin mới của " + joined(programs.map((id) => title[id])) + " vào dự án Cá nhân, để mọi AI dùng lại được."
+            ? "Đang lưu " + joined(on.map((s) => title[s.id])) + " vào " + joined(places) + "."
+            : "Chép tin mới của " + joined(programs.map((id) => title[id])) + " vào dự án " + joined(places) + ", để mọi AI dùng lại được."
         }
       />
       {on.length > 0 && (
@@ -124,7 +125,8 @@ function Work({ sync, pc, go }: { sync: Sync; pc: Pc; go: (hash: string) => void
     { local, devices } = data!,
     root = local.root!;
   const here = root.projects.filter((p) => p.folder),
-    count = devices.find((d) => d.id === local.device)?.projects.length || 0,
+    // This PC knows it without the network.
+    count = local.allowed ?? devices.find((d) => d.id === local.device)?.projects.length ?? 0,
     // The open project may be new and not allowed yet while others are.
     on = (!!local.folder && local.allow) || count > 0,
     // Without a project folder there is nothing an AI could read.

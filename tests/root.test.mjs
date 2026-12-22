@@ -319,6 +319,21 @@ test("only an empty or known folder is accepted, and own folders stay untouched"
   assert.ok(pc.state("Riêng").inside && pc.state("Riêng").mirror);
   assert.equal(readFileSync(join(own, "code.js"), "utf8"), "own\n");
   assert.equal(pc.get("Riêng/code.js"), null);
+  // A folder of its own that synced before and is gone keeps nobody from starting anew.
+  const lost = join(dir, "lost");
+  mkdirSync(lost); writeFileSync(join(lost, "b.md"), "b\n");
+  await pc.hub.dispatch({ op: "project", project: "Cũ" });
+  await pc.hub.dispatch({ op: "bind", project: "Cũ", folder: lost });
+  const { mirror } = pc.hub.connector;
+  mirror.cfg[mirror.id("Cũ")] = { project: "Cũ", folder: lost, files: {}, fresh: true, skip: [], auto: false };
+  await mirror.now("Cũ");
+  await pc.go();
+  renameSync(lost, lost + "-off");
+  await mirror.pass("Cũ");
+  assert.equal(pc.state("Cũ").mirror.state, "missing");
+  await pc.act("rootJoin", {}, "Cũ");
+  await pc.go(2);
+  assert.equal(pc.get("Cũ/b.md"), "b\n");
   pc.put("Riêng/keep.md", "giữ\n"); writeFileSync(pc.file("loose.txt"), "x");
   await pc.go();
   assert.equal(pc.hub.connector.root.loose, 1);

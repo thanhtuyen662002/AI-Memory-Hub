@@ -96,6 +96,7 @@ export class Connector {
       name: this.cfg.name,
       target: this.target(p),
       allow: !!this.cfg.permissions[id],
+      allowed: this.allowed().length,
       auto: this.cfg.auto[id]?.paths || [],
       folder: this.binding(p),
       member: !!this.hub.member,
@@ -103,6 +104,10 @@ export class Connector {
       mirror: this.mirror.describe(p),
       root: this.root?.describe(),
     };
+  }
+  // The projects in which this PC takes work from the web.
+  allowed() {
+    return Object.keys(this.cfg.permissions).filter((k) => this.cfg.permissions[k] && this.hub.bindings[k]?.folder);
   }
   revoke(p) {
     const key = projectId(p);
@@ -155,9 +160,7 @@ export class Connector {
       (!this.hub.online && !force)
     )
       return;
-    const projects = Object.keys(this.cfg.permissions).filter(
-      (k) => this.cfg.permissions[k] && this.hub.bindings[k]?.folder,
-    );
+    const projects = this.allowed();
     const bindings = { ...this.hub.bindings };
     // A device that only syncs files still shows its status to the others.
     const quiet = !projects.length && !this.mirror.report().length;

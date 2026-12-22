@@ -220,6 +220,7 @@ export class Mirror {
       }),
       conflicts,
       blocked: blocked.map((f) => f.path),
+      unsent: live.unsent || 0,
       sent: c.sent || 0,
       received: c.received || 0,
     };
@@ -608,7 +609,7 @@ export class Mirror {
       ...this.describe(c.project),
     }));
     const files = all.reduce((n, m) => n + m.conflicts.length + m.held, 0),
-      kept = all.reduce((n, m) => n + m.blocked.length, 0),
+      kept = all.reduce((n, m) => n + m.unsent, 0),
       bad = all.find((m) => ["missing", "error"].includes(m.state)),
       wait = all.find((m) => m.state === "wait"),
       late = all.some((m) => m.later || m.state === "busy");
@@ -729,6 +730,9 @@ export class Mirror {
         "Thư mục có quá nhiều tệp nên Hub chưa xem hết. Chuyển bớt tệp không cần đồng bộ, như ảnh, ra ngoài thư mục này.";
       stop = { ...stop, issue, short: issue };
     }
+    // No room is a reason the owner can do something about. A picture or a key stays here on purpose.
+    const unsent = blocked.length + left.filter((f) => f.why.startsWith("Dự án đã đủ")).length;
+    if (unsent && !stop.issue) stop = { ...stop, short: "Còn " + unsent + " tệp chưa đồng bộ được." };
     if (!stop.issue && !stop.wait && !held.length) c.last = Date.now();
     this.note(
       k,
@@ -739,6 +743,7 @@ export class Mirror {
         conflicts: p.conflicts,
         blocked,
         left: left.slice(0, 100),
+        unsent,
         skipped: Math.max(left.length, found.skipped - blocked.length),
         ...stop,
       },

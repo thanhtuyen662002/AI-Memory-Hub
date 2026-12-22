@@ -414,7 +414,8 @@ export class Root {
           this.fill(project, folder);
           break;
         }
-        if (this.mirror.enabled(project)) {
+        // Nothing in a folder that is gone could be lost by leaving it.
+        if (this.mirror.enabled(project) && existsSync(folder)) {
           await this.mirror.pass(project);
           const m = this.mirror.describe(project);
           guard(

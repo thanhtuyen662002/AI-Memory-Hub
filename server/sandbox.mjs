@@ -71,7 +71,7 @@ export function box({
 }) {
   const test = id === "test";
   const file = test ? node : join(bin, id, current(bin, id), names[id]);
-  guard(existsSync(file), "Máy chủ chưa cài chương trình của AI này. Cài trên web, trong Cài đặt → Máy chủ.");
+  guard(existsSync(file), "VPS chưa cài chương trình của AI này. Quản trị viên cài trên web, trong Cài đặt → Máy chủ.");
   const ephemeral = verifying || accessToken !== undefined;
   guard(!ephemeral || (id === "codex" && !key));
   if (!ephemeral) mkdirSync(home, { recursive: true, mode: 0o700 });
