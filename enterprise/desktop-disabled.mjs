@@ -12,6 +12,7 @@ export {
   unavailable as drain,
   unavailable as run,
   unavailable as revision,
+  unavailable as installed,
   unavailable as choosePath,
 };
 export const webSources = [];

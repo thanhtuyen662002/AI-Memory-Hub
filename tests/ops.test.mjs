@@ -20,6 +20,15 @@ test("The personal server gets every file that server/ needs", () => {
   assert.deepEqual([...needed].filter((path) => !packed.some((p) => path === p || path.startsWith(p + "/"))), []);
 });
 
+test("The website has a stand-in for everything it leaves out of the Hub", async () => {
+  const out = readFileSync("enterprise/build.mjs", "utf8").match(/filter: \/\^\\\.\\\/\(([\w|]+)\)/)[1].split("|"), there = await import("../enterprise/desktop-disabled.mjs");
+  const asked = ["hub", "hybrid"].flatMap((name) =>
+    [...readFileSync("agent/" + name + ".mjs", "utf8").matchAll(/^import \{([^}]+)\} from "\.\/(\w+)\.mjs"/gm)]
+      .filter((m) => out.includes(m[2]))
+      .flatMap((m) => m[1].split(",").map((w) => w.trim().split(" as ")[0]).filter(Boolean)));
+  assert(asked.includes("run") && asked.includes("replaceFile"));
+  assert.deepEqual(asked.filter((name) => !(name in there)), []);
+});
 test("The first set-up knows the website by the title it has", () => {
   const [, title] = readFileSync("ops/web/open-admin.mjs", "utf8").match(/ title = "([^"]+)"/);
   assert(readFileSync("enterprise/index.html", "utf8").includes("<title>" + title + "</title>"));
