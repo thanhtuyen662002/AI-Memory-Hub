@@ -182,6 +182,9 @@ async function start(s) {
     if (hub.canReceive()) hub.connector.pulse(true).catch(() => {});
   }, 6000);
   setInterval(() => {
+    if (hub.canReceive()) void hub.connector.mirror.tick();
+  }, 10000);
+  setInterval(() => {
     if (hub.canReceive()) hub.inbox.tick().catch(() => {});
   }, 20000);
   setInterval(() => {

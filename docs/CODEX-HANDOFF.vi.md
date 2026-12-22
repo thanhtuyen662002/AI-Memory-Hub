@@ -41,7 +41,16 @@ Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và
 - Sau đăng nhập mở Phòng làm việc của Hub 2.0. Tài khoản có lời mời, mật khẩu tối thiểu 10 ký tự, xác minh hai bước, thu hồi phiên, ghi chú cá nhân và chia sẻ bản sao có chủ đích. Quản trị thành viên cần xác minh hai bước.
 - Mỗi người có các hồ sơ AI riêng. Có thể dùng nhiều tài khoản cùng hãng trong một chat. Đổi tên ở Trung tâm Hybrid → Tài khoản AI. Trong Dự án → AI cho bản VPS, hồ sơ sẵn sàng mặc định được bật và có thể tắt riêng. Chọn theo `@` để khóa đúng hồ sơ. Tên có biểu tượng được giữ và tô nổi bật. Vòng hạn mức theo dữ liệu nhà cung cấp hỗ trợ rê chuột và chạm.
 - Cấu hình model, mức suy luận và Fast tùy tài khoản, dự án và nhà cung cấp. Phân biệt cấu hình yêu cầu với model thực tế được báo về. Gần đây → … cho phép đổi tên, xóa chat. Khi bị gián đoạn, kiểm tra Hoạt động VPS trước khi đối soát. Không chạy lại bước ghi chỉ vì mất phản hồi.
-- Trình duyệt tự cập nhật hội thoại và ghi chú. Tệp dự án VPS cần so sánh và xác nhận trong Trung tâm Hybrid → Đồng bộ tệp. Chưa có cơ chế web tự ghi đè thư mục vật lý trên PC và laptop. Bản sao chia sẻ cũng không tự cập nhật theo bản gốc.
+- Trình duyệt tự cập nhật hội thoại và ghi chú. Trên trình duyệt, tệp dự án VPS cần so sánh và xác nhận trong Trung tâm Hybrid → Đồng bộ tệp. Hub Windows có thêm đồng bộ thư mục hai chiều do người dùng bật theo từng dự án và từng máy, xem mục bên dưới. Bản sao chia sẻ cũng không tự cập nhật theo bản gốc.
+
+## Đồng bộ thư mục hai chiều (22/12/2026, chưa triển khai lên VPS)
+
+- Mã ở `agent/mirror.mjs`, giao diện ở `src/mirror.tsx`. Trạng thái lưu trong `mirror.json` của hồ sơ Windows. Mỗi tệp giữ mã băm của lần gần nhất hai bên giống nhau. Chỉ chép khi đúng một bên đổi.
+- Hai bên cùng đổi, tệp bị xóa, lần đầu khác nội dung hoặc hơn 25 tệp đã đồng bộ cùng đổi thì chờ người dùng. Không tự lan truyền việc xóa và không xóa tệp trên đĩa. Luôn lưu bản mã hóa trước khi ghi. Bản tự lưu chỉ bị dọn khi vừa nằm ngoài 200 bản mới nhất vừa quá 30 ngày.
+- Hub Windows quét mỗi 10 giây khi đã mở khóa và không có lượt chạy trên máy. Lượt VPS đồng bộ trước và từ chối chạy nếu còn tệp chờ chọn.
+- Web hiển thị số tệp và số tệp cần chọn của từng máy. Phần này cần triển khai `server/bridge.mjs` mới có dữ liệu. Máy chủ cũ bỏ qua trường mới, đồng bộ tệp vẫn chạy.
+- Quyền chạy của một cuộc trò chuyện được xếp theo số thứ tự trên máy chủ thay cho đồng hồ từng máy. Trước đó, một máy chạy nhanh 5 phút có thể làm hội thoại bị khóa mà không đối soát được.
+- Mất mạng tới 90 giây khi VPS đang chạy không còn làm hỏng lượt. Hub không gửi lại lệnh bắt đầu. Nếu bấm Dừng ngay sau khi VPS đã lưu, Hub báo đúng là đã lưu.
 
 ## Làm việc nhóm đã triển khai
 
@@ -89,12 +98,15 @@ npm.cmd run test:web
 - Phân biệt bài thử giao diện mô phỏng với lượt chạy thật. Lượt thật dùng dịch vụ xử lý nội bộ và phiên Hub QA tách riêng, chưa phải một lượt bấm xuyên suốt bằng tài khoản sản xuất trên trình duyệt của người dùng. Chưa xác minh hai máy vật lý cùng lúc.
 - Phiên bản web đã xác minh tại thời điểm chuyển máy là `/opt/finora-web/releases/20261222015527`. Ba dịch vụ `finora-web`, `finora-engine`, `finora-https` hoạt động. `app.js` và `app.css` qua HTTPS trả 200 và khớp bản dựng. Không suy đoán phiên bản này vẫn là mới nhất khi tiếp tục.
 
+- Khi gọi Gemini phản biện trên PC, model mặc định của `agy` nhiều lần dừng im lặng sau khi đọc tệp dù còn hạn mức. Cách đã chạy được: thêm `--no-server --disable-slash-commands --model gemini-4-hydrogen-medium` và đưa mã nguồn vào thẳng yêu cầu. Mã thoát 0 không có nghĩa là đã có câu trả lời.
+- Kiểm tra trên PC ngày 22/12/2026 được ghi ở đầu `docs/NGHIEM-THU.vi.md`.
+
 ## Ưu tiên tiếp theo trên PC
 
 1. Kiểm tra bản pull sạch. Xác minh đăng nhập web bình thường khi được cấp phiên. Thử từ PC sang laptop và ngược lại bằng dự án mẫu. Theo dõi tạo chat, đổi tên, đóng mở lại, phản hồi, xung đột phiên bản và tránh gửi lặp khi kết nối lại. Nếu thiếu máy thứ hai, dùng hai phiên trình duyệt và nêu giới hạn.
 2. Xác minh quyền theo dự án, đổi tên hoặc tắt một tài khoản khi chờ duyệt, duyệt trễ, dừng, lỗi CLI, tệp thay đổi sau duyệt và mất mạng sát thời điểm lưu. Quan sát chi phí và độ trễ từng bước. Không tự gửi lại yêu cầu chưa rõ kết quả, không cho phép bỏ qua phản biện. Khi cần dùng tài khoản thật, xác nhận phạm vi, dự án mẫu và chi phí trước.
 3. Kiểm tra giao nhận việc với máy Windows đã ghép. Thử thu hồi quyền thư mục, hai máy sửa trùng, tắt một máy rồi kết nối lại. Kiểm tra cả điều hướng trực tiếp `#hybrid`, tải lại khi đã khóa và mở từ nút. Phiên PC cũ từng ghi nhận một lần hết thời gian chờ, cần tái hiện trước khi kết luận.
-4. Tiếp tục hoàn thiện đồng bộ tệp hai chiều có sự đồng ý, xử lý xung đột và sao lưu trước khi mở rộng quyền. Không nhầm đồng bộ hội thoại với quyền sửa thư mục PC. Nếu cần ngôn ngữ hoặc bộ kiểm thử khác Node.js, thiết kế danh sách lệnh được phép và giao diện duyệt trước.
+4. Thử đồng bộ thư mục hai chiều trên PC và laptop thật bằng dự án mẫu, rồi mới dùng cho dự án chính. Cân nhắc nhận biết đổi nhánh Git và đồng bộ tiếp sau khi phiên ghép 12 giờ hết hạn. Không nhầm đồng bộ hội thoại với quyền sửa thư mục PC. Nếu cần ngôn ngữ hoặc bộ kiểm thử khác Node.js, thiết kế danh sách lệnh được phép và giao diện duyệt trước.
 
 ## Vận hành và giới hạn
 

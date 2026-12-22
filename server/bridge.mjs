@@ -39,6 +39,16 @@ export class Bridge {
         name: str(a.name, 48),
         at: now,
         projects: a.projects,
+        mirror: (Array.isArray(a.mirror) ? a.mirror : [])
+          .filter(
+            (m) =>
+              uuid(m?.project) &&
+              [m.files, m.waiting, m.at].every(
+                (n) => Number.isSafeInteger(n) && n >= 0,
+              ),
+          )
+          .slice(0, 50)
+          .map(({ project, files, waiting, at }) => ({ project, files, waiting, at })),
       });
       const item = [...requests.values()].find((r) => r.to === me && !r.result);
       return {

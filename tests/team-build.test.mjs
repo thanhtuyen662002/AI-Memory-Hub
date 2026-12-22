@@ -203,8 +203,20 @@ for (const mode of [
 ])
   test("Staged team job · " + mode, (t) => scenario(t, mode));
 
-for (const mode of ["cancel", "revision", "profile", "lease", "approved"])
-  test("Team consent · " + mode, async () => {
+for (const mode of [
+  "cancel",
+  "revision",
+  "profile",
+  "renamed",
+  "model",
+  "signedOut",
+  "offline",
+  "late",
+  "lease",
+  "approved",
+])
+  test("Team consent · " + mode, async (t) => {
+    if (mode === "late") t.mock.timers.enable({ apis: ["setTimeout"] });
     const r = { controller: new AbortController() };
     const server = {
       teamBuildVersion: 1,
@@ -221,12 +233,16 @@ for (const mode of ["cancel", "revision", "profile", "lease", "approved"])
     const hub = {
       ping() {},
       async sync() {},
-      connector: { rpc: async () => fresh },
+      connector: {
+        rpc: async () => {
+          if (mode === "offline") throw new TypeError("fetch failed");
+          return fresh;
+        },
+      },
       log: {
         deleted: new Set(),
-        rows: () => [
-          { kind: "claim", id: mode === "lease" ? "other" : "ticket" },
-        ],
+        rows: () => [],
+        lease: () => ({ kind: "claim", id: mode === "lease" ? "other" : "ticket" }),
       },
     };
     const job = teamWork({
@@ -253,8 +269,15 @@ for (const mode of ["cancel", "revision", "profile", "lease", "approved"])
     assert.deepEqual(r.approval.paths, plan.paths);
     if (mode === "revision") fresh.revision = "changed";
     if (mode === "profile") fresh.profiles[1].enabled = false;
+    if (mode === "renamed") fresh.profiles[1].name = "Tên mới";
+    if (mode === "model") fresh.profiles[1].model = "khác";
+    if (mode === "signedOut") fresh.profiles[0].state = "error";
     if (mode === "cancel") r.controller.abort();
-    else r.confirm(true);
+    else if (mode === "late") {
+      // A click after five minutes finds nothing left to approve.
+      t.mock.timers.tick(300000);
+      assert.equal(r.confirm, undefined);
+    } else r.confirm(true);
     if (mode === "approved") {
       await job;
       assert.deepEqual(

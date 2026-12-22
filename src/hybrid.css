@@ -140,6 +140,7 @@
   color: #147e69;
 }
 .hyMain > [role] {
+  flex-shrink: 0;
   border-radius: 9px;
   font-size: 13px;
   background: #e7f7ef;
@@ -450,6 +451,60 @@
 }
 .hyFiles > div:last-child {
   border: none;
+}
+.mirror details p {
+  margin-top: 8px;
+}
+.mirror summary {
+  cursor: pointer;
+  font-size: 13px;
+  min-height: 30px;
+}
+.mirror summary svg {
+  vertical-align: middle;
+}
+.hyRoot .mirrorPaths {
+  max-height: 120px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.hyRoot .mirrorIssue {
+  color: #8a4b08;
+}
+.mirrorHold {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fff7e6;
+}
+.mirrorList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(520px, 62dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.mirrorList li {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid #e5e6ef;
+}
+.mirrorList .hyLine > span {
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mirrorList b {
+  font-weight: 590;
+  font-size: 13px;
+}
+.mirrorList mark {
+  background: #ffe7a6;
+  color: inherit;
 }
 .hyFiles .hyFile {
   display: block;

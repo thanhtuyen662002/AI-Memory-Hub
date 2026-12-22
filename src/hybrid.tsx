@@ -31,6 +31,12 @@ import { request as account } from "./accounts";
 import { hosted, remote } from "./transport";
 import { BrowserLogin, downloadWindows } from "./browser-login";
 import { TokenFields, tokenPage } from "./codex-token";
+import {
+  MirrorPanel,
+  deviceSync,
+  type DeviceMirror,
+  type MirrorState,
+} from "./mirror";
 type Api = (action: string, args?: Record<string, unknown>) => Promise<any>;
 type Profile = {
   tag?: string;
@@ -49,7 +55,13 @@ type Profile = {
   changed?: number;
   limits?: { name: string; remaining: number; reset: number }[];
 };
-type Dev = { id: string; name: string; at: number; projects: string[] };
+type Dev = {
+  id: string;
+  name: string;
+  at: number;
+  projects: string[];
+  mirror?: DeviceMirror[];
+};
 type Job = {
   id: string;
   agent: string;
@@ -80,6 +92,7 @@ export type Snapshot = {
     companion?: boolean;
     auto: string[];
     allow: boolean;
+    mirror?: MirrorState | null;
   };
 };
 type Note = { id: string; status: string; text: string };
@@ -804,6 +817,9 @@ function Devices({
                 : v.projects.includes(d.id)
                   ? "Nhận việc từ dự án này"
                   : "Chưa cấp dự án này"}
+              {deviceSync(v.mirror, d.id) && (
+                <> · {deviceSync(v.mirror, d.id)}</>
+              )}
             </small>
           </div>
         ))}
@@ -897,7 +913,7 @@ function Devices({
     </>
   );
 }
-type Row = { path: string; status: string; bytes: number };
+type Row = { path: string; status: string; bytes: number; shared?: boolean };
 type TextFile = { path: string; text: string };
 function WebDevices({ data }: Shared) {
   const [code, set] = useState(""),
@@ -986,6 +1002,9 @@ function WebDevices({ data }: Shared) {
             <b>{d.name}</b> ·{" "}
             {Date.now() - d.at < 35000 ? "Đang kết nối" : "Ngoại tuyến"} ·{" "}
             {d.projects.length} dự án
+            {deviceSync(d.mirror, data.local.id) && (
+              <small>{deviceSync(d.mirror, data.local.id)}</small>
+            )}
           </div>
         ))}
     </>
@@ -1004,11 +1023,13 @@ function Files({
   busy,
   run,
   open,
-}: Shared & { open: (k: string) => void }) {
+  nav,
+}: Shared & { open: (k: string) => void; nav: (id: string) => void }) {
   const [view, set] = useState<Diff>(),
     [selected, pick] = useState<string[]>([]),
     [filter, query] = useState(""),
     [auto, toggle] = useState(false),
+    [fresh, include] = useState(false),
     [confirm, ask] = useState(""),
     [preview, show] = useState<{
       path: string;
@@ -1051,6 +1072,15 @@ function Files({
     ask("");
     show(undefined);
     toggle(false);
+    return v;
+  }
+  // Start from the files already shared, or from everything on first use.
+  async function setup() {
+    const v = await compare();
+    const on = !!d.mirror;
+    pick(v.rows.filter((f) => !on || f.shared).map((f) => f.path));
+    include(!!d.mirror?.fresh);
+    ask("mirrorOn");
   }
   async function selectFiles(files: File[]) {
     if (!files.length) return;
@@ -1105,7 +1135,11 @@ function Files({
       f.path.toLowerCase().includes(filter.toLowerCase()),
     ) || [];
   const subset = view?.rows.filter((f) => selected.includes(f.path)) || [];
+  const differ = subset.filter((f) => f.status === "diff").length;
   const operations = [
+    ...(hosted
+      ? []
+      : ([["mirrorOn", "Đồng bộ hai chiều", FolderSync]] as const)),
     ["pushFiles", "Đẩy lên VPS", ArrowUpFromLine],
     ["pullFiles", hosted ? "Tải về máy" : "Áp dụng về máy", ArrowDownToLine],
     ["removeFiles", "Gỡ khỏi VPS", Trash2],
@@ -1160,11 +1194,68 @@ function Files({
           </button>
         )
       )}
-      <p>
-        Chỉ chọn mã nguồn và văn bản được phép gửi cho AI. Tệp ẩn, liên kết và
-        một số mẫu khóa bị loại. Tối đa 400 KB mỗi tệp và 3 MB tổng cộng. Kiểm
-        tra bí mật trước khi gửi.
-      </p>
+      {(hosted || view || !d.mirror) && (
+        <p>
+          Chỉ chọn mã nguồn và văn bản được phép gửi cho AI. Tệp ẩn, liên kết và
+          một số mẫu khóa bị loại. Tối đa 400 KB mỗi tệp và 3 MB tổng cộng. Kiểm
+          tra bí mật trước khi gửi.
+        </p>
+      )}
+      {!hosted && d.mirror && (
+        <MirrorPanel
+          mirror={d.mirror}
+          busy={busy}
+          offline={data.offline}
+          api={api}
+          run={run}
+          edit={() => void run(setup)}
+        />
+      )}
+      {!hosted && d.folder && !d.mirror && !view && (
+        <section className="hyBox mirror" aria-label="Đồng bộ hai chiều">
+          <h4>
+            <FolderSync />
+            Đồng bộ hai chiều
+          </h4>
+          <p>
+            Giữ thư mục này khớp với VPS và các máy khác. Hub không ghi đè khi
+            hai bên cùng sửa và không xóa tệp trên máy.
+          </p>
+          <button
+            className="btn primary"
+            disabled={busy || data.offline}
+            onClick={() => run(setup)}
+          >
+            Thiết lập đồng bộ
+          </button>
+        </section>
+      )}
+      {hosted && (
+        <section className="hyBox mirror" aria-label="Đồng bộ hai chiều">
+          <h4>
+            <FolderSync />
+            Đồng bộ với máy Windows
+          </h4>
+          {data.devices
+            .filter((x) => deviceSync(x.mirror, d.id))
+            .map((x) => (
+              <p key={x.id}>
+                <b>{x.name}</b> · {deviceSync(x.mirror, d.id)}
+                {Date.now() - x.at < 35000 ? "" : " · Ngoại tuyến"}
+              </p>
+            ))}
+          {!data.devices.some((x) => deviceSync(x.mirror, d.id)) && (
+            <p>
+              Trình duyệt không tự đọc được thư mục trên máy. Mở Hub Windows
+              trên máy đó, vào Đồng bộ tệp rồi chọn Thiết lập đồng bộ.
+            </p>
+          )}
+          <button className="btn" onClick={() => nav("devices")}>
+            <Monitor />
+            Mở Thiết bị
+          </button>
+        </section>
+      )}
       {d.auto.length > 0 && (
         <div className="hyBox">
           <b>Tự đẩy {d.auto.length} tệp trước mỗi lượt VPS</b>
@@ -1280,9 +1371,10 @@ function Files({
                 disabled={
                   busy ||
                   !selected.length ||
+                  (key === "mirrorOn" && !d.folder) ||
                   (key === "pushFiles" &&
                     subset.some((f) => f.status === "cloud")) ||
-                  (key !== "pushFiles" &&
+                  (["pullFiles", "removeFiles"].includes(key) &&
                     subset.some((f) => f.status === "local")) ||
                   (key === "pullFiles" &&
                     (hosted ? selected.length !== 1 : !d.folder))
@@ -1300,14 +1392,24 @@ function Files({
                 {operations.find((o) => o[0] === confirm)?.[1]} ·{" "}
                 {selected.length} tệp
               </b>
-              <p>{selected.join(" · ")}</p>
-              {!hosted && confirm === "pushFiles" && (
+              <p className="mirrorPaths">{selected.join(" · ")}</p>
+              {confirm === "mirrorOn" && (
+                <Switch value={fresh} change={include}>
+                  Gồm cả tệp mới tạo sau này trên máy hoặc VPS
+                </Switch>
+              )}
+              {!hosted && confirm === "pushFiles" && !d.mirror && (
                 <Switch value={auto} change={toggle}>
                   Tự đẩy đúng các tệp này trước mỗi lượt chạy trên VPS
                 </Switch>
               )}
               <p>
-                {confirm === "removeFiles"
+                {confirm === "mirrorOn"
+                  ? "Khi chỉ một bên đổi, Hub tự chép sang bên kia và lưu bản cũ trên máy này. Khi hai bên cùng đổi hoặc có tệp bị xóa, Hub chờ bạn chọn. Nội dung trên VPS có thể được gửi đến các AI đã chọn." +
+                    (differ
+                      ? " " + differ + " tệp đang khác nhau sẽ chờ bạn chọn bản."
+                      : "")
+                  : confirm === "removeFiles"
                   ? "Xóa bản VPS đã chọn. Tệp trên máy giữ nguyên."
                   : confirm === "pullFiles"
                     ? hosted
@@ -1327,9 +1429,11 @@ function Files({
                         ticket: view.ticket,
                         confirm: true,
                         auto,
+                        fresh,
                       });
-                      await compare();
-                    }, "Đã cập nhật các tệp đã chọn.")
+                      if (confirm === "mirrorOn") set(undefined);
+                      else await compare();
+                    }, confirm === "mirrorOn" ? "Đã bật đồng bộ hai chiều." : "Đã cập nhật các tệp đã chọn.")
                   }
                 >
                   Xác nhận
@@ -1515,6 +1619,7 @@ export function Hybrid({
       data.cli.some((x) => x.message === "Đang cài…") ||
       tab === "history" ||
       tab === "devices" ||
+      (tab === "files" && !!data.local.mirror) ||
       data.offline ||
       data.noPeers;
     if (!poll) return;
@@ -1531,7 +1636,9 @@ export function Hybrid({
           pending = false;
         }
       },
-      data.offline || data.noPeers || tab === "devices" ? 8000 : 2400,
+      data.offline || data.noPeers || ["devices", "files"].includes(tab)
+        ? 8000
+        : 2400,
     );
     return () => clearInterval(t);
   }, [tab, data, busy]);
@@ -1626,7 +1733,7 @@ export function Hybrid({
             ) : (
               <Devices {...shared} open={open} />
             ))}
-          {shared && tab === "files" && <Files {...shared} open={open} />}
+          {shared && tab === "files" && <Files {...shared} open={open} nav={nav} />}
           {shared && !data?.offline && tab === "team" && (
             <Team {...shared} notes={notes} />
           )}

@@ -12,6 +12,18 @@ Mở **AI Memory Hub** từ Desktop. Bấm tên máy trên thanh chat hoặc và
 4. Trong **Dự án → AI cho bản VPS**, chọn hồ sơ cho từng AI. Mỗi người có thể lưu tối đa 30 hồ sơ, kể cả nhiều hồ sơ cùng hãng. Bạn đổi hồ sơ cùng hãng bằng tay. **Dự phòng khi hết hạn mức** mặc định dừng. Nếu bạn chọn API của nhà cung cấp khác, khi có tín hiệu hết hạn mức, Hub có thể chuyển cả yêu cầu và ngữ cảnh sang API đó cho bước chỉ đọc. Hub không tự chạy lại bước ghi tệp. Thẻ **Hạn mức** phụ thuộc dữ liệu nhà cung cấp trả về.
 5. Gửi yêu cầu trong chat. Khi Oracle đã nhận cả quy trình, máy Windows có thể tắt. Mở lại **Hoạt động VPS → Xem kết quả** nếu phiên chat bị ngắt. Kiểm tra kết quả và tệp trước khi gửi lại. Việc còn chờ bạn xác nhận trên Windows vẫn cần máy đó mở.
 
+### Đồng bộ thư mục hai chiều
+
+Dùng khi muốn thư mục dự án trên PC, laptop và bản trên VPS luôn khớp nhau.
+
+1. Gắn thư mục cho dự án, mở **Đồng bộ tệp → Thiết lập đồng bộ**. Hub chọn sẵn các tệp phù hợp. Bỏ chọn tệp không muốn gửi. Bật **Gồm cả tệp mới tạo sau này** nếu cần, rồi **Xác nhận**. Làm tương tự trên máy còn lại.
+2. Khi Hub đang mở và đã mở khóa, cứ khoảng 10 giây Hub kiểm tra một lần. Nếu chỉ một bên đổi, Hub chép sang bên kia. Bản cũ trên máy được mã hóa và lưu trước khi ghi.
+3. Nếu hai bên cùng đổi, hoặc một tệp bị xóa, Hub dừng ở tệp đó và hiện **Cần bạn chọn**. Bấm **Xem hai bản**, phần khác nhau được tô màu, rồi chọn bản cần giữ. Hub không bao giờ tự xóa tệp trên máy.
+4. Khi hơn 25 tệp đã đồng bộ cùng đổi một lúc, chẳng hạn sau khi đổi nhánh Git, Hub tạm giữ và hỏi trước. Trước khi đổi nhánh, nên chọn **Tắt**, vì đổi nhánh với ít tệp hơn vẫn được xem là sửa tệp bình thường.
+5. **Bản đã lưu** cho phép khôi phục từng tệp. Nếu tệp đang đồng bộ, các máy khác cũng nhận bản khôi phục.
+
+Đồng bộ tạm nghỉ khi có lượt chạy trên máy này. Khi giao việc cho VPS, Hub đồng bộ trước và từ chối chạy nếu còn tệp chờ chọn. Tệp có dấu hiệu chứa khóa bí mật được liệt kê và không gửi đi.
+
 ### Làm việc với tệp trên Oracle
 
 - Mở **Đồng bộ tệp → So sánh tệp**. Xem nội dung, đánh dấu từng tệp, chọn **Đẩy lên VPS** rồi xác nhận. Tùy chọn tự đẩy chỉ áp dụng các đường dẫn đã chọn trước mỗi lượt VPS. Để dừng, chọn **Tắt tự đẩy**.

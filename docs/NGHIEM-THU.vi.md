@@ -1,5 +1,18 @@
 # Kết quả kiểm tra bản Windows và Oracle
 
+## Kiểm tra trên PC và đồng bộ hai chiều · 22/12/2026
+
+Chạy trong bản sao tách riêng với dữ liệu mẫu. Không đụng hồ sơ Hub đang có trên PC. Trên VPS chỉ đọc trạng thái dịch vụ.
+
+- TypeScript, bản Windows và bản web dựng được. 130/130 bài Node đạt, gồm bài E5 thật, không bỏ qua bài nào. Tám bộ Edge cục bộ cũ, bộ đồng bộ mới và hai bộ web đều đạt. Gói Windows ZIP đã giải nén, ghép máy, nhận dữ liệu và khóa sau thu hồi.
+- Đồng bộ hai chiều: hai hồ sơ Hub, hai thư mục và một engine VPS chạy trong máy. Bài Edge đi qua giao diện để bật, chọn giữa hai bản, khôi phục, từ chối lựa chọn đã cũ, xử lý tệp bị xóa, tắt khi mất mạng. Đạt axe và 5 chiều rộng từ 320 px.
+- Bài thử ngẫu nhiên chạy 450 kịch bản với 8.137 bước sửa, xóa, mất mạng, mất phản hồi và sửa chen ngang. Không mất nội dung nào, các tệp đang đồng bộ đều khớp lại. Khi cố ý tắt sao lưu, bài thử báo 26 lần mất nội dung, tức là có khả năng phát hiện lỗi. Bài này chạy ngoài repo.
+- Lỗi đã tái hiện và sửa: lệch giờ 5 phút làm kẹt quyền chạy, mất mạng ngắn làm hỏng lượt VPS, dừng sát lúc VPS lưu nhưng Hub báo chưa lưu, máy chỉ bật đồng bộ không hiện trạng thái cho máy khác.
+- Gemini Hydrogen qua Antigravity đã đọc mã đồng bộ và phần quyền chạy, nêu năm điểm. Ba điểm về việc chọn bản chạy chen với lượt đồng bộ, đổi danh sách và lượt chạy mới là đúng, đã sửa. Điểm về lệnh trả quyền đến muộn không gây chạy trùng vì máy chủ từ chối, nhưng có thể làm máy hiển thị sai là đã mở khóa, đã sửa. Điểm còn lại không đúng với mã. Sáu yêu cầu để model mặc định và hai yêu cầu Gemini Carbon không trả nội dung.
+- Chờ duyệt nhóm: đổi tên, đổi model, tắt, đăng xuất tài khoản, đổi tệp, mất quyền chạy, mất mạng và duyệt sau 5 phút đều dừng trước khi ghi.
+- Bài `hybrid-ui` trước đó hỏng vì còn tìm bố cục hạn mức cũ, không phải lỗi sản phẩm. Đã sửa bài thử.
+- Chưa thử: PC và laptop vật lý cùng lúc, đăng nhập tài khoản thật trên web, lượt AI thật có ghi tệp sau các thay đổi này. Bản này chưa được triển khai lên VPS.
+
 ## Finora Web · 21/12/2026
 
 - Build Windows và web thành công. 73/73 kiểm thử Node đạt. Kiểm thử Edge riêng trên dữ liệu mẫu ở 1320 và 360 px đã chạy qua kích hoạt, TOTP, mời, đăng nhập, chia sẻ mã hóa, đồng bộ hai phiên, giữ cả hai bản khi sửa trùng và khóa tài khoản. Đổi mật khẩu, đọc lại bản mã cũ, chống dùng lại TOTP và kích hoạt song song được thử qua Node. Antigravity phản biện thiết kế và mã, mô phỏng các ca lỗi. Codex chạy kiểm thử thật trên laptop.

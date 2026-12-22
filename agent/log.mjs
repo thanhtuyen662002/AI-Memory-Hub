@@ -86,10 +86,16 @@ export class Log {
     INSERT OR IGNORE INTO meta VALUES('cursor',0);`);
     this.events = new Map();
     this.deleted = new Set();
-    for (const { body } of this.db
-      .prepare("SELECT body FROM log ORDER BY seq IS NULL,seq,rowid")
-      .iterate())
-      this.apply(JSON.parse(body));
+    // Relay order of each event, and the latest time seen in each task.
+    this.seqs = new Map();
+    this.clock = new Map();
+    for (const { body, seq } of this.db
+      .prepare("SELECT body,seq FROM log ORDER BY seq IS NULL,seq,rowid")
+      .iterate()) {
+      const x = JSON.parse(body);
+      this.apply(x);
+      if (seq) this.seqs.set(x.id, seq);
+    }
   }
   apply(x) {
     const d = open(this.key, x);
@@ -97,7 +103,7 @@ export class Log {
       this.deleted.add(x.task);
       for (const [k, v] of this.events)
         if (v.task === x.task) this.events.delete(k);
-    } else if (!this.deleted.has(x.task))
+    } else if (!this.deleted.has(x.task)) {
       this.events.set(x.id, {
         ...d,
         id: x.id,
@@ -106,6 +112,9 @@ export class Log {
         kind: x.kind,
         base: x.base,
       });
+      if (d.type !== "import" && d.at > (this.clock.get(x.task) || 0))
+        this.clock.set(x.task, d.at);
+    }
   }
   record(x, seq = null) {
     if (this.deleted.has(x.task) && x.kind !== "delete") return;
@@ -118,10 +127,41 @@ export class Log {
       )
       .run(x.id, x.task, seq, JSON.stringify(x));
     this.apply(x);
+    if (seq) this.seqs.set(x.id, seq);
+  }
+  // Machines can disagree about the time. A reply never sorts before the
+  // message it answers. A clock wrong by more than a day is not followed.
+  now(task) {
+    const now = Date.now(),
+      last = this.clock.get(task) || 0;
+    return last >= now && last - now < 86400000 ? last + 1 : now;
+  }
+  // The relay decides who holds a task, so use its order, not local clocks.
+  // Events it has not numbered yet are the newest ones from this machine.
+  // A release shares the start of its claim's id and ends only that claim. One
+  // the relay refused as too late must not unlock a newer run.
+  leases(task) {
+    const held = new Map(),
+      ended = new Set(),
+      ticket = (e) => e.task + e.id.slice(0, 24);
+    for (const e of this.events.values()) {
+      if (task && e.task !== task) continue;
+      if (e.kind === "release") ended.add(ticket(e));
+      if (e.kind !== "claim") continue;
+      const n = this.seqs.get(e.id) ?? Number.MAX_SAFE_INTEGER;
+      if (n >= (held.get(e.task)?.n ?? -1)) held.set(e.task, { n, e });
+    }
+    for (const [k, { e }] of held)
+      if (ended.has(ticket(e))) held.delete(k);
+      else held.set(k, e);
+    return held;
+  }
+  lease(task) {
+    return this.leases(task).get(task) || null;
   }
   make(task, data, { id = randomUUID(), kind = "entry", base = 0 } = {}) {
     const x = { task, id, kind, base, device: this.device };
-    x.blob = seal(this.key, x, { at: Date.now(), ...data });
+    x.blob = seal(this.key, x, { at: this.now(task), ...data });
     if (x.blob.length > 8500000) throw Error("Dữ liệu mỗi mục tối đa 6 MB.");
     return x;
   }
@@ -186,9 +226,10 @@ export class Log {
       try {
         for (const [i, a] of ack.entries()) {
           const x = batch[i];
-          if (a.seq)
+          if (a.seq) {
             this.db.prepare("UPDATE log SET seq=? WHERE id=?").run(a.seq, x.id);
-          else if (a.deleted) {
+            this.seqs.set(x.id, a.seq);
+          } else if (a.deleted) {
             this.db.prepare("DELETE FROM log WHERE task=?").run(x.task);
             this.deleted.add(x.task);
             for (const [k, v] of this.events)

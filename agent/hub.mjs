@@ -143,7 +143,8 @@ export class Hub {
     const rows = this.log.all
       .filter((e) => e.project === project)
       .sort((a, b) => a.at - b.at);
-    const tasks = new Map();
+    const tasks = new Map(),
+      leases = this.log.leases();
     for (const e of rows) {
       if (e.type === "project") continue;
       if (!tasks.has(e.task))
@@ -155,8 +156,21 @@ export class Hub {
           state: "saved",
           count: 0,
           version: 0,
+          lock: null,
         });
       const t = tasks.get(e.task);
+      if (leases.has(e.task)) {
+        const c = leases.get(e.task);
+        leases.delete(e.task);
+        t.lock = c.id;
+        t.owner = c.device;
+        t.needsApproval = c.needsApproval === true;
+        t.remoteStep = null;
+        t.remoteAgent = null;
+        t.machine = typeof c.machine === "string" && c.machine.trim()
+          ? c.machine.slice(0, 48) : "Máy " + c.device.slice(0, 8);
+        t.claimedAt = c.at;
+      }
       t.at = Math.max(t.at, e.at);
       if (e.type === "rename") t.title = e.text;
       if (["user", "answer", "import", "request"].includes(e.type)) t.count++;
@@ -173,7 +187,7 @@ export class Hub {
       if (e.type === "start") {
         t.state = "working";
         t.request = null;
-        t.needsApproval = false;
+        if (e.run === t.lock) t.needsApproval = false;
       }
       if (e.type === "step" && t.lock && e.run === t.lock &&
           typeof e.text === "string" && /^Bước \d+ \/ \d+/.test(e.text)) {
@@ -182,18 +196,6 @@ export class Hub {
       }
       if (e.type === "finish") t.state = e.state;
       if (e.type === "import") t.state = "imported";
-      if (e.kind === "claim") {
-        t.lock = e.id;
-        t.owner = e.device;
-        t.needsApproval = e.needsApproval === true;
-        t.remoteStep = null;
-        t.remoteAgent = null;
-        t.machine = typeof e.machine === "string" && e.machine.trim()
-          ? e.machine.slice(0, 48) : "Máy " + e.device.slice(0, 8);
-        t.claimedAt = e.at;
-      }
-      if (e.kind === "release" && e.id.slice(0, 24) === t.lock?.slice(0, 24))
-        t.lock = null;
     }
     for (const t of tasks.values()) {
       if (this.runs.has(t.id)) t.state = "working";
@@ -751,11 +753,8 @@ export class Hub {
       case "release": {
         check(task && !this.runs.has(task), "Lượt vẫn đang chạy.");
         await this.sync();
-        const event = log
-          .rows(task)
-          .filter((e) => ["claim", "release"].includes(e.kind))
-          .at(-1);
-        check(event?.kind === "claim", "Không còn khóa.");
+        const event = log.lease(task);
+        check(event, "Không còn khóa.");
         if (this.hosted && event.device === log.device) {
           const { jobs } = await this.connector.rpc("info", { project });
           check(
@@ -798,7 +797,7 @@ export class Hub {
       case "delete":
         check(
           task && !this.runs.has(task) &&
-            rows.filter(e => ["claim", "release"].includes(e.kind)).at(-1)?.kind !== "claim",
+            !log.lease(task),
           "Dừng lượt đang chạy hoặc đối soát trước khi xóa.",
         );
         add({ type: "erased" }, { kind: "delete" });
@@ -895,8 +894,7 @@ export class Hub {
             "Đã thu hồi quyền.",
           );
         check(
-          !this.runs.has(t) && (!task ||
-            rows.filter((e) => ["claim", "release"].includes(e.kind)).at(-1)?.kind !== "claim"),
+          !this.runs.has(t) && (!task || !log.lease(task)),
           "Lượt trước chưa kết thúc. Hãy kiểm tra hoạt động.",
         );
         if (!["cloud", "local"].includes(target))
@@ -1075,6 +1073,7 @@ export class Hub {
     );
     log.record(claim, result.ack[0].seq);
     r.ticket = ticket;
+    r.started = Date.now();
     try {
       const cwd = folder || join(this.dir, "sessions", task);
       if (!folder && !cloud) mkdirSync(cwd, { recursive: true });
@@ -1127,10 +1126,7 @@ export class Hub {
           () => this.ping(),
         );
         await this.connector.syncHandoff();
-        const held = log
-          .rows(task)
-          .filter((e) => ["claim", "release"].includes(e.kind))
-          .at(-1);
+        const held = log.lease(task);
         check(
           !this.suspended &&
             !r.controller.signal.aborted &&
@@ -1238,10 +1234,7 @@ export class Hub {
           });
         }
         await this.sync();
-        const held = log
-          .rows(task)
-          .filter((e) => ["claim", "release"].includes(e.kind))
-          .at(-1);
+        const held = log.lease(task);
         check(
           !log.deleted.has(task) &&
             held?.id === ticket &&
@@ -1354,10 +1347,7 @@ export class Hub {
         const { source, review } = job;
         if (index > 0 && (!cloud || team)) {
           await this.sync();
-          const held = log
-            .rows(task)
-            .filter((e) => ["claim", "release"].includes(e.kind))
-            .at(-1);
+          const held = log.lease(task);
           check(held?.id === ticket, "Đã mất quyền giữ việc.");
         }
         const canWrite =
@@ -1470,7 +1460,7 @@ export class Hub {
                 s.isFile() &&
                 s.nlink === 1 &&
                 s.size < 4600000 &&
-                s.mtimeMs >= log.events.get(ticket).at
+                s.mtimeMs >= r.started
               ) {
                 const bytes = readFileSync(file);
                 const data = /\.(txt|md)$/i.test(name)

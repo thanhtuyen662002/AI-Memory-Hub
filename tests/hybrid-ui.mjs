@@ -269,7 +269,11 @@ try {
   if (!live) {
     await click("Hạn mức");
     await p.getByText("Hạn mức VPS", { exact: true }).waitFor();
-    await p.getByText(/Hồ sơ mẫu · API/).waitFor();
+    await p.getByRole("button", { name: /Hồ sơ mẫu · Codex/ }).click();
+    await p
+      .locator(".quotaDetails")
+      .getByText(/API tính phí theo sử dụng/)
+      .waitFor();
     await click("Bộ nhớ");
     console.log(
       "PASS · offline revocation, profile-specific verification, saved VPS history and cloud quota location",

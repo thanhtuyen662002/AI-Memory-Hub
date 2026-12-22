@@ -110,8 +110,7 @@ export async function teamWork({
     !signal.aborted &&
       !hub.suspended &&
       !hub.log.deleted.has(task) &&
-      rows.filter((e) => ["claim", "release"].includes(e.kind)).at(-1)?.id ===
-        ticket &&
+      hub.log.lease(task)?.id === ticket &&
       rows.filter((e) => e.kind === "checkpoint").length === version &&
       fresh.teamBuildVersion === 1 &&
       fresh.revision === server.revision &&

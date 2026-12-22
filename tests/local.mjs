@@ -58,6 +58,7 @@ try {
     "responsive",
     "hybrid-ui",
     "peers-ui",
+    "mirror-ui",
     "merge-ui",
     "switch-ui",
   ];

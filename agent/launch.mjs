@@ -156,6 +156,9 @@ server.listen(47830, "127.0.0.1", async () => {
   setInterval(() => {
     if (hub.canReceive()) hub.connector.pulse().catch(() => {});
   }, 6000);
+  setInterval(() => {
+    if (hub.canReceive()) void hub.connector.mirror.tick();
+  }, 10000);
   setInterval(
     () => !hub.suspended && hub.inbox.desktop.tick().catch(() => {}),
     8000,

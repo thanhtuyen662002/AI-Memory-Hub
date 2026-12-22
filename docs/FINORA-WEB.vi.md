@@ -18,6 +18,10 @@ Chỉ cần ghép máy nếu muốn dùng CLI, thư mục hoặc nguồn thu nh�
 
 Hồ sơ Windows Finora lưu riêng trong thư mục người dùng. Nếu muốn nhận việc từ web, gắn thư mục và cấp quyền trong **Trung tâm Hybrid → Thiết bị** trên máy đích. Sau đó mở **Dự án** trên web để chọn máy đó. Máy phải đang chạy. Kiểm thử và ghi tệp cần duyệt ở máy đích. Thu hồi phiên ngắt quyền truy cập tiếp theo, không xóa dữ liệu đã được sao chép. Các thiết lập tích hợp hệ thống như tự chạy khi đăng nhập và cài tiện ích cho hồ sơ Windows độc lập vẫn thuộc ứng dụng Windows cũ.
 
+### Đồng bộ thư mục giữa các máy
+
+Trình duyệt không tự đọc được thư mục trên máy. Để PC, laptop và VPS tự khớp tệp hai chiều, mở Hub Windows trên từng máy, vào **Đồng bộ tệp → Thiết lập đồng bộ**. Trang web hiển thị máy nào đang đồng bộ dự án, số tệp và số tệp cần chọn, không hiển thị đường dẫn. Phiên ghép Windows kéo dài tối đa 12 giờ, sau đó cần ghép lại để đồng bộ tiếp. Xem [cách xử lý khi hai bên cùng sửa](HUONG-DAN.vi.md).
+
 ## Quản trị
 
 Quản trị viên đầu tiên dùng **ops/web/Kich-hoat-Finora.cmd** trên đúng tài khoản Windows đã triển khai, sau khi tên miền có HTTPS hợp lệ. Công cụ nội bộ chỉ mở trang kích hoạt trong trình duyệt. Liên kết được giữ bằng DPAPI trên laptop, chỉ mã băm của mã mời được gửi lên máy chủ. Nhân viên không chạy công cụ này.

@@ -16,6 +16,8 @@ import {
 } from "../server/files.mjs";
 import { replaceFile } from "./member.mjs";
 import { facts } from "./memory.mjs";
+import { Mirror } from "./mirror.mjs";
+import { unreachable } from "./network.mjs";
 const projectId = (p) => stable("workspace:" + p);
 const cloudOps = [
   "account",
@@ -34,6 +36,8 @@ const cloudOps = [
 ];
 const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {});
 const ttl = 120000;
+// How long to wait for a dropped VPS connection before giving up on a result.
+const patience = 90000;
 const marker = (id, from, to, reply = false) => ({
   id,
   task: from,
@@ -59,6 +63,8 @@ export class Connector {
     this.cache = new Map();
     this.done = new Map();
     this.advertise = false;
+    this.patience = patience;
+    this.mirror = new Mirror(this, projectId);
   }
   save() {
     replaceFile(this.hub.dir, "connector.json", JSON.stringify(this.cfg));
@@ -82,6 +88,7 @@ export class Connector {
       folder: this.binding(p),
       member: !!this.hub.member,
       companion: !!this.hub.companion,
+      mirror: this.mirror.describe(p),
     };
   }
   revoke(p) {
@@ -92,6 +99,7 @@ export class Connector {
     delete this.cfg.targets[key];
     delete this.cfg.targetNames[key];
     this.cache.delete(key);
+    this.mirror.off(key);
     this.save();
     if (this.advertise) void this.pulse().catch(() => {});
   }
@@ -102,7 +110,11 @@ export class Connector {
       JSON.stringify({ ...args, device: this.me, op }),
     );
     const v = await r.json().catch(() => ({}));
-    guard(r.ok, v.error || "Máy chủ Hybrid không phản hồi.");
+    if (!r.ok)
+      throw Object.assign(
+        Error(v.error || "Máy chủ Hybrid không phản hồi."),
+        { transient: r.status >= 500 || r.status === 429 },
+      );
     return v;
   }
   // Wait out an exchange that may have read the log before this handoff.
@@ -122,13 +134,16 @@ export class Connector {
       (k) => this.cfg.permissions[k] && this.hub.bindings[k]?.folder,
     );
     const bindings = { ...this.hub.bindings };
-    if (!force && !projects.length && !this.advertise) return;
+    // A device that only syncs files still shows its status to the others.
+    const quiet = !projects.length && !this.mirror.report().length;
+    if (!force && quiet && !this.advertise) return;
     this.busy = true;
     try {
       this.advertise = false;
       const { item } = await this.rpc("pulse", {
         name: this.cfg.name,
         projects,
+        mirror: this.mirror.report(),
       });
       if (!item) return;
       const { id, from, to, body } = item;
@@ -149,6 +164,7 @@ export class Connector {
       const current = await this.rpc("pulse", {
         name: this.cfg.name,
         projects,
+        mirror: this.mirror.report(),
       });
       if (current.item?.id !== id || current.item.body !== body) return;
       let result;
@@ -257,12 +273,7 @@ export class Connector {
         projectId: projectId(project),
       });
     } catch (e) {
-      if (
-        e instanceof TypeError ||
-        e.name === "TimeoutError" ||
-        e.message === "Tunnel offline"
-      )
-        throw Error(uncertain);
+      if (unreachable(e)) throw Error(uncertain);
       throw e;
     }
     const deadline = Date.now() + 30000;
@@ -294,6 +305,7 @@ export class Connector {
     checkFiles(remote.files);
     const local = new Map(files.map((f) => [f.path, f.text]));
     const cloud = new Map(remote.files.map((f) => [f.path, f.text]));
+    const shared = this.mirror.paths(project);
     const rows = [...new Set([...local.keys(), ...cloud.keys()])]
       .sort()
       .map((path) => {
@@ -310,6 +322,7 @@ export class Connector {
                   ? "same"
                   : "diff",
           bytes: Buffer.byteLength(a ?? b),
+          shared: shared.has(path),
         };
       });
     const ticket = randomUUID();
@@ -373,7 +386,8 @@ export class Connector {
         this.cache.get(k) === r && this.binding(project) === r.root,
         "VPS đã cập nhật. Quyền vừa đổi, hãy so sánh lại.",
       );
-      if (upload && a.auto === true)
+      if (remove) this.mirror.forget(k, paths);
+      if (upload && a.auto === true && !this.mirror.enabled(project))
         this.cfg.auto[k] = { paths, base: result.revision };
       else delete this.cfg.auto[k];
       this.save();
@@ -412,6 +426,15 @@ export class Connector {
   }
   async prepare(project, write = false) {
     const k = projectId(project);
+    if (this.mirror.enabled(project)) {
+      await this.mirror.pass(project);
+      const { conflicts = [], held = 0 } = this.mirror.describe(project) || {};
+      guard(
+        !conflicts.length && !held,
+        "Có " + (conflicts.length + held) +
+          " tệp cần bạn chọn bản. Mở Trung tâm Hybrid → Đồng bộ tệp trước khi chạy trên VPS.",
+      );
+    }
     const auto = this.cfg.auto[k];
     const info = await this.rpc("info", { project });
     guard(
@@ -447,6 +470,20 @@ export class Connector {
     }
     return info;
   }
+  // Stop a job and return what the VPS last knew about it.
+  async halt(project, job) {
+    for (let i = 0; i < 5; i++) {
+      try {
+        return await this.rpc("stop", { project, job });
+      } catch (e) {
+        if (!unreachable(e)) return {};
+        if (i < 4) await delay(1500);
+      }
+    }
+    throw Error(
+      "Mất kết nối khi dừng. VPS có thể vẫn chạy. Mở Hoạt động VPS và chọn Dừng khi có mạng.",
+    );
+  }
   async run(project, task, info, o) {
     const batch = !!o.sequence;
     const job = batch ? (info.job ??= randomUUID()) : randomUUID();
@@ -468,12 +505,24 @@ export class Connector {
         });
       } catch (e) {
         // The server might already be running the job. Never resend start.
-        const known = await this.rpc("poll", { project, job }).catch(
-          () => null,
-        );
+        // Keep asking while the network is down, stop at the first real reply.
+        const lost = unreachable(e),
+          until = Date.now() + (lost ? this.patience : 0);
+        let known;
+        for (;;) {
+          try {
+            known = await this.rpc("poll", { project, job });
+            break;
+          } catch (again) {
+            if (!unreachable(again) || Date.now() >= until || o.signal.aborted)
+              break;
+            o.onStep("Mất kết nối VPS. Đang chờ mạng để xác nhận lượt chạy.");
+            await delay(2000);
+          }
+        }
         if (!known || known.task !== task)
           throw Error(
-            (e.code || e instanceof TypeError || e.name === "TimeoutError"
+            (lost
               ? "Chưa xác nhận được lượt VPS."
               : clean(e.message).slice(0, 160)) +
               " Kiểm tra Hoạt động VPS trước khi gửi lại.",
@@ -482,21 +531,49 @@ export class Connector {
     }
     let received=0, n = batch ? info.progress || 0 : 0,
       last = "",
-      miss = 0;
+      miss = 0,
+      down = 0;
+    const finish = (state) => {
+      o.onState(state);
+      for (const out of state.outputs?.slice(received) || []) {
+        o.onOutput(out);
+        received++;
+      }
+      if (state.status === "running") return;
+      guard(state.status==="done" && state.summary, state.error || "Chưa xác nhận được kết quả nhóm.");
+      info.revision = state.summary.revision;
+      return state.summary;
+    };
     for (;;) {
       if (o.signal.aborted) {
-        await this.rpc("stop", { project, job }).catch(() => {});
-        throw Error("Đã dừng.");
+        const last = await this.halt(project, job);
+        // The VPS may have saved just before the stop arrived. Say so.
+        if (o.teamBuild && last.status === "done" && last.summary)
+          return finish(last);
+        const saved = (last.outputs || [])
+          .slice(o.index || 0)
+          .reduce((sum, out) => sum + (out.changed || 0), 0);
+        throw Error(
+          saved
+            ? "Đã dừng. VPS đã lưu " +
+              saved +
+              " tệp trước khi nhận lệnh dừng. Xem Hoạt động VPS."
+            : "Đã dừng.",
+        );
       }
       await delay(this.hub.hosted ? 450 : 1100);
       let state;
       try {
         state = await this.rpc("poll", { project, job });
-        miss = 0;
-      } catch {
-        if (++miss > 8)
-          throw Error("Mất kết nối. Kiểm tra kết quả trong Hoạt động VPS.");
-        continue;
+        if (down) o.onStep("Đã kết nối lại VPS. Đang nhận tiếp kết quả.");
+        miss = down = 0;
+      } catch (e) {
+        if (unreachable(e)) {
+          if (!down) o.onStep("Mất kết nối VPS. Lượt chạy vẫn tiếp tục, đang thử lại.");
+          down ||= Date.now();
+          if (Date.now() - down < this.patience) continue;
+        } else if (++miss <= 8) continue;
+        throw Error("Mất kết nối. Kiểm tra kết quả trong Hoạt động VPS.");
       }
       for (const line of state.steps.slice(n)) o.onStep("VPS · " + line);
       n = state.steps.length;
@@ -506,15 +583,9 @@ export class Connector {
       }
       if (batch) info.progress = n;
       if (o.teamBuild) {
-        o.onState(state);
-        for(const out of state.outputs?.slice(received) || []) {
-          o.onOutput(out);
-          received++;
-        }
-        if(state.status==="running") continue;
-        guard(state.status==="done" && state.summary, state.error || "Chưa xác nhận được kết quả nhóm.");
-        info.revision=state.summary.revision;
-        return state.summary;
+        const summary = finish(state);
+        if (!summary) continue;
+        return summary;
       }
       const result = state.outputs?.[o.index || 0] || (!batch && state.result);
       if (!result && state.status === "running") continue;
@@ -647,6 +718,16 @@ export class Connector {
       return { ok: true };
     }
     if (action === "compare") return this.compare(project);
+    if (typeof action === "string" && action.startsWith("mirror")) {
+      const result = await this.mirror.act(project, a, this.cache.get(k));
+      if (action === "mirrorOn") {
+        // Two-way sync replaces the older push-before-run list.
+        delete this.cfg.auto[k];
+        this.cache.delete(k);
+        this.save();
+      }
+      return result;
+    }
     if (
       ["pushFiles", "previewFile", "pullFiles", "removeFiles"].includes(action)
     )
