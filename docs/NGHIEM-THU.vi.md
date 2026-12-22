@@ -14,7 +14,34 @@ Mục này nói phần nào đã đổi. Các kết quả cũ bên dưới khôn
 - Việc gửi sang máy khác chỉ để hỏi. Các kết quả cũ về giao việc có quyền ghi hoặc kiểm thử giữa hai máy là của giao diện trước.
 - Phiên Codex của người phụ trách được giữ 10 phút cho câu hỏi tiếp theo.
 
-Các quyết định đầy đủ nằm trong tài liệu bàn giao của repo, mục cùng tên.
+Các quyết định đầy đủ nằm trong [CODEX-HANDOFF.vi.md](CODEX-HANDOFF.vi.md#thiết-kế-lại-giao-diện-và-luồng-làm-việc).
+
+### Kết quả · 23/12/2026
+
+Mọi lượt thử dùng AI giả và dữ liệu bịa. Chưa có lượt nào với AI thật, và chưa thử trên hai máy thật cùng lúc.
+
+- **Bài kiểm thử đơn vị:** mọi bài đạt, trừ một bài E5 bỏ qua vì thiếu mô hình.
+- **Màn hình trang web:** `tests/web-layout.mjs` mở khoảng 310 màn hình, menu và hộp thoại ở sáu cỡ, sáng và tối, bằng chuột và bàn phím, kèm kiểm tra axe. Các bộ còn lại của `test:web` bấm đủ luồng đăng nhập, phòng làm việc, tài khoản, ghi nhớ và tiện ích trình duyệt.
+- **Hub trên máy:** đủ các bộ trong `tests/local.mjs`, và `tests/finora-windows-ui.mjs` với gói Windows được đóng và mở ra thật.
+- **Đồng bộ:** xóa hoặc đổi nhiều tệp, mất thư mục, tên chỉ khác chữ hoa chữ thường, tắt máy giữa lượt và tệp cài đặt hỏng đều không làm mất tệp.
+- **Phản biện:** 12 mảng, mỗi mảng một agent tìm lỗi và một agent khác thử bác bỏ. Các lỗi được xác nhận đã sửa, hoặc ghi rõ ở phần giới hạn bên dưới.
+- **Quay lại bản trước:** nhánh `rollback-2.0` đọc được dữ liệu do bản này ghi.
+
+Tốc độ đo với cùng một kịch bản, AI giả viết chữ đầu tiên sau 1 giây và viết xong ở giây 2,5:
+
+| | Bản trước | Bản này |
+| --- | --- | --- |
+| Có câu trả lời | 3,5 giây | 2,7 giây |
+| Nhắn tiếp được | 5,2 đến 6 giây | 2,7 giây |
+| Số lần gọi AI cho một câu hỏi | 2 | 1 |
+| Trang để yên, mỗi phút | 36 yêu cầu, 1,3 MB | 2 yêu cầu, 2 KB |
+
+Giới hạn đã biết:
+
+- Máy còn bản cũ chạy cạnh máy đã lên bản mới có thể đứng đồng bộ ở tệp có tên chỉ khác chữ hoa chữ thường. Nên cập nhật các máy gần như cùng lúc.
+- Dự án không nhận tệp `.csv`. Đính kèm vào tin nhắn thì được, tối đa 60 KB.
+- Cuộc trò chuyện từ 3.000 tin trở lên mở chậm, khoảng 3 giây hoặc hơn.
+- Quản trị viên quên mật khẩu chưa có cách đặt lại.
 
 ## Phòng làm việc chung và chọn model theo độ khó · 22/12/2026
 

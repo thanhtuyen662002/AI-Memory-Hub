@@ -1,2 +1,0 @@
-import { DatabaseSync } from "node:sqlite"; const db = new DatabaseSync("/var/lib/finora-web/web.db", { readOnly: true }); const n = (q) => db.prepare(q).get().n;
-console.log({ integrity: db.prepare("PRAGMA integrity_check").get().integrity_check, users: n("SELECT count(*) n FROM users"), sessions: n("SELECT count(*) n FROM sessions"), remembered: n("SELECT count(*) n FROM remembered"), records: n("SELECT count(*) n FROM records") });
