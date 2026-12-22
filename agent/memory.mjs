@@ -152,7 +152,7 @@ export function collect(log, project, task, prompt, semantic, query) {
     ...recent.map((e) => ({
       id: e.id,
       task,
-      source: e.source || e.type,
+      source: e.type==="answer" && e.alias ? e.alias+" · "+e.source : e.source || e.type,
       text: e.text.slice(-900),
     })),
   ];

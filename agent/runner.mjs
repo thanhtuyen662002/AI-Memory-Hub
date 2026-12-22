@@ -181,7 +181,9 @@ export function resultOfTest(report) {
     ? "passed"
     : "unverified";
 }
+import { modelArgs, preferences, reportedModel } from "./models.mjs";
 export async function run({
+  models,
   id,
   prompt,
   cwd,
@@ -190,10 +192,11 @@ export async function run({
   onDelta,
   write = false,
 }) {
+  const flags = modelArgs(id, models);
   if (id === "gemini") {
     const token = process.env.GEMINI_API_KEY;
     if (!token) throw Error("Chưa đặt GEMINI_API_KEY cho máy Windows.");
-    const model = process.env.HUB_GEMINI_MODEL || "gemini-3.5-flash";
+    const model = preferences(models).gemini?.model || process.env.HUB_GEMINI_MODEL || "gemini-3.5-flash";
     if (!/^[a-z0-9.-]+$/.test(model))
       throw Error("Tên mô hình Gemini không hợp lệ.");
     const res = await fetch(
@@ -217,7 +220,7 @@ export async function run({
       .join("\n");
     if (!text)
       throw Error("Gemini không trả kết quả. Kiểm tra model và quyền API.");
-    return { text: clean(text), usage: tokens(id, gem.usageMetadata) };
+    return { text: clean(text), usage: tokens(id, gem.usageMetadata), reported: reportedModel(id, gem) };
   }
   const isTest = id === "test";
   const before = isTest ? revision(cwd) : null;
@@ -226,6 +229,7 @@ export async function run({
     id === "codex"
       ? [
           "exec",
+          ...flags,
           "--json",
           "--no-subagents",
           "--skip-git-repo-check",
@@ -236,6 +240,7 @@ export async function run({
         ]
       : id === "antigravity"
         ? [
+            ...flags,
             "--input-format",
             "stream-json",
             "--output-format",
@@ -249,6 +254,7 @@ export async function run({
         : id === "claudecode"
           ? [
               "-p",
+              ...flags,
               "--verbose",
               "--include-partial-messages",
               "--output-format",
@@ -288,6 +294,7 @@ export async function run({
         : prompt,
   );
   let denied = false,
+    reported,
     done = false,
     answer = "",
     partial = "",
@@ -338,6 +345,7 @@ export async function run({
       let ev;
       try {
         const raw = JSON.parse(line);
+        reported = reportedModel(id, raw) || reported;
         if (id === "claudecode" && raw.type === "rate_limit_event")
           recordClaude(raw);
         ev = parseEvent(id, raw);
@@ -415,5 +423,5 @@ export async function run({
   const text = clean(answer || partial);
   if (text.length > 1000000)
     throw Error("Kết quả vượt giới hạn một triệu ký tự.");
-  return { text, usage };
+  return { text, usage, reported };
 }

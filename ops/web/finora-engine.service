@@ -1,0 +1,36 @@
+[Unit]
+Description=Finora isolated ARM64 workers
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=finora-engine
+StateDirectoryMode=0700
+LoadCredential=engine:/etc/finora-web/engine
+Environment=FINORA_ENGINE=1
+WorkingDirectory=/opt/finora-web/current
+ExecStartPre=/bin/sh -c 'if ! test -d /var/lib/finora-engine/bin; then cp -R /opt/finora-web/cli /var/lib/finora-engine/bin; fi'
+ExecStart=/opt/ai-memory-hub/node/bin/node engine.mjs
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+BindReadOnlyPaths=/etc/memory-hub-m0/engine-resolv:/etc/resolv.conf
+IPAddressDeny=link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+MemoryMax=5G
+CPUQuota=270%
+TasksMax=500
+LimitFSIZE=550M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

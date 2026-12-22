@@ -126,5 +126,6 @@ export async function installArm(dir, id, expected) {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
-if (import.meta.main)
+// This module can also be bundled into the hosted engine entry point.
+if (import.meta.main && import.meta.url.endsWith("/arm.mjs"))
   for (const id of arm) console.log(id, await installArm(process.argv[2], id));

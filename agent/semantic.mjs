@@ -1,5 +1,12 @@
 import { Worker } from "node:worker_threads";
-import { existsSync, mkdirSync, writeFileSync, renameSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  createWriteStream,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { seal, open } from "./log.mjs";
@@ -47,9 +54,10 @@ const topics = [
 ];
 const envelope = (id, base) => ({ id, kind: tag, base });
 export class Semantic {
-  constructor(log, folder = join(log.dir, "model-e5-v1")) {
+  constructor(log, folder = join(log.dir, "model-e5-v1"), sharedEncode) {
     this.log = log;
     this.folder = folder;
+    this.sharedEncode=sharedEncode
     this.pending = new Map();
     this.records = new Map();
     this.seq = 0;
@@ -68,12 +76,17 @@ export class Semantic {
       indexed: this.records.size,
       total: this.total,
       working: !!this.building,
+      downloaded: this.state === "downloading" ? this.downloaded : undefined,
     };
   }
   async install() {
-    if (this.state === "loading" || this.state === "downloading") return;
+    if (!["error", "missing"].includes(this.state)) return;
     this.state = "downloading";
+    this.downloaded = 0;
     try {
+      const previous = this.worker;
+      this.worker = null;
+      await previous?.terminate();
       mkdirSync(this.folder, { recursive: true });
       for (const [name, hash] of Object.entries(modelFiles)) {
         const r = await fetch(
@@ -83,17 +96,34 @@ export class Semantic {
           { signal: AbortSignal.timeout(240000) },
         );
         if (!r.ok) throw Error();
-        const bytes = Buffer.from(await r.arrayBuffer());
-        if (createHash("sha256").update(bytes).digest("hex") !== hash)
-          throw Error();
         const dest = join(this.folder, name);
-        writeFileSync(dest + ".part", bytes);
-        renameSync(dest + ".part", dest);
+        const part = dest + ".part";
+        const digest = createHash("sha256");
+        try {
+          await pipeline(
+            r.body,
+            async function* (chunks) {
+              for await (const chunk of chunks) {
+                this.downloaded += chunk.length;
+                if (this.downloaded > 140000000 || this.state !== "downloading")
+                  throw Error();
+                digest.update(chunk);
+                yield chunk;
+              }
+            }.bind(this),
+            createWriteStream(part, { mode: 0o600 }),
+          );
+          if (digest.digest("hex") !== hash) throw Error();
+          renameSync(part, dest);
+        } finally {
+          rmSync(part, { force: true });
+        }
       }
+      if (this.state === "closed") return;
       this.ready = this.start();
       await this.ready;
     } catch {
-      this.state = "error";
+      if (this.state !== "closed") this.state = "error";
     }
   }
   async start() {
@@ -101,6 +131,13 @@ export class Semantic {
       return;
     this.state = "loading";
     try {
+      if(this.sharedEncode){
+        this.anchors=await this.sharedEncode(topics.map(t=>"query: "+t))
+        if(this.state==="closed")return
+        this.state="ready"
+        await this.refresh()
+        return
+      }
       const worker = (this.worker = new Worker(
         new URL("./embedding.mjs", import.meta.url),
         { workerData: this.folder, execArgv: [] },
@@ -132,6 +169,7 @@ export class Semantic {
     }
   }
   encode(texts) {
+    if(this.sharedEncode)return this.sharedEncode(texts)
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });

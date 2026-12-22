@@ -1,5 +1,49 @@
 # Kết quả kiểm tra bản Windows và Oracle
 
+## Finora Web · 21/12/2026
+
+- Build Windows và web thành công. 73/73 kiểm thử Node đạt. Kiểm thử Edge riêng trên dữ liệu mẫu ở 1320 và 360 px đã chạy qua kích hoạt, TOTP, mời, đăng nhập, chia sẻ mã hóa, đồng bộ hai phiên, giữ cả hai bản khi sửa trùng và khóa tài khoản. Đổi mật khẩu, đọc lại bản mã cũ, chống dùng lại TOTP và kích hoạt song song được thử qua Node. Antigravity phản biện thiết kế và mã, mô phỏng các ca lỗi. Codex chạy kiểm thử thật trên laptop.
+- Đã chạy hai dịch vụ web độc lập trên Oracle ARM64. Nhóm finora-web-https chỉ cho TCP đích 443, gắn vào VNIC chính. Chứng chỉ Let's Encrypt được xác minh từ laptop. Nội dung HTML, JS, CSS công khai khớp bản build. Các đường dẫn /api/account, /api/hybrid, /hub/action và /server.mjs trả 404. Dịch vụ Hub Windows và engine vẫn hoạt động riêng.
+- Chrome trên laptop đã mở được trang đăng nhập và biểu mẫu kích hoạt đúng email. DNS của router đôi lúc trả NXDOMAIN trong khi trình duyệt, VPS và hai trình phân giải công cộng đã nhận đúng IP. Không đổi DNS hệ thống. Chưa kiểm thử đăng nhập, mời người thật, đồng bộ trên hai máy vật lý hoặc khôi phục sau thảm họa trên môi trường thật. Xem [hướng dẫn Finora](FINORA-WEB.vi.md).
+
+## Mở lại kho laptop sau khi thử đổi kho
+
+- Bản sửa đã build và đạt 71/71 kiểm thử Node. Đã chạy riêng `node tests/switch-ui.mjs` trên Edge với hồ sơ tạm và cổng ngẫu nhiên, không dừng Hub của người dùng.
+- Đã kiểm tra chặn chuyển kho chưa ghép kể cả khi gọi trực tiếp, mở và đóng trang ghép mà không khóa phiên, nhận diện hồ sơ thiếu tệp và chỉ chuyển sau xác nhận khi đủ hồ sơ. Thao tác khởi chạy tiến trình đích trong kịch bản này được mô phỏng.
+
+## Hợp nhất kho laptop vào kho chính
+
+- Build thành công, 71/71 kiểm thử Node đạt với E5 thử nghiệm. Bảy nhóm giao diện Edge đạt. Kiểm tra phụ thuộc chạy ứng dụng không báo lỗ hổng. Bộ mới chạy qua HTTP cục bộ, kiểm tra xem trước, hủy, xác nhận và hiển thị xung đột từ 320 đến 1440 px.
+- Windows OpenSSH thật kết nối máy chủ SSH mẫu. Đã tạo hai kho với mật khẩu 10 ký tự, thử chặn mật khẩu 9 ký tự, thu hồi giữa xem trước và ghi, hợp nhất, đối chiếu ở hồ sơ PC, gửi phản hồi về laptop và kiểm tra chạy lại không thêm mục trùng.
+- Đã xác minh bản sao SQLite chứa dữ liệu mã hóa, tham chiếu ghi chú, tệp đính kèm, tiến độ, nhánh, giới hạn chia sẻ và xóa. Có ca thay đổi sau xem trước, phiên hết hạn, hủy, lỗi giữa giao dịch, mất phản hồi sau khi VPS nhận dữ liệu và đọc lại hàng chờ từ SQLite. Sau phản biện của Antigravity, đã kiểm tra tranh chấp thao tác, thu hồi phiên và xóa đồng thời lúc hợp nhất.
+- Chỉ dùng hồ sơ tạm và dữ liệu mẫu. Chưa thực hiện thao tác hợp nhất trên kho cá nhân, VPS thật hoặc hai máy vật lý. Việc ghi trên laptop dùng một giao dịch. VPS tiếp nhận theo từng lô nên khi mất mạng có thể tạm thời chỉ nhận một phần.
+
+## Khôi phục khóa kho chính bằng mật khẩu
+
+- Build đạt. 64/64 kiểm thử Node đạt với E5 trong hồ sơ thử. Kiểm tra phụ thuộc chạy ứng dụng không báo lỗ hổng. Bản kiểm thử dùng Windows OpenSSH, máy chủ SSH mẫu và hai hồ sơ Hub với kho SQLite tạm. Sau khi ghép bằng mật khẩu, hai hồ sơ tự nhận ghi chú của nhau qua cơ chế đồng bộ của Hub. Khóa mã máy đã chặn lần đồng bộ tiếp theo.
+- Đã thử sai mật khẩu quản trị, sai mật khẩu khôi phục, đổi máy chủ, sửa bản mã, bản khóa thuộc kho khác, kho trống, mất phiên, ghi từ phiên cũ và thu hồi. Kiểm thử mã lưu bản khóa dùng hệ thống tệp giả lập để mô phỏng quyền Linux, liên kết tượng trưng và ngắt ngay trước khi đổi tên.
+- Edge kiểm tra bảng quản trị ở 320 px, bật, đổi, tắt, yêu cầu nhập lại mật khẩu, chọn khôi phục khi ghép và chặn dùng chung mật khẩu máy. Antigravity phản biện mã và mô phỏng lỗi bằng suy luận. Đã bổ sung kiểm tra kho trống, độ dài theo byte, xung đột cập nhật và tài liệu về giới hạn của việc đổi mật khẩu.
+- Trên VPS thật chỉ xác minh đường đọc qua SSH và trạng thái chưa bật khôi phục. Chưa lưu bản khóa thật, chưa ghép và thử đồng bộ trên PC cùng laptop vật lý. Bản cập nhật này không cần cài lại dịch vụ VPS.
+
+## Bổ sung ghép trực tiếp qua VPS
+
+- Build thành công, 61/61 kiểm thử Node và sáu nhóm Edge cục bộ đạt. Máy chủ SSH mẫu dùng khóa tạm. Windows OpenSSH thật đăng ký kho riêng, ghép đúng khóa kho chính và kiểm tra thu hồi. Có ca sai dấu vân tay, đổi thông tin sau kiểm tra, sai mật khẩu, hết hạn, thiếu xác nhận tạo kho, mất phản hồi khi cấp SSH và chặn ghi đè hồ sơ.
+- Edge mô phỏng bộ chọn thư mục và phản hồi của VPS, kiểm tra bàn phím, mức thu phóng theo chiều rộng 320–1280 px, xử lý lỗi, xóa mật khẩu và luồng dùng tệp cũ. Antigravity phản biện mã cùng các tình huống tranh chấp, lỗi mạng và hoàn tác. Chưa kiểm thử đổi kho giữa hai phiên Windows thật.
+- Oracle thật chỉ được kiểm tra qua SSH đã đối chiếu dấu vân tay, gồm trạng thái dịch vụ, khả năng hỗ trợ ghép và thông tin tổng hợp về kho. Không đọc nội dung hội thoại, tạo tài khoản, cấp SSH mới hoặc triển khai dịch vụ. Chưa xác nhận ghép và đồng bộ với PC vật lý.
+
+## Kiểm tra trên laptop sau bàn giao · 21/12/2026
+
+- Node.js 24.22.1, Windows OpenSSH và Edge. Build thành công. 57/57 kiểm thử Node đạt với E5 thật trong hồ sơ thử. Kiểm tra phụ thuộc chạy ứng dụng bằng `npm.cmd audit --omit=dev` không báo lỗ hổng. Vite vẫn cảnh báo dung lượng gói JavaScript và chỉ thị của thư viện biểu tượng.
+- Tái hiện trên Edge với phiên khóa và mở khóa. Trước khi sửa, `#hybrid` bị định tuyến sang Kết nối AI. Đã kiểm tra mở trực tiếp, tải lại, đổi hash từ phòng chat, Quay lại/Tiến tới, mở nhiều lần, Escape, trả tiêu điểm và giữ bản nháp trên màn hình rộng và hẹp.
+- Sáu nhóm Edge biệt lập đạt. Có kiểm tra 16 kích thước phòng chat, 11 kích thước Hybrid, các tiêu chí axe trong kịch bản, chọn và gỡ tệp kết nối, tải E5, nhập dữ liệu mẫu có lựa chọn, chuyển chế độ tìm kiếm, thu hồi quyền khi ngoại tuyến, tách mã đăng nhập, hạn mức theo nơi chạy và xem kết quả mẫu trên VPS. Hộp chọn khóa SSH dùng phản hồi giả lập, không chọn khóa thật.
+- Hai hồ sơ tạm trên cùng laptop dùng hai phiên Edge, hàng đợi và kho SQLite cục bộ. Đã thử giao việc cả hai chiều qua giao diện và chạy Node Test thật sau khi duyệt ở cả hai đầu. Đã chặn quyền ghi Codex ở bước chờ duyệt và thử thu hồi. Không gọi AI để ghi tệp thật.
+- Sau phản biện của Antigravity, đã thêm tình huống mất mạng trước và sau khi giao việc, mất phản hồi, nhận lại cùng mã yêu cầu, rút việc trong khi đồng bộ, thay đổi thư mục lúc áp dụng tệp, mất phản hồi khởi chạy VPS và tra lại kết quả sau khi khởi tạo lại dịch vụ. Dùng lỗi mô phỏng và bước thực thi VPS mẫu.
+- Chưa ghép laptop với máy chính, chưa thử hai máy vật lý, tắt máy Windows giữa lượt thật, chạy AI trên Oracle ARM64 trong phiên này, tài khoản AI trả phí hoặc cạn hạn mức thật. Không đưa các thay đổi lên VPS. Phần thay đổi hàng đợi trong `server/bridge.mjs` chỉ được kiểm tra cục bộ. Các kết quả bên dưới là ghi nhận của phiên trước.
+
+### Lặp lại kiểm thử cô lập
+
+Sau khi build, khi cổng 47830 trống, dùng `npm.cmd run e2e:local`. Tùy chọn `HUB_E5_TEST=1` tải mô hình khoảng 135 MB qua giao diện trong hồ sơ tạm. Bộ này loại bỏ cờ thử ARM, không dùng đường SSH hay hồ sơ người dùng. Phép kiểm tra trực tiếp cổng 47832 chỉ có trong bộ thử kết nối thật. Kiểm thử Node E5 được bỏ qua khi không có mô hình trong thư mục `AI-Memory-Hub/model-e5-v1` dưới `LOCALAPPDATA` của tiến trình thử.
+
 ## Bản 2.0 · Hybrid
 
 - 50 kiểm thử Node đạt, gồm phân tách hồ sơ và dự án, kiểm tra xung đột tệp, từ chối liên kết, ghép máy, giao việc qua hàng đợi mã hóa, dự phòng API cho bước đọc và chia sẻ ghi chú theo người nhận.
@@ -72,3 +116,11 @@ Antigravity đã phản biện quy trình, cách báo trạng thái và giao di�
 
 Xem [hướng dẫn sử dụng](HUONG-DAN.vi.md) để ghép máy và kiểm tra bản sao.
 
+
+
+## Finora web 2.0
+
+- `npm.cmd run test:web` kiểm tra quyền, MFA, ghép Windows, tách tài khoản, đồng bộ, Edge desktop và màn hình hẹp. Hai Agent dùng phản hồi mẫu để kiểm tra thứ tự, hiển thị và tiến độ.
+- Bộ kiểm thử web mặc định chụp ảnh vào `.local/layout` và chạy axe trên dữ liệu mẫu. Đăng nhập, kích hoạt, xác minh, phòng làm việc và hội thoại dài được đo ở 16 kích thước. Các thẻ Hybrid, tài khoản, điều hướng và hộp thoại được đo ở 5 kích thước. Kiểm tra cả độ rộng biểu mẫu, số dòng tiêu đề, vị trí nút chính, điều hướng không chồng lấn, nội dung không tràn và khả năng cuộn mã bằng bàn phím. Khi duyệt ảnh, xem cả màn hình hẹp và màn hình ngang. Dữ liệu thử nghiệm không dùng mật khẩu thật.
+- Sau khi build Windows, chạy `ops/Package-Windows.ps1`, rồi `node tests/finora-windows-ui.mjs`. Ca này giải nén ZIP ở thư mục tạm, ghép máy bằng giao diện, nhận dữ liệu mẫu và kiểm tra giao diện khóa sau thu hồi. Đường truyền đến Finora được thay bằng máy chủ kiểm thử cục bộ.
+- Đã xác minh HTTPS và chạy kiểm thử Node trên engine Finora ARM64 cùng E5 với hồ sơ tạm. Chưa dùng hai máy vật lý, hạn mức thật hay tài khoản AI của nhân viên. Xem [hướng dẫn Finora](FINORA-WEB.vi.md).

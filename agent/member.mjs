@@ -20,6 +20,10 @@ const hex = () => randomBytes(32).toString("hex");
 const file = (d, n) => readFileSync(join(d, n), "utf8").trim();
 const validId = (id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id);
 const opts = (dir, ip, key, user) => [
+  "-F",
+  "none",
+  "-o",
+  "GlobalKnownHostsFile=none",
   "-T",
   "-a",
   "-i",
@@ -35,7 +39,9 @@ const opts = (dir, ip, key, user) => [
   "-o",
   "HostKeyAlgorithms=ssh-ed25519",
   "-o",
-  "UserKnownHostsFile=" + join(dir, "oracle_hosts"),
+  'UserKnownHostsFile="' +
+    join(dir, "oracle_hosts").replaceAll("\\", "/") +
+    '"',
   "-o",
   "ServerAliveInterval=15",
   "-o",
@@ -98,7 +104,12 @@ export class MemberLink {
   connect() {
     const child = (this.child = spawn(
       join(ssh, "ssh.exe"),
-      opts(this.dir, this.ip, join(this.dir, "link.key"), "aimh-link"),
+      [
+        ...(this.port
+          ? ["-p", String(this.port), "-o", "HostKeyAlias=" + this.ip]
+          : []),
+        ...opts(this.dir, this.ip, join(this.dir, "link.key"), "aimh-link"),
+      ],
       { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
     ));
     child.stdin.on("error", () => {});
@@ -162,10 +173,10 @@ export async function authenticate(
   if (
     !["login", "register"].includes(op) ||
     typeof password !== "string" ||
-    password.length < 14 ||
+    password.length < 10 ||
     password.length > 256
   )
-    throw Error("Mật khẩu cần từ 14 đến 256 ký tự.");
+    throw Error("Mật khẩu cần từ 10 đến 256 ký tự.");
   email = String(email).trim().toLowerCase();
   const login = op === "login";
   const challenge = login
@@ -207,7 +218,21 @@ export function replaceFile(dir, name, data) {
   writeFileSync(tmp, data, { mode: 0o600 });
   renameSync(tmp, join(dir, name));
 }
-export async function enroll(base, raw, password, op) {
+export function checkProfile(base) {
+  if (
+    [
+      "profile.json",
+      "vault.key",
+      "access",
+      "work.db",
+      "link.key",
+      "oracle_hosts",
+      "enrolled",
+    ].some((n) => existsSync(join(base, n)))
+  )
+    throw Error("Máy đã có hồ sơ. Không ghi đè dữ liệu cũ.");
+}
+export async function enroll(base, raw, password, op, direct, recovery) {
   const { kind, id, ip, link, known, email, ticket } = JSON.parse(raw);
   if (
     kind !== "company-v1" ||
@@ -219,17 +244,7 @@ export async function enroll(base, raw, password, op) {
     /[\n\r]/.test(known)
   )
     throw Error("Tệp mời chưa đúng.");
-  if (
-    [
-      "profile.json",
-      "vault.key",
-      "access",
-      "work.db",
-      "link.key",
-      "oracle_hosts",
-    ].some((n) => existsSync(join(base, n)))
-  )
-    throw Error("Máy đã có hồ sơ. Hãy dùng tài khoản Windows riêng.");
+  checkProfile(base);
   const client = new MemberLink(base, ip);
   const created = [];
   const save = (name, value) => {
@@ -244,13 +259,21 @@ export async function enroll(base, raw, password, op) {
       { op, email, password },
       id,
       ticket,
+      recovery?.vault,
     );
+    if (recovery) {
+      if (result.vault !== recovery.vault)
+        throw Error("Khóa trả về không khớp kho chính.");
+      await recovery.verify((path, data) =>
+        client.call(path, data, result.access),
+      );
+    }
     save("vault.key", result.vault);
     save("access", result.access);
     save("enrolled", String(Date.now() + 60000));
     save(
       "profile.json",
-      JSON.stringify({ member: id, email: result.email, ip }),
+      JSON.stringify({ member: id, email: result.email, ip, direct }),
     );
   } catch (e) {
     for (const n of created.reverse()) unlinkSync(join(base, n));

@@ -7,13 +7,17 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { Gate } from "../agent/gate.mjs";
 import { Accounts } from "../server/accounts.mjs";
+import { Ledger } from "../server/ledger.mjs";
 import { Hub } from "../agent/hub.mjs";
+import { revision } from "../agent/vault-recovery.mjs";
 const root = "http://127.0.0.1:47830";
 const browser = await chromium.launch({ channel: "msedge" });
 const p = await browser.newPage({ viewport: { width: 1917, height: 948 } });
 const dir = mkdtempSync(join(tmpdir(), "hub-qa-"));
 const accounts = new Accounts(dir);
+const ledger = new Ledger(dir);
 const call = async (path, data) => {
+  if (path === "/api/sync") return Response.json(ledger.sync(JSON.parse(data)));
   if (path !== "/api/account") throw Error("offline");
   try {
     return Response.json(accounts.act(JSON.parse(data), true));
@@ -21,8 +25,19 @@ const call = async (path, data) => {
     return Response.json({ error: e.message }, { status: 403 });
   }
 };
+let raw = null;
 const hub = new Hub(dir, call),
-  gate = new Gate(hub, {}, call);
+  gate = new Gate(hub, {}, call, async () => ({
+    known: "192.0.2.1 ssh-ed25519 " + "A".repeat(68),
+    store: async (expected, next) => {
+      if (expected !== undefined) {
+        assert.equal(expected, revision(raw));
+        raw = next;
+      }
+      return raw;
+    },
+    close() {},
+  }));
 const issues = [];
 p.on("pageerror", (e) => issues.push(e.message));
 const task = randomUUID();
@@ -167,12 +182,47 @@ try {
   await p.getByText("211 token").click();
   await p.getByText("190 đầu vào · 21 đầu ra").waitFor();
   await click("Tài khoản và thành viên");
-  const password = randomUUID();
+  const password = randomUUID().slice(0, 10);
   await p.locator("input[type=email]").fill("owner@example.test");
   for (const field of await p.locator("dialog input[type=password]").all())
     await field.fill(password);
   await click("Đăng ký");
   await p.getByText("Thành viên công ty").waitFor();
+  await p.setViewportSize({ width: 320, height: 640 });
+  await click("Khôi phục kho chính");
+  await p.getByText("Chưa bật khôi phục qua VPS").waitFor();
+  const section = p.locator(".vaultRecovery");
+  assert(await section.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  const fillRecovery = async (admin, pass) => {
+    await section.locator('[name="adminPassword"]').fill(admin);
+    await section.locator('[name="password"]').fill(pass);
+    await section.locator('[name="repeat"]').fill(pass);
+  };
+  const recover = "Recovery10";
+  await fillRecovery(password + "!", recover);
+  await click("Bật khôi phục");
+  await section.locator('[role="alert"]').waitFor();
+  assert.equal(raw, null);
+  await click("Kiểm tra lại");
+  await fillRecovery(password, recover);
+  await click("Bật khôi phục");
+  await section.getByText("Đã bật khôi phục qua VPS").waitFor();
+  assert(
+    raw && !raw.includes(recover) && !raw.includes(hub.log.key.toString("hex")),
+  );
+  const first = raw;
+  await fillRecovery(password, randomUUID());
+  await click("Đổi mật khẩu khôi phục");
+  await p.waitForFunction(
+    () => !document.querySelector(".vaultRecovery button").disabled,
+  );
+  assert.notEqual(raw, first);
+  await click("Tắt khôi phục");
+  await section.locator('[name="adminPassword"]').fill(password);
+  await click("Xác nhận tắt khôi phục");
+  await section.getByText("Chưa bật khôi phục qua VPS").waitFor();
+  assert.equal(raw, null);
+  await p.setViewportSize({ width: 1440, height: 900 });
   await click("Đăng xuất");
   await p.locator(".signPage").waitFor();
   await p.setViewportSize({ width: 320, height: 610 });
@@ -192,6 +242,7 @@ try {
   clearTimeout(hub.timer);
   await browser.close();
   accounts.db.close();
+  ledger.db.close();
   hub.log.db.close();
   rmSync(dir, { force: true, recursive: true, maxRetries: 3 });
 }

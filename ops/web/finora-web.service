@@ -1,0 +1,34 @@
+[Unit]
+Description=Finora Memory web workspace
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=4
+TimeoutStopSec=16min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+StateDirectory=finora-web
+LoadCredential=key:/etc/finora-web/key
+LoadCredential=engine:/etc/finora-web/engine
+LoadCredential=initial:/etc/finora-web/initial
+WorkingDirectory=/opt/finora-web/current
+ExecStart=/opt/ai-memory-hub/node/bin/node server.mjs
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=2500M
+TasksMax=96
+
+[Install]
+WantedBy=multi-user.target

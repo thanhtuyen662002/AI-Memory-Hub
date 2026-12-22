@@ -112,6 +112,8 @@ export async function settings(hub, project, a) {
       return;
     }
     case "option":
+      if (a.on === true && hub.inbox.settings[a.id]?.project !== project)
+        throw Error("Chọn đúng dự án nhận hội thoại trước khi cấp quyền.");
       hub.inbox.option(a.id, a.key, a.on === true);
       return;
     case "scan":
@@ -217,7 +219,9 @@ export async function settings(hub, project, a) {
         const script =
           'Set sh = CreateObject("WScript.Shell")\r\nsh.CurrentDirectory = ' +
           q(root) +
-          "\r\nsh.Run " +
+          '\r\nsh.Environment("Process")("AIMH_PRIMARY") = "' +
+          (process.env.AIMH_PRIMARY === "1" ? "1" : "0") +
+          '"\r\nsh.Run ' +
           q('"' + process.execPath + '" agent/launch.mjs') +
           ", 0, False\r\n";
         mkdirSync(join(startup, ".."), { recursive: true });

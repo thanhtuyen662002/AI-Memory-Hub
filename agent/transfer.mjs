@@ -6,7 +6,7 @@ import { dir } from "./client.mjs";
 const derive = (word, salt) =>
   scryptSync(word, salt, 32, { N: 65536, maxmem: 128 * 1024 * 1024 });
 export function pack(base, word) {
-  if (word.length < 14) throw Error("Cần tối thiểu 14 ký tự.");
+  if (word.length < 10) throw Error("Cần tối thiểu 10 ký tự.");
   const file = (n) => readFileSync(join(base, n), "utf8").trim();
   const { ip } = JSON.parse(file("profile.json").replace(/^\uFEFF/, ""));
   const x = { id: randomBytes(16).toString("hex"), kind: "pair-v1" };

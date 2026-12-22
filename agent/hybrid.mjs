@@ -2,15 +2,8 @@ import { stable, open, seal, clean } from "./log.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { hostname } from "node:os";
-import {
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-  existsSync,
-  mkdirSync,
-} from "node:fs";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { choosePath } from "./picker.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   guard,
@@ -25,6 +18,7 @@ import { replaceFile } from "./member.mjs";
 import { facts } from "./memory.mjs";
 const projectId = (p) => stable("workspace:" + p);
 const cloudOps = [
+  "account",
   "info",
   "add",
   "finishLogin",
@@ -46,38 +40,25 @@ const marker = (id, from, to, reply = false) => ({
   device: to,
   kind: reply ? "reply" : "transfer",
 });
-export async function chooseFolder() {
-  const ps = join(
-    process.env.SystemRoot,
-    "System32",
-    "WindowsPowerShell",
-    "v1.0",
-    "powershell.exe",
-  );
-  const script =
-    "$env:PSModulePath=Join-Path $PSHOME 'Modules'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);Add-Type -AssemblyName System.Windows.Forms;$d=[Windows.Forms.FolderBrowserDialog]::new();$d.Description='AI Memory Hub - Chon thu muc du an';$w=[Windows.Forms.Form]::new();$w.TopMost=$true;try{if($d.ShowDialog($w) -eq 'OK'){[Console]::Write($d.SelectedPath)}}finally{$d.Dispose();$w.Dispose()}";
-  const { stdout } = await promisify(execFile)(
-    ps,
-    ["-NoProfile", "-STA", "-Command", script],
-    { timeout: 180000, windowsHide: true, encoding: "utf8" },
-  );
-  return { folder: stdout.trim() };
-}
 export class Connector {
   constructor(hub) {
     this.hub = hub;
     this.me = hub.log.device;
     this.path = join(hub.dir, "connector.json");
     this.cfg = {
-      name: hostname().slice(0, 48),
+      name: hub.hosted ? "Finora Web" : hostname().slice(0, 48),
       targets: {},
+      targetNames: {},
       permissions: {},
       auto: {},
       ...read(this.path),
     };
+    this.quotaQueue = new Map();
+    this.quotaFailures = new Map();
+    this.checking = new Set();
     this.cache = new Map();
-    this.pending = new Map();
     this.done = new Map();
+    this.advertise = false;
   }
   save() {
     replaceFile(this.hub.dir, "connector.json", JSON.stringify(this.cfg));
@@ -87,7 +68,7 @@ export class Connector {
     return this.hub.bindings[projectId(p)]?.folder || "";
   }
   target(p) {
-    return this.cfg.targets[projectId(p)] || "local";
+    return this.cfg.targets[projectId(p)] || (this.hub.hosted ? "cloud" : "local");
   }
   describe(p) {
     const id = projectId(p);
@@ -100,15 +81,19 @@ export class Connector {
       auto: this.cfg.auto[id]?.paths || [],
       folder: this.binding(p),
       member: !!this.hub.member,
+      companion: !!this.hub.companion,
     };
   }
   revoke(p) {
     const key = projectId(p);
+    if (this.cfg.permissions[key]) this.advertise = true;
     delete this.cfg.permissions[key];
     delete this.cfg.auto[key];
     delete this.cfg.targets[key];
+    delete this.cfg.targetNames[key];
     this.cache.delete(key);
     this.save();
+    if (this.advertise) void this.pulse().catch(() => {});
   }
   async rpc(op, args = {}) {
     guard(!this.hub.suspended, "Phiên máy đã bị khóa.");
@@ -126,68 +111,112 @@ export class Connector {
     await this.hub.sync();
   }
   async pulse(force = false) {
-    if (this.busy || this.hub.suspended || (!this.hub.online && !force)) return;
+    if (
+      this.busy ||
+      this.hub.suspended ||
+      this.hub.canReceive?.() === false ||
+      (!this.hub.online && !force)
+    )
+      return;
     const projects = Object.keys(this.cfg.permissions).filter(
       (k) => this.cfg.permissions[k] && this.hub.bindings[k]?.folder,
     );
-    if (!force && !projects.length) return;
+    const bindings = { ...this.hub.bindings };
+    if (!force && !projects.length && !this.advertise) return;
     this.busy = true;
     try {
+      this.advertise = false;
       const { item } = await this.rpc("pulse", {
         name: this.cfg.name,
         projects,
       });
       if (!item) return;
       const { id, from, to, body } = item;
-      if (this.done.has(id))
-        return this.rpc("respond", { id, body: this.done.get(id) });
+      guard(to === this.me && from !== this.me);
+      const cached = this.done.get(id);
+      if (cached) {
+        if (cached.publish) await this.syncHandoff();
+        await this.rpc("respond", { id, body: cached.body });
+        return;
+      }
       const key = this.hub.log.key;
+      // A transient outage before dispatch should leave the item queued.
+      // Only a validated request or a permanent rejection gets a reply.
+      await this.syncHandoff();
+      // The sender can withdraw while this device is catching up. Re-read the
+      // head without executing a different request or advertising stale grants.
+      if (this.advertise || this.hub.canReceive?.() === false) return;
+      const current = await this.rpc("pulse", {
+        name: this.cfg.name,
+        projects,
+      });
+      if (current.item?.id !== id || current.item.body !== body) return;
       let result;
       try {
-        guard(to === this.me && from !== this.me);
         const v = open(key, { ...marker(id, from, to), blob: body });
         guard(
           Math.abs(Date.now() - v.at) < ttl &&
             projects.includes(projectId(v.project)) &&
             v.to === to,
         );
-        guard(!this.hub.log.events.has(id), "Lệnh đã nhận.");
-        await this.syncHandoff();
+        const folder = bindings[projectId(v.project)]?.folder;
         guard(
-          this.cfg.permissions[projectId(v.project)] && this.binding(v.project),
+          !this.advertise &&
+            !this.hub.suspended &&
+            this.hub.canReceive?.() !== false &&
+            this.cfg.permissions[projectId(v.project)] &&
+            folder &&
+            this.binding(v.project) === folder,
           "Đã thu hồi quyền.",
         );
         guard(
           !(v.write || v.flow.includes("test")) || v.approved === true,
           "Máy gửi chưa xác nhận quyền.",
         );
-        const t = await this.hub.dispatch(
-          {
-            op: "run",
-            project: v.project,
-            task: v.task,
-            text: v.text,
-            context: v.context,
-            flow: v.flow,
-            modes: v.modes,
-            tagged: v.tagged,
-            base: v.base,
-            file: v.file,
-            write: v.write === true,
-            approved: v.approved === true,
-          },
-          false,
-          { from, request: id },
-        );
-        await this.syncHandoff();
-        result = { task: t.task };
+        const prior = this.hub.log.events.get(id);
+        if (prior) {
+          guard(
+            prior.type === "user" &&
+              prior.device === to &&
+              prior.project === v.project &&
+              prior.from === from,
+            "Lệnh đã nhận.",
+          );
+          result = { task: prior.task };
+        } else {
+          const t = await this.hub.dispatch(
+            {
+              op: "run",
+              project: v.project,
+              task: v.task,
+              text: v.text,
+              context: v.context,
+              flow: v.flow,
+              modes: v.modes,
+              models: v.models,
+              tagged: v.tagged,
+              base: v.base,
+              file: v.file,
+              write: v.write === true,
+              approved: v.approved === true,
+            },
+            false,
+            { from, request: id },
+          );
+          result = { task: t.task };
+        }
       } catch (e) {
         result = { error: clean(e.message).slice(0, 200) };
       }
       const reply = seal(key, marker(id, to, from, true), result);
-      this.done.set(id, reply);
+      // If publishing fails, the next pulse retries only sync and the ACK.
+      this.done.set(id, { body: reply, publish: !!result.task });
       if (this.done.size > 100) this.done.delete(this.done.keys().next().value);
+      if (result.task) await this.syncHandoff();
       await this.rpc("respond", { id, body: reply });
+    } catch (e) {
+      this.advertise = true;
+      throw e;
     } finally {
       this.busy = false;
     }
@@ -197,6 +226,7 @@ export class Connector {
       (!a.write && !a.flow.includes("test")) || a.approved === true,
       "Xác nhận yêu cầu trên máy gửi và máy nhận.",
     );
+    await this.syncHandoff();
     const id = randomUUID(),
       from = this.me,
       k = this.hub.log.key;
@@ -210,27 +240,50 @@ export class Connector {
       context,
       flow,
       modes,
+      models: a.models,
       tagged,
       base,
       file,
       write: a.write === true,
       approved: a.approved === true,
     });
-    await this.syncHandoff();
-    await this.rpc("enqueue", { id, body, to, projectId: projectId(project) });
-    for (let i = 0; i < 30; i++) {
+    const uncertain =
+      "Chưa xác nhận được máy đích. Kiểm tra lịch sử sau khi kết nối lại trước khi gửi lại.";
+    try {
+      await this.rpc("enqueue", {
+        id,
+        body,
+        to,
+        projectId: projectId(project),
+      });
+    } catch (e) {
+      if (
+        e instanceof TypeError ||
+        e.name === "TimeoutError" ||
+        e.message === "Tunnel offline"
+      )
+        throw Error(uncertain);
+      throw e;
+    }
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
       await delay(850);
-      const { result } = await this.rpc("reply", { id });
+      if (this.hub.suspended) throw Error(uncertain);
+      const { result } = await this.rpc("reply", { id }).catch(() => ({}));
       if (!result) continue;
       const reply = open(k, { ...marker(id, to, from, true), blob: result });
       guard(!reply.error, reply.error);
-      await this.syncHandoff();
+      try {
+        await this.syncHandoff();
+      } catch {
+        throw Error(
+          "Máy đích đã nhận việc. Đợi đồng bộ hội thoại, không gửi lại.",
+        );
+      }
       return { ...reply, remote: true };
     }
-    await this.rpc("withdraw", { id });
-    throw Error(
-      "Máy đích chưa xác nhận. Kiểm tra hoạt động trước khi gửi lại.",
-    );
+    await this.rpc("withdraw", { id }).catch(() => {});
+    throw Error(uncertain);
   }
   async compare(project) {
     const root = this.binding(project);
@@ -260,6 +313,7 @@ export class Connector {
         };
       });
     const ticket = randomUUID();
+    guard(root === this.binding(project), "Thư mục đã đổi. Hãy so sánh lại.");
     this.cache.clear();
     this.cache.set(projectId(project), {
       ticket,
@@ -311,15 +365,28 @@ export class Connector {
       const result = await this.rpc("upload", {
         project,
         base: r.base,
+        confirm: true,
         files: remove ? [] : checkFiles(files),
         remove: remove ? paths : [],
       });
-      if (upload && a.auto) this.cfg.auto[k] = { paths, base: result.revision };
+      guard(
+        this.cache.get(k) === r && this.binding(project) === r.root,
+        "VPS đã cập nhật. Quyền vừa đổi, hãy so sánh lại.",
+      );
+      if (upload && a.auto === true)
+        this.cfg.auto[k] = { paths, base: result.revision };
       else delete this.cfg.auto[k];
       this.save();
     } else {
       guard(r.root && a.action === "pullFiles", "Hãy gắn thư mục trên máy.");
       const current = await this.rpc("download", { project });
+      guard(
+        this.cache.get(k) === r &&
+          this.binding(project) === r.root &&
+          !this.hub.runs.size &&
+          !this.hub.suspended,
+        "Quyền hoặc tác vụ đã đổi. Hãy so sánh lại.",
+      );
       guard(current.revision === r.base, "Tệp VPS vừa thay đổi.");
       const old = new Map(
         paths.map((path) => [
@@ -347,6 +414,10 @@ export class Connector {
     const k = projectId(project);
     const auto = this.cfg.auto[k];
     const info = await this.rpc("info", { project });
+    guard(
+      this.cfg.auto[k] === auto,
+      "Quyền tự đẩy đã đổi. Kiểm tra lại tệp trước khi chạy.",
+    );
     if (auto) {
       guard(
         info.revision === auto.base,
@@ -368,6 +439,7 @@ export class Connector {
           project,
           files,
           base: auto.base,
+          confirm: true,
         });
         auto.base = info.revision = result.revision;
         this.save();
@@ -379,18 +451,36 @@ export class Connector {
     const batch = !!o.sequence;
     const job = batch ? (info.job ??= randomUUID()) : randomUUID();
     guard(!o.signal.aborted, "Đã dừng.");
-    if (!batch || !o.index)
-      await this.rpc("start", {
-        project,
-        agent: o.id,
-        prompt: o.prompt,
-        task,
-        job,
-        base: info.revision,
-        write: !!o.write,
-        sequence: o.sequence,
-      });
-    let n = batch ? info.progress || 0 : 0,
+    if (!batch || !o.index) {
+      try {
+        await this.rpc("start", {
+          project,
+          agent: o.id,
+          profileId: o.profileId,
+          prompt: o.prompt,
+          task,
+          job,
+          base: info.revision,
+          write: !!o.write,
+          sequence: o.sequence,
+          teamBuild: o.teamBuild,
+          models: o.models,
+        });
+      } catch (e) {
+        // The server might already be running the job. Never resend start.
+        const known = await this.rpc("poll", { project, job }).catch(
+          () => null,
+        );
+        if (!known || known.task !== task)
+          throw Error(
+            (e.code || e instanceof TypeError || e.name === "TimeoutError"
+              ? "Chưa xác nhận được lượt VPS."
+              : clean(e.message).slice(0, 160)) +
+              " Kiểm tra Hoạt động VPS trước khi gửi lại.",
+          );
+      }
+    }
+    let received=0, n = batch ? info.progress || 0 : 0,
       last = "",
       miss = 0;
     for (;;) {
@@ -398,7 +488,7 @@ export class Connector {
         await this.rpc("stop", { project, job }).catch(() => {});
         throw Error("Đã dừng.");
       }
-      await delay(1100);
+      await delay(this.hub.hosted ? 450 : 1100);
       let state;
       try {
         state = await this.rpc("poll", { project, job });
@@ -415,6 +505,17 @@ export class Connector {
         o.onDelta(last);
       }
       if (batch) info.progress = n;
+      if (o.teamBuild) {
+        o.onState(state);
+        for(const out of state.outputs?.slice(received) || []) {
+          o.onOutput(out);
+          received++;
+        }
+        if(state.status==="running") continue;
+        guard(state.status==="done" && state.summary, state.error || "Chưa xác nhận được kết quả nhóm.");
+        info.revision=state.summary.revision;
+        return state.summary;
+      }
       const result = state.outputs?.[o.index || 0] || (!batch && state.result);
       if (!result && state.status === "running") continue;
       guard(result, state.error || "Tác vụ VPS chưa hoàn tất.");
@@ -427,77 +528,122 @@ export class Connector {
       return result;
     }
   }
+  refreshQuotas() {
+    while(this.checking.size < 2 && this.quotaQueue.size) {
+      const [id,project]=this.quotaQueue.entries().next().value;
+      this.quotaQueue.delete(id);
+      this.checking.add(id);
+      this.rpc("limits",{id,project}).then(
+        ()=>this.quotaFailures.delete(id),
+        ()=>this.quotaFailures.set(id,Date.now()),
+      ).finally(()=>{
+        this.checking.delete(id);
+        this.refreshQuotas();
+      });
+    }
+  }
   async act(project, a) {
     const k = projectId(project);
     const action = a.action;
     if (action === "cloudQuotas") {
       const v = await this.rpc("info", { project });
       const agents = [];
-      for (const [id, r] of Object.entries(v.routes)) {
-        const p = v.profiles.find((p) => p.id === r.primary);
-        if (!p) continue;
-        let limits = p.limits || [],
-          warning = "";
-        if (
-          p.method === "device" &&
-          (a.force || !p.checked || Date.now() - p.checked > 90000)
-        ) {
-          try {
-            limits = (await this.rpc("limits", { id: p.id })).limits;
-          } catch {
-            warning = " · Chưa làm mới được";
-          }
+      let refreshing=false;
+      for (const p of v.profiles) {
+        if(p.state!=="ready" || p.enabled===false) continue;
+        const failed = this.quotaFailures.get(p.id) || 0;
+        const limits=p.limits || [];
+        if(p.method!=="api" && !this.checking.has(p.id) &&
+          (a.force || (Date.now()-failed>60000 && Date.now()-(p.checked||0)>90000))) {
+          this.quotaQueue.set(p.id,project);
         }
+        const pending=this.checking.has(p.id) || this.quotaQueue.has(p.id);
+        refreshing ||= pending;
         agents.push({
-          id,
-          limits,
-          message:
-            p.name +
-            (p.method === "api"
-              ? " · API tính phí theo sử dụng"
-              : limits.length
-                ? ""
-                : " · Chưa có số liệu") +
-            warning,
+          id:p.agent, profileId:p.id, name:p.name, tag:p.tag, model:p.model,
+          checked:p.checked, limits,
+          message:p.issue ? "Kiểm tra quyền truy cập" :
+            p.method==="api" ? "API tính phí theo sử dụng" :
+            pending ? "Đang cập nhật…" : failed ? "Chưa làm mới được" :
+            !limits.length ? "Chưa có số liệu" : "",
         });
       }
-      return { agents, at: Date.now() };
+      this.refreshQuotas();
+      return { agents, at: Date.now(), refreshing };
     }
-    if (action === "chooseFolder") return chooseFolder();
+    if (action === "chooseFolder")
+      return { folder: await choosePath("folder") };
     if (action === "state") {
-      const [server, peers] = await Promise.all([
+      const [server, peers] = await Promise.allSettled([
         this.rpc("info", { project }),
         this.rpc("devices"),
       ]);
-      return { ...server, ...peers, local: this.describe(project) };
+      guard(!this.hub.suspended, "Phiên máy đã bị khóa.");
+      return {
+        ...(server.status === "fulfilled"
+          ? server.value
+          : {
+              offline: true,
+              profiles: [],
+              routes: {},
+              cli: [],
+              files: [],
+              jobs: [],
+            }),
+        ...(peers.status === "fulfilled"
+          ? peers.value
+          : { devices: [], noPeers: true }),
+        local: this.describe(project),
+      };
     }
     if (action === "configure") {
-      guard(!this.hub.runs.size, "Đợi các tác vụ hoàn tất.");
       const { name, target, allow } = a;
-      guard(typeof name === "string" && name.trim() && name.length <= 48);
-      if (!["local", "cloud"].includes(target)) {
+      let targetName;
+      if (name !== undefined)
+        guard(typeof name === "string" && name.trim() && name.length <= 48);
+      if (target !== undefined && !["local", "cloud"].includes(target)) {
         const { devices } = await this.rpc("devices");
-        guard(
-          devices.some(
+        const selected = devices.find(
             (d) =>
               d.id === target &&
               target !== this.me &&
               d.projects.includes(k) &&
               Date.now() - d.at < 35000,
-          ),
-          "Thiết bị chưa cấp quyền dự án.",
         );
+        guard(selected, "Thiết bị chưa cấp quyền dự án.");
+        targetName = selected.name;
       }
       guard(
-        !allow || this.binding(project),
-        "Gắn thư mục trước khi bật kết nối từ xa.",
+        !this.hub.runs.size || (target === undefined && allow !== true),
+        "Đợi các tác vụ hoàn tất.",
       );
-      this.cfg.name = name.trim();
-      this.cfg.targets[k] = target;
-      this.cfg.permissions[k] = allow === true;
-      if (!a.auto) delete this.cfg.auto[k];
+      if (allow === true)
+        guard(
+          this.binding(project) && a.folder === this.binding(project),
+          "Kiểm tra lại thư mục trước khi cấp quyền.",
+        );
+      if (name !== undefined) this.cfg.name = name.trim();
+      if (target !== undefined) {
+        this.cfg.targets[k] = target;
+        if (targetName) this.cfg.targetNames[k] = targetName;
+        else delete this.cfg.targetNames[k];
+      }
+      if (allow !== undefined) {
+        this.cfg.permissions[k] = allow === true;
+        if (!allow)
+          for (const r of this.hub.runs.values()) {
+            if (r.from && r.project === project) r.controller.abort();
+          }
+      }
+      if (a.auto === false) {
+        delete this.cfg.auto[k];
+        this.cache.delete(k);
+      }
       this.save();
-      await this.pulse(true);
+      if (name !== undefined || allow !== undefined) {
+        this.advertise = true;
+        void this.pulse(true).catch(() => {});
+      }
       return { ok: true };
     }
     if (action === "compare") return this.compare(project);

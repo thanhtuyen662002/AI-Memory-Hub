@@ -166,6 +166,28 @@
 .threads button {
   margin: 2px 0;
 }
+.threadRow {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 34px;
+  align-items: center;
+  border-radius: 9px;
+  margin-block: 3px;
+}
+.threadRow:has(.chosen) { background: #e9e7fb; }
+.threadRow > button:first-child { padding-right: 3px; margin: 0; min-width: 0; }
+.threadRow .threadMenu {
+  width: 32px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+}
+.threadRow .threadMenu:hover { background: #deddf4; }
+.modelPanel { display: grid; gap: 14px; font-size: 14px; }
+.modelPanel label { display: grid; gap: 6px; font-weight: 600; }
+.modelPanel p, .chatName { overflow-wrap: anywhere; line-height: 1.55; margin: 0; }
+.modelPanel .flex { flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.modelInfo { color: #53607c; font-size: 12px; line-height: 1.6; padding: 0 0 8px; overflow-wrap: anywhere; }
+.modelInfo summary { cursor: pointer; }
 .threads button span,
 .roomhead div {
   min-width: 0;
@@ -365,6 +387,24 @@
 .composer {
   padding-top: 12px;
 }
+.workStatus {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  background: #eef8f4;
+  color: #175f4c;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.workStatus svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
 .writer {
   background: white;
   border-radius: 19px;
@@ -398,7 +438,13 @@
 }
 .bar {
   gap: 6px;
+  flex-wrap: wrap;
   min-height: 42px;
+}
+.bar .modelTrigger { color: #5145af; }
+@media (max-width: 470px) {
+  .bar .modelTrigger { display: none; }
+  .bar .flow .agentLogo + .agentLogo { display: none; }
 }
 .bar button {
   font-size: 13px;

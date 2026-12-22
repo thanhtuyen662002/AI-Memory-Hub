@@ -1,4 +1,6 @@
-import { Work } from "./work";
+import { Work, workPanel } from "./work";
+import { currentProject, hosted, remote } from "./transport";
+import type { Snapshot } from "./hybrid";
 import { MessagesSquare } from "lucide-react";
 import { scenarioFor } from "./simulation";
 import { useEffect, useRef, useState } from "react";
@@ -327,6 +329,99 @@ function Sim({ initial }: { initial: Id }) {
     </section>
   );
 }
+function WebAgents({ updated }: { updated: number }) {
+  const [info, setInfo] = useState<Snapshot | null>();
+  const project = currentProject() || "Cá nhân";
+  useEffect(() => {
+    let active = true;
+    remote("hybrid", { action: "info", project })
+      .then((v) => {
+        if (active) setInfo(v);
+      })
+      .catch(() => {
+        if (active) setInfo(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [project, updated]);
+  return (
+    <section className="webAgents">
+      <div>
+        <h2>Trợ lý AI trên VPS</h2>
+        <a className="btn" href="#hybrid">
+          Trung tâm Hybrid <ChevronRight />
+        </a>
+      </div>
+      <p>
+        Dự án <strong>{project}</strong>
+      </p>
+      {!info ? (
+        <p role="status">
+          {info === null
+            ? "Chưa tải được trạng thái trợ lý. Hãy kiểm tra lại."
+            : "Đang tải tài khoản AI…"}
+        </p>
+      ) : (
+        <ul>
+          {(["codex", "antigravity", "claudecode", "gemini"] as const).map(
+            (id) => {
+              const accounts = info.profiles.filter((p) => p.agent === id);
+              const ready = accounts.filter((p) => p.state === "ready");
+              const chosen = ready.find(
+                (p) => p.id === info.routes[id]?.primary,
+              );
+              const name =
+                id === "gemini"
+                  ? "Gemini"
+                  : catalog.find((c) => c[0] === id)![1];
+              const state = chosen
+                ? chosen.blocked && chosen.blocked > Date.now()
+                  ? "Tạm hết hạn mức"
+                  : "Đã chọn · " + chosen.name
+                : ready.length
+                  ? "Chưa chọn tài khoản cho dự án"
+                  : accounts.some((a) => a.state === "pending")
+                    ? "Đang chờ xác nhận"
+                    : accounts.length
+                      ? "Cần kiểm tra tài khoản"
+                      : "Chưa kết nối";
+              return (
+                <li key={id}>
+                  <Mark id={id} />
+                  <div>
+                    <b>{name}</b>
+                    <span>{state}</span>
+                  </div>
+                  <a
+                    className="btn"
+                    href={
+                      ready.length
+                        ? "#hybrid"
+                        : accounts.length
+                          ? "#hybrid/accounts"
+                          : "#hybrid/accounts/" + id
+                    }
+                  >
+                    {chosen
+                      ? "Quản lý"
+                      : ready.length
+                        ? "Chọn tài khoản"
+                        : accounts.length
+                          ? "Kiểm tra"
+                          : "Kết nối"}
+                    <span className="srAgent"> {name}</span>
+                    <ChevronRight />
+                  </a>
+                </li>
+              );
+            },
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
 function Infra({ d }: { d: Data }) {
   const s = d.server;
   return (
@@ -365,9 +460,14 @@ function Infra({ d }: { d: Data }) {
               Math.floor((s.uptime % 3600) / 60) +
               " phút",
           ],
-          ["Kết nối", "SSH riêng · 127.0.0.1"],
+          [
+            "Kết nối",
+            hosted ? "HTTPS · memory.finora.io.vn" : "SSH riêng · 127.0.0.1",
+          ],
           ["Mẫu VPS", time(s.at)],
-          ["Mẫu Windows", d.snapshot ? time(d.snapshot.at) : "Chưa có"],
+          ...(!hosted
+            ? [["Mẫu Windows", d.snapshot ? time(d.snapshot.at) : "Chưa có"]]
+            : []),
         ].map(([k, v]) => (
           <div key={k}>
             <dt>{k}</dt>
@@ -388,7 +488,7 @@ function download(d: Data) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function App() {
+export function App() {
   const [route, navigate] = useState(location.hash),
     [data, update] = useState<Data>(),
     [error, fail] = useState(""),
@@ -398,10 +498,7 @@ function App() {
   const lock = useRef(false),
     queued = useRef(false);
   const [, anchor, id] = route.split(/[#/]/),
-    page =
-      !anchor || anchor === "sources" || anchor === "tree"
-        ? 3
-        : Math.max(0, pages.indexOf(anchor));
+    page = !anchor || workPanel(route) ? 3 : Math.max(0, pages.indexOf(anchor));
   async function load(scan = false, quiet = false) {
     if (lock.current) {
       if (scan) {
@@ -416,10 +513,12 @@ function App() {
       say("");
     }
     try {
-      const r = await fetch(
-        "/api/status",
-        scan ? { method: "POST", headers: { "X-Hub-Scan": "1" } } : {},
-      );
+      const r = hosted
+        ? Response.json(await remote("infra"))
+        : await fetch(
+            "/api/status",
+            scan ? { method: "POST", headers: { "X-Hub-Scan": "1" } } : {},
+          );
       if (!r.ok)
         throw Error(
           r.status === 403
@@ -515,7 +614,13 @@ function App() {
         </div>
       </header>
       {page === 3 ? (
-        <Work route={route} />
+        <Work
+          route={route}
+          replace={(hash) => {
+            history.replaceState(null, "", hash);
+            navigate(hash);
+          }}
+        />
       ) : (
         <main className="wrap">
           <div className="heading">
@@ -525,7 +630,9 @@ function App() {
                 {page === 0
                   ? snap
                     ? "Windows · " + time(snap.at)
-                    : "Kiểm tra ứng dụng trên máy Windows"
+                    : hosted
+                      ? "Quản lý hồ sơ AI trong Trung tâm Hybrid."
+                      : "Kiểm tra ứng dụng trên máy Windows"
                   : page === 1
                     ? "Thử cách từng nguồn phản hồi khi xử lý yêu cầu."
                     : "Tài nguyên VPS và thời điểm ghi nhận dữ liệu."}
@@ -575,17 +682,22 @@ function App() {
               <a
                 className="map"
                 href="#server"
-                aria-label="Xem hạ tầng Windows và Oracle Cloud"
+                aria-label={
+                  hosted ? undefined : "Xem hạ tầng Windows và Oracle Cloud"
+                }
+                title="Xem hạ tầng"
               >
                 <div className="node">
                   <Monitor />
                   <div>
-                    <b>Windows</b>
+                    <b>{hosted ? "Trình duyệt" : "Windows"}</b>
                     <span>
                       {snap
                         ? Object.values(snap.sources).filter((s) => s.found)
                             .length + " nguồn"
-                        : "Chưa có bản kiểm tra"}
+                        : hosted
+                          ? "Phiên web"
+                          : "Chưa có bản kiểm tra"}
                     </span>
                   </div>
                 </div>
@@ -612,6 +724,8 @@ function App() {
               </a>
               {snap ? (
                 <Sources snap={snap} />
+              ) : hosted ? (
+                <WebAgents updated={data.server.at} />
               ) : (
                 <p>Chọn Kiểm tra lại để nhận diện ứng dụng trên máy này.</p>
               )}
@@ -642,8 +756,9 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(
-  <Accounts>
-    <App />
-  </Accounts>,
-);
+if (!hosted)
+  createRoot(document.getElementById("root")!).render(
+    <Accounts>
+      <App />
+    </Accounts>,
+  );

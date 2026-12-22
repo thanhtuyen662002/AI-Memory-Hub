@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { hosted } from "./transport";
 import {
   ArrowLeft,
   ArrowRight,
@@ -131,17 +132,27 @@ export function Knowledge({
       indexed: number;
       total: number;
       working: boolean;
+      downloaded?: number;
     }>(),
     [semantic, enable] = useState(true);
   useEffect(() => {
+    let active = true;
     const poll = () =>
       api("semantic")
-        .then(engineState)
+        .then((s) => {
+          if (active) engineState(s);
+        })
         .catch(() => {});
     void poll();
-    const timer = setInterval(poll, 4000);
-    return () => clearInterval(timer);
-  }, []);
+    const timer = setInterval(
+      poll,
+      engine?.state === "downloading" ? 1000 : 4000,
+    );
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [engine?.state]);
   const [query, search] = useState(""),
     [filter, setFilter] = useState("all"),
     [items, set] = useState<Thread[]>([]),
@@ -185,7 +196,7 @@ export function Knowledge({
       valid = false;
       clearTimeout(timer);
     };
-  }, [project, query, filter, seq, semantic, engine?.state]);
+  }, [project, query, filter, seq, semantic, engine?.state, engine?.working]);
   const active = items.find((t) => t.id === id) || items[0],
     notes = items.flatMap((t) => t.notes);
   const pick = (t: Thread) => {
@@ -253,7 +264,8 @@ export function Knowledge({
                 {engine.indexed}/{engine.total}
               </small>
             </label>
-          ) : engine?.state === "missing" || engine?.state === "error" ? (
+          ) : hosted ? null : engine?.state === "missing" ||
+            engine?.state === "error" ? (
             <button
               onClick={() =>
                 api("installModel")
@@ -264,16 +276,26 @@ export function Knowledge({
               {engine.state === "missing" ? "Tải E5" : "Tải lại E5"} · 135 MB
             </button>
           ) : (
-            <span>
+            <span role="status">
               {engine?.state === "downloading"
-                ? "Đang tải mô hình…"
+                ? "Đang tải E5 · " +
+                  Math.floor((engine.downloaded || 0) / 1000000) +
+                  " MB"
                 : "Đang mở mô hình…"}
             </span>
           )}
           <span>
-            {engine?.state === "ready"
-              ? "E5 đa ngôn ngữ · Trên máy này"
-              : "Đang dùng từ khóa"}
+            {engine?.state === "ready" && semantic
+              ? engine.working
+                ? hosted
+                  ? "Đang lập chỉ mục trên VPS…"
+                  : "Đang lập chỉ mục trên máy…"
+                : hosted
+                  ? "E5 đa ngôn ngữ · VPS"
+                  : "E5 đa ngôn ngữ · Trên máy này"
+              : engine?.state === "error"
+                ? "Chưa mở được E5. Kiểm tra mạng và thành phần AI. Đang dùng từ khóa."
+                : "Đang dùng từ khóa"}
           </span>
         </div>
         <h3>{project}</h3>
@@ -298,7 +320,7 @@ export function Knowledge({
           }}
         />
         {!active && !query && filter === "all" && (
-          <button onClick={() => open("sources")}>
+          <button className="chooseSource" onClick={() => open("sources")}>
             <FolderOpen />
             Chọn nguồn hội thoại
           </button>

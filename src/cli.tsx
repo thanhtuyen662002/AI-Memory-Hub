@@ -24,7 +24,8 @@ type Limit = {
 };
 type Snapshot = {
   at: number;
-  agents: { id: string; limits: Limit[]; message: string }[];
+  refreshing?:boolean;
+  agents: { id: string; profileId?:string; name?:string; tag?:string; model?:string; checked?:number; limits: Limit[]; message: string }[];
 };
 type Version = {
   id: string;
@@ -72,6 +73,51 @@ export function TokenCount({ usage }: { usage?: Usage }) {
     </details>
   );
 }
+const level=(n:number|null)=>n===null?"unknown":n<=20?"low":n<=50?"mid":"good";
+function AccountQuota({agents}:{agents:Snapshot["agents"]}) {
+  const [hover,point]=useState(""), [pinned,pin]=useState("");
+  const chosen=agents.find(a=>a.profileId===(hover||pinned));
+  return <div className="quotaCompact" onPointerLeave={()=>point("")}
+    onKeyDown={e=>{if(e.key==="Escape"){point("");pin("");}}}>
+    <div className="quotaGrid">
+      {agents.map(a=>{
+        const id=a.profileId || a.id;
+        const values=a.limits.flatMap(v=>v.remaining===null?[]:[v.remaining]);
+        const low=values.length ? Math.min(...values) : null;
+        const sector=100/Math.max(1,a.limits.length), arc=sector-Math.min(2,sector*.2);
+        return <button key={id} type="button" aria-label={"Hạn mức "+a.name+" · "+names[a.id]+(low===null?"":" · thấp nhất "+low+"%")}
+          aria-expanded={chosen===a} aria-pressed={pinned===id}
+          onPointerEnter={e=>{if(e.pointerType!=="touch")point(id);}}
+          onFocus={e=>{if(e.currentTarget.matches(":focus-visible"))point(id);}}
+          onBlur={()=>point("")}
+          onClick={()=>{point("");pin(pinned===id?"":id);}}>
+          <span className="quotaRing">
+            <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" strokeWidth="6">
+              {(a.limits.length?a.limits:[{remaining:null}]).map(({remaining},i)=>
+                <g key={i} transform={"rotate("+(-90+i*sector*3.6)+" 32 32)"}>
+                  <circle cx="32" cy="32" r="28" pathLength="100" stroke={remaining!==null && remaining<=20 ? "#f6b8bf" : "#e2e5f0"} strokeDasharray={arc+" 100"}/>
+                  {remaining!==null && <circle className={level(remaining)} stroke="currentColor" cx="32" cy="32" r="28" pathLength="100"
+                    strokeDasharray={Math.max(Math.min(2.4,arc),arc*remaining/100)+" 100"}/>}
+                </g>)}
+            </svg>
+            <img src={logo(a.id as Id)} alt=""/>
+            <b className={level(low)}>{low===null?"—":low+"%"}</b>
+          </span>
+          <span>{a.name}</span>
+        </button>;
+      })}
+    </div>
+    {chosen ? <div className="quotaDetails" aria-live="polite">
+      <strong>{chosen.name}</strong>
+      <small>{names[chosen.id]}{chosen.model && " · "+chosen.model}{chosen.checked ? " · "+time(chosen.checked) : ""}</small>
+      {chosen.message && <small>{chosen.message}</small>}
+      {chosen.limits.map((v,i)=><div className="limit" key={i}>
+        <div>{v.name}<b className={level(v.remaining)}>{v.remaining===null?"Chưa rõ":v.remaining+"%"}</b></div>
+        {v.reset>0 && <small>Đặt lại {time(v.reset,true)}</small>}
+      </div>)}
+    </div> : <p>Vòng hiển thị mức còn lại thấp nhất. Di chuột để xem chi tiết. Chạm để ghim.</p>}
+  </div>;
+}
 export function Quota({
   request,
   manage,
@@ -101,11 +147,13 @@ export function Quota({
   }
   useEffect(() => {
     void load();
+  }, []);
+  useEffect(() => {
     const timer = setInterval(() => {
       if (!document.hidden) void load();
-    }, 90000);
+    }, data?.refreshing ? 2200 : 90000);
     return () => clearInterval(timer);
-  }, []);
+  }, [data?.refreshing]);
   return (
     <div className="quota">
       <div className="quotaHead">
@@ -113,7 +161,7 @@ export function Quota({
           <strong>{cloud ? "Hạn mức VPS" : "Hạn mức còn lại"}</strong>
           <small>
             {data
-              ? "Cập nhật lúc " + time(data.at)
+              ? data.refreshing ? "Đang cập nhật…" : "Cập nhật lúc " + time(data.at)
               : busy
                 ? "Đang kiểm tra…"
                 : "Chưa có dữ liệu"}
@@ -122,7 +170,7 @@ export function Quota({
         <button
           className="btn"
           aria-label="Làm mới hạn mức"
-          disabled={busy}
+          disabled={busy || data?.refreshing}
           onClick={() => load(true)}
         >
           <RefreshCw className={busy ? "spin" : ""} />
@@ -130,7 +178,7 @@ export function Quota({
       </div>
       {error && <p role="alert">{error}</p>}
       {data && !data.agents.length && <p>Chưa chọn tài khoản cho dự án này.</p>}
-      {data?.agents.map((a) => (
+      {cloud && data?.agents.length ? <AccountQuota agents={data.agents}/> : data?.agents.map((a) => (
         <section key={a.id}>
           <Agent id={a.id} />
           {a.message && <p>{a.message}</p>}
@@ -164,7 +212,7 @@ export function Quota({
       </button>
       <p>
         {cloud
-          ? "Hồ sơ và số liệu thuộc tài khoản VPS đã chọn."
+          ? "Chỉ hiện tài khoản đang bật trong dự án."
           : "Theo tài khoản CLI trên máy này. Các lượt dùng ngoài Hub cũng có thể ảnh hưởng hạn mức."}
       </p>
     </div>

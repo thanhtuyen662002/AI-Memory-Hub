@@ -32,6 +32,7 @@
     p {
       color: #5c6478;
     }
+    select,
     input,
     button {
       font: inherit;
@@ -95,7 +96,10 @@
     .pick:hover {
       background: #ece9ff;
     }
-    #swap {
+    #swap,
+    #browse,
+    nav button[aria-pressed="false"],
+    #chooseKey {
       background: #eeecff;
       color: #4934b0;
     }
@@ -109,74 +113,428 @@
       margin: 0 0 0 auto;
       padding: 7px 10px;
     }
+    nav,
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+    .row input {
+      min-width: 0;
+    }
+    .row button {
+      width: auto;
+      white-space: nowrap;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #verified {
+      overflow-wrap: anywhere;
+      padding: 12px;
+      background: #ecf8f3;
+      color: #145a44;
+      border-radius: 10px;
+    }
+    #verified small {
+      display: block;
+    }
+    [type="checkbox"] {
+      appearance: auto;
+      width: 18px;
+      height: 18px;
+      vertical-align: middle;
+      margin: 0 6px 0 0;
+    }
+    #confirm {
+      display: block;
+      margin: 5px 0 16px;
+    }
+    [role="status"] {
+      overflow-wrap: anywhere;
+      color: #4f388d;
+    }
+    @media (max-width: 520px) {
+      main {
+        padding: 18px;
+        margin: 2vh auto;
+      }
+      nav button {
+        padding: 10px 4px;
+      }
+    }
   </style>
   <main>
     <b>Memory Hub</b>
     <h1>Kết nối Memory Hub</h1>
-    <p>
-      Chọn tệp mời .aimember từ quản trị viên công ty hoặc gói .aimh từ máy cá
-      nhân của bạn.
-    </p>
-    <form>
-      <div class="pick">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#5342c9"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <path d="M4 16v4h16v-4M12 16V3M6 9l6-6 6 6" /></svg
-        ><span
-          ><b id="filename">Chọn tệp mời hoặc gói ghép máy</b
-          ><small id="filesize">Tệp .aimember hoặc .aimh</small></span
-        ><input
-          aria-label="Chọn tệp mời hoặc gói ghép máy"
-          type="file"
-          accept=".aimh,.aimember"
-          required
-          id="file"
-        /><button id="unpick" type="button" hidden>Bỏ tệp</button>
-      </div>
-      <div id="mode" hidden>
-        <p id="address"></p>
-        <button id="swap" type="button"></button>
-      </div>
-      <label
-        ><span id="passLabel">Mật khẩu gói ghép máy</span
-        ><input
-          type="password"
+    <nav aria-label="Cách kết nối">
+      <button id="vpsTab" aria-pressed="true">Trực tiếp với VPS</button>
+      <button id="fileTab" aria-pressed="false">Dùng tệp kết nối</button>
+    </nav>
+    <section id="vps">
+      <p>
+        Chọn thư mục tin cậy có khóa SSH <b>.key</b> và tệp thông tin VPS
+        <b>.txt</b>. Hub đối chiếu dấu vân tay trước khi kết nối. Khóa riêng chỉ
+        được đọc trên máy này.
+      </p>
+      <label for="folder">Thư mục VPS</label>
+      <div class="row">
+        <input
+          id="folder"
+          placeholder="Đường dẫn trên máy này"
           autocomplete="off"
-          id="pass"
-          minlength="14"
-          required
-      /></label>
-      <label id="againLabel" hidden
-        >Nhập lại mật khẩu<input
-          type="password"
-          autocomplete="new-password"
-          id="again"
-      /></label>
-      <label id="keyLabel"
-        >Đường dẫn đầy đủ đến khóa SSH riêng<input
-          placeholder="D:\Keys\oracle.key"
-          id="path"
-          required
-      /></label>
-      <button type="submit">Ghép và mở Hub</button>
-    </form>
+        /><button id="browse">Chọn…</button>
+      </div>
+      <button id="inspect">Kiểm tra VPS</button>
+      <form id="direct" hidden autocomplete="off">
+        <div id="verified">
+          <strong id="host"></strong><small id="fingerprint"></small>
+        </div>
+        <p id="summary"></p>
+        <label>Kho cần kết nối<select id="scope" required></select></label>
+        <div id="recoverVault" hidden>
+          <p>
+            Nhập mật khẩu khôi phục đã đặt trên PC, rồi tạo mật khẩu riêng cho
+            laptop. Hai máy sẽ đồng bộ chung kho chính.
+          </p>
+          <label
+            >Mật khẩu khôi phục kho chính<input
+              type="password"
+              id="recoveryPassword"
+              minlength="10"
+              maxlength="256"
+              autocomplete="off"
+          /></label>
+        </div>
+        <div id="privateVault" hidden>
+          <p id="ownerNotice"></p>
+          <label
+            >Email quản trị viên<input
+              type="email"
+              id="owner"
+              maxlength="160"
+              autocomplete="username"
+          /></label>
+          <label
+            ><span id="adminLabel"></span
+            ><input
+              type="password"
+              id="adminPassword"
+              minlength="10"
+              maxlength="256"
+          /></label>
+          <label id="adminCheck"
+            >Nhập lại mật khẩu quản trị<input
+              type="password"
+              id="adminRepeat"
+              minlength="10"
+              maxlength="256"
+              autocomplete="new-password"
+          /></label>
+          <label id="confirm"
+            ><input type="checkbox" id="consent" /><span id="agree"></span> Kho
+            riêng không tự hợp nhất với kho chính.</label
+          >
+        </div>
+        <div id="newLink" hidden>
+          <label
+            ><span id="deviceLabel"></span
+            ><input
+              type="password"
+              id="devicePassword"
+              minlength="10"
+              maxlength="256"
+              required
+              autocomplete="off"
+          /></label>
+          <label
+            >Nhập lại mật khẩu máy<input
+              type="password"
+              id="deviceRepeat"
+              minlength="10"
+              maxlength="256"
+              required
+              autocomplete="off"
+          /></label>
+          <button id="connect" type="submit">Ghép và bật đồng bộ</button>
+        </div>
+      </form>
+    </section>
+    <section id="legacy" hidden>
+      <p>
+        Trên máy đã ghép, vào
+        <strong>Trung tâm Hybrid → Thiết bị → Tạo tệp kết nối</strong>. Chọn tệp
+        .aimember đó trên máy này. Bạn cũng có thể dùng tệp mời của quản trị
+        viên hoặc gói .aimh.
+      </p>
+      <form>
+        <div class="pick">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#5342c9"
+            stroke-width="1.7"
+            aria-hidden="true"
+          >
+            <path d="M4 16v4h16v-4M12 16V3M6 9l6-6 6 6" /></svg
+          ><span
+            ><b id="filename">Chọn tệp mời hoặc gói ghép máy</b
+            ><small id="filesize">Tệp .aimember hoặc .aimh</small></span
+          ><input
+            aria-label="Chọn tệp mời hoặc gói ghép máy"
+            type="file"
+            accept=".aimh,.aimember"
+            required
+            id="file"
+          /><button id="unpick" type="button" hidden>Bỏ tệp</button>
+        </div>
+        <div id="mode" hidden>
+          <p id="address"></p>
+          <button id="swap" type="button"></button>
+        </div>
+        <div id="details" hidden>
+          <label
+            ><span id="passLabel">Mật khẩu gói ghép máy</span
+            ><input
+              type="password"
+              autocomplete="off"
+              id="pass"
+              minlength="10"
+              required
+          /></label>
+          <label id="againLabel" hidden
+            >Nhập lại mật khẩu<input
+              type="password"
+              autocomplete="new-password"
+              id="again"
+          /></label>
+          <div id="keyLabel">
+            <label for="path">Khóa SSH riêng trên máy này</label
+            ><input placeholder="D:\Keys\oracle.key" id="path" required />
+            <button type="button" id="chooseKey">Chọn tệp khóa SSH</button>
+          </div>
+          <button type="submit">Ghép và mở Hub</button>
+        </div>
+      </form>
+    </section>
     <div role="status"></div>
   </main>
   <script nonce="APP_NONCE">
     const token = location.hash.slice(1);
     history.replaceState(null, "", "/");
-    const form = document.querySelector("form"),
+    const form = document.querySelector("#legacy form"),
       out = document.querySelector("[role=status]"),
-      submit = document.querySelector("button[type=submit]");
+      submit = document.querySelector("#legacy button[type=submit]");
     let op;
     const el = (id) => document.getElementById(id);
+    const direct = el("direct"),
+      scope = el("scope");
+    let state,
+      working = false;
+    function clearDirect() {
+      direct.reset();
+      direct.hidden = true;
+      state = null;
+      out.textContent = "";
+    }
+    for (const id of ["fileTab", "vpsTab"])
+      el(id).onclick = () => {
+        if (
+          working ||
+          submit.disabled ||
+          el(id).getAttribute("aria-pressed") === "true"
+        )
+          return;
+        clearDirect();
+        form.reset();
+        file.onchange();
+        const legacy = id === "fileTab";
+        el("legacy").hidden = !legacy;
+        el("vps").hidden = legacy;
+        el("fileTab").setAttribute("aria-pressed", String(legacy));
+        el("vpsTab").setAttribute("aria-pressed", String(!legacy));
+      };
+    el("folder").oninput = clearDirect;
+    fetch("/initial-folder", {
+      method: "POST",
+      headers: { "X-Hub-Pair": token },
+    })
+      .then((r) => (r.ok ? r.text() : ""))
+      .then((folder) => {
+        if (folder && !el("folder").value && !working)
+          el("folder").value = folder;
+      })
+      .catch(() => {});
+    async function request(path, body = {}) {
+      const r = await fetch("/" + path, {
+        method: "POST",
+        headers: { "X-Hub-Pair": token },
+        body: JSON.stringify(body),
+      });
+      const msg = await r.text();
+      if (!r.ok) throw Error(msg);
+      return path === "choose-vps" ? msg : JSON.parse(msg);
+    }
+    function busy(value) {
+      working = value;
+      for (const n of document.querySelectorAll(
+        "#vps input,#vps button,#vps select,nav button",
+      ))
+        n.disabled = value;
+    }
+    el("browse").onclick = async () => {
+      busy(true);
+      try {
+        const folder = await request("choose-vps");
+        if (folder) {
+          clearDirect();
+          el("folder").value = folder;
+        }
+      } catch {
+        out.textContent = "Không mở được hộp chọn. Bạn có thể nhập đường dẫn.";
+      } finally {
+        busy(false);
+      }
+    };
+    const folder = () => el("folder").value.trim().replaceAll('"', "");
+    el("inspect").onclick = async () => {
+      if (!folder()) {
+        el("folder").focus();
+        out.textContent = "Chọn thư mục VPS trước.";
+        return;
+      }
+      clearDirect();
+      busy(true);
+      out.textContent = "Đang kiểm tra khóa và dịch vụ Hub…";
+      try {
+        state = await request("inspect", { folder: folder() });
+        el("host").textContent = "Đã xác minh VPS · " + state.ip;
+        el("fingerprint").textContent = state.pin;
+        scope.replaceChildren();
+        if (state.recovery)
+          scope.add(new Option("Khôi phục kho chính", "recover"));
+        for (const id of state.pending)
+          scope.add(new Option("Kho chính · " + id.slice(0, 12), id));
+        el("summary").textContent = state.recovery
+          ? "Đã tìm thấy bản khóa mã hóa trên VPS. Bạn có thể ghép khi PC tắt."
+          : state.pending.length
+            ? "Chọn đúng mã máy do chủ kho cấp trong 24 giờ qua."
+            : "Chưa có bản khóa khôi phục. Trên PC đang mở kho chính, vào Tài khoản và thành viên → Khôi phục kho chính → Bật khôi phục. Sau đó kiểm tra lại VPS.";
+        if (!state.pending.length && !state.recovery)
+          scope.add(new Option("Chọn cách tiếp tục", ""));
+        if (!state.primaryOnly)
+          scope.add(new Option("Tạo kho riêng cho laptop", "separate"));
+        scope.selectedIndex = 0;
+        out.textContent = "";
+        direct.hidden = false;
+        scope.onchange();
+      } catch (e) {
+        out.textContent =
+          e instanceof TypeError ? "Phiên đã đóng. Mở lại Hub." : e.message;
+      } finally {
+        busy(false);
+      }
+      if (state) scope.focus();
+    };
+    scope.onchange = () => {
+      const separate = scope.value === "separate",
+        reg = state.registered;
+      const restore = scope.value === "recover";
+      el("recoverVault").hidden = !restore;
+      el("recoveryPassword").required = restore;
+      el("privateVault").hidden = !separate;
+      el("newLink").hidden = !scope.value;
+      for (const i of direct.querySelectorAll("input")) {
+        i.value = "";
+        i.checked = false;
+      }
+      for (const id of ["owner", "adminPassword", "consent"])
+        el(id).required = separate;
+      el("adminCheck").hidden = reg;
+      el("adminRepeat").required = separate && !reg;
+      el("ownerNotice").textContent = reg
+        ? "Đăng nhập quản trị để cấp kho riêng."
+        : "VPS chưa đăng ký quản trị viên. Tài khoản này cũng dùng để mở Hub trên PC chính. Hãy lưu mật khẩu ở nơi an toàn vì chưa hỗ trợ đặt lại.";
+      el("adminLabel").textContent = reg
+        ? "Mật khẩu quản trị"
+        : "Tạo mật khẩu quản trị · từ 10 ký tự";
+      el("agree").textContent = reg
+        ? "Tôi muốn tạo kho riêng trên VPS."
+        : "Tôi là chủ VPS và đồng ý đăng ký quản trị viên, tạo kho riêng.";
+      el("deviceLabel").textContent = restore
+        ? "Tạo mật khẩu laptop · từ 10 ký tự"
+        : separate
+          ? "Tạo mật khẩu máy khác mật khẩu quản trị · từ 10 ký tự"
+          : "Mật khẩu máy đã đặt trên PC";
+      out.textContent = "";
+    };
+    direct.onsubmit = async (e) => {
+      e.preventDefault();
+      if (working || !state || !scope.value) return;
+      const separate = scope.value === "separate";
+      const body = {
+        folder: folder(),
+        mode:
+          scope.value === "recover"
+            ? "recover"
+            : separate
+              ? "separate"
+              : "primary",
+        id: scope.value,
+        registered: state.registered,
+        password: el("devicePassword").value,
+        repeat: el("deviceRepeat").value,
+      };
+      if (body.mode === "recover") {
+        body.recoveryPassword = el("recoveryPassword").value;
+        if (body.recoveryPassword === body.password) {
+          out.textContent = "Dùng mật khẩu máy khác mật khẩu khôi phục.";
+          return;
+        }
+      }
+      if (separate)
+        Object.assign(body, {
+          email: el("owner").value.trim(),
+          adminPassword: el("adminPassword").value,
+          adminRepeat: el("adminRepeat").value,
+          consent: el("consent").checked,
+        });
+      if (
+        body.password !== body.repeat ||
+        (separate &&
+          !state.registered &&
+          body.adminPassword !== body.adminRepeat)
+      ) {
+        out.textContent = "Hai lần nhập mật khẩu chưa khớp.";
+        return;
+      }
+      if (body.password === body.adminPassword) {
+        out.textContent = "Dùng mật khẩu máy khác mật khẩu quản trị.";
+        return;
+      }
+      busy(true);
+      out.textContent = "Đang xác thực và tạo khóa riêng cho máy…";
+      try {
+        const result = await request("direct", body);
+        clearDirect();
+        el("vps").hidden = document.querySelector("nav").hidden = true;
+        out.textContent = result.fromLaptop
+          ? "Đã ghép. Quay lại cửa sổ kho laptop và chọn Mở kho chính."
+          : "Đã ghép " +
+            (separate ? "kho riêng" : "kho chính") +
+            ". Hub đang mở và sẽ tự đồng bộ.";
+      } catch (e) {
+        out.textContent =
+          e instanceof TypeError
+            ? "Mất kết nối. Mở lại Hub để kiểm tra."
+            : e.message;
+        for (const i of direct.querySelectorAll("input[type=password]"))
+          i.value = "";
+      } finally {
+        busy(false);
+      }
+    };
     function update() {
       const reg = op === "register";
       el("mode").hidden = !op;
@@ -184,7 +542,7 @@
         ? "Đã đăng ký? Đăng nhập"
         : "Chưa có tài khoản? Đăng ký";
       el("passLabel").textContent = reg
-        ? "Tạo mật khẩu từ 14 ký tự"
+        ? "Tạo mật khẩu từ 10 ký tự"
         : op
           ? "Mật khẩu tài khoản"
           : "Mật khẩu gói ghép máy";
@@ -206,31 +564,62 @@
     };
     const file = document.querySelector("#file"),
       remove = document.querySelector("#unpick");
+    el("chooseKey").onclick = async () => {
+      const selected = file.files[0];
+      el("chooseKey").disabled = true;
+      try {
+        const r = await fetch("/choose-key", {
+          method: "POST",
+          headers: { "X-Hub-Pair": token },
+        });
+        const value = await r.text();
+        if (selected !== file.files[0]) return;
+        if (!r.ok) out.textContent = value;
+        else if (value) {
+          el("path").value = value;
+          out.textContent = "";
+        }
+      } catch {
+        out.textContent = "Không thể chọn tệp. Hãy mở lại ứng dụng.";
+      } finally {
+        el("chooseKey").disabled = false;
+      }
+    };
     file.onchange = async () => {
       const f = file.files[0];
+      el("details").hidden = el("mode").hidden = true;
+      el("pass").value = el("again").value = el("path").value = "";
+      el("address").textContent = out.textContent = "";
+      el("filename").textContent = f?.name || "Chọn tệp mời hoặc gói ghép máy";
+      el("filesize").textContent = f
+        ? (f.size / 1024).toFixed(1) + " KB · Bấm để đổi"
+        : "Tệp .aimember hoặc .aimh";
+      remove.hidden = !f;
+      if (!f) return;
+      if (!/\.(aimh|aimember)$/i.test(f.name) || f.size > 16384) {
+        out.textContent = "Chọn tệp .aimember hoặc .aimh tối đa 16 KB.";
+        return;
+      }
       op = f?.name.toLowerCase().endsWith(".aimember") ? "register" : undefined;
-      update();
-      if (op && f.size <= 16384) {
+      if (op) {
         try {
           const meta = JSON.parse(await f.text());
+          if (file.files[0] !== f) return;
+          if (meta.kind !== "company-v1" || !meta.email) throw Error();
           if (meta.companion) {
             op = "login";
-            update();
           }
           el("swap").hidden = !!meta.companion;
           el("address").textContent = meta.companion
             ? "Máy cá nhân · nhập mật khẩu đã đặt khi kết nối"
             : "Tài khoản · " + meta.email;
         } catch {
-          out.textContent = "Kiểm tra tệp mời.";
+          if (file.files[0] === f) out.textContent = "Kiểm tra tệp mời.";
+          return;
         }
       }
-      document.querySelector("#filename").textContent =
-        f?.name || "Chọn tệp mời hoặc gói ghép máy";
-      document.querySelector("#filesize").textContent = f
-        ? (f.size / 1024).toFixed(1) + " KB · Bấm để đổi"
-        : "Tệp .aimember hoặc .aimh";
-      remove.hidden = !f;
+      update();
+      el("details").hidden = false;
     };
     remove.onclick = () => {
       file.value = "";
@@ -238,7 +627,12 @@
     };
     form.onsubmit = async (e) => {
       e.preventDefault();
-      submit.disabled = true;
+      if (submit.disabled || el("details").hidden) return;
+      file.disabled =
+        remove.disabled =
+        el("swap").disabled =
+        submit.disabled =
+          true;
       try {
         const f = document.getElementById("file").files[0];
         if (f.size > 16384) throw Error();
@@ -263,11 +657,16 @@
         if (r.ok) {
           form.reset();
           form.hidden = true;
+          document.querySelector("nav").hidden = true;
         }
       } catch {
         out.textContent = "Kiểm tra gói ghép máy hoặc mở lại ứng dụng.";
       } finally {
-        submit.disabled = false;
+        file.disabled =
+          remove.disabled =
+          el("swap").disabled =
+          submit.disabled =
+            false;
       }
     };
   </script>

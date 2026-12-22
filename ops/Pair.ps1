@@ -10,7 +10,7 @@ if($Action -eq 'import'){
  if($LASTEXITCODE){throw 'Profile ACL failed'}
 }
 $OutputEncoding=[System.Text.UTF8Encoding]::new($false)
-$pass=Read-Host -MaskInput 'Passphrase (14+ characters)'
+$pass=Read-Host -MaskInput 'Passphrase (10+ characters)'
 try{
  if ($Action -eq 'export' -and $pass -cne (Read-Host -MaskInput 'Confirm passphrase')){throw 'Passphrases differ'}
  $pass | node "$PSScriptRoot\..\agent\transfer.mjs" $Action $File $Identity

@@ -1,0 +1,25 @@
+{
+ admin off
+ auto_https disable_redirects
+ servers {
+  protocols h1 h2
+  timeouts {
+   read_header 5s
+   read_body 15s
+   idle 60s
+  }
+ }
+}
+memory.finora.io.vn {
+ tls {
+  issuer acme {
+   disable_http_challenge
+  }
+ }
+ request_body {
+  max_size 26MB
+ }
+ reverse_proxy 127.0.0.1:47840 {
+  header_up X-Real-IP {remote_host}
+ }
+}

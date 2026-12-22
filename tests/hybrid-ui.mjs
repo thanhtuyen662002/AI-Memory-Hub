@@ -38,11 +38,16 @@ const secret = live
       "utf8",
     ).trim()
   : "";
+let offline = false,
+  projectReady = false;
 const call = async (path, body) => {
   const a = JSON.parse(body);
   if (path === "/api/sync") return Response.json(ledger.sync(a));
   assert.equal(path, "/api/hybrid");
-  if (live) {
+  if (offline) throw Error("offline");
+  // Navigation starts in the default project. Only the new test project
+  // may use the opt-in Oracle tunnel.
+  if (live && projectReady) {
     assert.equal(a.project || project, project);
     assert(
       [
@@ -68,6 +73,46 @@ const call = async (path, body) => {
   return Response.json(await engine.handle(id, a));
 };
 const hub = new Hub(root, call);
+const demoProfile = randomUUID();
+if (!live) {
+  engine.scope(id).save("profiles", [
+    {
+      id: demoProfile,
+      agent: "codex",
+      method: "api",
+      name: "Hồ sơ mẫu",
+      state: "ready",
+    },
+    ...[1, 2].map((n) => {
+      const profile = randomUUID();
+      engine.logins.set(profile, {
+        actor: id,
+        url: "https://example.test/confirm",
+      });
+      return {
+        id: profile,
+        agent: "antigravity",
+        method: "device",
+        name: "Mẫu " + n,
+        state: "pending",
+      };
+    }),
+  ]);
+  engine.step = async () => ({
+    used: "Node.js",
+    text: "Kết quả đã lưu của dự án mẫu",
+  });
+  const { revision: base } = await engine.handle(id, { op: "info", project });
+  await engine.handle(id, {
+    op: "start",
+    project,
+    base,
+    job: randomUUID(),
+    task: randomUUID(),
+    agent: "test",
+    prompt: "Mẫu",
+  });
+}
 const browser = await chromium.launch({ channel: "msedge" });
 const p = await (
     await browser.newContext({ viewport: { width: 1440, height: 900 } })
@@ -81,6 +126,15 @@ const hy = () => click("Trung tâm Hybrid");
 const tab = async (name) =>
   p.locator(".hyNav").getByRole("button", { name, exact: true }).click();
 try {
+  const base = "http://127.0.0.1:47830/";
+  await p.goto(base + "#hybrid");
+  await p.locator(".lockbox, h1").first().waitFor();
+  assert.equal(
+    await p.locator(".lockbox").count(),
+    1,
+    "Locked #hybrid opened " + (await p.locator("h1").first().innerText()),
+  );
+  assert.equal(await p.locator(".hyRoot").count(), 0);
   await p.addInitScript(
     (t) => localStorage.setItem("hub-session", t),
     hub.token,
@@ -98,15 +152,74 @@ try {
       await r.fulfill({ status: 400, json: { error: e.message } });
     }
   });
-  await p.goto("http://127.0.0.1:47830/");
+  const targets = p.locator(".hyTargets");
+  await p.reload();
+  await targets.waitFor();
+  await p.keyboard.press("Escape");
+  const draft = p.getByLabel("Tin nhắn", { exact: true });
+  await draft.fill("Bản nháp giữ nguyên");
+  for (const width of [1440, 360]) {
+    await p.setViewportSize({ width, height: 800 });
+    await p.goto(base + "#hybrid");
+    await targets.waitFor({ timeout: 7000 });
+    await p.goBack();
+    await targets.waitFor({ state: "hidden" });
+    await p.goForward();
+    await targets.waitFor();
+    await p.keyboard.press("Escape");
+    assert.equal(await draft.inputValue(), "Bản nháp giữ nguyên");
+    await p.goto(base + "#hybrid");
+    await targets.waitFor();
+    await p.keyboard.press("Escape");
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.reload();
+  const button = p
+    .getByRole("button", { name: "Trung tâm Hybrid", exact: true })
+    .first();
+  await button.press("Enter");
+  await targets.waitFor();
+  await p.keyboard.press("Escape");
+  await targets.waitFor({ state: "hidden" });
+  assert(await button.evaluate((b) => document.activeElement === b));
+  console.log(
+    "PASS · locked, reload, hash navigation, back/forward, repeated links, draft and keyboard focus",
+  );
   await p.getByLabel("Chọn dự án").selectOption("+");
   await p.getByLabel("Nội dung", { exact: true }).fill(project);
   await click("Lưu");
   await p.locator(".roomhead").getByText(new RegExp(project)).waitFor();
+  projectReady = true;
+  await p.goto(base + "#hybrid");
+  await targets.waitFor();
+  await p.keyboard.press("Escape");
   await hy();
   await click("Gắn thư mục");
   await p.getByLabel("Thư mục dự án trên máy này").fill(work);
   await click("Lưu");
+  if (!live) {
+    await hy();
+    await tab("Thiết bị");
+    const allow = p.getByLabel(/Cho phép các máy/);
+    await allow.check();
+    await click("Lưu thiết bị");
+    await p.getByText("Đã lưu quyền máy.").waitFor();
+    offline = true;
+    await click("Làm mới Hybrid");
+    await p.getByText(/Chưa kết nối được Oracle/).waitFor();
+    await allow.uncheck();
+    await click("Lưu thiết bị");
+    await p.getByText("Đã lưu quyền máy.").waitFor();
+    assert(!hub.connector.describe(project).allow);
+    await tab("Dự án");
+    assert(
+      await targets.getByRole("button", { name: /Oracle VPS/ }).isDisabled(),
+    );
+    offline = false;
+    await click("Làm mới Hybrid");
+    await p.getByText(/Chưa kết nối được Oracle/).waitFor({ state: "hidden" });
+    await p.keyboard.press("Escape");
+  }
   await hy();
   await tab("Đồng bộ tệp");
   await click("So sánh tệp");
@@ -138,7 +251,30 @@ try {
   for (const v of audit.violations)
     console.log(v.id, v.nodes.map((n) => n.target).slice(0, 4));
   assert.equal(audit.violations.length, 0);
+  if (!live) {
+    await p.getByLabel("Tài khoản chính").selectOption(demoProfile);
+    await tab("Tài khoản AI");
+    const codes = p.getByLabel("Mã xác nhận Google");
+    await codes.first().fill("demo");
+    assert.equal(await codes.last().inputValue(), "");
+    await tab("Hoạt động VPS");
+    await click("Xem kết quả");
+    await p
+      .getByLabel("Kết quả VPS")
+      .filter({ hasText: "Kết quả đã lưu" })
+      .waitFor();
+    await click("Ẩn kết quả");
+  }
   await p.keyboard.press("Escape");
+  if (!live) {
+    await click("Hạn mức");
+    await p.getByText("Hạn mức VPS", { exact: true }).waitFor();
+    await p.getByText(/Hồ sơ mẫu · API/).waitFor();
+    await click("Bộ nhớ");
+    console.log(
+      "PASS · offline revocation, profile-specific verification, saved VPS history and cloud quota location",
+    );
+  }
   if (live) {
     await p.getByLabel("Tin nhắn", { exact: true }).fill("@Test chạy kiểm thử");
     await p.getByLabel("Tin nhắn", { exact: true }).press("Enter");

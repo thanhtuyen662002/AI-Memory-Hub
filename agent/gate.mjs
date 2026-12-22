@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { ownerStore, manageRecovery } from "./vault-recovery.mjs";
 import {
   authenticate,
   account,
@@ -9,7 +10,8 @@ import {
   replaceFile,
 } from "./member.mjs";
 export class Gate {
-  constructor(hub, profile, call) {
+  constructor(hub, profile, call, connectOwner = ownerStore) {
+    this.connectOwner = connectOwner;
     this.hub = hub;
     this.call = call;
     this.id = profile.member || "owner";
@@ -22,6 +24,10 @@ export class Gate {
         : "");
     this.checked = this.member || !!this.email;
     this.sessions = new Map();
+    hub.canReceive = () =>
+      this.checked &&
+      (!this.email ||
+        [...this.sessions.values()].some((expiry) => expiry > Date.now()));
   }
   async boot() {
     if (this.checked && (this.email || Date.now() - this.lastCheck < 15000))
@@ -51,7 +57,11 @@ export class Gate {
     return (this.sessions.get(sid) || 0) > Date.now();
   }
   lock() {
+    this.pairing?.server.close();
+    this.pairing = null;
+    this.hub.merger?.cancel();
     this.sessions.clear();
+    for (const r of this.hub.runs.values()) if (r.from) r.controller.abort();
     for (const stream of this.hub.peers) stream.end();
     this.hub.peers.clear();
   }
@@ -79,6 +89,16 @@ export class Gate {
       const a = JSON.parse(raw);
       await this.boot();
       const info = () => ({
+        merge:
+          this.hub.merger && this.valid(req)
+            ? this.hub.merger.pending
+              ? "pending"
+              : this.hub.merger.attention
+                ? "attention"
+                : "ready"
+            : undefined,
+        switchTo: this.switchTo,
+        vaultState: this.vaultState?.(),
         member: this.member,
         email: this.email,
         locked: !!this.email && !this.valid(req),
@@ -117,6 +137,62 @@ export class Gate {
         }
       }
       if (!this.valid(req)) return send({ error: "Cần đăng nhập." }, 403);
+      if (
+        ["mergePreview", "mergeCommit", "mergeCancel", "mergeRetry"].includes(
+          a.op,
+        )
+      ) {
+        if (!this.hub.merger || !this.member)
+          return send({ error: "Hãy mở kho chính trên laptop." }, 403);
+        if (this.busy) throw Error("Đang xử lý. Vui lòng chờ.");
+        this.busy = true;
+        try {
+          const sid = req.headers.cookie.match(
+            /(?:^|; *)aimh=([a-f0-9]{64})(?:;|$)/,
+          )[1];
+          return send(await this.hub.merger.run(a, sid, () => this.valid(req)));
+        } catch (e) {
+          return send(
+            {
+              error:
+                e.code || e instanceof SyntaxError || !/[À-ỹ]/.test(e.message)
+                  ? "Không thể kiểm tra dữ liệu hoặc tạo bản sao an toàn. Kiểm tra hồ sơ, mạng và dung lượng đĩa."
+                  : e.message,
+            },
+            400,
+          );
+        } finally {
+          this.busy = false;
+        }
+      }
+      if (
+        a.op === "pairPrimary" &&
+        this.pairPrimary &&
+        this.vaultState?.() === "unpaired"
+      ) {
+        if (this.busy) throw Error("Đang xử lý. Vui lòng chờ.");
+        this.busy = true;
+        try {
+          if (!this.pairing?.server.listening)
+            this.pairing = await this.pairPrimary();
+          if (!this.valid(req)) {
+            this.pairing.server.close();
+            return send({ error: "Cần đăng nhập." }, 403);
+          }
+          return send({ url: this.pairing.origin + "/#" + this.pairing.token });
+        } finally {
+          this.busy = false;
+        }
+      }
+      if (a.op === "switchVault" && this.switchTo && this.switchVault) {
+        if (this.vaultState?.() !== "ready")
+          throw Error("Kho đích chưa sẵn sàng. Kho hiện tại vẫn mở.");
+        if (this.hub.runs.size || this.busy)
+          throw Error("Chờ công việc đang chạy kết thúc trước khi đổi kho.");
+        this.lock();
+        res.once("finish", this.switchVault);
+        return send({ ok: true });
+      }
       if (a.op === "logout") {
         this.lock();
         res.setHeader(
@@ -154,19 +230,59 @@ export class Gate {
       }
       if (this.member || !this.email)
         return send({ error: "Cần quyền quản trị." }, 403);
-      if (a.op === "companion") {
+      if (["recoveryStatus", "recoverySave", "recoveryRemove"].includes(a.op)) {
+        if (this.busy) throw Error("Đang xác thực. Vui lòng chờ.");
+        this.busy = true;
+        let owner;
+        try {
+          if (a.op !== "recoveryStatus") {
+            await authenticate(this.call, {
+              op: "login",
+              email: this.email,
+              password: a.adminPassword,
+            });
+          }
+          owner = await this.connectOwner(this.hub.dir);
+          return send(
+            await manageRecovery(
+              owner,
+              a,
+              this.hub.log.key.toString("hex"),
+              this.call,
+              () => this.valid(req),
+            ),
+          );
+        } catch (e) {
+          return send(
+            {
+              error:
+                e.code || e instanceof SyntaxError || !/[À-ỹ]/.test(e.message)
+                  ? "Chưa xác nhận được trạng thái khôi phục. Kiểm tra kết nối VPS và thử lại."
+                  : e.message,
+            },
+            400,
+          );
+        } finally {
+          owner?.close();
+          this.busy = false;
+        }
+      }
+      if (a.op === "companion" || a.op === "prepareDirect") {
         if (
           typeof a.password !== "string" ||
-          a.password.length < 14 ||
+          a.password.length < 10 ||
           a.password.length > 256
         )
-          throw Error("Dùng mật khẩu từ 14 đến 256 ký tự.");
+          throw Error("Dùng mật khẩu từ 10 đến 256 ký tự.");
         const v = await account(this.call, { op: "companion" });
         try {
-          const file = await invitation(this.hub.dir, {
-            ...v,
-            companion: true,
-          });
+          const file =
+            a.op === "prepareDirect"
+              ? undefined
+              : await invitation(this.hub.dir, {
+                  ...v,
+                  companion: true,
+                });
           await authenticate(
             this.call,
             { op: "register", email: v.email, password: a.password },
@@ -174,10 +290,11 @@ export class Gate {
             v.ticket,
             this.hub.log.key.toString("hex"),
           );
-          return send({ file });
+          return send({ file, device: v.id.slice(0, 12) });
         } catch (e) {
           await account(this.call, { op: "cancel", id: v.id }).catch(() => {});
-          await authorize(this.hub.dir, v.id).catch(() => {});
+          if (a.op === "companion")
+            await authorize(this.hub.dir, v.id).catch(() => {});
           throw e;
         }
       }

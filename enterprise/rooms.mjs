@@ -1,0 +1,401 @@
+import { mkdirSync, statfsSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { arch, totalmem, freemem, uptime, availableParallelism } from "node:os";
+import { createHmac, randomUUID } from "node:crypto";
+import { Hub } from "../agent/hub.mjs";
+import { stable, clean, open, seal } from "../agent/log.mjs";
+import { Ledger } from "../server/ledger.mjs";
+import { Bridge } from "../server/bridge.mjs";
+import { guard, checkFiles } from "../server/files.mjs";
+import { Semantic } from "../agent/semantic.mjs";
+import { Worker } from "node:worker_threads";
+
+// One model for the service. Results are dispatched only to the requesting
+// index and the worker never receives credentials or a database handle.
+function sharedEncoder(folder) {
+  let seq = 0,
+    failed = false;
+  const worker = new Worker(new URL("./embedding.mjs", import.meta.url), {
+    workerData: folder,
+    execArgv: [],
+  });
+  const pending = new Map();
+  const fail = () => {
+    failed = true;
+    for (const p of pending.values()) p.reject(Error("E5"));
+    pending.clear();
+  };
+  worker.on("error", fail);
+  worker.on("exit", fail);
+  worker.on("message", ({ id, error, vectors }) => {
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    if (error) p.reject(Error("E5"));
+    else p.resolve(vectors);
+  });
+  return {
+    worker,
+    encode(texts) {
+      return new Promise((resolve, reject) => {
+        if (failed || pending.size >= 200) return reject(Error("E5"));
+        const id = ++seq;
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, texts });
+      });
+    },
+  };
+}
+
+const allowed = new Set(
+  "view models project sync backup semantic tree branch share search context preview discard import note feedback review release grant stop delete rename checkpoint reject artifact run hybrid".split(
+    " ",
+  ),
+);
+const hybrid = new Set(
+  "state configure cloudQuotas info account add finishLogin drop limits route versions upgrade stop poll teamSend teamImport teamDelete teamList download upload".split(
+    " ",
+  ),
+);
+const engineOps = new Set(
+  "info account add finishLogin drop limits route versions upgrade stop poll download upload start".split(
+    " ",
+  ),
+);
+const peerOps = new Set(
+  "pulse devices enqueue respond reply withdraw".split(" "),
+);
+const uuid = (v) => typeof v === "string" && /^[a-f0-9-]{36}$/.test(v);
+const actor = (email) => stable("finora:web:v1/" + email);
+export function engineCall(key) {
+  guard(/^[0-9a-f]{64}$/.test(key));
+  return (actor, a) =>
+    fetch("http://127.0.0.1:47841/execute", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key },
+      body: JSON.stringify({ actor, a }),
+      redirect: "error",
+      signal: AbortSignal.timeout(40000),
+    });
+}
+export function rooms(dir, key, db, execute, model, updating = () => false) {
+  let draining = false;
+  const acceptRun = () => guard(!draining && !updating(),
+    "Hub đang cập nhật. Yêu cầu chưa được gửi. Vui lòng thử lại sau ít giây.");
+  const shared = model && sharedEncoder(model);
+  const users = new Map(),
+    peers = new Bridge({ db }, key.toString("hex"));
+  const derive = (name) =>
+    createHmac("sha256", key)
+      .update("rooms/" + name)
+      .digest();
+  const teamKey = derive("teams");
+  const user = (email) =>
+    db
+      .prepare(
+        "SELECT email,team,role,otp IS NOT NULL AS mfa FROM users WHERE email=? AND blocked=0 AND proof IS NOT NULL",
+      )
+      .get(email);
+  function team(u, a) {
+    const email = u.email;
+    if (a.op === "teamSend") {
+      const other = user(String(a.email).trim().toLowerCase());
+      guard(
+        typeof a.text === "string" &&
+          a.text.length <= 60000 &&
+          u.team &&
+          other &&
+          other.team === u.team &&
+          other.email !== email,
+        "Chọn một thành viên đang hoạt động trong nhóm.",
+      );
+      const id = randomUUID();
+      const body = seal(
+        teamKey,
+        { id, task: email, device: other.email, kind: "team" },
+        { project: a.project, text: a.text },
+      );
+      db.prepare("INSERT INTO team_notes VALUES(?,?,?,?,?)").run(
+        id,
+        email,
+        other.email,
+        body,
+        Date.now(),
+      );
+      return { id };
+    }
+    if (a.op === "teamDelete" && uuid(a.id)) {
+      db.prepare(
+        "DELETE FROM team_notes WHERE id=? AND (source=? OR target=?)",
+      ).run(a.id, email, email);
+      return { ok: true };
+    }
+    guard(a.op === "teamList");
+    return {
+      items: db
+        .prepare(
+          "SELECT * FROM team_notes WHERE source=? OR target=? ORDER BY at DESC LIMIT 100",
+        )
+        .all(email, email)
+        .map(({ id, source, target, body, at }) => ({
+          id,
+          at,
+          email: email === source ? target : source,
+          sent: email === source,
+          ...open(teamKey, {
+            id,
+            task: source,
+            device: target,
+            kind: "team",
+            blob: body,
+          }),
+        })),
+    };
+  }
+  function remove(r) {
+    clearInterval(r.hub.poll);
+    clearInterval(r.hub.heartbeat);
+    clearTimeout(r.hub.timer);
+    clearTimeout(r.hub.debounce);
+    r.hub.semantic?.close();
+    r.hub.log.db.close();
+    r.ledger.db.close();
+    r.hub.log.key.fill(0);
+    users.delete(r.email);
+  }
+  const gc = setInterval(() => {
+    for (const r of users.values())
+      if (
+        !r.busy &&
+        !r.hub.log.syncing &&
+        !r.hub.log.saving &&
+        !r.hub.runs.size &&
+        !r.hub.semantic?.building &&
+        Date.now() - r.last > 900000
+      )
+        remove(r);
+  }, 60000);
+  gc.unref();
+  function room(email) {
+    const cached = users.get(email);
+    if (cached) {
+      cached.last = Date.now();
+      return cached;
+    }
+    guard(users.size < 100, "Đã đạt số phòng đang mở. Hãy thử lại sau.");
+    const id = actor(email),
+      folder = join(dir, "rooms", id);
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    const ledger = new Ledger(folder);
+    const call = async (path, body) => {
+      const a = JSON.parse(body);
+      if (path === "/api/sync") return Response.json(ledger.sync(a));
+      guard(path === "/api/hybrid");
+      const u = user(email);
+      guard(u || a.op === "stop", "Tài khoản đã khóa.");
+      if (peerOps.has(a.op)) return Response.json(peers.peers(id, a));
+      if (["teamSend", "teamDelete", "teamList"].includes(a.op))
+        return Response.json(team(u, a));
+      guard(engineOps.has(a.op));
+      if (a.op === "upgrade")
+        guard(
+          u.role === "admin" && u.mfa,
+          "Cần quyền quản trị và xác minh hai bước.",
+        );
+      // Only upgrades use the maintenance scope. Personal tasks never become owner jobs.
+      const response = await execute(a.op === "upgrade" ? "owner" : id, a);
+      if (["info", "versions", "upgrade"].includes(a.op) && response.ok) {
+        if (a.op === "upgrade") return Response.json({ ok: true });
+        return Response.json({
+          ...(await response.json()),
+          admin: !!(u.role === "admin" && u.mfa),
+        });
+      }
+      return response;
+    };
+    const hub = new Hub(folder, call, derive("log/" + id));
+    hub.member = id;
+    if (shared) hub.semantic = new Semantic(hub.log, model, shared.encode);
+    const r = { id, hub, ledger, email, last: Date.now(), busy: 0 };
+    users.set(email, r);
+    return r;
+  }
+  function stop(email) {
+    const r = users.get(email);
+    if (r) for (const run of r.hub.runs.values()) run.controller.abort();
+    peers.users.delete(actor(email));
+  }
+  async function dispatch(email, a) {
+    guard(user(email));
+    guard(
+      a && typeof a === "object" && allowed.has(a.op),
+      "Thao tác không khả dụng trên web.",
+    );
+    guard(!a.task || uuid(a.task));
+    guard(
+      !a.project ||
+        (typeof a.project === "string" &&
+          a.project.trim().length > 0 &&
+          a.project.length <= 80),
+    );
+    if (a.op === "run") {
+      acceptRun();
+      guard(a.target === "cloud" || uuid(a.target));
+      guard(typeof a.write === "boolean" && typeof a.approved === "boolean");
+      guard(
+        Array.isArray(a.modes) &&
+          a.modes.length <= 4 &&
+          a.modes.every(
+            (m) => m === null || (typeof m === "string" && m.length <= 16),
+          ),
+      );
+    }
+    if (a.op === "hybrid") {
+      guard(hybrid.has(a.action), "Thao tác Hybrid không được phép.");
+      if (a.action === "configure") {
+        guard(a.target === "cloud" || uuid(a.target));
+        a = {
+          op: "hybrid",
+          project: a.project,
+          action: a.action,
+          target: a.target,
+        };
+      }
+      if (a.action === "upload") {
+        guard(
+          a.confirm === true &&
+            Array.isArray(a.remove) &&
+            a.remove.every((x) => typeof x === "string"),
+        );
+        checkFiles(a.files);
+      }
+    }
+    const r = room(email);
+    r.busy++;
+    try {
+      const { hub } = r;
+      if (!hub.online) await hub.sync();
+      if (a.op === "semantic" && !hub.semantic) return { state: "unavailable" };
+      if (a.action === "download" || a.action === "upload") {
+        guard(a.op === "hybrid");
+        return hub.connector.rpc(a.action, {
+          project: clean(a.project?.trim() || "Cá nhân"),
+          files: a.files,
+          remove: a.remove,
+          base: a.base,
+        });
+      }
+      if (["run", "note", "import", "project"].includes(a.op))
+        guard(
+          statSync(join(hub.dir, "work.db")).size < 256 * 1024 * 1024,
+          "Kho làm việc đã đầy.",
+        );
+      if (a.op === "backup") {
+        await hub.sync();
+        if (hub.log.saving) throw Error("Đang sao lưu, vui lòng đợi.");
+      }
+      if (a.op === "run") acceptRun();
+      return (await hub.dispatch(a)) ?? { ok: true };
+    } finally {
+      r.busy--;
+    }
+  }
+  function status() {
+    const disk = statfsSync(dir);
+    return {
+      snapshot: null,
+      server: {
+        at: Date.now(),
+        os: "Oracle Linux",
+        arch: arch(),
+        cpu: availableParallelism(),
+        ram: totalmem(),
+        available: freemem(),
+        disk: disk.blocks * disk.bsize,
+        free: disk.bavail * disk.bsize,
+        uptime: Math.floor(uptime()),
+      },
+    };
+  }
+  async function device(email, a) {
+    guard(user(email));
+    const r = room(email),
+      data = a.data;
+    r.busy++;
+    try {
+      if (a.op === "status") return status();
+      if (a.op === "sync") {
+        guard(Array.isArray(data?.batch) && data.batch.length <= 100);
+        if (data.batch.length)
+          guard(
+            statSync(join(r.hub.dir, "work.db")).size < 256 * 1024 * 1024,
+            "Kho làm việc đã đầy.",
+          );
+        for (const entry of data.batch) {
+          const content = open(r.hub.log.key, entry);
+          guard(
+            content &&
+              typeof content.project === "string" &&
+              content.project.length <= 80 &&
+              typeof content.type === "string",
+          );
+        }
+        const output = r.ledger.sync(data);
+        if (data.batch.length) await r.hub.sync();
+        return output;
+      }
+      guard(a.op === "hybrid" && data && data.op !== "upgrade");
+      if (data.op === "upload") {
+        guard(data.confirm === true);
+        checkFiles(data.files);
+      }
+      const response = await r.hub.call("/api/hybrid", JSON.stringify(data));
+      const v = await response.json();
+      guard(response.ok, v.error);
+      if (data.op === "info" || data.op === "versions") v.admin = false;
+      return v;
+    } finally {
+      r.busy--;
+    }
+  }
+  return {
+    async codexToken(email, sid, { action, id, name, token, ticket }) {
+      guard(user(email) && uuid(sid));
+      const result = await execute(actor(email), {
+        op:"codexToken", sid, action, id, name, token, ticket,
+      });
+      const value = await result.json();
+      guard(result.ok, value.error);
+      return value;
+    },
+    async browser(email, sid, { action, id, name, code, state }) {
+      guard(user(email) && uuid(sid));
+      const result = await execute(actor(email), {
+        op: "codexBrowser", action, sid, id, name, code, state,
+      });
+      const value = await result.json();
+      guard(result.ok, value.error);
+      return value;
+    },
+    async drain() {
+      draining = true;
+      while ([...users.values()].some(r => r.busy || r.hub.runs.size))
+        await new Promise(resolve => setTimeout(resolve, 150));
+      for (const { hub } of users.values()) {
+        await hub.log.syncing;
+        if (hub.log.pending) await hub.sync();
+      }
+    },
+    dispatch,
+    status,
+    stop,
+    room,
+    device,
+    peers,
+    close() {
+      shared?.worker.terminate();
+      clearInterval(gc);
+      for (const r of users.values()) remove(r);
+    },
+  };
+}

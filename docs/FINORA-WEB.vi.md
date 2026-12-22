@@ -1,0 +1,89 @@
+# AI Memory Hub 2.0 trên web cho Finora
+
+## Đăng nhập và làm việc
+
+1. Nhận liên kết riêng từ quản trị viên. Mở trực tiếp trong trình duyệt, kiểm tra tên miền **memory.finora.io.vn**, HTTPS hợp lệ và đúng email. Liên kết có hiệu lực 24 giờ, chỉ dùng một lần. Không chuyển tiếp hoặc dán vào nhóm chat.
+2. Tạo mật khẩu riêng từ 10 đến 256 ký tự. Nên dùng trình quản lý mật khẩu. Từ lần sau truy cập [trang đăng nhập](https://memory.finora.io.vn/) trên máy tính hoặc điện thoại. Tải lại trang cần đăng nhập lại.
+3. **Phòng làm việc** mở ngay sau khi đăng nhập. Lần đầu, vào **Trung tâm Hybrid → Tài khoản AI**. Có thể dùng trình duyệt để xác nhận Codex và Antigravity. Claude Code và Gemini trên VPS cần API riêng. Chỉ nhập thông tin tại giao diện được chỉ định. Gõ `@` để chọn tài khoản sẵn sàng. Chỉ cần chọn **Dự án → AI cho bản VPS → Tài khoản chính** nếu muốn gọi bằng tên nhà cung cấp. Mặc định thực thi ở **Oracle VPS**. Chỉ chọn API dự phòng khi đã đồng ý với nhà cung cấp khác và chi phí.
+4. Trong ô chat, chọn hai tên từ danh sách `@` và thử giao việc lần lượt, chẳng hạn `@Lan lập kế hoạch @Minh phản biện`. Theo dõi **Hoạt động**, xem **Bộ nhớ** và **Cây kiến thức**. Đăng nhập cùng tài khoản Finora trên PC và laptop để tiếp tục hội thoại. Trình duyệt đang mở tự cập nhật khoảng 2,5 giây một lần. Ghi chú trong tài khoản được đồng bộ riêng với bộ nhớ AI.
+5. Vào **Trung tâm Hybrid → Đồng bộ tệp** để chọn tệp hoặc thư mục, so sánh và xác nhận từng đợt đẩy lên VPS. Duyệt quyền khi chạy kiểm thử hoặc ghi mã. Xem lại tệp thay đổi rồi tải về. Web không tự ghi đè thư mục máy tính. Chỉ chọn tệp và ngữ cảnh được phép chuyển cho AI.
+6. Nhấn ảnh đại diện góc trên bên phải. Vào **Kho cá nhân → Ghi chú mới**, nhập dự án, tiêu đề và nội dung. Chọn **Lưu ghi chú** trước khi chuyển trang. Bản nháp chưa lưu có thể mất khi đóng hoặc hết phiên. Khi mất mạng, giữ trang mở và lưu lại sau khi có mạng. Các máy mở kho kiểm tra dữ liệu mới khoảng 6 giây một lần. Nếu sửa trùng phiên bản, chọn **Lưu bản sao** để đối chiếu.
+7. Để chia sẻ, chọn người nhận cùng nhóm trên ghi chú đã lưu rồi **Gửi bản sao**. Người nhận vào **Nhóm → Sao chép vào kho**, kiểm tra và lưu. Bản sao độc lập, không tự cập nhật theo bản gốc. Việc khóa tài khoản không thu hồi được nội dung người nhận đã sao chép.
+8. **Bảo mật** cho phép xem và thu hồi phiên khác, đổi mật khẩu hoặc bật xác minh hai bước qua ứng dụng TOTP. Sau khi quét QR và nhập mã, lưu mã khôi phục ngoại tuyến. Mã này dùng một lần cùng mật khẩu để tắt TOTP khi mất điện thoại. Đổi mật khẩu sẽ đăng xuất toàn bộ thiết bị. Hiện chưa hỗ trợ mở kho nếu quên mật khẩu.
+9. Khi rời máy, bấm **Đăng xuất**. Không dùng chung hồ sơ trình duyệt. Phiên hết hạn tối đa sau 12 giờ. Trang tự khóa sau khoảng 30 phút không tương tác.
+
+## Tùy chọn chạy trên Windows
+
+Chỉ cần ghép máy nếu muốn dùng CLI, thư mục hoặc nguồn thu nhận cục bộ. Máy Windows cần Node.js 24. Trong 15 phút đầu sau khi đăng nhập, chọn **Trung tâm Hybrid → Thiết bị → Tải gói Windows**, giải nén, mở **Finora-Windows.cmd**. Chọn **Tạo mã ghép Windows** trên web, nhập email và mã vào trang ghép cục bộ. Mã có hiệu lực 2 phút, dùng một lần. Máy nhận khóa riêng của kho làm việc Finora để đồng bộ, phiên tối đa 12 giờ. Chỉ ghép máy tin cậy. Vào **Bảo mật → Phiên đăng nhập** để thu hồi máy.
+
+Hồ sơ Windows Finora lưu riêng trong thư mục người dùng. Nếu muốn nhận việc từ web, gắn thư mục và cấp quyền trong **Trung tâm Hybrid → Thiết bị** trên máy đích. Sau đó mở **Dự án** trên web để chọn máy đó. Máy phải đang chạy. Kiểm thử và ghi tệp cần duyệt ở máy đích. Thu hồi phiên ngắt quyền truy cập tiếp theo, không xóa dữ liệu đã được sao chép. Các thiết lập tích hợp hệ thống như tự chạy khi đăng nhập và cài tiện ích cho hồ sơ Windows độc lập vẫn thuộc ứng dụng Windows cũ.
+
+## Quản trị
+
+Quản trị viên đầu tiên dùng **ops/web/Kich-hoat-Finora.cmd** trên đúng tài khoản Windows đã triển khai, sau khi tên miền có HTTPS hợp lệ. Công cụ nội bộ chỉ mở trang kích hoạt trong trình duyệt. Liên kết được giữ bằng DPAPI trên laptop, chỉ mã băm của mã mời được gửi lên máy chủ. Nhân viên không chạy công cụ này.
+
+Bật xác minh hai bước trong **Bảo mật** trước khi vào **Thành viên**. Nhập email và tên nhóm, chọn **Tạo lời mời**, sao chép và gửi riêng tới đúng địa chỉ qua kênh đã xác minh. Chưa có SMTP hoặc kiểm tra hộp thư độc lập. Ai có liên kết có thể kích hoạt. Hủy ngay và mời lại nếu gửi nhầm hoặc hết hạn. Có thể khóa, mở khóa tài khoản và xem hoạt động gần đây. Khóa sẽ thu hồi phiên hiện tại. Người dùng ngoài nhóm không xuất hiện trong danh sách nhận.
+
+## Phạm vi và bảo mật
+
+Dịch vụ web dùng SQLite riêng. Mỗi người có kho ghi chú riêng, giới hạn 64 MiB bản mã. Dịch vụ web điều phối tác vụ đa Agent. Nhật ký làm việc và tệp dự án được mã hóa khi lưu, VPS có thể giải mã để xử lý. Hồ sơ nhà cung cấp tách theo người dùng. Đăng nhập Finora không tự đăng nhập nhà cung cấp. Không tự nhập lịch sử hoặc phiên riêng từ Hub Windows cũ. Cần chọn rõ dữ liệu muốn nhập qua giao diện.
+
+Mật khẩu được xử lý tại trình duyệt bằng PBKDF2 và HKDF. Máy chủ xác minh bằng scrypt trên giá trị đăng nhập riêng. Trình duyệt mã hóa khóa kho, khóa chia sẻ và từng ghi chú bằng AES-GCM. Bản chia sẻ dùng ECDH P-256. Máy chủ vẫn thấy email, nhóm, trạng thái, thiết bị, người gửi, người nhận, thời gian, kích thước và phiên bản. Máy chủ cung cấp mã JavaScript và danh bạ khóa công khai, nên phải bảo vệ máy chủ, DNS và quy trình phát hành. Chưa có xác minh khóa công khai ngoài kênh hoặc đánh giá an toàn độc lập.
+
+## Chọn Agent và quản lý hội thoại
+
+- Mở **Trung tâm Hybrid → Tài khoản AI → Đổi tên**. Tên dùng chung cho mọi dự án của bạn. Dùng đúng tên gợi ý khi gõ `@`, chẳng hạn `@Trưởng_nhóm` cho “Trưởng nhóm”. Các hồ sơ cũ trùng tên có hậu tố để phân biệt. Khi chọn từ danh sách, tên có biểu tượng như `@Mây ☁️` sẽ giữ biểu tượng trong ô soạn và trong tin nhắn. Thẻ hợp lệ được tô màu. Phần biểu tượng không thuộc nhiệm vụ giao cho AI.
+- Trong **Dự án → AI cho bản VPS**, mỗi tài khoản sẵn sàng mặc định được bật. Bỏ chọn **Dùng trong dự án này** để loại khỏi gợi ý, phân công và dự phòng trong dự án hiện tại. Chọn model riêng ở đây nếu hai tài khoản cùng nhà cung cấp cần chạy các model khác nhau.
+- Gọi một tên để nhận trả lời trực tiếp. Nhập `@Lan chia việc cho hai trợ lý rồi tổng hợp` để Lan chọn người từ danh sách đang bật, kể cả các tài khoản Codex khác. Tối đa 4 bước tuần tự. Khi gọi đích danh, Hub dừng nếu tài khoản đó không chạy được. Với tên nhà cung cấp như `@Codex`, Hub dùng cấu hình chính và dự phòng của dự án.
+- Trong **Hạn mức**, di chuột, dùng phím Tab hoặc chạm vào vòng của tài khoản để xem từng nhóm model, thời gian và mốc đặt lại mà nhà cung cấp báo. Số ở giữa là mức còn lại thấp nhất. Đỏ từ 0 đến 20%, vàng trên 20 đến 50%, xanh trên 50%. Dấu gạch ngang nghĩa là chưa có số liệu.
+- Để hỏi nhanh, nhập `@Antigravity bạn nhận được tin nhắn không?`. Để yêu cầu lập kế hoạch, ghi rõ “chia việc”. Gọi nhiều tên để giữ thứ tự. Bước ghi tệp và kiểm thử vẫn cần duyệt.
+- Bấm biểu tượng thanh trượt cạnh ô nhập hoặc mở **Chọn AI và quy trình → Model và suy luận**. Chọn Agent, model và các tùy chọn được hỗ trợ rồi **Lưu cấu hình**. Thiết lập trên web theo từng tài khoản và dự án, áp dụng cho lượt sau. Khi giao việc tới Windows, dùng gói Windows mới để nhận đủ tùy chọn. Tên máy đến từ lúc chọn nơi chạy.
+- **Fast** của Codex có thể dùng nhiều hạn mức hơn. Mặc định giữ cấu hình tại nơi chạy. Mở dòng dưới tên Agent để xem thông số đã yêu cầu và mã model nếu nhà cung cấp trả về. Những lượt cũ thiếu thông tin sẽ không được suy đoán.
+- Chọn **…** bên cạnh hội thoại trong **Gần đây** để **Đổi tên** hoặc **Xóa cuộc trò chuyện**. Kiểm tra tiêu đề trước khi xác nhận xóa trên mọi máy. Khi đang chạy, dừng lượt trước khi xóa.
+- Nếu lượt bị gián đoạn, xem **Hoạt động VPS** trước khi đối soát. Gỡ khóa không tự gửi lại lệnh. **Soạn lại yêu cầu** chỉ chép văn bản vào ô nhập. Hãy kiểm tra nơi chạy, tệp và quyền trước khi gửi.
+
+## Trao đổi và làm việc nhóm trên web
+
+Bấm **Làm việc nhóm** trong khung chat, chọn 2–4 tài khoản rồi bấm **Đưa nhóm vào ô chat**. Người đầu tiên là trưởng nhóm. Bạn cũng có thể gõ các tên rồi chọn cách trao đổi ngay dưới tin nhắn.
+
+- **Giao từng việc** chia công việc theo tên, chẳng hạn `@Lan viết bản nháp @Minh phản biện`.
+- **Trao đổi chung** chuyển nguyên câu hỏi và lời đáp cho người tiếp theo. Ví dụ, với `@Mây bạn có giao tiếp được với @Mochi không?`, Mochi nhận nguyên câu và lời Mây vừa gửi.
+- **Trao đổi hai chiều** thêm lượt thứ ba để người mở lời đọc phản hồi và kết luận.
+- **Làm việc nhóm** cho phép các thành viên hỏi qua lại. Một thành viên có thể mở đầu tin nhắn bằng tên đồng nghiệp như `@Minh` để mời người đó phản hồi. Hub chỉ chuyển lượt trong nhóm đã chọn, dành cơ hội cho từng người phát biểu và để trưởng nhóm chốt. Tin quá dài được trích phần đầu và cuối khi chuyển cho đồng nghiệp.
+
+Mỗi lượt có thể tiêu hạn mức của người trả lời. Mặc định nhóm dùng tối đa 5 lượt. Bạn có thể chỉnh trước khi gửi, từ số thành viên cộng một đến 8 lượt. Nếu nhóm dùng API tính phí, Hub yêu cầu duyệt trước khi bắt đầu. Bạn có thể **Dừng chạy** giữa chừng. Chọn **Tiếp tục cùng nhóm** để dùng lại danh sách đó cho câu hỏi tiếp theo.
+
+Mặc định nhóm chỉ thảo luận. Nếu nhóm có Codex, bật **Tự phân công, sửa và kiểm thử** trước khi gửi. Mọi thành viên có thể nhận yêu cầu, tệp, ngữ cảnh và phản hồi trước. Nếu có API tính phí, Hub xin phép trước khi lập kế hoạch.
+
+Trưởng nhóm chọn một tài khoản Codex sửa bản nháp và giao những người còn lại phản biện. Kiểm tra dự án, thành viên và tối đa 12 đường dẫn, rồi bấm **Duyệt và chạy** trong 5 phút hoặc **Dừng**. Mỗi lần duyệt chỉ áp dụng cho một lượt công việc trên phiên bản đó.
+
+Codex gửi từng đoạn cần thay thế. Hub đối chiếu chính xác nội dung và đường dẫn rồi áp dụng trên bản nháp. Các Agent chỉ được đọc hệ thống tệp. Hub chạy `node --test` không có mạng. Nếu giới hạn lượt AI ít nhất bằng số thành viên cộng hai, kế hoạch cho phép sửa lỗi kiểm thử và thử lại tối đa một lần. Không sửa bộ kiểm thử có sẵn, không xóa tệp.
+
+Hub chỉ lưu khi có bài kiểm thử đạt, không lỗi hoặc bỏ qua, tất cả người phản biện đồng ý và bản gốc chưa đổi. Thay đổi nằm trong dự án trên VPS, không tự ghi đè thư mục máy cá nhân.
+
+## Kết nối ChatGPT Business hoàn toàn trên web
+
+1. Trong 15 phút đầu sau khi đăng nhập Finora, mở **Trung tâm Hybrid → Tài khoản AI → Thêm**. Nếu đang có biểu mẫu, chọn **Codex → Access Token** rồi đặt bí danh.
+2. Nhấn **Tạo token trên ChatGPT**. Kiểm tra đúng workspace Business, tạo token cá nhân, chỉ chọn **Codex** nếu có danh sách quyền và đặt ngày hết hạn. Cần quyền tạo token và quyền Codex Local. Nếu thiếu quyền, liên hệ chủ workspace. Xem [hướng dẫn OpenAI](https://learn.chatgpt.com/docs/enterprise/access-tokens).
+3. Chỉ dùng khi công ty cho phép chạy Codex trên VPS này. Dán token vào ô **Codex Access Token** ở trang Finora, xác nhận và bấm **Xác minh và kết nối**. Không gửi token qua chat, không dùng chung với đồng nghiệp. Không cần Device Code, SSH hoặc tải phần mềm.
+4. Gõ `@` và chọn bí danh vừa tạo. Nếu muốn gọi bằng `@Codex`, đặt bí danh làm **Tài khoản chính** trong **Dự án → AI cho bản VPS → Codex**. Lựa chọn theo dự án. Để **Dừng và thông báo** nếu không muốn sử dụng API tính phí dự phòng. Hạn mức và chi phí phụ thuộc loại thành viên và chính sách workspace. Nếu OpenAI không cung cấp số liệu, Hub sẽ báo chưa có số liệu.
+5. Trong **Tài khoản AI**, chọn **Thay token** để xác minh token mới mà vẫn giữ các lựa chọn dự án. Sau khi thay thành công hoặc **Gỡ khỏi VPS**, hãy [thu hồi token cũ trên ChatGPT](https://chatgpt.com/admin/access-tokens). Nếu nghi ngờ bị lộ, thu hồi ngay trên ChatGPT. Gỡ hồ sơ khỏi Finora không tự thu hồi token tại OpenAI.
+
+VPS lưu token trong hồ sơ mã hóa theo người dùng. Dịch vụ chạy Codex phải giải mã khi dùng. Không lưu token ở trình duyệt hay gửi lại cho các thiết bị đồng bộ. Mỗi lần xác minh hoặc sử dụng token đều chạy với thư mục hồ sơ tạm trong bộ nhớ.
+
+## Kết nối qua tiện ích Windows (tùy chọn)
+
+1. Trên máy Windows 10/11 x64 tin cậy, trong 15 phút đầu sau khi đăng nhập Finora, mở **Trung tâm Hybrid → Tài khoản AI → Thêm → Codex → Tiện ích Windows** và nhập bí danh.
+2. Chọn **Tải Finora-Codex.exe** và mở tệp. Tiện ích chạy trực tiếp, không cần cài đặt, quyền quản trị, Node.js hay ghép máy. Web tự đối chiếu SHA-256 trước khi lưu. Tệp hiện chưa ký số. Nếu Windows chặn tệp, không tắt bảo vệ hoặc bỏ qua chính sách của công ty.
+3. Quay lại thẻ Memory Hub. Nếu bạn được phép lưu phiên trên VPS, đánh dấu xác nhận và chọn **Bắt đầu đăng nhập**. Cho phép trang Finora kết nối cục bộ nếu trình duyệt hỏi. Đối chiếu 6 ký tự trên web với cửa sổ tiện ích. Nếu khác nhau, hủy ngay. Nếu khớp, chọn **Đăng nhập với OpenAI**. Chỉ nhập mật khẩu và mã xác minh trên trang chính thức của nhà cung cấp. Chọn đúng workspace Business, rồi quay lại thẻ Finora trong 3 phút. Không chia sẻ liên kết hoặc chép URL trả về cho bất kỳ ai.
+4. Khi thấy **Sẵn sàng**, gõ `@` trong chat và chọn bí danh vừa tạo. Sau đó có thể dùng hồ sơ từ thiết bị khác đăng nhập cùng tài khoản Finora. Tiện ích chỉ cần khi kết nối lại.
+
+Tiện ích chỉ nghe tại 127.0.0.1 cổng 1455, tự đóng sau một lượt hoặc sau 5 phút chưa kết nối. Nếu cổng bận, hoàn tất lượt đăng nhập khác trước. Nếu hết hạn hoặc từ chối, mở lại tiện ích và bắt đầu lượt mới. VPS phục vụ từng lượt đăng nhập bằng trình duyệt. Phải có quyền dùng Codex qua trình duyệt và trên VPS theo chính sách của công ty. Xem [hướng dẫn đăng nhập của OpenAI](https://developers.openai.com/codex/auth/).
+
+## Vận hành
+
+- Cloudflare đặt bản ghi A cho memory ở chế độ DNS only. Caddy chỉ dùng TLS-ALPN-01 trên TCP 443, cần đường trực tiếp đến máy chủ để cấp và gia hạn chứng chỉ. Không bật proxy Cloudflare khi đang dùng cách xác minh này. Không cần mở cổng 80. Trên Oracle ưu tiên nhóm bảo mật gắn riêng với VNIC của VPS, chỉ thêm TCP đích 443, stateful. Tránh thay đổi danh sách bảo mật chung nếu subnet còn máy khác.
+- Ba dịch vụ systemd riêng là finora-https, finora-web và finora-engine. Caddy chuyển tiếp về 127.0.0.1 cổng 47840. Engine chỉ nhận kết nối nội bộ có xác thực trên cổng 47841. Không công khai 478xx. Không dùng Deploy.ps1 của Hub Windows để cài web.
+- Nếu triển khai báo `FINORA_BUSY`, dịch vụ giữ phiên bản đang chạy. Chờ các lượt hoàn tất rồi thử lại. Không ép khởi động lại để bỏ qua kiểm tra.
+- Dùng Node 24, PowerShell 7, npm ci --ignore-scripts, npm run test:web và npm test. Trong lần đầu dùng ops/web/Deploy-Web.ps1 với tham số Folder và AdminEmail. Các lần cập nhật bỏ AdminEmail. Máy chủ cần runtime Node ARM64 và các tệp thực thi CLI đã cài của Hub. ops/web/model.sh cài mô hình E5 cùng ONNX Runtime sau khi đối chiếu mã băm. Phiên bản web cũ còn trong /opt/finora-web/releases. Không đưa khóa, mã mời hay tệp bootstrap vào Git.
+- SQLite lưu ở /var/lib/finora-web. Dịch vụ kiểm tra mỗi giờ để sao lưu trong ngày, giữ 14 bản gần nhất trên cùng VPS. Bản sao tại chỗ không bảo vệ được khi mất VPS. Cần lưu bản sao riêng, bảo vệ riêng các khóa trong /etc/finora-web và sao lưu cả thư mục rooms cùng /var/lib/finora-engine để phục hồi kho làm việc và hồ sơ AI, kiểm tra phục hồi ngoại tuyến trước khi dùng cho dữ liệu quan trọng. Không thay khóa khi cập nhật.

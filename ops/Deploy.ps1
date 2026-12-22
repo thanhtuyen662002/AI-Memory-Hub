@@ -23,7 +23,7 @@ if(!(Test-Path -LiteralPath "$dir\access")){
 npm.cmd run build
 if($LASTEXITCODE){throw 'Build failed'}
 $bundle=Join-Path $dir 'release.tar.gz'
-tar.exe -czf $bundle dist server agent/runner.mjs agent/meter.mjs agent/cli.mjs agent/log.mjs ops/install.sh ops/memory-hub-m0.service ops/aimh-engine.service
+tar.exe -czf $bundle dist server agent/runner.mjs agent/models.mjs agent/meter.mjs agent/cli.mjs agent/log.mjs ops/install.sh ops/memory-hub-m0.service ops/aimh-engine.service
 if($LASTEXITCODE){throw 'Bundle failed'}
 $stage=ssh @opts "opc@$ip" 'umask 077; mktemp -d /tmp/aimh.XXXXXXXXXX'
 if($LASTEXITCODE -or $stage -notmatch '^/tmp/aimh\.[a-zA-Z0-9]{10}$'){throw 'Cannot create deployment directory'}

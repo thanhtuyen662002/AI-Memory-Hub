@@ -177,6 +177,47 @@ body:has(.profileButton) header .signal {
   align-items: end;
   margin-bottom: 10px;
 }
+.vaultRecovery {
+  border-bottom: 1px solid #e3e5f0;
+  padding: 14px 0;
+}
+.vaultRecovery .btn {
+  white-space: normal;
+  height: auto;
+  min-height: 38px;
+}
+.vaultRecovery h3 {
+  margin-top: 14px;
+}
+.vaultRecovery [role="alert"] {
+  color: #a22c32;
+}
+.mergeLaptop dl {
+  padding: 12px;
+  background: #f5f5fb;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.mergeLaptop dl div {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+.mergeLaptop dd {
+  margin: 0;
+  font-weight: 650;
+  text-align: right;
+}
+.mergeLaptop summary {
+  font-size: 13px;
+  color: #4c39ac;
+  cursor: pointer;
+}
+.mergeLaptop > .btn {
+  margin: 4px 6px 4px 0;
+  max-width: 100%;
+}
 .inviteForm .btn {
   min-height: 44px;
 }

@@ -32,6 +32,7 @@ export function stable(input) {
 }
 export function clean(text) {
   return String(text ?? "")
+    .replace(/\bat-[A-Za-z0-9_.~+\/=-]{16,}/g, "[đã ẩn]")
     .replace(
       /-----BEGIN [^-\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\n]*PRIVATE KEY-----|$)/gi,
       "[khóa đã ẩn]",
@@ -70,10 +71,10 @@ export function open(key, x) {
   );
 }
 export class Log {
-  constructor(dir, notify = () => {}) {
+  constructor(dir, notify = () => {}, vaultKey) {
     this.dir = dir;
     this.notify = notify;
-    this.key = Buffer.from(secret(dir, "vault.key"), "hex");
+    this.key = vaultKey ?? Buffer.from(secret(dir, "vault.key"), "hex");
     this.device = stable(secret(dir, "machine"));
     this.db = new DatabaseSync(dir + "/work.db");
     this.db
@@ -193,7 +194,19 @@ export class Log {
             for (const [k, v] of this.events)
               if (v.task === x.task) this.events.delete(k);
           } else if (a.conflict) {
-            rejected.push(this.events.get(x.id));
+            // A merge has its own durable receipt and a complete source copy.
+            // Do not append a second, partial text-only copy on conflict.
+            if (
+              !this.db
+                .prepare(
+                  "SELECT 1 FROM sqlite_master WHERE name='merge_receipt'",
+                )
+                .get() ||
+              !this.db
+                .prepare("SELECT 1 FROM merge_receipt WHERE id=?")
+                .get(x.id)
+            )
+              rejected.push(this.events.get(x.id));
             this.events.delete(x.id);
             this.db.prepare("DELETE FROM log WHERE id=?").run(x.id);
           } else throw Error("Busy");

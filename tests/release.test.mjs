@@ -30,6 +30,17 @@ test("explicit ordered assignments and single lead are separate; email never rou
   assert.equal(route.steps[2].mode, "review");
   assert.equal(mentions("abc@codex.example").auto, false);
   assert.equal(mentions("@Claude thiết kế bố cục").auto, true);
+  for (const text of [
+    "@Antigravity bạn nhận được tin nhắn không?",
+    "@Antigravity bạn đọc được tin nhắn không",
+    "@Claude xin chào",
+    "@Codex trả lời trực tiếp bằng một số",
+  ]) {
+    assert.equal(mentions(text).auto, false);
+    assert.equal(mentions(text).direct, true);
+  }
+  assert(mentions("@Codex chia việc giúp mình được không?").auto);
+  assert(!mentions("@Codex kiểm tra @Antigravity có đúng không?").direct);
   assert(mentions("@Claude").error);
   assert(mentions("@Claude làm @Codex @Test @Codex @Test").error);
 });

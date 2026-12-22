@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" /><meta name="referrer" content="no-referrer" /><title>
+    Finora · Ghép Windows
+  </title>
+  <style>
+    body {
+      font: 16px/1.55 system-ui;
+      background: #f5f6fc;
+      color: #212142;
+    }
+    main {
+      max-width: 430px;
+      margin: 8vh auto;
+      padding: 32px;
+      background: white;
+      border-radius: 24px;
+    }
+    input,
+    button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 13px;
+      margin: 8px 0 19px;
+      border-radius: 10px;
+      border: 1px solid #cdcae6;
+      font: inherit;
+    }
+    button {
+      background: #5440c9;
+      color: white;
+      cursor: pointer;
+    }
+  </style>
+  <main>
+    <h1>Ghép Hub Windows</h1>
+    <p>
+      Trên web Finora, chọn Trung tâm Hybrid → Thiết bị → Tạo mã ghép Windows.
+      Chỉ dùng mã do bạn tạo. Máy sẽ đồng bộ kho làm việc web vào hồ sơ riêng,
+      giữ nguyên kho Windows cũ.
+    </p>
+    <form>
+      <label>Email Finora<input type="email" name="email" required /></label
+      ><label
+        >Mã ghép dùng một lần<input
+          type="password"
+          name="code"
+          autocomplete="off"
+          pattern="[a-f0-9]{24}"
+          required /></label
+      ><button>Ghép và mở Hub Windows</button>
+    </form>
+    <p role="status"></p>
+  </main>
+  <script nonce="NONCE">
+    const token = location.hash.slice(1);
+    history.replaceState(null, "", "/");
+    const form = document.querySelector("form"),
+      statusEl = document.querySelector("[role=status]");
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      form.querySelector("button").disabled = true;
+      try {
+        const r = await fetch("/", {
+          method: "POST",
+          headers: { "X-Link": token },
+          body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        });
+        statusEl.textContent = await r.text();
+        if (r.ok) {
+          form.reset();
+          form.hidden = true;
+        }
+      } catch {
+        statusEl.textContent = "Mở lại ứng dụng Windows để ghép.";
+      } finally {
+        form.querySelector("button").disabled = false;
+      }
+    };
+  </script>
+</html>

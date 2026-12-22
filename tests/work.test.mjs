@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Log, clean, open } from "../agent/log.mjs";
 import { Ledger } from "../server/ledger.mjs";
+import { Hub } from "../agent/hub.mjs";
 import {
   uuid,
   suggest,
@@ -187,6 +188,45 @@ test("T10 first claim wins, stale lease requires explicit release", () => {
   );
   assert(vps.push(drop).seq);
   assert(vps.push(y).seq);
+});
+test("Remote runs stay visible across devices, heartbeat cannot revive a stale lock", async () => {
+  const { a, vps, peer, send, task } = create();
+  const b = peer();
+  const claim = a.make(task, {
+    project: "A", machine: "Laptop QA", type: "lease", needsApproval: true,
+  }, { kind: "claim" });
+  assert(vps.push(claim).seq);
+  await b.sync(send);
+  const viewer = { log: b, runs: new Map(), online: true };
+  const pulse = (renew = []) => {
+    const { leases } = send({ batch: [], cursor: b.cursor, renew });
+    viewer.leases = new Map(leases.map(l => [l.task, l]));
+    return Hub.prototype.summary.call(viewer, "A")[0];
+  };
+  const run = { task, device: a.device, ticket: claim.id };
+  assert.equal(pulse().machine, "Laptop QA");
+  assert.equal(pulse().state, "remote");
+  assert.equal(pulse().needsApproval, true);
+  vps.push(a.make(task, { project: "A", type: "start", run: claim.id }));
+  vps.push(a.make(task, {
+    project: "A", type: "step", run: claim.id, source: "test", text: "Bước 1 / 1 · Kiểm thử",
+  }));
+  await b.sync(send);
+  assert.equal(pulse().needsApproval, false);
+  assert.equal(pulse().remoteAgent, "test");
+  vps.db.prepare("UPDATE claims SET expires=?").run(Date.now() + 30000);
+  assert.equal(pulse([{ ...run, device: b.device }]).state, "waiting");
+  assert.equal(pulse([{ ...run, ticket: uuid() }]).state, "waiting");
+  assert.equal(pulse([run]).state, "remote");
+  vps.db.exec("UPDATE claims SET expires=1");
+  assert.equal(pulse([run]).state, "review");
+  assert.throws(() => pulse([run, run, run]));
+  assert(vps.push(b.make(task, { project: "A" }, {
+    kind: "release", id: claim.id.slice(0, 24) + uuid().slice(24),
+  })).seq);
+  await b.sync(send);
+  assert.equal(pulse([run]).lock, null);
+  assert.equal(viewer.leases.size, 0);
 });
 test("T11 import branches, edits, missing files, duplicate text, multiple providers", () => {
   const { a } = create();

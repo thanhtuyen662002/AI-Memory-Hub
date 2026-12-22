@@ -5,9 +5,9 @@ import { dir } from "./client.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 const root = "http://127.0.0.1:47830";
-async function connected() {
+async function connected(folder = dir) {
   try {
-    const token = readFileSync(join(dir, "browser"), "utf8").trim();
+    const token = readFileSync(join(folder, "browser"), "utf8").trim();
     const nonce = crypto.randomUUID();
     const res = await fetch(root + "/hub/ready", {
       method: "POST",
@@ -25,12 +25,33 @@ async function connected() {
     return false;
   }
 }
+// A second vault may use the same Windows account, never the same live port.
+if (!(await connected())) {
+  const { createServer } = await import("node:net");
+  const free = await new Promise((resolve) => {
+    const probe = createServer();
+    probe.once("error", () => resolve(false));
+    probe.listen(47830, "127.0.0.1", () => probe.close(() => resolve(true)));
+  });
+  if (!free) {
+    const other = join(
+      dir,
+      process.env.AIMH_PRIMARY === "1" ? ".." : "primary",
+    );
+    if (await connected(other)) {
+      openPage(other);
+      process.exit(0);
+    }
+    process.exit(2);
+  }
+}
 if (!existsSync(join(dir, "profile.json"))) {
   const { first } = await import("./first.mjs");
   const { server } = await first();
   await new Promise((ok) => server.once("close", ok));
   if (!existsSync(join(dir, "profile.json"))) process.exit(0);
 }
+delete process.env.AIMH_VPS_FOLDER;
 if (!(await connected())) {
   const child = spawn(process.execPath, ["agent/launch.mjs"], {
     detached: true,
@@ -46,20 +67,23 @@ if (!(await connected())) {
 }
 if (!(await connected()))
   throw Error("Hub chưa sẵn sàng. Kiểm tra hồ sơ máy hoặc cổng 47830.");
-const path = join(dir, "start.html");
-const token = readFileSync(join(dir, "browser"), "utf8").trim();
-if (!/^[a-f0-9]{64}$/.test(token)) throw Error("Hồ sơ không hợp lệ");
-writeFileSync(
-  path,
-  '<!doctype html><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=' +
-    root +
-    "/#unlock/" +
-    token +
-    '">',
-  { mode: 0o600 },
-);
-spawn("explorer.exe", [path], {
-  windowsHide: true,
-  detached: true,
-  stdio: "ignore",
-}).unref();
+openPage(dir);
+function openPage(folder) {
+  const path = join(folder, "start.html");
+  const token = readFileSync(join(folder, "browser"), "utf8").trim();
+  if (!/^[a-f0-9]{64}$/.test(token)) throw Error("Hồ sơ không hợp lệ");
+  writeFileSync(
+    path,
+    '<!doctype html><meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0;url=' +
+      root +
+      "/#unlock/" +
+      token +
+      '">',
+    { mode: 0o600 },
+  );
+  spawn("explorer.exe", [path], {
+    windowsHide: true,
+    detached: true,
+    stdio: "ignore",
+  }).unref();
+}

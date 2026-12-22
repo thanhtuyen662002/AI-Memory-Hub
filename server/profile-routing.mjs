@@ -1,0 +1,74 @@
+import {clean} from "../agent/log.mjs";
+import {choices, efforts, preferences} from "../agent/models.mjs";
+import {guard} from "./files.mjs";
+
+const reserved = new Set(["codex","claudecode","claude","gemini","antigravity","agy","test"]);
+function handle(name) {
+  return name.normalize("NFC").trim().replace(/[\uFE0E\uFE0F]/gu,"").replace(/[^\p{L}\p{M}\p{N}_]+/gu,"_").replace(/^_+|_+$/g,"");
+}
+
+// Duplicate legacy aliases, punctuation-only names and provider names stay usable.
+export function forProject(profiles, settings={}) {
+  const taken=new Set(reserved);
+  return profiles.map(p=>{
+    const name=p.savedTag?.replace(/[\uFE0E\uFE0F]/gu,"") || handle(p.name) || p.agent;
+    let tag=name;
+    for(let i=2;taken.has(tag.toLowerCase());i++) tag=name+"_"+i;
+    taken.add(tag.toLowerCase());
+    const option=settings[p.id];
+    return {...p,tag,enabled:option?.enabled!==false,model:option?.model||""};
+  });
+}
+// Preserve disambiguated tags when another account is renamed or removed.
+export function retainTags(profiles) {
+  const tagged=forProject(profiles);
+  return profiles.map((p,i)=>({...p,savedTag:tagged[i].tag}));
+}
+export function editAccount(s,project,a) {
+  const profiles=retainTags(s.load("profiles",[]));
+  const p=profiles.find(x=>x.id===a.id);
+  guard(p,"Không tìm thấy tài khoản.");
+  if(a.actionType==="rename"){
+    guard(typeof a.name==="string","Nhập tên tài khoản.");
+    const name=a.name.normalize("NFC").trim(), tag=handle(name).toLowerCase();
+    guard(tag && name.length<=45 && !/[\x00-\x1f\x7f]/.test(name) && clean(name)===name,
+      "Dùng tên có chữ hoặc số, tối đa 45 ký tự.");
+    guard(!reserved.has(tag) && !forProject(profiles).some(other=>other.id!==p.id &&
+      (other.tag.toLowerCase()===tag || handle(other.name).toLowerCase()===tag)),
+      "Tên gọi đã dùng hoặc trùng tên AI. Hãy chọn tên khác.");
+    guard(p.name===a.previous,"Tên vừa thay đổi. Hãy làm mới danh sách.");
+    if(p.token || p.key) guard(name.length<10 || !(p.token||p.key).includes(name),"Tên không được chứa thông tin xác thực.");
+    p.name=name;
+    p.savedTag=handle(name);
+    s.save("profiles",profiles);
+  }else{
+    const options=s.load("accountSettings",{});
+    const config=options[project]??={};
+    const value=config[p.id]??={};
+    if(a.actionType==="toggle") {
+      guard(typeof a.enabled==="boolean");
+      value.enabled=a.enabled;
+    }else{
+      guard(a.actionType==="model" && (a.model==="" || choices[p.agent]?.includes(a.model)),
+        "Model không hợp lệ cho tài khoản này.");
+      value.model=a.model;
+    }
+    if(value.enabled!==false && !value.model) delete config[p.id];
+    if(!Object.keys(config).length) delete options[project];
+    s.save("accountSettings",options);
+  }
+  return {ok:true};
+}
+
+export function accountModels(settings,p){
+  if(!p.model) return settings;
+  const config={...settings?.[p.agent],model:p.model};
+  if(!efforts(p.agent,p.model).includes(config.effort)) delete config.effort;
+  return preferences({...settings,[p.agent]:config});
+}
+export function pickRoute(agent,route,profileId) {
+  if(profileId==null) return route;
+  guard(agent!=="test" && typeof profileId==="string" && profileId.length>0);
+  // Never substitute a fallback for a specifically named account.
+  return {primary:profileId};
+}

@@ -47,6 +47,7 @@ const web = ["gemini", "claude", "openai"];
 type Source = {
   id: string;
   enabled: boolean;
+  mode?: string;
   files: number;
   added: number;
   project: string;
@@ -129,7 +130,7 @@ export function Sources({ api, project, folder, open, initial = "" }: Props) {
   const [data, set] = useState<Settings>(),
     [key, choose] = useState(initial),
     [alias, identify] = useState("Chính"),
-    [mode, select] = useState("all"),
+    [mode, select] = useState("new"),
     [browser, setBrowser] = useState("Edge"),
     [password, pass] = useState(""),
     [repeat, confirm] = useState(""),
@@ -191,7 +192,7 @@ export function Sources({ api, project, folder, open, initial = "" }: Props) {
     reset();
     choose(id);
     identify(a || "Chính");
-    select("all");
+    select("new");
     pass("");
     confirm("");
     secret("");
@@ -303,6 +304,15 @@ export function Sources({ api, project, folder, open, initial = "" }: Props) {
                     : "Tạm dừng"}{" "}
                   · {source.project}
                 </b>
+                <span>
+                  {source.mode === "new"
+                    ? online
+                      ? "Chỉ tệp xuất mới"
+                      : "Chỉ tin mới từ khi bật"
+                    : online
+                      ? "Tất cả bản xuất trong thư mục nhận"
+                      : "Lịch sử cũ và tin nhắn mới"}
+                </span>
                 <span>
                   {source.alias} · {source.added} tin mới đã nhập ·{" "}
                   {source.processed}/{source.files ?? 0} tệp
@@ -421,7 +431,13 @@ export function Sources({ api, project, folder, open, initial = "" }: Props) {
             )}
             {online && (
               <>
-                {source.enabled && (
+                {source.enabled && source.project !== project && (
+                  <p className="libHint">
+                    Chọn dự án {source.project} để thay đổi quyền đọc cửa sổ và
+                    thư mục Downloads.
+                  </p>
+                )}
+                {source.enabled && source.project === project && (
                   <div className="autoOptions">
                     <h4>Tự nhận trên Windows</h4>
                     {key !== "gemini" && (
@@ -708,7 +724,7 @@ export function Sources({ api, project, folder, open, initial = "" }: Props) {
                   SSH cần có sẵn trên máy mới.
                 </p>
                 <label>
-                  Mật khẩu từ 14 ký tự
+                  Mật khẩu từ 10 ký tự
                   <input
                     type="password"
                     autoComplete="new-password"
@@ -728,7 +744,7 @@ export function Sources({ api, project, folder, open, initial = "" }: Props) {
                 {repeat && password !== repeat && <p>Mật khẩu chưa khớp.</p>}
                 <button
                   className="btn primary"
-                  disabled={busy || password.length < 14 || password !== repeat}
+                  disabled={busy || password.length < 10 || password !== repeat}
                   onClick={() =>
                     run(async () => {
                       const { data } = await request("pair", {

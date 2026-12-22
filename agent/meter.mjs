@@ -42,7 +42,17 @@ export function recordClaude(event) {
   });
 }
 export function codexLimits(result) {
-  const v = result?.rateLimitsByLimitId?.codex ?? result?.rateLimits;
+  const groups = result?.rateLimitsByLimitId || {};
+  const base = groups.codex ?? result?.rateLimits;
+  const rows = windows(base);
+  for (const [key,group] of Object.entries(groups)) {
+    if (!group || key==="codex" || key===base?.limitId) continue;
+    const label = String(group.limitName || key).slice(0,60);
+    for(const row of windows(group)) rows.push({...row,name:label+" · "+row.name,extra:true});
+  }
+  return rows;
+}
+function windows(v) {
   return [v?.primary, v?.secondary]
     .filter(
       (x) =>

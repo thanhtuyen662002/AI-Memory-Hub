@@ -55,7 +55,15 @@ export class Bridge {
     guard(uuid(a.id));
     const r = requests.get(a.id);
     if (a.op === "enqueue") {
-      guard(!r && requests.size < 12);
+      guard(
+        !r && [...requests.values()].filter((x) => !x.result).length < 12,
+        "Lệnh trùng hoặc hàng đợi đã đầy.",
+      );
+      // Completed replies remain available for lost acknowledgements.
+      if (requests.size >= 128) {
+        const oldest = [...requests.values()].find((x) => x.result);
+        if (oldest) requests.delete(oldest.id);
+      }
       const target = devices.get(a.to);
       guard(
         target &&

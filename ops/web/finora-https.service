@@ -1,0 +1,31 @@
+[Unit]
+Description=Finora Memory HTTPS
+After=network-online.target finora-web.service
+
+[Service]
+DynamicUser=yes
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+StateDirectory=finora-https
+Environment=XDG_DATA_HOME=/var/lib/finora-https
+Environment=XDG_CONFIG_HOME=/var/lib/finora-https
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ExecStart=/opt/finora-web/caddy run --config /opt/finora-web/current/Caddyfile --adapter caddyfile
+MemoryMax=384M
+TasksMax=80
+
+[Install]
+WantedBy=multi-user.target

@@ -249,6 +249,18 @@ test("browser imports are gated by source and project, pause takes effect immedi
     await assert.rejects(hub.dispatch(dto, true));
     await hub.inbox.configure("gemini", "A", "P", "all");
     await idle(hub.inbox);
+    await assert.rejects(
+      hub.dispatch({
+        op: "settings",
+        action: "option",
+        project: "B",
+        id: "gemini",
+        key: "downloads",
+        on: true,
+      }),
+      /đúng dự án/,
+    );
+    assert(!hub.inbox.settings.gemini.downloads);
     await assert.rejects(hub.dispatch({ ...dto, project: "B" }, true));
     assert.equal((await hub.dispatch(dto, true)).count, 1);
     assert.equal((await hub.dispatch(dto, true)).count, 0);

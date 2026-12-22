@@ -20,7 +20,8 @@ function setup(t) {
   const rpc = (admin, id) => async (path, body) => {
     assert.equal(path, "/api/account");
     try {
-      return Response.json(acc.act({ ...JSON.parse(body), id }, admin));
+      const data = JSON.parse(body);
+      return Response.json(acc.act(admin ? data : { ...data, id }, admin));
     } catch (e) {
       return Response.json({ error: e.message }, { status: 403 });
     }
@@ -112,11 +113,13 @@ test("expired, cancelled and wrong tickets rejected, challenge replay and thrott
   assert.throws(() => acc.act(replay, true), /5 phút/);
 });
 test("web gate validates browser & origin, invalidates sessions, requires login after restart", async (t) => {
-  const { rpc, dir } = setup(t);
+  const { rpc, dir, acc } = setup(t);
   const hub = {
     dir,
+    log: { key: randomBytes(32) },
     token: randomBytes(32).toString("hex"),
     peers: new Set(),
+    runs: new Map(),
     sync: async () => {},
   };
   const gate = new Gate(hub, {}, rpc(true));
@@ -148,12 +151,63 @@ test("web gate validates browser & origin, invalidates sessions, requires login 
   assert.equal(r.status, 200);
   assert.match(r.cookie, /HttpOnly/);
   assert.equal((await api({ op: "list" })).status, 403);
+  for (const op of ["recoveryStatus", "recoverySave", "recoveryRemove"]) {
+    assert.equal((await api({ op })).status, 403);
+    assert.equal(
+      (await api({ op }, r.cookie, "https://example.test")).status,
+      403,
+    );
+  }
   assert.equal((await api({ op: "list" }, r.cookie)).status, 200);
+  assert.equal((await api({ op: "prepareDirect", password })).status, 403);
+  const prepared = await api({ op: "prepareDirect", password }, r.cookie);
+  assert.equal(prepared.status, 200);
+  assert.deepEqual(Object.keys(prepared.data), ["device"]);
+  const [pending] = acc.act({ op: "list" }, true).members;
+  assert.equal(pending.email, "may-" + prepared.data.device + "@device.local");
+  const login = await authenticate(
+    rpc(false, pending.id),
+    { op: "login", email: pending.email, password },
+    pending.id,
+  );
+  assert.equal(login.vault, hub.log.key.toString("hex"));
+  const member = new Gate(
+    { ...hub },
+    { member: pending.id, email: pending.email },
+    rpc(false, pending.id),
+    async () => {
+      throw Error("Unexpected SSH");
+    },
+  );
+  member.sessions.set("a".repeat(64), Date.now() + 60000);
+  for (const op of ["recoveryStatus", "recoverySave", "recoveryRemove"]) {
+    const request = Readable.from([JSON.stringify({ op })]);
+    request.method = "POST";
+    request.headers = {
+      origin,
+      "x-hub-session": hub.token,
+      cookie: "aimh=" + "a".repeat(64),
+    };
+    let status;
+    await member.api(request, {
+      writeHead(n) {
+        status = n;
+      },
+      end() {},
+    });
+    assert.equal(status, 403);
+  }
+  assert(hub.canReceive());
+  const controller = new AbortController();
+  hub.runs.set("sample", { from: "PC", controller });
   assert.equal((await api({ op: "logout" }, r.cookie)).status, 200);
+  assert(controller.signal.aborted);
+  assert(!hub.canReceive());
   assert.equal((await api({ op: "list" }, r.cookie)).status, 403);
   assert.equal((await api({ op: "state" })).data.locked, true);
   assert.equal((await api({ op: "login", ...auth })).status, 200);
   const fresh = new Gate(hub, {}, rpc(true));
+  assert(!hub.canReceive());
   assert.equal(fresh.email, auth.email);
   assert(!fresh.valid({ headers: { cookie: r.cookie } }));
 });

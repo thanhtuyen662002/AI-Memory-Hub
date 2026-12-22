@@ -19,16 +19,61 @@ Mở **AI Memory Hub** từ Desktop. Bấm tên máy trên thanh chat hoặc và
 - Tối đa 600 tệp văn bản được hỗ trợ, 400.000 byte mỗi tệp và 3.000.000 byte mỗi dự án. Tệp ẩn, liên kết và một số định dạng nhạy cảm bị chặn. Kiểm tra lại bí mật trong mã nguồn trước khi gửi. Với dự án lớn hoặc cần đủ môi trường build, chọn máy Windows có sẵn dự án.
 - Oracle giữ phiên CLI theo hồ sơ và lưu khóa API có mã hóa. Máy chủ có thể đọc dữ liệu dùng cho tác vụ. Cần tin cậy người quản trị VPS. Để ngừng dùng một hồ sơ, chọn **Gỡ khỏi VPS** và thu hồi quyền tại nhà cung cấp nếu cần.
 
+### Hợp nhất kho laptop vào kho chính
+
+**Khi PC đang tắt**, mở **Open-Hub.vbs → Trực tiếp với VPS**, chọn thư mục kết nối rồi bấm **Kiểm tra VPS → Tạo kho riêng cho laptop**. Nếu đây là lần đăng ký đầu tiên, lưu email và mật khẩu quản trị để dùng lại trên PC. Đặt mật khẩu máy riêng. Sau khi ghép, bạn có thể làm việc trong kho laptop. Kho này chưa có lịch sử của PC.
+
+**Khi có PC**, dùng cùng phiên bản mới trên cả hai máy. Bản mới nhận mật khẩu từ 10 ký tự. Mật khẩu dài đã đặt vẫn dùng được. Trên PC, mở đúng hồ sơ Windows cũ, đăng nhập quản trị bằng tài khoản vừa đăng ký. Bật khôi phục kho chính theo hướng dẫn bên dưới hoặc cấp quyền ghép một lần trong **Trung tâm Hybrid → Thiết bị**.
+
+1. Trên laptop, chờ kho riêng đồng bộ xong. Vào **Tài khoản và thành viên → Ghép kho chính**. Trang ghép mở riêng. Nếu PC chưa bật khôi phục hoặc cấp quyền, đóng trang ghép để tiếp tục dùng kho laptop. Nếu trình duyệt chặn cửa sổ mới, bấm **Mở lại trang ghép**.
+2. Ghép trực tiếp với cùng VPS, chọn **Khôi phục kho chính** hoặc mã máy đã cấp. Hãy đặt mật khẩu cho máy khi ghép kho chính. Sau khi ghép thành công, quay lại kho laptop, lưu bản nháp, đợi lượt đang chạy kết thúc và chọn **Mở kho chính → Xác nhận đổi kho**. Tính năng hợp nhất chỉ mở trong hồ sơ kho chính được ghép trực tiếp trên cùng laptop có kho riêng.
+3. Khi đã mở kho chính, vào **Tài khoản và thành viên → Hợp nhất kho laptop**. Nhập mật khẩu máy của kho riêng laptop và mật khẩu máy dùng khi ghép kho chính. Chọn **Xem trước hợp nhất**. Không nhập mật khẩu quản trị hay mật khẩu khôi phục vào hai ô này.
+4. Kiểm tra dự án đích, số hội thoại, ghi chú, tệp, mục trùng và bản xung đột. Có thể chọn **Hủy hợp nhất**. Chọn **Sao lưu và hợp nhất** trong vòng 5 phút. Hub yêu cầu xem lại nếu dữ liệu thay đổi. Cần đủ dung lượng cho bản sao hai kho và dữ liệu chuyển sang kho chính.
+5. Chờ xác nhận của VPS. Khi mất mạng sau khi ghi trên laptop, giữ nguyên hồ sơ, mở kho chính và bấm **Kiểm tra đồng bộ** khi mạng trở lại. Hub tự gửi lại các mục còn chờ. Nếu báo thay đổi đồng thời trên VPS, xem trước lại để đối chiếu. Kiểm tra một hội thoại và tệp trên PC, rồi tạo một ghi chú trên mỗi máy để kiểm tra cả hai chiều.
+
+Hub ghép dự án theo tên, giữ nhánh kiến thức, tham chiếu ghi chú và tệp đính kèm có sẵn trong nhật ký. Ghi chú đã duyệt vẫn có thể được đưa vào ngữ cảnh AI trong dự án. Hub đối chiếu mã sự kiện và số lần xuất hiện của tin nhắn web so với bản xuất cùng hội thoại. Tin nhắn giống chữ nhưng thuộc các hội thoại khác nhau có thể được giữ riêng. Khi phát hiện xung đột, Hub giữ bản chính và tách hội thoại có nhãn **[Laptop]**. Không khôi phục hội thoại đã xóa trên kho chính, không chuyển lệnh xóa từ laptop. Các lệnh chờ chỉ được lưu làm lịch sử. Khóa API, phiên đăng nhập, quyền chia sẻ, thư mục dự án và quyền thực thi không được cấp lại.
+
+Trước khi ghi, Hub kiểm tra hai bản sao SQLite chứa nhật ký mã hóa trong `%LOCALAPPDATA%\AI-Memory-Hub\primary\merge-backups\<mã bản sao>`. Bản sao cần khóa gốc tương ứng. Không xóa hồ sơ cũ. Sau khi VPS xác nhận đầy đủ, Hub mặc định mở kho chính. PC và laptop tự đồng bộ hai chiều **trong kho chính**. Kho riêng vẫn mở được từ bảng tài khoản. Dữ liệu tạo thêm trong kho riêng chỉ chuyển khi bạn chủ động hợp nhất lần nữa.
+
+### Khôi phục kho chính bằng mật khẩu
+
+**Bật lần đầu trên PC có khóa kho chính.** Dùng cùng bản Hub mới trên cả hai máy. Nếu Hub cũ đang chạy nền, đóng phiên cũ trước khi mở bản mới. Giữ nguyên hồ sơ Windows đang có dữ liệu.
+
+1. Trên PC, kiểm tra rằng Hub đã đồng bộ ít nhất một ghi chú hoặc hội thoại với VPS. Mở **Tài khoản và thành viên**. Nếu chưa có tài khoản quản trị, đăng ký ở đây rồi mở lại bảng tài khoản.
+2. Chọn **Khôi phục kho chính**. Nhập mật khẩu quản trị hiện tại và đặt mật khẩu khôi phục riêng từ 10 đến 256 ký tự, có ít nhất 6 ký tự khác nhau, không thêm khoảng trắng ở hai đầu. Nên dùng mật khẩu ngẫu nhiên được lưu riêng trong trình quản lý mật khẩu. Nhập lại và bấm **Bật khôi phục**. Chờ thông báo xác minh thành công trước khi tắt PC.
+3. Trên laptop, mở **Open-Hub.vbs → Trực tiếp với VPS**, chọn thư mục SSH tin cậy theo hướng dẫn bên dưới rồi bấm **Kiểm tra VPS**. Chọn **Khôi phục kho chính**. Nhập mật khẩu khôi phục và tạo mật khẩu riêng cho laptop từ 10 đến 256 ký tự. Bấm **Ghép và bật đồng bộ**. Nếu đã dùng kho riêng, chọn **Tài khoản và thành viên → Mở kho chính** trước.
+4. Kiểm tra tên kho và dữ liệu đã đồng bộ. Tạo một ghi chú mẫu trên mỗi máy và chờ máy kia nhận. Hub tự gửi và nhận các thay đổi khi đang chạy và có kết nối. Khi một máy tắt, máy kia vẫn làm việc với VPS. Máy mở lại sẽ tải các thay đổi. Dữ liệu trong kho riêng, thư mục dự án, quyền chạy lệnh và lựa chọn nguồn thu nhận trên mỗi máy vẫn tách biệt.
+
+**Nếu chưa thấy Khôi phục kho chính**, bản khóa chưa được bật hoặc không đọc được. Kiểm tra lại trên PC có khóa. Tránh chọn **Tạo kho riêng cho laptop** nếu mục tiêu là dùng chung lịch sử. Khóa SSH và mật khẩu quản trị không thể tái tạo khóa giải mã đã mất.
+
+**Đổi mật khẩu hoặc tắt.** Mở lại mục **Khôi phục kho chính** trên PC quản trị. Xác thực mật khẩu quản trị để đổi mật khẩu khôi phục hoặc chọn **Tắt khôi phục → Xác nhận tắt khôi phục**. Nếu mất mạng khi đang lưu, chọn **Kiểm tra lại** trước khi thao tác tiếp. Tắt khôi phục xóa bản đang dùng trên VPS. Để chặn một máy đã ghép, khóa mã `may-…` tương ứng trong **Tài khoản và thành viên**. Việc thu hồi không xóa dữ liệu đã tải trên máy đó.
+
+**Phạm vi bảo vệ.** Hub dùng scrypt với muối ngẫu nhiên và AES-256-GCM trên Windows, gắn bản khóa với khóa máy chủ SSH đã xác minh. Máy chủ lưu bản mã ở `/home/opc/.ai-memory-hub-recovery-v1` với quyền `0600`. Hub kiểm tra khóa bằng lô dữ liệu đồng bộ đầu tiên trước khi lưu bản khôi phục và trước khi hoàn tất ghép. Mật khẩu khôi phục và khóa kho rõ không được gửi lên VPS. Mỗi laptop có mã máy và khóa SSH giới hạn riêng. Việc đổi mật khẩu không thay khóa kho, không vô hiệu hóa bản cũ ai đó đã sao chép. Nếu mất quyền kiểm soát VPS, các bản sao có thể bị dò mật khẩu ngoại tuyến hoặc được đưa trở lại. Giữ riêng bản sao an toàn và khóa máy chủ tin cậy. Thay khóa SSH máy chủ sẽ cần thiết lập lại khôi phục từ máy còn mở được kho.
+
+### Ghép trực tiếp với VPS
+
+Chỉ dành cho chủ VPS có khóa quản trị. Dùng Windows, Node.js 24, OpenSSH Client và bản Hub mới. Không cần mở cổng web hoặc cài lại máy chủ.
+
+1. Mở **Open-Hub.vbs → Trực tiếp với VPS**. Bấm **Chọn…** hoặc kéo thư mục VPS vào biểu tượng **Open-Hub.vbs**. Dùng thư mục cục bộ tin cậy có đúng một khóa riêng `.key` và một tệp `*VPS*.txt` theo mẫu Oracle, chứa `opc@IPv4` và hai dấu vân tay SHA256 theo thứ tự máy chủ Ed25519 rồi khóa cá nhân. Không lấy cả khóa và dấu vân tay từ nguồn lạ. Giới hạn quyền đọc thư mục cho tài khoản Windows của bạn.
+2. Bấm **Kiểm tra VPS**, đối chiếu máy chủ và chọn kho. Kiểm tra không đăng ký tài khoản. Sau 5 phút, kiểm tra lại nếu chưa ghép. Chỉ nhập mật khẩu trong cửa sổ Hub cục bộ.
+3. **Kho chính** có thể mở bằng mật khẩu khôi phục đã thiết lập ở trên. Nếu chỉ muốn cấp quyền ghép một lần, trên PC đã có kho, đăng nhập hoặc đăng ký quản trị viên rồi vào **Trung tâm Hybrid → Thiết bị**. Đặt mật khẩu máy từ 10 đến 256 ký tự, nhập lại và chọn **Cho phép ghép qua VPS**. Trên laptop, kiểm tra lại VPS, chọn đúng mã máy và nhập mật khẩu vừa đặt. Có thể tắt PC sau khi cấp quyền. Mỗi lần cấp dùng cho một máy trong 24 giờ. Khóa máy theo mã `may-…` trong **Tài khoản và thành viên** để thu hồi. Hết thời hạn ghép không xóa bản bọc khóa trên VPS và không làm mất quyền của máy đã ghép.
+4. **Tạo kho riêng cho laptop** dùng được khi chưa có PC. Nếu chưa có quản trị viên, thao tác này đăng ký tài khoản quản trị của cả Hub sau khi bạn xác nhận. Lưu email và mật khẩu để đăng nhập trên PC sau này. Nếu đã có quản trị viên, đăng nhập tài khoản đó. Đặt mật khẩu khác cho laptop. Kho riêng dùng mã `laptop-…` và đồng bộ riêng trên VPS. Kho này không có lịch sử, cấu hình AI và dự án của kho chính. Hai kho không tự hợp nhất. Nếu việc ghép bị gián đoạn sau khi đăng ký, kiểm tra lại VPS rồi dùng tài khoản vừa tạo.
+5. Bấm **Ghép và bật đồng bộ**. Hub tạo khóa SSH giới hạn cho máy mới. Không lưu khóa quản trị trong hồ sơ ghép trực tiếp. Hub tự đồng bộ kho khi chạy và thử lại khi mạng trở lại. Thu nhận từ ứng dụng AI vẫn cần bạn bật riêng từng nguồn. Đăng xuất để dừng đồng bộ.
+
+Nếu chỉ có kho riêng laptop, **Open-Hub.vbs** mở lại kho này. Dùng mật khẩu máy đã đặt cho laptop để đăng nhập. Khi đã ghép cả hai kho, chọn **Tài khoản và thành viên → Mở kho chính → Xác nhận đổi kho** để chuyển. Mỗi lần chỉ chạy một kho. Nếu Hub đang chạy, mở lại lối tắt sẽ đưa bạn về kho đang hoạt động. Nếu Hub chưa chạy và chưa hợp nhất, **Yes** chọn kho laptop, **No** chọn kho chính. Hai hồ sơ nằm riêng trong thư mục Hub của người dùng Windows. Nếu đã ghép kho laptop, hồ sơ kho chính nằm trong thư mục con `primary`.
+
 ### Dùng nhiều máy của cùng một người
 
 1. Đăng ký tài khoản Hub theo mục tiếp theo. Trên máy đã ghép, chọn **Hybrid → Thiết bị → Tạo tệp kết nối**. Quản trị viên tạo mật khẩu riêng cho máy mới. Thành viên dùng mật khẩu thành viên. Giữ tệp và mật khẩu ở hai nơi riêng.
-2. Trên máy Windows mới có Node.js 24 và OpenSSH Client, giải nén gói Windows, mở **Open-Hub.vbs**, chọn tệp kết nối và đăng nhập. Tệp ghép máy cá nhân cho phép vào cùng kho dữ liệu. Với đồng nghiệp, luôn tạo lời mời thành viên riêng.
-3. Nếu muốn nhận việc từ máy khác, trên máy đích hãy gắn thư mục cho cùng dự án rồi bật **Thiết bị → Cho phép các máy của tôi giao việc vào dự án này**. Giữ Hub mở và đăng nhập. Chọn tên máy đó trong **Dự án** trên máy gửi. Ghi tệp và chạy kiểm thử cần xác nhận thêm trên máy đích. Tắt công tắc để ngừng nhận việc mới.
+2. Trên máy Windows mới có Node.js 24 và OpenSSH Client, giải nén gói Windows, mở **Open-Hub.vbs → Dùng tệp kết nối**, chọn tệp và đăng nhập. Tệp ghép máy cá nhân cho phép vào cùng kho dữ liệu. Với đồng nghiệp, luôn tạo lời mời thành viên riêng.
+3. Nếu muốn nhận việc từ máy khác, trên máy đích hãy gắn thư mục cho cùng dự án rồi bật **Thiết bị → Cho phép các máy của tôi giao việc vào dự án này** và bấm **Lưu thiết bị**. Giữ Hub mở và đăng nhập. Chọn tên và đối chiếu mã máy trong **Dự án** trên máy gửi. Với việc ghi tệp, chọn rõ bước Codex và quyền sửa. Ghi tệp và chạy kiểm thử cần xác nhận trên cả hai máy. Trên máy đích, bấm **Xem yêu cầu**, đọc lại thư mục rồi chọn **Duyệt và chạy** hoặc **Dừng**. Tắt công tắc và lưu để dừng nhận việc, kể cả khi đang mất kết nối. Việc dừng không hoàn tác thay đổi đã ghi.
 4. Muốn gửi kiến thức cho đồng nghiệp, dùng mục **Chia sẻ** và chọn ghi chú đã duyệt. Gỡ chia sẻ không xóa bản người nhận đã nhập. Việc ghép máy không tự bật thu nhận lịch sử. Chọn từng nguồn trên từng máy trong **Nguồn & đồng bộ**.
+
+Nếu máy gửi chưa nhận được xác nhận, đợi kết nối trở lại và kiểm tra lịch sử ở cả hai đầu trước khi gửi lại. Hub thử đồng bộ lại và đối chiếu mã yêu cầu để tránh chạy trùng. Bấm gửi lần nữa sẽ tạo yêu cầu mới. Khi chạy trên Oracle, mở **Trung tâm Hybrid → Hoạt động VPS → Xem kết quả** để đọc lại kết quả ngay dưới lượt đã chọn. Nếu mất kết nối, bạn vẫn có thể đổi về **Máy này** hoặc **Tắt tự đẩy** trong giao diện đã mở khóa. Quy trình mới cần kết nối để giữ quyền chạy.
 
 ## Mời đồng nghiệp và đăng nhập
 
-1. Trên máy quản trị đã kết nối, bấm biểu tượng người dùng ở góc phải → **Đăng ký quản trị viên**. Nhập email và mật khẩu từ 14 ký tự. Kho hiện có vẫn thuộc bạn. Trước khi đăng ký, máy đã ghép tiếp tục dùng cơ chế xác thực Windows cũ. Hub chưa hỗ trợ đặt lại mật khẩu qua email.
+1. Trên máy quản trị đã kết nối, bấm biểu tượng người dùng ở góc phải → **Đăng ký quản trị viên**. Nhập email và mật khẩu từ 10 ký tự. Kho hiện có vẫn thuộc bạn. Trước khi đăng ký, máy đã ghép tiếp tục dùng cơ chế xác thực Windows cũ. Hub chưa hỗ trợ đặt lại mật khẩu qua email.
 2. Trong **Thành viên công ty**, nhập email đồng nghiệp, chọn **Tải tệp mời**. Gửi riêng tệp `.aimember` qua kênh tin cậy cùng bản `AI-Memory-Hub-Windows.zip`. Email dùng làm định danh. Ai có tệp trước khi người nhận đăng ký có thể nhận lời mời. Vé đăng ký dùng một lần trong 24 giờ. Có thể hủy lời mời và tạo lại nếu chưa đăng ký.
 3. Đồng nghiệp cần Windows x64, Node.js 24, Windows OpenSSH Client và kết nối SSH tới VPS. Giải nén ZIP vào thư mục riêng, mở **Open-Hub.vbs**, chọn tệp mời và tự đặt mật khẩu. Mỗi hồ sơ Windows chỉ gắn với một kho. Nếu nhiều người dùng chung PC, dùng tài khoản Windows riêng và đóng Hub ở phiên Windows cũ trước khi mở phiên mới. Trên máy thứ hai của cùng thành viên, chọn lại tệp mời gốc và bấm **Đã đăng ký? Đăng nhập**.
 4. Mở **Nguồn & đồng bộ → Kết nối AI → Cài thành phần AI** trên máy mới để tải các thư viện cần cho ZIP, MCP và E5. Trong **Cây kiến thức**, chọn **Tải E5**. Đăng nhập CLI và chọn nguồn riêng trên mỗi máy.
@@ -45,7 +90,7 @@ Mở **AI Memory Hub** từ Desktop. Bấm tên máy trên thanh chat hoặc và
 
 ## Giao việc bằng tên trong chat
 
-Gõ @ rồi chọn gợi ý bằng chuột hoặc phím mũi tên và Enter. Dùng một tên để giao quyền lập kế hoạch tối đa bốn bước, ví dụ `@Claude hãy chia việc để viết và kiểm tra trang đăng ký`. Dùng nhiều tên để giữ đúng thứ tự, ví dụ `@Codex đề xuất bố cục @Antigravity phản biện các điểm khó dùng`. Các tên khác gồm @Gemini và @Test. Chỉ cho phép sửa tệp hoặc chạy kiểm thử ở dự án Git tin cậy. Xem lại quyền trước khi duyệt. Nếu chưa muốn gửi dữ liệu cho AI khác, hãy chọn một bước thủ công và bỏ tên @.
+Gõ @ rồi chọn gợi ý bằng chuột hoặc phím mũi tên và Enter. Với một tên, câu hỏi kết thúc bằng dấu hỏi và lời chào được trả lời trực tiếp. Ghi rõ “chia việc” để giao quyền lập kế hoạch tối đa bốn bước, ví dụ `@Claude hãy chia việc để viết và kiểm tra trang đăng ký`. Dùng nhiều tên để giữ đúng thứ tự, ví dụ `@Codex đề xuất bố cục @Antigravity phản biện các điểm khó dùng`. Các tên khác gồm @Gemini và @Test. Chỉ cho phép sửa tệp hoặc chạy kiểm thử ở dự án Git tin cậy. Xem lại quyền trước khi duyệt. Nếu chưa muốn gửi dữ liệu cho AI khác, hãy chọn một bước thủ công và bỏ tên @.
 
 ## Tìm theo nghĩa và đồng bộ tự động
 
@@ -76,7 +121,7 @@ Gõ @ rồi chọn gợi ý bằng chuột hoặc phím mũi tên và Enter. Dù
 Mở [Nguồn & đồng bộ](http://127.0.0.1:47830/#sources) sau khi mở ứng dụng. Chọn dự án đích ở góc trái trước khi bật nguồn. Nếu muốn tách lịch sử nhiều tài khoản khỏi công việc hiện tại, tạo dự án riêng, ví dụ **Kho hội thoại**. Mỗi nguồn tự động trên một máy có một dự án đích tại một thời điểm.
 
 1. Chọn một nguồn. Trước khi bạn bật, Hub chỉ kiểm tra danh sách tệp phù hợp. Không nguồn nào được bật sẵn.
-2. Điền bí danh. Chọn **Lịch sử cũ và tin nhắn mới** hoặc **Chỉ phần mới từ khi bật** cho nhật ký máy này, rồi bấm nút bật đồng bộ. Chế độ chỉ phần mới bắt đầu tại cuối tệp hiện có. Tệp mới xuất hiện được đọc từ đầu.
+2. Điền bí danh. Mặc định khi cấu hình mới là **Chỉ phần mới từ khi bật** cho nhật ký hoặc **Chỉ các tệp xuất mới** cho thư mục nhận. Muốn nhập cả dữ liệu cũ, chọn **Lịch sử cũ và tin nhắn mới** hoặc **Tất cả bản xuất trong thư mục nhận** trước khi bật. Chế độ chỉ phần mới bắt đầu tại cuối tệp nhật ký hiện có. Tệp mới xuất hiện được đọc từ đầu. Tiện ích web và đọc cửa sổ có phạm vi riêng.
 3. Theo dõi số tệp, số tin được nhập và lần quét gần nhất. **Quét ngay** kiểm tra phần thay đổi. **Tạm dừng** giữ lịch sử đã nhập. **Tiếp tục** đọc tiếp vị trí cũ. Khi bật lại toàn bộ, giữ nguyên dự án và bí danh để đối soát tin trùng. Đổi bí danh hay dự án tạo phạm vi dữ liệu mới.
 4. Vào **Máy & sao lưu**, bật **Tự chạy Hub khi đăng nhập Windows** nếu muốn nhận tin ngay cả khi chưa mở giao diện. Nếu không bật, mở Hub sau mỗi lần đăng nhập Windows. Khi mất mạng, dữ liệu đã ghi vào kho trên máy sẽ gửi lại sau khi kết nối.
 5. Kiểm tra một cuộc trò chuyện trong từng ứng dụng. Số tệp phát hiện chỉ là số tệp có định dạng được nhận diện. Đối chiếu tin đầu và cuối với ứng dụng gốc trước khi xóa dữ liệu gốc.
@@ -121,11 +166,13 @@ Hub xếp hạng văn bản cục bộ bằng từ khóa, cụm từ, độ tư�
 - Khi mất mạng, dữ liệu đã ghi vẫn ở Windows. Mở lại kết nối để đồng bộ. Việc chạy quy trình mới cần VPS cấp quyền giữ việc. Nếu bị gián đoạn, kiểm tra các máy cũ trước khi đối soát. Máy khác có thể cần đợi 15 phút. Kiểm tra các tệp đã tạo trước khi chạy lại.
 - Khi đổi máy, đồng bộ mã nguồn riêng bằng Git và gắn lại đúng thư mục. Nếu phiên bản nguồn khác tiến độ đã ghi, Hub chặn thao tác ghi và kiểm thử của việc cũ. Kiểm tra khác biệt trước khi tiếp tục. Hub đồng bộ các tệp đã ghi trong hội thoại, không sao chép toàn bộ repo.
 
-## Ghép máy Windows thứ hai bằng giao diện
+## Ghép bằng gói .aimh khi đã có khóa SSH riêng
 
-1. Trên máy cũ, đợi quét xong và hết hàng chờ gửi. Vào **Nguồn & đồng bộ → Máy & sao lưu**, nhập hai lần mật khẩu riêng dài ít nhất 14 ký tự và chọn **Tải gói ghép máy**.
+Với máy cá nhân đã đăng ký tài khoản, ưu tiên tệp .aimember theo mục **Dùng nhiều máy của cùng một người** ở trên.
+
+1. Trên máy cũ, đợi quét xong và hết hàng chờ gửi. Vào **Nguồn & đồng bộ → Máy & sao lưu**, nhập hai lần mật khẩu riêng dài ít nhất 10 ký tự và chọn **Tải gói ghép máy**.
 2. Bảo quản tệp .aimh và mật khẩu ở hai nơi an toàn khác nhau. Gói chứa khóa kho, thông tin VPS, dấu nhận diện máy chủ và khóa dịch vụ. Cần có khóa SSH được cấp quyền riêng trên máy mới.
-3. Máy mới cần Node.js 24 và OpenSSH. Giải nén AI-Memory-Hub-Windows.zip vào thư mục cố định và mở **Open-Hub.vbs**. Trong cửa sổ ghép máy, chọn gói .aimh, điền mật khẩu và đường dẫn đầy đủ đến tệp khóa SSH. Nhấn **Ghép và mở Hub**.
+3. Máy mới cần Node.js 24 và OpenSSH. Giải nén AI-Memory-Hub-Windows.zip vào thư mục cố định và mở **Open-Hub.vbs**. Trong cửa sổ ghép máy, chọn gói .aimh, điền mật khẩu rồi bấm **Chọn tệp khóa SSH**. Nhấn **Ghép và mở Hub**.
 4. Trong **Kết nối AI**, dùng **Cài thành phần AI** nếu có để tải Claude Code và thư viện MCP. Cài các ứng dụng, CLI khác và Git nếu cần. Gắn lại thư mục dự án trên máy mới. Kiểm tra một hội thoại, một tệp và một ghi chú đồng bộ về máy cũ trước khi bỏ máy cũ.
 
 ## Sao lưu và phục hồi

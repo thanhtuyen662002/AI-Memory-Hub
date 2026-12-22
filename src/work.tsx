@@ -48,10 +48,14 @@ import {
 } from "lucide-react";
 import { logo, time, type Id } from "./catalog";
 import "./work.css";
-import { mentions, handles } from "./mentions.mjs";
+import { mentions, handles, decoratedTag } from "./mentions.mjs";
+import { AgentName, MentionText, highlightMentions, type TagLabel } from "./agent-tags";
+import { ModelPanel, describe, type Models, type Tuning } from "./models";
+import { SlidersHorizontal } from "lucide-react";
 import { Sources } from "./library";
 import { Quota, TokenCount, type Usage } from "./cli";
 import { Hybrid } from "./hybrid";
+import { hosted, remote, currentProject, rememberProject } from "./transport";
 import { Knowledge } from "./knowledge";
 
 const title: Record<string, string> = {
@@ -68,6 +72,9 @@ const labels: Record<string, string> = {
   rejected: "Đã từ chối",
   saved: "Đã lưu",
   working: "Đang chạy",
+  remote: "Đang chạy từ xa",
+  consent: "Chờ máy đích duyệt",
+  waiting: "Chờ máy đích",
   review: "Cần đối soát",
   cancelled: "Đã dừng",
   failed: "Gặp lỗi",
@@ -78,7 +85,20 @@ const labels: Record<string, string> = {
 const options = ["codex", "antigravity", "claudecode", "gemini", "test"];
 const tags = ["Quy tắc", "Quyết định", "Bài học", "Cần tránh"];
 type Item = {
-  steps?: { source: string; task: string; review: boolean; write: boolean }[];
+  tuning?: Tuning;
+  reported?: string;
+  relayedFrom?: string;
+  mentionLabels?: TagLabel[];
+  teamMembers?: string[];
+  turnLimit?: number;
+  teamTurn?: number;
+  conclusion?: boolean;
+  reconciled?: boolean;
+  machine?: string;
+  needsApproval?: boolean;
+  remoteStep?: string;
+  remoteAgent?: string;
+  steps?: { source: string; alias?:string; task: string; review: boolean; write: boolean }[];
   id: string;
   task: string;
   title: string;
@@ -107,8 +127,12 @@ type Item = {
   time: string;
   revision: string;
 };
+type Account = {id:string; agent:string; tag:string; name:string; primary?:boolean; enabled?:boolean; model?:string; method?:string};
 type Data = {
+  accounts?: Account[];
+  models?: Models;
   target?: string;
+  targetName?: string;
   remoteRequests?: { id: string; project: string; from: string }[];
   tasks: Item[];
   notes: Item[];
@@ -123,10 +147,14 @@ type Data = {
   last: number;
   device: string;
   running: {
+    speaker?:string;
+    discussion?:{turn:number;limit:number;closing:boolean};
+    from?: string;
     source: string;
     partial: string;
     step: string;
-    approval?: { id: string; write: boolean; test: boolean; folder: string };
+    approval?: { id: string; paid?:string[]; limit?:number; write: boolean; test: boolean; folder: string;
+      writer?:string; reviewers?:string[]; paths?:string[]; revision?:string; repair?:boolean };
   } | null;
   folder: string;
   capture: boolean;
@@ -145,19 +173,19 @@ type Preview = {
   branches: number;
 };
 let initialDraft = "";
-if (location.hash.startsWith("#draft/")) {
+if (!hosted && location.hash.startsWith("#draft/")) {
   try {
     initialDraft = decodeURIComponent(location.hash.slice(7)).slice(0, 22000);
   } catch {}
   history.replaceState(null, "", "#work");
 }
 const fromHash = location.hash.match(/^#unlock\/([a-f0-9]{64})$/);
-if (fromHash) {
+if (!hosted && fromHash) {
   localStorage.setItem("hub-session", fromHash[1]);
   history.replaceState(null, "", "#work");
 }
 const deepLink = location.hash.match(/^#work\/[a-f0-9-]{36}\/(.+)$/);
-if (deepLink) {
+if (!hosted && deepLink) {
   try {
     localStorage.setItem(
       "project",
@@ -165,8 +193,9 @@ if (deepLink) {
     );
   } catch {}
 }
-export const token = localStorage.getItem("hub-session") || "";
+export const token = hosted ? "web" : localStorage.getItem("hub-session") || "";
 async function rpc(op: string, args: Record<string, unknown> = {}) {
+  if (hosted) return remote(op, args);
   const r = await fetch("/hub/action", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Hub-Session": token },
@@ -182,6 +211,23 @@ function Mark({ id }: { id: string }) {
     <img className="agentLogo" alt="" src={logo(id as Id)} />
   ) : (
     <Workflow />
+  );
+}
+export function AgentNetwork() {
+  return (
+    <div className="network" aria-hidden="true">
+      <div>
+        <Mark id="claudecode" />
+        <Mark id="gemini" />
+      </div>
+      <span />
+      <img alt="" src="/hub.svg" />
+      <span />
+      <div>
+        <Mark id="codex" />
+        <Mark id="antigravity" />
+      </div>
+    </div>
   );
 }
 function Modal({
@@ -238,6 +284,8 @@ function relative(at: number) {
 const fold = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
 const panels: Record<string, string> = {
+  models: "Model và suy luận",
+  manage: "Quản lý cuộc trò chuyện",
   hybrid: "Trung tâm Hybrid",
   project: "Tạo dự án",
   sources: "Nguồn & đồng bộ",
@@ -252,14 +300,29 @@ const panels: Record<string, string> = {
   release: "Đối soát lượt bị gián đoạn",
   context: "Ngữ cảnh sẽ gửi",
   sync: "Đồng bộ & sao lưu",
+  team: "Làm việc nhóm",
   flow: "Các bước thực hiện",
   options: "Quản lý cuộc trò chuyện",
   search: "Tìm trong nội dung",
 };
-export function Work({ route }: { route: string }) {
-  const [project, setProject] = useState(
-      localStorage.getItem("project") || "Cá nhân",
-    ),
+export function workPanel(route: string) {
+  if (
+    hosted &&
+    /^#hybrid\/accounts(?:\/(codex|antigravity|claudecode|gemini))?$/.test(
+      route,
+    )
+  )
+    return "hybrid";
+  return ["#sources", "#tree", "#hybrid"].includes(route) ? route.slice(1) : "";
+}
+export function Work({
+  route,
+  replace,
+}: {
+  route: string;
+  replace: (hash: string) => void;
+}) {
+  const [project, setProject] = useState(currentProject() || "Cá nhân"),
     [task, setTask] = useState(
       route.startsWith("#work/") ? route.split("/")[1] || "" : "",
     ),
@@ -269,7 +332,7 @@ export function Work({ route }: { route: string }) {
     [input, setInput] = useState(initialDraft),
     [query, setQuery] = useState(""),
     [content, setContent] = useState(""),
-    [flow, setFlow] = useState(["codex", "antigravity"]),
+    [customFlow, setFlow] = useState<string[]>(),
     [busy, setBusy] = useState(false),
     [status, show] = useState(""),
     [error, fail] = useState(""),
@@ -292,9 +355,11 @@ export function Work({ route }: { route: string }) {
     [savedBase, base] = useState(0),
     [tab, setTab] = useState("memory");
   useEffect(() => {
-    if (route === "#sources" || route === "#tree" || route === "#hybrid")
-      setModal(route.slice(1));
+    const panel = workPanel(route);
+    if (panel) open(panel, route.split("/").slice(1).join("/"));
+    else setModal((current) => (workPanel("#" + current) ? "" : current));
   }, [route]);
+  const backdrop = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null),
     feed = useRef<HTMLDivElement>(null),
     revision = useRef(0),
@@ -304,29 +369,69 @@ export function Work({ route }: { route: string }) {
       null,
     ),
     [highlight, focusName] = useState(0);
-  const parsed = mentions(input),
-    tagged = parsed.steps.length > 0;
-  const activeFlow = tagged ? parsed.steps.map((s) => s.source) : flow;
+  const accounts = data?.target === "cloud" ? data.accounts || [] : [];
+  const activeAccounts = accounts.filter(p=>p.enabled!==false);
+  const primary = activeAccounts.filter(p=>p.primary);
+  const defaults = ["codex","antigravity"].filter(k=>primary.some(p=>p.agent===k));
+  const flow = customFlow || (!accounts.length ? ["codex","antigravity"] :
+    defaults.length ? defaults : primary.length ? [primary[0].agent] : ["codex"]);
+  const available=(id:string)=>id==="test" || (accounts.length ? primary.some(p=>p.agent===id) : Object.hasOwn(handles,id));
+  const [members,chooseMembers]=useState<string[]>([]);
+  const [limit,setLimit]=useState(5);
+  const previousTeam=data?.rows.slice().reverse().find(e=>e.type==="user" && Array.isArray(e.teamMembers) && e.teamMembers.length>=2);
+  const [exchangeChoice, setExchange] = useState({group:"", mode:"auto"});
+  const [teamWork,setTeamWork]=useState(false);
+  const detected = mentions(input, accounts);
+  const group = detected.namedGroup ? detected.steps.map(s=>s.profileId).join(",") : "";
+  const exchange = group && exchangeChoice.group===group ? exchangeChoice.mode : "auto";
+  const parsed = exchange==="auto" ? detected : mentions(input,accounts,exchange);
+  useEffect(()=>setTeamWork(false),[group,exchange,project]);
+  const tagged = parsed.steps.length > 0;
+  useEffect(()=>{
+    setExchange(current=>current.group===group ? current : {group,mode:"auto"});
+  },[group]);
+  const flowAccounts = flow.map(id=>activeAccounts.find(p=>p.id===id));
+  const stale = !tagged && flow.some((k,i)=>!flowAccounts[i] && !available(k));
+  const activeFlow = tagged ? parsed.steps.map(s=>s.source) : flow.map((k,i)=>flowAccounts[i]?.agent || (Object.hasOwn(handles,k) ? k : "codex"));
+  const profileIds = tagged ? parsed.steps.map(s=>s.profileId || null) : flowAccounts.map(p=>p?.id || null);
+  const paidSelection = profileIds.some(id=>activeAccounts.some(p=>p.id===id && p.method==="api"));
+  const stepLabel = (i:number) => (tagged ? parsed.steps[i]?.alias : flowAccounts[i]?.name || primary.find(p=>p.agent===flow[i])?.name) || title[activeFlow[i]];
+  const flowLabel = parsed.team ? "Nhóm · "+activeFlow.length : stale ? "Chọn lại" : parsed.auto
+    ? "Tự phân công"
+    : activeFlow.length === 1
+      ? stepLabel(0)
+      : activeFlow.length + " bước";
+  const contextLabel = context ? "Bộ nhớ" : "Đang tắt";
+  const targetLabel =
+    data?.target === "cloud"
+      ? "Oracle VPS"
+      : data?.target && data.target !== "local"
+        ? data.targetName || "Máy từ xa"
+        : hosted
+          ? "Oracle VPS"
+          : "Máy này";
   const canEdit =
-    !parsed.auto &&
+    !parsed.auto && !parsed.dialogue &&
     activeFlow.some(
       (k, i) =>
         k === "codex" &&
         (!i || (tagged ? parsed.steps[i]?.mode : modes[i]) === "do"),
     );
-  const agents = Object.entries(handles).filter(
-    ([, name]) => mention && name.toLowerCase().startsWith(mention.q),
-  );
+  const choices: string[][] = accounts.length ? [
+    ...activeAccounts.map(p=>[p.agent,decoratedTag(p),[title[p.agent],p.model,p.method==="api"?"API tính phí":""].filter(Boolean).join(" · ")]),
+    ["test","Test"],
+  ] : Object.entries(handles);
+  const agents = choices.filter(([,name])=>mention && name.toLowerCase().startsWith(mention.q.normalize("NFC")));
   function lookup(el: HTMLTextAreaElement) {
     const pos = el.selectionStart,
-      match = el.value.slice(0, pos).match(/(?:^|\s)@([a-z]*)$/i);
+      match = el.value.slice(0, pos).match(/(?:^|[\s,;→])@([\p{L}\p{M}\p{N}_]*)$/u);
     suggestName(match ? { q: match[1].toLowerCase(), pos } : null);
     focusName(0);
   }
   function insertAgent(name: string) {
     if (!mention) return;
     const start = mention.pos - mention.q.length;
-    const tail = input.slice(mention.pos).replace(/^[A-Za-z]*\s*/, "");
+    const tail = input.slice(mention.pos).replace(/^[\p{L}\p{M}\p{N}_]*\s*/u, "");
     setInput(input.slice(0, start) + name + " " + tail);
     suggestName(null);
     requestAnimationFrame(() => {
@@ -338,12 +443,17 @@ export function Work({ route }: { route: string }) {
     });
   }
   const selected = data?.tasks.find((t) => t.id === task);
+  const managed = data?.tasks.find((t) => t.id === ref);
+  const held = ["remote", "waiting", "review"].includes(selected?.state || "");
+  const tracking = hosted && (!!data?.running || selected?.state === "remote");
   const tell = (e: unknown) => {
     if ((e as Error)?.message === "LOCKED") lock(true);
     else
       fail(
         e instanceof TypeError
-          ? "Không kết nối được ứng dụng Windows. Hãy mở lại Open-Hub.cmd."
+          ? hosted
+            ? "Đã mất kết nối với Finora."
+            : "Không kết nối được ứng dụng Windows. Hãy mở lại Open-Hub.cmd."
           : (e as Error)?.message || String(e),
       );
   };
@@ -356,7 +466,7 @@ export function Work({ route }: { route: string }) {
         setData(d);
         if (task && !d.tasks.some((t) => t.id === task) && d.online) {
           setTask("");
-          history.replaceState(null, "", "#work");
+          if (!workPanel(location.hash)) replace("#work");
           show("Phiên không còn trong dự án này.");
         }
       }
@@ -368,27 +478,46 @@ export function Work({ route }: { route: string }) {
     let stream: EventSource | undefined,
       closed = false;
     refresh().then(() => {
-      if (!closed && token) {
+      if (!closed && token && !hosted) {
         stream = new EventSource("/hub/stream");
         stream.onmessage = () => void refresh();
       }
     });
-    const poll = setInterval(refresh, 12000);
+    let polling = false;
+    const poll = setInterval(async () => {
+      if (polling || (hosted && document.hidden)) return;
+      polling = true;
+      try { await refresh(); } finally { polling = false; }
+    }, tracking ? 850 : hosted ? 2500 : 12000);
+    if (hosted) window.addEventListener("focus", refresh);
     return () => {
       closed = true;
       stream?.close();
+      if (hosted) window.removeEventListener("focus", refresh);
       clearInterval(poll);
       revision.current++;
     };
-  }, [refresh]);
+  }, [refresh, tracking]);
   useEffect(() => {
     const t = setTimeout(() => show(""), 3400);
     return () => clearTimeout(t);
   }, [status]);
   useEffect(() => {
-    if (feed.current && follow.current)
-      feed.current.scrollTop = feed.current.scrollHeight;
-  }, [data?.rows.length, data?.running?.partial]);
+    if (feed.current && follow.current) followEnd(feed.current);
+  }, [data?.rows.length, data?.running?.partial, data?.running?.approval?.id]);
+  useEffect(() => {
+    const el = feed.current;
+    if (!el || !task) return;
+    const resize = new ResizeObserver(() => {
+      if (follow.current || el.querySelector(".teamGrant")) followEnd(el);
+    });
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, [task]);
+  function followEnd(el: HTMLDivElement) {
+    // Do not clip the first author line just to reveal bottom padding.
+    el.scrollTop = el.scrollHeight - el.clientHeight <= 40 ? 0 : el.scrollHeight;
+  }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !modal) setSide("");
@@ -410,19 +539,20 @@ export function Work({ route }: { route: string }) {
     if (id !== task) revision.current++;
     if (id !== task)
       setData((d) => (d ? { ...d, rows: [], running: null } : d));
-    history.replaceState(null, "", "#work" + (id ? "/" + id : ""));
+    replace("#work" + (id ? "/" + id : ""));
   }
   function change(p: string) {
     if (p !== project) revision.current++;
     setProject(p);
-    localStorage.setItem("project", p);
+    setFlow(undefined);
+    setModes([]);
+    rememberProject(p);
     setData(undefined);
     setQuery("");
     pick("");
   }
   function close() {
-    if (["#sources", "#tree", "#hybrid"].includes(location.hash))
-      history.replaceState(null, "", "#work");
+    if (workPanel(location.hash)) replace("#work" + (task ? "/" + task : ""));
     if (preview) void call("discard", { key: preview.key }).catch(() => {});
     see(undefined);
     setModal("");
@@ -432,6 +562,15 @@ export function Work({ route }: { route: string }) {
     results([]);
   }
   function open(key: string, value = "", pointer = "") {
+    setSide("");
+    if(key==="team") {
+      chooseMembers((previousTeam?.teamMembers||[]).filter(id=>activeAccounts.some(p=>p.id===id)).slice(0,4));
+      setLimit(previousTeam?.turnLimit||5);
+    }
+    if (hosted && key === "bind") {
+      key = "hybrid";
+      value = "files";
+    }
     fail("");
     setContent(value);
     link(pointer);
@@ -440,6 +579,20 @@ export function Work({ route }: { route: string }) {
     allow(!!data?.capture);
     identify(data?.alias || "Chính");
     setModal(key);
+  }
+  function applyGroup() {
+    const selectedMembers=members.map(id=>activeAccounts.find(p=>p.id===id));
+    if(selectedMembers.some(p=>!p) || tagged) {
+      fail("Danh sách thành viên đã thay đổi. Kiểm tra lại các tên trong tin nhắn.");
+      return;
+    }
+    setInput(selectedMembers.map(p=>"@"+decoratedTag(p!)).join(" ")+" "+input.trimStart());
+    setExchange({group:members.join(","),mode:"team"});
+    setLimit(Math.max(limit,members.length+1));
+    suggestName(null);
+    edit(false);
+    close();
+    requestAnimationFrame(()=>area.current?.focus());
   }
   async function act(fn: () => Promise<void>) {
     if (busy) return;
@@ -456,7 +609,11 @@ export function Work({ route }: { route: string }) {
     }
   }
   async function submit(approved = false) {
-    if (!input.trim()) return;
+    if (!input.trim() || !data || held || data.running) return;
+    if (stale) {
+      fail("Chưa chọn tài khoản khả dụng. Gõ @ để chọn hoặc thiết lập tài khoản chính trong dự án.");
+      return;
+    }
     if (parsed.error) {
       fail(parsed.error);
       return;
@@ -467,15 +624,22 @@ export function Work({ route }: { route: string }) {
     }
     await act(async () => {
       const v = await call("run", {
+        target: data?.target,
+        models: data.models,
+        folder: data?.folder,
         text: input,
         flow: activeFlow,
+        profileIds,
+        exchange,
+        turnLimit:parsed.team ? Math.max(limit,activeFlow.length+1) : undefined,
+        teamWork:!!parsed.team && teamWork,
         tagged,
         context,
         write: write && canEdit,
         approved,
         file,
         modes,
-        repair,
+        repair: data.target === "local" && repair,
         base: selected?.version || 0,
       });
       close();
@@ -497,7 +661,7 @@ export function Work({ route }: { route: string }) {
         change(p.project);
       }
       if (modal === "bind") await call("bind", { folder, alias, capture });
-      if (modal === "rename") await call("rename", { text: content });
+      if (modal === "rename") await call("rename", { task: ref || task, text: content });
       if (modal === "checkpoint")
         await call("checkpoint", { text: content, base: savedBase });
       if (modal === "note") {
@@ -505,8 +669,8 @@ export function Work({ route }: { route: string }) {
         setTab("memory");
       }
       if (modal === "delete") {
-        await call("delete");
-        pick("");
+        await call("delete", { task: ref || task });
+        if (!ref || ref === task) pick("");
       }
       if (modal === "release") await call("release");
       if (modal === "import" && preview) {
@@ -551,6 +715,8 @@ export function Work({ route }: { route: string }) {
       tell(e);
     }
   }
+  const lastUser = data?.rows.findLast((e) => e.type === "user");
+  const lastFinish = data?.rows.findLast((e) => e.type === "finish");
   const message = (e: Item) => {
     if (
       [
@@ -571,14 +737,14 @@ export function Work({ route }: { route: string }) {
         <section key={e.id} className="planCard">
           <strong>
             <Mark id={e.source} />
-            {title[e.source]} đã phân công
+            {e.alias || title[e.source]} đã phân công
           </strong>
           {e.steps?.map((s, i) => (
             <div key={i}>
               <Mark id={s.source} />
               <span>
                 <b>
-                  {i + 1}. {title[s.source]} ·{" "}
+                  {i + 1}. {s.alias || title[s.source]} ·{" "}
                   {s.source === "test"
                     ? "Kiểm thử"
                     : s.review
@@ -592,6 +758,7 @@ export function Work({ route }: { route: string }) {
             </div>
           ))}
           <TokenCount usage={e.usage} />
+          {e.tuning && <small className="modelInfo">{describe(e.source, e.tuning)}</small>}
         </section>
       );
     const isMe =
@@ -621,6 +788,37 @@ export function Work({ route }: { route: string }) {
         <div className={"finish " + e.state} key={e.id}>
           {e.type === "conflict" ? "Có bản tiến độ xung đột · " : ""}
           {e.text}
+          {(e.reconciled || e.text === "Đã đối soát. Không tự chạy lại.") &&
+            lastFinish === e && lastUser && lastUser.at <= e.at && !held && !data?.running && (
+              <div>
+                <button className="btn" disabled={busy || !!input || !!file}
+                  onClick={() => {
+                    setInput(lastUser.text);
+                    edit(false);
+                    autoRepair(false);
+                    show("Đã chép nội dung. Kiểm tra AI và đính kèm lại tệp nếu cần trước khi gửi.");
+                    area.current?.focus();
+                  }}>Soạn lại yêu cầu</button>
+              </div>
+            )}
+          {hosted &&
+            e.state === "failed" &&
+            e.text?.includes("Chọn tài khoản trong Hybrid") && (
+              <div>
+                <button
+                  className="btn"
+                  onClick={() => open("hybrid", "accounts")}
+                >
+                  Kết nối tài khoản AI
+                </button>{" "}
+                <button
+                  className="btn"
+                  onClick={() => open("hybrid", "project")}
+                >
+                  Chọn AI cho dự án
+                </button>
+              </div>
+            )}
         </div>
       );
     return (
@@ -632,9 +830,9 @@ export function Work({ route }: { route: string }) {
       >
         <div className="by">
           {!isMe && <Mark id={e.source} />}
-          <strong>{isMe ? "Bạn" : title[e.source] || e.source}</strong>
+          <strong>{isMe ? "Bạn" : <AgentName name={e.alias || title[e.source] || e.source}/>}</strong>
           <span>
-            {e.alias ? e.alias + " · " : ""}
+            {e.alias ? (isMe ? e.alias : title[e.source] || e.source) + " · " : ""}
             {e.type === "request"
               ? "Yêu cầu từ MCP"
               : e.time || new Date(e.at).toLocaleTimeString("vi-VN")}
@@ -649,14 +847,34 @@ export function Work({ route }: { route: string }) {
             </button>
           )}
         </div>
+        {e.teamTurn ? (
+          <div className="relayReceipt">
+            {e.conclusion ? "Kết luận của trưởng nhóm" : "Lượt "+e.teamTurn}
+            {e.relayedFrom && <span>· Phản hồi {e.relayedFrom}</span>}
+          </div>
+        ) : e.type==="answer" && e.relayedFrom && (
+          <div className="relayReceipt"><ArrowRight/> Hub đã chuyển lời của {e.relayedFrom} tới {e.alias}</div>
+        )}
+        {e.type === "answer" && e.tuning && (
+          <details className="modelInfo">
+            <summary>{e.reported || describe(e.source, e.tuning)}</summary>
+            <div>Yêu cầu · {describe(e.source, e.tuning)}</div>
+            <div>{e.reported ? "Nhà cung cấp báo · " + e.reported : "Nhà cung cấp không trả mã model cho lượt này."}</div>
+          </details>
+        )}
         <div className="bodyText">
-          {isMe || e.type === "import" || e.type === "test" ? (
+          {isMe ? (
+            <MentionText text={e.text} profiles={e.mentionLabels?.length ? e.mentionLabels : accounts}/>
+          ) : e.type === "import" || e.type === "test" ? (
             e.text
           ) : (
             <Markdown
               remarkPlugins={[gfm]}
+              rehypePlugins={[highlightMentions(e.mentionLabels?.length ? e.mentionLabels : accounts)]}
               components={{
                 img: () => null,
+                pre: ({ children }) => <pre tabIndex={0}>{children}</pre>,
+                table: ({ children }) => <table tabIndex={0}>{children}</table>,
                 a: ({ href, children }) =>
                   href?.startsWith("https://") ? (
                     <a href={href} target="_blank" rel="noopener noreferrer">
@@ -799,19 +1017,25 @@ export function Work({ route }: { route: string }) {
         </div>
         <div className="threads">
           {tasks.map((t) => (
+            <div className="threadRow" key={t.id}>
             <button
-              key={t.id}
               className={task === t.id ? "chosen" : ""}
+              title={t.title}
               onClick={() => pick(t.id)}
             >
               <MessageSquare />
               <span>
                 <b>{t.title}</b>
                 <em>
-                  {labels[t.state]} · {relative(t.at)}
+                  {labels[t.state === "remote" && t.needsApproval ? "consent" : t.state]} · {relative(t.at)}
                 </em>
               </span>
             </button>
+            <button className="threadMenu" aria-label={"Tùy chọn · " + t.title}
+              title="Đổi tên hoặc xóa" onClick={()=>open("manage", "", t.id)}>
+              <Ellipsis />
+            </button>
+            </div>
           ))}
           {!tasks.length && (
             <p>
@@ -872,7 +1096,11 @@ export function Work({ route }: { route: string }) {
             <strong>{selected?.title || "Cuộc trò chuyện mới"}</strong>
             <span>
               {project}
-              {data?.folder ? " · Đã gắn thư mục" : " · Chưa gắn thư mục"}
+              {hosted
+                ? " · Finora Web"
+                : data?.folder
+                  ? " · Đã gắn thư mục"
+                  : " · Chưa gắn thư mục"}
             </span>
           </div>
           {selected && (
@@ -885,18 +1113,18 @@ export function Work({ route }: { route: string }) {
           )}
           <button
             className="execTarget"
-            aria-label="Chọn nơi chạy"
-            title="Chọn nơi chạy"
+            aria-label={
+              hosted ? targetLabel + " · Chọn nơi chạy" : "Chọn nơi chạy"
+            }
+            title={
+              data?.target && !["local", "cloud"].includes(data.target)
+                ? targetLabel + " · " + data.target.slice(0, 8)
+                : "Chọn nơi chạy"
+            }
             onClick={() => open("hybrid")}
           >
             <Cloud />
-            <b>
-              {data?.target === "cloud"
-                ? "Oracle VPS"
-                : data?.target && data.target !== "local"
-                  ? "Máy từ xa"
-                  : "Máy này"}
-            </b>
+            <b>{targetLabel}</b>
             <ChevronDown />
           </button>
           <button
@@ -904,7 +1132,7 @@ export function Work({ route }: { route: string }) {
             aria-label="Mở bộ nhớ"
             onClick={() => setSide("notes")}
           >
-            <BookOpen />
+            {hosted ? <PanelRight /> : <BookOpen />}
           </button>
         </div>
         {data?.remoteRequests
@@ -948,20 +1176,23 @@ export function Work({ route }: { route: string }) {
         >
           {!task ? (
             <div className="welcome">
-              <div className="network">
-                <div>
-                  <Mark id="claudecode" />
-                  <Mark id="gemini" />
-                </div>
-                <span />
-                <img alt="" src="/hub.svg" />
-                <span />
-                <div>
-                  <Mark id="codex" />
-                  <Mark id="antigravity" />
-                </div>
-              </div>
+              <AgentNetwork />
               <h1>Hôm nay mình làm gì?</h1>
+              {accounts.length ? <>
+                <p>Gõ @ để chọn tài khoản. Thêm “chia việc” để tài khoản này điều phối các trợ lý khác.</p>
+                <div className="presets accountPresets">
+                  {activeAccounts.length>=2 && !tagged && <button className="used" onClick={()=>open("team")}><Workflow/>Làm việc nhóm</button>}
+                  {activeAccounts.slice(0,3).map(p=><button key={p.id} title={p.name+" · "+title[p.agent]}
+                    onClick={()=>{
+                      setInput(v=>v.trim() && mentions(v,accounts).steps.length ? v.trimEnd()+" @"+decoratedTag(p)+" " : "@"+decoratedTag(p)+" "+v.trimStart());
+                      suggestName(null);
+                      requestAnimationFrame(()=>area.current?.focus());
+                    }}>
+                    <Mark id={p.agent}/><b>@<AgentName name={decoratedTag(p)}/></b>
+                  </button>)}
+                  {!activeAccounts.length && <button onClick={()=>open("hybrid","project")}>Bật tài khoản trong dự án</button>}
+                </div>
+              </> : <>
               <p>
                 Giao một việc cho nhiều AI. Theo dõi từng bước và giữ lại những
                 gì hữu ích cho lần sau.
@@ -991,18 +1222,34 @@ export function Work({ route }: { route: string }) {
                     ))}
                   </button>
                 ))}
-              </div>
+              </div></>}
             </div>
           ) : (
             <div className="threadContent">
               {data?.rows.map(message)}
-              {selected &&
+              {selected && data?.rows.length !== 0 &&
                 !data?.rows.some((e) =>
                   ["user", "answer", "import", "request"].includes(e.type),
                 ) && <p>Ghi chú nằm trong Bộ nhớ của dự án.</p>}
+              {selected?.state === "remote" && (
+                <div className="live" role="status">
+                  <b>{selected.machine}</b>
+                  {selected.needsApproval
+                    ? " · Chờ duyệt. Mở Hub trên máy đích để duyệt hoặc dừng yêu cầu."
+                    : selected.remoteStep
+                      ? " · " + (title[selected.remoteAgent || ""] || "Agent") + " · " + selected.remoteStep
+                      : " · Đang xử lý. Kết quả từng bước sẽ tự cập nhật."}
+                </div>
+              )}
+              {selected?.state === "waiting" && (
+                <div className="warn" role="status">
+                  Đang chờ tín hiệu từ {selected.machine}. Hub sẽ tự kiểm tra lại và giữ nguyên lượt này.
+                </div>
+              )}
               {selected?.state === "review" && (
                 <div className="warn">
-                  Lượt chạy đang được giữ trên máy khác hoặc đã gián đoạn.
+                  Chưa nhận được kết quả cuối từ {selected.machine}. Kiểm tra máy đó trước khi đối soát.
+                  {hosted && <button onClick={() => open("hybrid", "history")}>Hoạt động VPS</button>}
                   <button onClick={() => open("release")}>Đối soát</button>
                 </div>
               )}
@@ -1010,19 +1257,36 @@ export function Work({ route }: { route: string }) {
                 <div className="live">
                   <div className="flex">
                     <Mark id={live.source} />
-                    <b>{title[live.source]}</b>
-                    <span>{live.step}…</span>
+                    <b>{live.speaker || title[live.source]}</b>
+                    {live.discussion ? <span role="status">
+                      Lượt {live.discussion.turn}/{live.discussion.limit} · {live.discussion.closing ? "Đang kết luận" :
+                        "Sau lượt này còn tối đa "+(live.discussion.limit-live.discussion.turn)+" lượt"}
+                    </span> : <span>{live.step}…</span>}
                   </div>
                   {live.approval && (
                     <div className="grant">
-                      <p>
+                      {live.from && (
+                        <p>
+                          Máy {live.from.slice(0, 8)} giao việc · {project}
+                        </p>
+                      )}
+                      {live.approval.paths ? <div className="teamGrant">
+                        <strong>{live.approval.folder} · bản {live.approval.revision?.slice(0,8)}</strong>
+                        <div><AgentName name={live.approval.writer!}/> được sửa hoặc tạo các tệp sau</div>
+                        <ul>{live.approval.paths.map(path=><li key={path}><code dir="ltr">{path}</code></li>)}</ul>
+                        <div>Hub chạy <code>node --test</code> trong môi trường cách ly, tắt mạng khi kiểm thử.
+                          {live.approval.repair ? " Cho phép sửa và thử lại một lần nếu lỗi." : " Không tự thử lại."}</div>
+                        <div>Chỉ lưu khi kiểm thử đạt và {live.approval.reviewers?.join(", ")} đồng ý. Quyền chỉ cho lượt này, chờ duyệt 5 phút.</div>
+                      </div> : <p>
+                        {!!live.approval.paid?.length && <strong>API có thể phát sinh phí · {live.approval.paid.join(", ")}. </strong>}
+                        {!!live.approval.limit && <>Nhóm sẽ trao đổi tối đa {live.approval.limit} lượt, có thể mời lại cùng một tài khoản. </>}
                         {live.approval.write ? "Codex sẽ được sửa tệp. " : ""}
                         {live.approval.test
                           ? "Node Test sẽ chạy mã của dự án. "
                           : ""}
                         Chỉ duyệt nếu bạn tin cậy thư mục{" "}
                         <strong>{live.approval.folder}</strong>.
-                      </p>
+                      </p>}
                       <button
                         className="btn primary"
                         disabled={busy}
@@ -1050,13 +1314,19 @@ export function Work({ route }: { route: string }) {
                       </button>
                     </div>
                   )}
-                  {live.partial && <div>{live.partial}</div>}
+                  {live.partial && <div><MentionText text={live.partial} profiles={accounts}/></div>}
                 </div>
               )}
             </div>
           )}
         </div>
         <div className="composer">
+          {status && (
+            <div role="status" className="workStatus">
+              <Check />
+              {status}
+            </div>
+          )}
           <div className="writer">
             {file && (
               <div className="fileChip">
@@ -1083,9 +1353,9 @@ export function Work({ route }: { route: string }) {
                 role="listbox"
                 aria-label="Gợi ý AI"
               >
-                {agents.map(([key, name], i) => (
+                {agents.map(([key, name, detail], i) => (
                   <button
-                    key={key}
+                    key={name}
                     id={"agentOption" + i}
                     role="option"
                     aria-selected={highlight === i}
@@ -1094,22 +1364,29 @@ export function Work({ route }: { route: string }) {
                     onClick={() => insertAgent(name)}
                   >
                     <Mark id={key} />
-                    <b>@{name}</b>
+                    <b>@<AgentName name={name}/></b>
                     <span>
-                      {key === "test"
+                      {detail || (key === "test"
                         ? "Kiểm thử Node"
                         : key === "claudecode"
                           ? "Claude Code"
-                          : key === "gemini" && !data?.gemini
+                          : key === "gemini" &&
+                              data?.target === "local" &&
+                              !data.gemini
                             ? "Cần khóa API"
-                            : title[key]}
+                            : title[key])}
                     </span>
                   </button>
                 ))}
               </div>
             )}
+            <div className="tagEditor">
+              <div className="tagBackdrop" ref={backdrop} aria-hidden="true">
+                <MentionText text={input} profiles={accounts} draft/>{input.endsWith("\n")?"\u200b":""}
+              </div>
             <textarea
               ref={area}
+              onScroll={e=>{if(backdrop.current) backdrop.current.scrollTop=e.currentTarget.scrollTop;}}
               aria-autocomplete="list"
               aria-controls={agents.length ? "agentChoices" : undefined}
               aria-activedescendant={
@@ -1175,6 +1452,31 @@ export function Work({ route }: { route: string }) {
                 }
               }}
             />
+            </div>
+            {task && !tagged && !live && activeAccounts.length>1 &&
+              <div className="exchangeMode">
+                <button className="btn" onClick={()=>open("team")}><Workflow/>{previousTeam?"Tiếp tục cùng nhóm":"Làm việc nhóm"}</button>
+              </div>}
+            {detected.namedGroup && (
+              <div className="exchangeMode">
+                <select aria-label="Cách trao đổi" value={parsed.team?"team":parsed.roundTrip?"roundtrip":parsed.dialogue?"dialogue":"tasks"}
+                  onChange={e=>{setExchange({group,mode:e.target.value});edit(false);}}>
+                  {detected.canTeam && <option value="team">Làm việc nhóm</option>}
+                  <option value="tasks">Giao từng việc</option>
+                  <option value="dialogue">Trao đổi chung</option>
+                  {detected.canReturn && <option value="roundtrip">Trao đổi hai chiều · 3 lượt</option>}
+                </select>
+                {parsed.team ? <select aria-label="Giới hạn lượt nhóm" value={Math.max(limit,activeFlow.length+1)} onChange={e=>setLimit(Number(e.target.value))}>
+                  {[3,4,5,6,7,8].filter(n=>n>activeFlow.length).map(n=><option key={n} value={n}>Tối đa {n} lượt</option>)}
+                </select> : <span title={activeFlow.map((_,i)=>stepLabel(i)).join(" → ")}>
+                  {activeFlow.map((_,i)=>stepLabel(i)).join(" → ")}
+                </span>}
+                {parsed.team && (activeFlow.includes("codex") ?
+                  <label className="teamWrite"><input type="checkbox" checked={teamWork} onChange={e=>setTeamWork(e.target.checked)}/>
+                    Tự phân công, sửa và kiểm thử</label>
+                  : <small>Thêm Codex để sửa và kiểm thử</small>)}
+              </div>
+            )}
             <div className="bar">
               <input
                 type="file"
@@ -1196,21 +1498,23 @@ export function Work({ route }: { route: string }) {
               <button
                 className="flow"
                 onClick={() => open("flow")}
-                aria-label="Chọn AI và quy trình"
+                aria-label={
+                  hosted
+                    ? flowLabel + " · Chọn AI và quy trình"
+                    : "Chọn AI và quy trình"
+                }
               >
                 {activeFlow.slice(0, 4).map((v, i) => (
                   <Mark id={v} key={i} />
                 ))}
-                {parsed.auto
-                  ? "Tự phân công"
-                  : activeFlow.length === 1
-                    ? title[activeFlow[0]]
-                    : activeFlow.length + " bước"}
+                <span title={flowLabel}>{flowLabel}</span>
                 <ChevronDown />
               </button>
               <button
                 className={context ? "context enabled" : "context"}
-                aria-label="Xem ngữ cảnh"
+                aria-label={
+                  hosted ? contextLabel + " · Xem ngữ cảnh" : "Xem ngữ cảnh"
+                }
                 title="Xem ngữ cảnh"
                 onClick={() =>
                   act(async () => {
@@ -1220,7 +1524,11 @@ export function Work({ route }: { route: string }) {
                 }
               >
                 <BookOpen />
-                <span>{context ? "Bộ nhớ" : "Đang tắt"}</span>
+                <span>{contextLabel}</span>
+              </button>
+              <button className="modelTrigger" aria-label="Model và suy luận" title="Model và suy luận"
+                disabled={!data} onClick={()=>open("models", activeFlow[0])}>
+                <SlidersHorizontal />
               </button>
               {live ? (
                 <button
@@ -1238,7 +1546,7 @@ export function Work({ route }: { route: string }) {
                 <button
                   className="send"
                   aria-label="Gửi"
-                  disabled={!input.trim() || busy || !data}
+                  disabled={!input.trim() || busy || !data || held}
                   onClick={() => void submit()}
                 >
                   <ArrowUp />
@@ -1247,11 +1555,18 @@ export function Work({ route }: { route: string }) {
             </div>
           </div>
           <div className="caption">
-            {parsed.auto
-              ? title[activeFlow[0]] + " chọn AI và chia việc"
+            {paidSelection && "API tính phí · "}
+            {stale ? "Gõ @ để chọn tài khoản hoặc chọn lại các bước" : parsed.team
+              ? teamWork ? stepLabel(0)+" lập kế hoạch · Bạn duyệt trước khi sửa" : stepLabel(0)+" điều phối · Chỉ thảo luận"
+              : parsed.dialogue
+              ? parsed.roundTrip ? "Hub chuyển lời lại cho " +stepLabel(0)+" ở lượt 3" : "Hub chuyển câu hỏi và các lời đáp theo thứ tự"
+              : parsed.auto
+              ? stepLabel(0) + " chọn AI và chia việc"
+              : parsed.direct && !write
+                ? stepLabel(0) + " trả lời trực tiếp"
               : write && canEdit
                 ? "Đang bật quyền ghi cho Codex"
-                : activeFlow.map((id) => title[id]).join(" → ")}{" "}
+                : activeFlow.map((_,i) => stepLabel(i)).join(" → ")}{" "}
             · {project} · {context ? "Có ngữ cảnh" : "Không kèm ngữ cảnh"}
           </div>
         </div>
@@ -1274,7 +1589,9 @@ export function Work({ route }: { route: string }) {
         </div>
         <div className="scrollArea">
           {tab === "quota" ? (
-            data?.target && !["local", "cloud"].includes(data.target) ? (
+            !data ? (
+              <p>Đang xác định nơi chạy…</p>
+            ) : data.target && !["local", "cloud"].includes(data.target) ? (
               <>
                 <div className="rowtitle">Hạn mức trên máy từ xa</div>
                 <p>
@@ -1290,7 +1607,7 @@ export function Work({ route }: { route: string }) {
               </>
             ) : (
               <Quota
-                key={project + data?.target}
+                key={project + data?.target + JSON.stringify(accounts)}
                 cloud={data?.target === "cloud"}
                 request={(action, args) =>
                   data?.target === "cloud"
@@ -1509,6 +1826,17 @@ export function Work({ route }: { route: string }) {
       </aside>
       {modal && (
         <Modal name={panels[modal]} close={close}>
+          {modal === "models" && <ModelPanel models={data?.models || {}} initial={content}
+            project={project} busy={busy} save={(models, previous)=>act(async()=>{
+              await call("models", {task:"",models,previous});
+              close();
+              show("Đã lưu cấu hình AI cho dự án.");
+            })} />}
+          {modal === "manage" && (managed ? <>
+            <p className="chatName">{managed.title}</p>
+            <button className="btn" onClick={()=>open("rename",managed.title,ref)}><PenLine />Đổi tên</button>
+            <button className="btn danger" onClick={()=>open("delete","",ref)}><Trash2 />Xóa cuộc trò chuyện</button>
+          </> : <p>Cuộc trò chuyện đã bị xóa ở phiên khác.</p>)}
           {modal === "hybrid" && (
             <Hybrid
               project={project}
@@ -1521,16 +1849,53 @@ export function Work({ route }: { route: string }) {
               open={open}
             />
           )}
-          {modal === "sources" && (
-            <Sources
-              initial={content === "tools" ? "tools" : ""}
-              api={(op, args) => call(op, { task: "", ...args })}
-              project={project}
-              folder={data?.folder || ""}
-              open={open}
-              jump={goEvidence}
-            />
-          )}
+          {modal === "sources" &&
+            (hosted ? (
+              <div className="webSources">
+                <p>
+                  Hub tự lưu và đồng bộ hội thoại trong dự án{" "}
+                  <strong>{project}</strong> giữa các thiết bị đăng nhập cùng
+                  tài khoản.
+                </p>
+                <button className="btn" onClick={() => open("import")}>
+                  <FileUp />
+                  <span>
+                    Nhập hội thoại<em>Chọn bản xuất JSON hoặc JSONL.</em>
+                  </span>
+                  <ChevronRight />
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => open("hybrid", "accounts")}
+                >
+                  <Cloud />
+                  <span>
+                    Tài khoản AI<em>Kết nối các trợ lý chạy trên VPS.</em>
+                  </span>
+                  <ChevronRight />
+                </button>
+                <button
+                  className="btn"
+                  onClick={() => open("hybrid", "devices")}
+                >
+                  <FolderCog />
+                  <span>
+                    Kết nối Windows
+                    <em>Ghép máy để chọn nguồn tự động đồng bộ.</em>
+                  </span>
+                  <ChevronRight />
+                </button>
+              </div>
+            ) : (
+              <Sources
+                initial={content === "tools" ? "tools" : ""}
+                api={(op, args) => call(op, { task: "", ...args })}
+                project={project}
+                folder={data?.folder || ""}
+                open={open}
+                jump={goEvidence}
+              />
+            ))}
           {modal === "tree" && (
             <Knowledge
               api={(op, args) => call(op, { task: "", ...args })}
@@ -1562,8 +1927,28 @@ export function Work({ route }: { route: string }) {
               </button>
             </>
           )}
+          {modal === "team" && <>
+            <p>Chọn 2–4 tài khoản. Người đầu tiên mở lời và chốt kết quả. Mỗi người có thể mời đồng nghiệp trả lời, bổ sung hoặc phản biện.</p>
+            <div className="teamPick">
+              {activeAccounts.map(p=>{
+                const index=members.indexOf(p.id);
+                return <button key={p.id} aria-pressed={index>=0} disabled={index<0 && members.length>=4}
+                  onClick={()=>chooseMembers(index<0 ? [...members,p.id] : members.filter(id=>id!==p.id))}>
+                  <Mark id={p.agent}/>
+                  <span><strong>@<AgentName name={decoratedTag(p)}/></strong><small>{title[p.agent]} {p.model} {p.method==="api" && "· API tính phí"}</small></span>
+                  {index>=0 && <b>{index===0?"Trưởng nhóm":"#"+(index+1)}</b>}
+                </button>;
+              })}
+            </div>
+            <p>Mặc định chỉ thảo luận. Nếu nhóm có Codex, bạn có thể bật sửa và kiểm thử trong ô chat. Mỗi lượt dùng hạn mức của người trả lời.</p>
+            <button className="btn primary" disabled={members.length<2} onClick={applyGroup}>Đưa nhóm vào ô chat</button>
+          </>}
           {modal === "flow" && (
             <>
+              <button className="btn" onClick={()=>open("models",activeFlow[0])}>
+                <SlidersHorizontal />Model và suy luận
+              </button>
+              {!tagged && activeAccounts.length>=2 && <button className="btn" onClick={()=>open("team")}><Workflow/>Làm việc nhóm</button>}
               <div className="flowIntro">
                 <strong>
                   {tagged
@@ -1571,20 +1956,30 @@ export function Work({ route }: { route: string }) {
                     : "Giao việc ngay trong chat"}
                 </strong>
                 <p>
-                  {parsed.auto
+                  {parsed.team
+                    ? "Nhóm có thể thảo luận hoặc tự phân công. Bật sửa và kiểm thử trong ô chat để trưởng nhóm đề xuất tệp cần sửa. Bạn duyệt trước khi nhóm thực hiện."
+                    : parsed.dialogue
+                    ? "Mọi người nhận nguyên câu hỏi. Hub chuyển lời đáp cho người tiếp theo. Chế độ này chỉ đọc. Chọn trao đổi hai chiều ở ô chat để người đầu tiên nhận phản hồi và kết luận."
+                    : parsed.auto
                     ? "AI được gọi sẽ chia việc cho các AI khả dụng. Mỗi bước có thể nhận nội dung, tệp và ngữ cảnh. Hub hỏi lại trước khi ghi tệp hoặc chạy kiểm thử."
+                    : parsed.direct
+                      ? "Một AI trả lời trực tiếp. Thêm “chia việc” nếu bạn muốn AI lập kế hoạch và giao việc."
                     : tagged
                       ? "Đổi tên hoặc thứ tự @ ngay trong ô chat."
-                      : "Gõ @Claude để Claude tự chia việc, hoặc @Codex viết giải pháp rồi @Antigravity phản biện."}
+                      : activeAccounts.length
+                        ? "Gõ @" + activeAccounts[0].tag + " chia việc để tài khoản này điều phối. Hoặc gọi nhiều tên theo thứ tự, tối đa 4 bước."
+                        : "Gõ @ để chọn AI hoặc chọn từng bước bên dưới."}
                 </p>
               </div>
               {tagged &&
                 parsed.steps.map((s, i) => (
                   <div className="tagStep" key={i}>
                     <Mark id={s.source} />
-                    <b>{title[s.source]}</b>
+                    <b>{stepLabel(i)}</b>
                     <span>
-                      {parsed.auto
+                      {parsed.team ? i===0 ? "Trưởng nhóm" : "Thành viên" : parsed.dialogue
+                        ? i===0 ? "Mở lời" : parsed.roundTrip && i===2 ? "Kết luận" : "Phản hồi"
+                        : parsed.auto
                         ? "Tự phân công"
                         : s.source === "test"
                           ? "Kiểm thử"
@@ -1599,7 +1994,7 @@ export function Work({ route }: { route: string }) {
                   <div key={i} className="flowStep">
                     <div className="flex">
                       <b>{i + 1}</b>
-                      <Mark id={id} />
+                      <Mark id={activeFlow[i]} />
                       <select
                         aria-label={"Bước " + (i + 1)}
                         value={id}
@@ -1610,10 +2005,14 @@ export function Work({ route }: { route: string }) {
                           edit(false);
                         }}
                       >
-                        {options.map((k) => (
+                        {activeAccounts.length>0 && <optgroup label="Tài khoản trong dự án">
+                          {activeAccounts.map(p=><option key={p.id} value={p.id}>@{decoratedTag(p)} · {title[p.agent]} {p.model} {p.method==="api"?"· API tính phí":""}</option>)}
+                        </optgroup>}
+                        {!flowAccounts[i] && !available(id) && <option disabled value={id}>Chọn lại tài khoản</option>}
+                        {options.filter(available).map((k) => (
                           <option key={k} value={k}>
                             {title[k]}
-                            {k === "gemini" && !data?.gemini
+                            {accounts.length>0 && k!=="test" ? " · chính" : k === "gemini" && !data?.gemini
                               ? " · cần API key"
                               : ""}
                           </option>
@@ -1656,7 +2055,7 @@ export function Work({ route }: { route: string }) {
                   onClick={() =>
                     setFlow([
                       ...flow,
-                      flow.at(-1) === "codex" ? "antigravity" : "codex",
+                      activeAccounts.find(p=>!flow.includes(p.id))?.id || activeAccounts[0]?.id || (flow.at(-1) === "codex" ? "antigravity" : "codex"),
                     ])
                   }
                 >
@@ -1674,7 +2073,7 @@ export function Work({ route }: { route: string }) {
                   Cho Codex sửa tệp trong dự án
                 </label>
               )}
-              {data?.target !== "cloud" &&
+              {data?.target === "local" &&
                 write &&
                 canEdit &&
                 activeFlow.includes("test") && (
@@ -1761,7 +2160,8 @@ export function Work({ route }: { route: string }) {
           {modal === "sync" && (
             <>
               <p>
-                Máy {data?.device} · {data?.pending} mục chưa gửi
+                {hosted ? "Finora Web" : "Máy " + data?.device} ·{" "}
+                {data?.pending} mục chưa gửi
               </p>
               {!!data?.queued && (
                 <p role="status">
@@ -1777,8 +2177,9 @@ export function Work({ route }: { route: string }) {
                   : "Chưa có lần đồng bộ thành công."}
               </p>
               <p>
-                Nội dung được mã hóa tại Windows. Bản sao cục bộ lưu trong thư
-                mục AI-Memory-Hub của tài khoản Windows.
+                {hosted
+                  ? "VPS xử lý hội thoại, tệp và ngữ cảnh bạn chọn. Nhật ký được mã hóa khi lưu trên VPS. Kho ghi chú riêng giữ cơ chế mã hóa trong trình duyệt."
+                  : "Nội dung được mã hóa tại Windows. Bản sao cục bộ lưu trong thư mục AI-Memory-Hub của tài khoản Windows."}
               </p>
               <button
                 className="btn"
@@ -1807,7 +2208,11 @@ export function Work({ route }: { route: string }) {
                   act(async () => {
                     await call("backup");
                     close();
-                    show("Đã sao lưu trên Windows");
+                    show(
+                      hosted
+                        ? "Đã sao lưu trên VPS"
+                        : "Đã sao lưu trên Windows",
+                    );
                   })
                 }
               >
@@ -1821,13 +2226,17 @@ export function Work({ route }: { route: string }) {
                 {data?.target === "cloud"
                   ? "Oracle VPS · " + project
                   : data?.target && data.target !== "local"
-                    ? "Máy đích cần duyệt lần nữa trước khi thực thi."
+                    ? "Máy đích " +
+                      data.target.slice(0, 8) +
+                      " · Cần duyệt lần nữa trên máy đó trước khi thực thi."
                     : data?.folder || "Chưa chọn thư mục trong Cài đặt dự án."}
               </p>
-              <p>{activeFlow.map((k) => title[k]).join(" → ")}</p>
+              <p>{activeFlow.map((_,i) => stepLabel(i)).join(" → ")}</p>
               {write && (
                 <p>
-                  {repair && activeFlow.includes("test")
+                  {data?.target === "local" &&
+                  repair &&
+                  activeFlow.includes("test")
                     ? "Cho phép tối đa 2 vòng sửa và kiểm thử lại. "
                     : ""}
                   {data?.target === "cloud"
@@ -2053,6 +2462,7 @@ export function Work({ route }: { route: string }) {
           {["project", "rename", "note", "checkpoint"].includes(modal) && (
             <textarea
               aria-label="Nội dung"
+              maxLength={modal === "rename" ? 100 : undefined}
               rows={modal === "checkpoint" ? 8 : 3}
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -2060,7 +2470,8 @@ export function Work({ route }: { route: string }) {
             />
           )}
           {modal === "delete" && (
-            <p>
+            <p className="chatName">
+              <strong>{(ref ? managed : selected)?.title}</strong><br />
               Toàn bộ tin nhắn, ghi chú và tệp gắn với cuộc trò chuyện này sẽ bị
               xóa trên các máy sau lần đồng bộ tiếp theo. Không thể hoàn tác.
               Bản sao lưu cũ còn được giữ tối đa 30 bản.
@@ -2068,8 +2479,8 @@ export function Work({ route }: { route: string }) {
           )}
           {modal === "release" && (
             <p>
-              Chỉ gỡ khóa nếu đã kiểm tra lượt trước không còn hoạt động. Hub
-              không tự chạy lại tác vụ.
+              Chỉ gỡ khóa khi lượt trước đã dừng. Việc này không lấy lại câu trả lời.
+              Sau đó bạn có thể chọn “Soạn lại yêu cầu” và kiểm tra trước khi gửi.
             </p>
           )}
           {error && (
@@ -2091,7 +2502,8 @@ export function Work({ route }: { route: string }) {
               className={
                 "btn primary " + (modal === "delete" ? "destructive" : "")
               }
-              disabled={busy}
+              disabled={busy || (modal === "rename" && !content.trim()) ||
+                (!!ref && ["rename","delete"].includes(modal) && !managed)}
               onClick={() => void save()}
             >
               {modal === "delete"
@@ -2104,12 +2516,6 @@ export function Work({ route }: { route: string }) {
             </button>
           )}
         </Modal>
-      )}
-      {status && (
-        <div role="status" className="toast">
-          <Check />
-          {status}
-        </div>
       )}
     </div>
   );

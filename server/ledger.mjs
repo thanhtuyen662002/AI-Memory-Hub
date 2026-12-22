@@ -7,6 +7,7 @@ import {
   renameSync,
 } from "node:fs";
 const uuid = /^[a-f0-9-]{36}$/;
+const leaseMs = 900000;
 function check(x) {
   if (
     !x ||
@@ -74,7 +75,7 @@ export class Ledger {
           x.task,
           x.device,
           x.id.split("-").slice(0, 4).join("-"),
-          Date.now() + 900000,
+          Date.now() + leaseMs,
         );
       if (x.kind === "release" || x.kind === "delete")
         db.prepare("DELETE FROM claims WHERE task=?").run(x.task);
@@ -94,7 +95,7 @@ export class Ledger {
       throw e;
     }
   }
-  sync({ cursor, batch }) {
+  sync({ cursor, batch, renew }) {
     if (
       !Number.isSafeInteger(cursor) ||
       cursor < 0 ||
@@ -103,7 +104,20 @@ export class Ledger {
     )
       throw Error("invalid sync");
     batch.forEach(check);
+    // Optional for older clients. Only renew a matching, unexpired run.
+    if (renew !== undefined) {
+      if (!Array.isArray(renew) || renew.length > 2 ||
+          renew.some(r => ![r?.task, r?.device, r?.ticket].every(
+            id => typeof id === "string" && uuid.test(id))))
+        throw Error("invalid renewal");
+    }
     const ack = batch.map((x) => this.push(x));
+    const now = Date.now();
+    for (const { task, device, ticket } of renew || []) {
+      this.db.prepare(
+        "UPDATE claims SET expires=? WHERE task=? AND device=? AND ticket=? AND expires>? AND expires<?",
+      ).run(now + leaseMs, task, device, ticket.slice(0, 23), now, now + leaseMs - 10000);
+    }
     const items = [];
     let size = 0;
     for (const row of this.db
@@ -114,6 +128,11 @@ export class Ledger {
       size += row.blob.length;
     }
     return {
+      ...(renew && {
+        leases: this.db.prepare(
+          "SELECT task, ticket, expires-? AS remaining FROM claims ORDER BY expires DESC LIMIT 256",
+        ).all(now),
+      }),
       items,
       ack,
       head: this.db.prepare("SELECT COALESCE(MAX(seq),0) n FROM events").get()

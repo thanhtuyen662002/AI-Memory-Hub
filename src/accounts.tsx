@@ -13,7 +13,15 @@ import {
 } from "lucide-react";
 import { token } from "./work";
 import "./accounts.css";
-type State = { member: boolean; email: string; locked: boolean };
+type State = {
+  companion?: boolean;
+  member: boolean;
+  email: string;
+  locked: boolean;
+  switchTo?: string;
+  vaultState?: "unpaired" | "ready" | "incomplete";
+  merge?: "ready" | "pending" | "attention";
+};
 type Member = {
   email: string;
   id: string;
@@ -88,8 +96,8 @@ function Sign({ state, done }: { state: State; done: (s: State) => void }) {
         <span className="passwordWrap">
           <input
             type={reveal ? "text" : "password"}
-            placeholder="Từ 14 ký tự"
-            minLength={14}
+            placeholder="Từ 10 ký tự"
+            minLength={10}
             maxLength={256}
             required
             autoComplete={create ? "new-password" : "current-password"}
@@ -111,7 +119,7 @@ function Sign({ state, done }: { state: State; done: (s: State) => void }) {
             Nhập lại mật khẩu
             <input
               type="password"
-              minLength={14}
+              minLength={10}
               maxLength={256}
               autoComplete="new-password"
               required
@@ -132,16 +140,451 @@ function Sign({ state, done }: { state: State; done: (s: State) => void }) {
     </form>
   );
 }
+type RecoveryState = { enabled: boolean; revision: string };
+function VaultRecovery() {
+  const [expanded, expand] = useState(false),
+    [state, setState] = useState<RecoveryState>(),
+    [busy, wait] = useState(false),
+    [mode, select] = useState<"save" | "remove">("save"),
+    [message, note] = useState(""),
+    [error, fail] = useState("");
+  async function update(op: string, data: Record<string, string> = {}) {
+    if (busy) return;
+    wait(true);
+    fail("");
+    note("");
+    try {
+      const result = await request(op, data);
+      setState(result);
+      select("save");
+      if (op === "recoverySave")
+        note(
+          "Đã xác minh và lưu bản khóa mã hóa. Trên laptop, chọn Trực tiếp với VPS → Kiểm tra VPS → Khôi phục kho chính.",
+        );
+      if (op === "recoveryRemove")
+        note(
+          "Đã xóa bản khóa khôi phục trên VPS. Các máy đã ghép vẫn đồng bộ.",
+        );
+    } catch (e) {
+      fail((e as Error).message);
+      setState(undefined);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="vaultRecovery">
+      <button
+        className="btn"
+        aria-expanded={expanded}
+        disabled={busy}
+        onClick={() => {
+          expand(!expanded);
+          setState(undefined);
+          fail("");
+          note("");
+          if (!expanded) void update("recoveryStatus");
+        }}
+      >
+        <KeyRound />
+        Khôi phục kho chính
+      </button>
+      {expanded && (
+        <>
+          {busy && <p role="status">Đang kiểm tra với VPS…</p>}
+          {error && (
+            <>
+              <p role="alert">{error}</p>
+              <button
+                className="btn"
+                onClick={() => void update("recoveryStatus")}
+              >
+                Kiểm tra lại
+              </button>
+            </>
+          )}
+          {message && (
+            <p className="accountOK" role="status">
+              {message}
+            </p>
+          )}
+          {state && (
+            <>
+              <h3>
+                {state.enabled
+                  ? "Đã bật khôi phục qua VPS"
+                  : "Chưa bật khôi phục qua VPS"}
+              </h3>
+              <p>
+                Máy mới cần khóa SSH quản trị và mật khẩu khôi phục để dùng
+                chung kho. Hub mã hóa khóa ngay trên PC. Hãy giữ mật khẩu riêng
+                trong trình quản lý mật khẩu. Dùng mật khẩu ngẫu nhiên từ 10 ký
+                tự, tránh khoảng trắng ở đầu và cuối.
+              </p>
+              {state.enabled && (
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => {
+                    select(mode === "remove" ? "save" : "remove");
+                    note("");
+                  }}
+                >
+                  {mode === "remove" ? "Quay lại" : "Tắt khôi phục"}
+                </button>
+              )}
+              <form
+                className="accountForm"
+                key={mode + state.revision}
+                autoComplete="off"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (busy) return;
+                  const form = e.currentTarget,
+                    values = new FormData(form);
+                  const value = (name: string) =>
+                    String(values.get(name) || "");
+                  const adminPassword = value("adminPassword"),
+                    password = value("password"),
+                    repeat = value("repeat");
+                  if (
+                    mode === "save" &&
+                    (password !== repeat ||
+                      password === adminPassword ||
+                      password.trim().length < 10)
+                  ) {
+                    fail(
+                      "Mật khẩu khôi phục cần từ 10 ký tự, khác mật khẩu quản trị và khớp cả hai lần nhập.",
+                    );
+                    return;
+                  }
+                  form.reset();
+                  void update(
+                    mode === "save" ? "recoverySave" : "recoveryRemove",
+                    {
+                      revision: state.revision,
+                      adminPassword,
+                      ...(mode === "save"
+                        ? { password, repeat }
+                        : { confirm: "remove" }),
+                    },
+                  );
+                }}
+              >
+                {mode === "remove" ? (
+                  <p>
+                    Thao tác này xóa bản khóa khôi phục trên VPS. Để ngừng đồng
+                    bộ một máy đã ghép, hãy khóa mã máy trong danh sách thành
+                    viên.
+                  </p>
+                ) : (
+                  state.enabled && (
+                    <p>
+                      Đổi mật khẩu chỉ thay bản khôi phục trên VPS. Các bản đã
+                      sao chép trước đó vẫn dùng mật khẩu cũ.
+                    </p>
+                  )
+                )}
+                <label>
+                  Mật khẩu quản trị hiện tại
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    minLength={10}
+                    maxLength={256}
+                    name="adminPassword"
+                  />
+                </label>
+                {mode === "save" && (
+                  <>
+                    <label>
+                      Mật khẩu khôi phục mới · từ 10 ký tự
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={10}
+                        maxLength={256}
+                        name="password"
+                      />
+                    </label>
+                    <label>
+                      Nhập lại mật khẩu khôi phục
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={10}
+                        maxLength={256}
+                        name="repeat"
+                      />
+                    </label>
+                  </>
+                )}
+                <button className="btn primary" disabled={busy}>
+                  {mode === "remove"
+                    ? "Xác nhận tắt khôi phục"
+                    : state.enabled
+                      ? "Đổi mật khẩu khôi phục"
+                      : "Bật khôi phục"}
+                </button>
+              </form>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+type MergeResult = {
+  attention?: boolean;
+  token?: string;
+  events: number;
+  threads: number;
+  notes: number;
+  attachments: number;
+  bytes: number;
+  duplicates: number;
+  deleted: number;
+  skipped: number;
+  conflicts: number;
+  projects: string[];
+  warnings: { project: string; title: string }[];
+  pending?: boolean;
+  batch?: string;
+};
+function MergeLaptop({
+  pending,
+  attention,
+}: {
+  pending: boolean;
+  attention: boolean;
+}) {
+  const [expanded, expand] = useState(pending),
+    [preview, show] = useState<MergeResult>(),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(""),
+    [complete, done] = useState(false),
+    [awaiting, setAwaiting] = useState(pending);
+  const live = useRef("");
+  useEffect(
+    () => () => {
+      if (live.current)
+        void request("mergeCancel", { token: live.current }).catch(() => {});
+    },
+    [],
+  );
+  useEffect(() => {
+    if (pending) setAwaiting(true);
+  }, [pending]);
+  async function action(op: string, fields: Record<string, string> = {}) {
+    if (busy) return;
+    wait(true);
+    fail("");
+    done(false);
+    try {
+      const value: MergeResult = await request(op, fields);
+      if (value.attention && !value.pending) {
+        show(undefined);
+        setAwaiting(false);
+        fail(
+          "Một số mục đã bị xóa hoặc thay đổi trên VPS. Kho laptop vẫn còn nguyên. Hãy xem trước lại.",
+        );
+        return;
+      }
+      live.current = value.token || "";
+      if (op !== "mergeRetry") show(value);
+      setAwaiting(!!value.pending);
+      done(op !== "mergePreview" && !value.pending);
+    } catch (e) {
+      fail((e as Error).message);
+      if (op !== "mergeRetry") show(undefined);
+    } finally {
+      wait(false);
+    }
+  }
+  function cancel() {
+    if (live.current)
+      void request("mergeCancel", { token: live.current }).catch(() => {});
+    live.current = "";
+    show(undefined);
+    fail("");
+    done(false);
+    expand(false);
+  }
+  return (
+    <section className="vaultRecovery mergeLaptop">
+      <button
+        className="btn"
+        disabled={busy}
+        aria-expanded={expanded}
+        onClick={() => (expanded ? cancel() : expand(true))}
+      >
+        Hợp nhất kho laptop
+      </button>
+      {attention && !expanded && (
+        <p role="alert">
+          Một số mục đã thay đổi trên VPS. Xem trước lại để đối chiếu.
+        </p>
+      )}
+      {expanded && (
+        <>
+          <h3>Kho riêng laptop → Kho chính</h3>
+          {busy && <p role="status">Đang kiểm tra dữ liệu và kết nối VPS…</p>}
+          {error && <p role="alert">{error}</p>}
+          {awaiting ? (
+            <>
+              <p role="status">
+                Đã lưu trên máy. Hub tự gửi lại khi có mạng. Chưa xác nhận đủ dữ
+                liệu trên VPS.
+              </p>
+              <button
+                className="btn"
+                disabled={busy}
+                onClick={() => action("mergeRetry")}
+              >
+                Kiểm tra đồng bộ
+              </button>
+            </>
+          ) : complete ? (
+            <p className="accountOK" role="status">
+              Đã hợp nhất và xác nhận trên VPS. Kho chính sẽ tự đồng bộ hai
+              chiều với PC khi hai máy có mạng. Kho laptop gốc vẫn còn.
+            </p>
+          ) : !preview ? (
+            <form
+              className="accountForm"
+              autoComplete="off"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (busy) return;
+                const data = new FormData(e.currentTarget);
+                e.currentTarget.reset();
+                void action("mergePreview", {
+                  laptopPassword: String(data.get("laptopPassword")),
+                  primaryPassword: String(data.get("primaryPassword")),
+                });
+              }}
+            >
+              <p>
+                Nhập hai mật khẩu máy để xem trước. Hub giữ nguyên kho laptop và
+                sao lưu cả hai kho trước khi ghi.
+              </p>
+              <label>
+                Mật khẩu kho riêng laptop
+                <input
+                  name="laptopPassword"
+                  type="password"
+                  autoComplete="off"
+                  required
+                  minLength={10}
+                  maxLength={256}
+                />
+              </label>
+              <label>
+                Mật khẩu máy khi ghép kho chính
+                <input
+                  name="primaryPassword"
+                  type="password"
+                  autoComplete="off"
+                  required
+                  minLength={10}
+                  maxLength={256}
+                />
+              </label>
+              <button className="btn primary" disabled={busy}>
+                Xem trước hợp nhất
+              </button>
+            </form>
+          ) : (
+            <>
+              <p role="status">
+                {preview.events
+                  ? "Sẽ thêm " + preview.events + " mục vào kho chính."
+                  : "Không có dữ liệu mới cần thêm."}
+              </p>
+              <dl>
+                {[
+                  ["Hội thoại có mục mới", preview.threads],
+                  ["Ghi chú", preview.notes],
+                  [
+                    "Tệp đính kèm",
+                    preview.attachments +
+                      " · " +
+                      (preview.bytes / 1024).toFixed(1) +
+                      " KB",
+                  ],
+                  ["Mục trùng đã bỏ qua", preview.duplicates],
+                  ["Hội thoại đã xóa ở kho chính", preview.deleted],
+                  ["Bản xung đột giữ riêng", preview.conflicts],
+                ].map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              {!!preview.projects.length && (
+                <p>Dự án nhận dữ liệu · {preview.projects.join(", ")}</p>
+              )}
+              {!!preview.warnings.length && (
+                <details>
+                  <summary>Xem bản xung đột</summary>
+                  {preview.warnings.map((w, i) => (
+                    <p key={i}>
+                      {w.project} · {w.title}
+                    </p>
+                  ))}
+                </details>
+              )}
+              <p>
+                Giữ dữ liệu đã có và trạng thái duyệt ghi chú. Không chuyển mật
+                khẩu, cấu hình AI, quyền chia sẻ hoặc quyền chạy việc. Không
+                khôi phục hội thoại đã xóa.
+              </p>
+              {preview.token && (
+                <>
+                  <p>
+                    Xác nhận trong 5 phút. Sau khi hợp nhất, Hub mặc định mở kho
+                    chính. Thay đổi sau này trong kho riêng sẽ không tự nhập
+                    lại.
+                  </p>
+                  <button
+                    className="btn primary"
+                    disabled={busy}
+                    onClick={() =>
+                      action("mergeCommit", { token: preview.token! })
+                    }
+                  >
+                    Sao lưu và hợp nhất
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          {preview?.batch && <p>Mã bản sao · {preview.batch}</p>}
+          <button className="btn" disabled={busy} onClick={cancel}>
+            {preview?.token ? "Hủy hợp nhất" : "Đóng"}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
 function AccountPanel({
   state,
   close,
   change,
+  switched,
 }: {
   state: State;
   close: () => void;
+  switched: () => void;
   change: (s: State) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [pairUrl, setPairUrl] = useState("");
   const [people, setPeople] = useState<Member[]>([]),
     [email, setEmail] = useState(""),
     [busy, setBusy] = useState(false),
@@ -163,8 +606,22 @@ function AccountPanel({
     fail("");
     note("");
     setConfirm("");
+    const tab =
+      op === "pairPrimary" ? window.open("about:blank", "_blank") : null;
+    if (tab) tab.opener = null;
     try {
       const r = await request(op, { email, id });
+      if (op === "pairPrimary") {
+        if (!/^http:\/\/127\.0\.0\.1:\d+\/#\w{64}$/.test(r.url))
+          throw Error("Không mở được cửa sổ ghép máy.");
+        setPairUrl(r.url);
+        tab?.location.replace(r.url);
+        return;
+      }
+      if (op === "switchVault") {
+        switched();
+        return;
+      }
       if (op === "logout") {
         change({ ...state, locked: true });
         close();
@@ -191,6 +648,7 @@ function AccountPanel({
       }
       await load();
     } catch (e) {
+      tab?.close();
       fail((e as Error).message);
     } finally {
       setBusy(false);
@@ -237,13 +695,87 @@ function AccountPanel({
                 Đăng xuất
               </button>
             </div>
+            {state.merge && (
+              <MergeLaptop
+                pending={state.merge === "pending"}
+                attention={state.merge === "attention"}
+              />
+            )}
+            {state.vaultState === "unpaired" ? (
+              <div className="vaultRecovery">
+                <h3>Kho chính chưa được ghép</h3>
+                <p>
+                  Bạn đang dùng kho riêng laptop. Khi PC đã bật khôi phục hoặc
+                  cấp quyền ghép, hãy mở trang ghép ở cửa sổ khác. Kho laptop
+                  vẫn hoạt động.
+                </p>
+                <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => action("pairPrimary")}
+                >
+                  Ghép kho chính
+                </button>
+                {pairUrl && (
+                  <p>
+                    <a href={pairUrl} target="_blank" rel="noopener noreferrer">
+                      Mở lại trang ghép
+                    </a>{" "}
+                    · Nếu chưa có quyền, đóng trang đó để tiếp tục dùng kho
+                    laptop.
+                  </p>
+                )}
+              </div>
+            ) : state.vaultState === "incomplete" ? (
+              <p role="alert">
+                Hồ sơ kho đích chưa đủ thông tin. Bạn có thể tiếp tục dùng kho
+                hiện tại.
+              </p>
+            ) : (
+              state.switchTo && (
+                <div>
+                  <p>
+                    Đổi kho sẽ đóng phiên này và mở cửa sổ khác. Dữ liệu hai kho
+                    được lưu riêng. Hãy lưu nội dung đang soạn trước khi đổi.
+                  </p>
+                  {confirm === "switch" ? (
+                    <>
+                      <button className="btn" onClick={() => setConfirm("")}>
+                        Quay lại
+                      </button>
+                      <button
+                        className="btn primary"
+                        disabled={busy}
+                        onClick={() => action("switchVault")}
+                      >
+                        Xác nhận đổi kho
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn"
+                      onClick={() => setConfirm("switch")}
+                    >
+                      Mở {state.switchTo}
+                    </button>
+                  )}
+                </div>
+              )
+            )}
             {state.member ? (
               <p>
-                Hội thoại, bộ nhớ và cây kiến thức thuộc kho riêng của bạn. Đăng
-                xuất sẽ dừng đồng bộ trên máy này.
+                {state.merge
+                  ? "Bạn đang ở kho chính dùng chung với PC."
+                  : state.vaultState === "unpaired"
+                    ? "Bạn có thể tiếp tục làm việc và đồng bộ trong kho riêng."
+                    : state.switchTo
+                      ? "Để hợp nhất, mở kho chính rồi vào Tài khoản và thành viên → Hợp nhất kho laptop."
+                      : "Hội thoại, bộ nhớ và cây kiến thức thuộc kho riêng của bạn."}{" "}
+                Đăng xuất sẽ dừng đồng bộ trên máy này.
               </p>
             ) : (
               <>
+                <VaultRecovery />
                 <form
                   className="inviteForm"
                   onSubmit={(e) => {
@@ -345,11 +877,12 @@ function AccountPanel({
   );
 }
 export function Accounts({ children }: { children: ReactNode }) {
+  const [switched, setSwitched] = useState(false);
   const [state, change] = useState<State>(),
     [open, setOpen] = useState(false),
     [error, fail] = useState("");
   useEffect(() => {
-    if (!token) return;
+    if (!token || switched) return;
     let active = true;
     const refresh = async () => {
       try {
@@ -360,7 +893,10 @@ export function Accounts({ children }: { children: ReactNode }) {
           if (s.locked) setOpen(false);
         }
       } catch (e) {
-        if (active) fail((e as Error).message);
+        if (active) {
+          fail((e as Error).message);
+          change(prev => prev?.companion ? {...prev,locked:true} : prev);
+        }
       }
     };
     void refresh();
@@ -371,7 +907,19 @@ export function Accounts({ children }: { children: ReactNode }) {
       clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, []);
+  }, [switched]);
+  if (switched)
+    return (
+      <main className="signPage">
+        <div>
+          <h2>Đã đóng phiên cũ</h2>
+          <p role="status">
+            Hub đang mở kho đã chọn trong cửa sổ mới. Nếu chưa thấy, mở lại
+            Open-Hub.vbs.
+          </p>
+        </div>
+      </main>
+    );
   if (!token) return children;
   if (!state || state.locked)
     return (
@@ -381,7 +929,9 @@ export function Accounts({ children }: { children: ReactNode }) {
             <img src="/hub.svg" alt="" />
             Memory Hub
           </div>
-          {state ? (
+          {state?.companion ? (
+            <p>Phiên Windows đã đóng hoặc mất kết nối. Nếu phiên đã hết hạn, hãy mở Finora-Windows.cmd và ghép lại từ Trung tâm Hybrid trên web.</p>
+          ) : state ? (
             <Sign state={state} done={change} />
           ) : error ? (
             <>
@@ -410,6 +960,7 @@ export function Accounts({ children }: { children: ReactNode }) {
       </button>
       {open && (
         <AccountPanel
+          switched={() => setSwitched(true)}
           state={state}
           change={change}
           close={() => setOpen(false)}

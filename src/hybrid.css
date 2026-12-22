@@ -9,6 +9,9 @@
   white-space: nowrap;
 }
 .execTarget b {
+  max-width: min(20vw, 175px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 555;
 }
 .execTarget svg {
@@ -325,6 +328,14 @@
   background: white;
   gap: 7px;
 }
+.accountSettings {
+  display:grid; gap:8px; min-width:0; border-top:1px solid #e1e4f0; padding:12px 0;
+}
+.accountSettings strong { color:#493aa8; overflow-wrap:anywhere }
+.accountOptions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:space-between }
+.hyRoot .accountOptions label { display:flex; flex-direction:row; gap:7px; align-items:center; margin:0; font-size:13px }
+.hyRoot .accountOptions input { width:17px; height:17px; accent-color:#5745c7; margin:0 }
+.hyRoot .accountOptions select { width:min(195px,100%); font-size:13px }
 .hyPill {
   font-size: 12px;
   border-radius: 9px;
@@ -364,6 +375,7 @@
 }
 .hySeg {
   display: flex;
+  flex-wrap: wrap;
   background: #eeeff6;
   border-radius: 11px;
   padding: 4px;
@@ -374,13 +386,34 @@
   font-size: 13px;
   min-height: 36px;
   color: #555f78;
-  flex: 1;
+  flex: 1 0 auto;
   justify-content: center;
 }
 .hySeg button[aria-pressed="true"] {
   background: white;
   box-shadow: 0 1px 4px #19163619;
   color: #4c3cc1;
+}
+.hyRoot .hyBrowser [role="alert"] {
+  color: #9f243d;
+}
+.hyRoot .hyBrowser [role="status"] {
+  color: #235e52;
+}
+@media (max-width: 540px) {
+  .hyRoot .hyBox:has(.hyBrowser) .hyPairs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 8px;
+  }
+  .hyBox:has(.hyBrowser), .hyBrowser {
+    gap: 8px;
+  }
+  .hyBox:has(.hyBrowser) .hySeg button {
+    flex: 1 1 42%;
+    padding: 5px;
+    white-space: normal;
+    line-height: 1.25;
+  }
 }
 .hyRoot code,
 .hyRoot pre {

@@ -50,6 +50,7 @@ export function checkText(s) {
     !s.includes("\u0000") &&
     !s.includes("\uFFFD") &&
     Buffer.byteLength(s) <= 400000 &&
+    !/\bat-[A-Za-z0-9_.~+\/=-]{16,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+/.test(s) &&
     !/-----BEGIN [^-\n]*PRIVATE KEY-----|\b(?:sk-[a-z0-9_-]{14,}|gh[pousr]_[\w-]{20,}|github_pat_[\w-]{20,}|AIza[\w-]{30,})\b|(?:password|secret|api[_-]?key|access[_-]?token)["']?\s*[:=]\s*['"][^'"\n]{8,}['"]/i.test(
       s,
     )
