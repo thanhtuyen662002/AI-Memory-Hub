@@ -36,6 +36,8 @@ Tốc độ đo với cùng một kịch bản, AI giả viết chữ đầu ti�
 | Số lần gọi AI cho một câu hỏi | 2 | 1 |
 | Trang để yên, mỗi phút | 36 yêu cầu, 1,3 MB | 2 yêu cầu, 2 KB |
 
+**Triển khai:** bản mới lên VPS ngày 23/12/2026 từ một bản sao sạch của nhánh `main`. Trước đó VPS không có lượt chạy nào và cả 10 phòng đã được sao lưu, bản sao đọc lại đạt. Sau đó ba dịch vụ hoạt động, số người dùng và phiên đăng nhập không đổi, trang đăng nhập mở được trên Edge ở bản sáng và bản tối. Từ laptop dùng để triển khai, khoảng một phần tư số lần tải lớn từ VPS bị đứng, qua SSH cũng vậy. Ngay trên VPS thì 40 trên 40 lần đạt, nên lỗi nằm ở đường mạng giữa hai nơi.
+
 Giới hạn đã biết:
 
 - Máy còn bản cũ chạy cạnh máy đã lên bản mới có thể đứng đồng bộ ở tệp có tên chỉ khác chữ hoa chữ thường. Nên cập nhật các máy gần như cùng lúc.
