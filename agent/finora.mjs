@@ -23,6 +23,7 @@ import { choosePath } from "./picker.mjs";
 import { dress } from "./look.mjs";
 import {
   dropSession,
+  listInStart,
   loadSession,
   openAtSignIn,
   root,
@@ -426,6 +427,7 @@ async function finish(code) {
     saveSession(home, s);
     s.keep = true;
     openAtSignIn();
+    listInStart();
   } catch {} // Sync still works now. Only the next start asks again.
   await start({ ...s, folder });
 }
@@ -446,6 +448,7 @@ if (saved) {
   await start({ ...saved, keep: true });
   try {
     openAtSignIn();
+    listInStart();
   } catch {}
 } else {
   page.listen(0, "127.0.0.1");

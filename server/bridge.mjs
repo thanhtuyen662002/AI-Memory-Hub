@@ -125,7 +125,7 @@ export class Bridge {
           a.to !== me &&
           live(target) &&
           target.projects.includes(a.projectId),
-        "Máy đích đang ngoại tuyến hoặc chưa cấp quyền.",
+        "Máy đó đang tắt hoặc chưa nhận việc từ web. Mở Hub Windows trên máy đó, hoặc để VPS trả lời.",
       );
       requests.set(a.id, {
         id: a.id,

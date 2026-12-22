@@ -74,6 +74,7 @@ test("nobody named: the main account leads, goes on leading, and a paid one neve
   await w.idle();
   const [end] = w.rows(last.task, "finish");
   assert.deepEqual([end.state, end.error], ["failed", "quota"]);
+  assert.match(end.text, /Sớm nhất dùng lại được lúc \d\d:\d\d/);
   assert.equal(vps.starts.length, 4);
 });
 

@@ -8,27 +8,19 @@ import { replaceFile } from "./member.mjs";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const name = "session.dpapi";
-const startup = () =>
-  join(
-    process.env.APPDATA || "",
-    "Microsoft",
-    "Windows",
-    "Start Menu",
-    "Programs",
-    "Startup",
-    "Finora Hub.vbs",
-  );
+const menu = () => join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs");
+const startup = () => join(menu(), "Startup", "Finora Hub.vbs");
+const shortcut = () => join(menu(), "Hub Windows.lnk");
 // Secrets travel through stdin and stdout, never through the command line.
-function dpapi(way, input) {
-  const script = [
-    "$ErrorActionPreference='Stop'",
-    "$env:PSModulePath=Join-Path $PSHOME 'Modules'",
-    "Add-Type -AssemblyName System.Security",
-    "$b=[Convert]::FromBase64String([Console]::In.ReadToEnd())",
-    "[Console]::Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::" +
-      way +
-      "($b,$null,'CurrentUser')))",
-  ].join(";");
+const dpapi = (way, input) => powershell([
+  "Add-Type -AssemblyName System.Security",
+  "$b=[Convert]::FromBase64String([Console]::In.ReadToEnd())",
+  "[Console]::Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::" +
+    way +
+    "($b,$null,'CurrentUser')))",
+], input);
+function powershell(lines, input) {
+  const script = ["$ErrorActionPreference='Stop'", "$env:PSModulePath=Join-Path $PSHOME 'Modules'", ...lines].join(";");
   return execFileSync(
     join(
       process.env.SystemRoot,
@@ -60,6 +52,25 @@ export function loadSession(dir) {
 }
 export const dropSession = (dir) => rmSync(join(dir, name), { force: true });
 export const stayClosed = () => rmSync(startup(), { force: true });
+// "Hub Windows" in the Start menu, the way back into the program. The first
+// call of Windows for this knows no Vietnamese letters in a path, the second does.
+export function listInStart(from = root) {
+  const file = shortcut(), to = join(from, "Finora-Windows.cmd");
+  if (existsSync(file) && readFileSync(file).includes(Buffer.from(from, "utf16le"))) return;
+  mkdirSync(menu(), { recursive: true });
+  powershell([
+    "$dir,$to,$in=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())).Split([char]10)",
+    "$tmp=Join-Path $env:TEMP ('hub-'+[guid]::NewGuid()+'.lnk')",
+    "$new=(New-Object -ComObject WScript.Shell).CreateShortcut($tmp)",
+    "$new.TargetPath=Join-Path $env:SystemRoot 'explorer.exe'",
+    "$new.Save()",
+    "Move-Item -LiteralPath $tmp -Destination (Join-Path $dir 'Hub Windows.lnk') -Force",
+    "$link=(New-Object -ComObject Shell.Application).NameSpace($dir).ParseName('Hub Windows.lnk').GetLink",
+    "$link.Path=$to",
+    "$link.WorkingDirectory=$in",
+    "$link.Save()",
+  ], Buffer.from([menu(), to, from].join("\n")).toString("base64"));
+}
 export function openAtSignIn() {
   const q = (x) => '"' + x.replaceAll('"', '""') + '"';
   const file = startup();

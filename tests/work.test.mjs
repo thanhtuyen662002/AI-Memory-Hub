@@ -149,12 +149,12 @@ test("status text explains a CLI notice and never shows a raw step type", () => 
   // A real failure still counts as one.
   assert.equal(parseEvent("codex", { type: "turn.failed", error: { message: "limit" } }).problem, "limit");
   assert.equal(parseEvent("codex", { type: "error", message: "down" }).problem, "down");
-  assert.equal(item({ type: "command_execution", command: "ls" }).step, "Xong · Lệnh · ls");
+  assert.equal(item({ type: "command_execution", command: "ls" }).step, "Vừa xem dự án bằng lệnh");
   for (const type of ["new_kind", "constructor"]) {
-    assert.equal(item({ type }, "item.started").step, "Đang xử lý · Bước xử lý");
+    assert.equal(item({ type }, "item.started").step, "Đang xử lý");
     assert.equal(
       parseEvent("antigravity", { event: "step_update", step_update: { step_type: type, state: "DONE" } }).step,
-      "Xong · Bước xử lý",
+      "Vừa xử lý",
     );
   }
 });

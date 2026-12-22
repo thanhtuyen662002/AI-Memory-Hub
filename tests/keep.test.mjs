@@ -1,7 +1,8 @@
 // A paired Windows device that the user keeps: one pairing, until revoked.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -145,7 +146,7 @@ test("the session on disk is encrypted by Windows, and the start-up entry outliv
     process.env.APPDATA = before;
     rmSync(dir, { recursive: true, force: true });
   });
-  const { dropSession, loadSession, openAtSignIn, saveSession, stayClosed, root } =
+  const { dropSession, listInStart, loadSession, openAtSignIn, saveSession, stayClosed, root } =
     await import("../agent/keep.mjs");
   const s = {
     id: randomUUID(),
@@ -167,6 +168,20 @@ test("the session on disk is encrypted by Windows, and the start-up entry outliv
   const script = readFileSync(vbs, "utf16le");
   assert.ok(script.includes(root) && script.includes("--background"));
   assert.ok(!script.includes(s.access));
+  // The entry in the Start menu, for a folder of an owner with a Vietnamese name,
+  // and again after the folder has moved.
+  const link = join(dir, "Microsoft/Windows/Start Menu/Programs/Hub Windows.lnk");
+  for (const name of ["Võ Thanh Tuyền", "Đã chuyển đi"]) {
+    const from = join(realpathSync.native(dir), name), target = join(from, "Finora-Windows.cmd");
+    mkdirSync(from);
+    writeFileSync(target, "");
+    listInStart(from);
+    const at = statSync(link).mtimeMs;
+    listInStart(from);
+    assert.equal(statSync(link).mtimeMs, at, "written once");
+    const seen = execFileSync("powershell.exe", ["-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $l=(New-Object -ComObject Shell.Application).NameSpace((Split-Path $env:LINK)).ParseName((Split-Path $env:LINK -Leaf)).GetLink; $l.Path; $l.WorkingDirectory"], { env: { ...process.env, LINK: link.replaceAll("/", "\\") }, encoding: "utf8" });
+    assert.deepEqual(seen.trim().split(/\r?\n/), [target, from]);
+  }
   // An ended session leaves the disk. At the next sign-in the Hub still opens and asks.
   dropSession(dir);
   assert.ok(!existsSync(file) && existsSync(vbs));

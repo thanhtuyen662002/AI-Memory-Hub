@@ -26,7 +26,7 @@ const blob = (v, n = 100000) =>
   v.length >= 40 &&
   v.length <= n &&
   /^[a-zA-Z0-9+/]+={0,2}$/.test(v);
-const invalid = "Email, mật khẩu hoặc mã xác minh chưa đúng.";
+const invalid = "Email hoặc mật khẩu chưa đúng.";
 export class Fault extends Error {
   // `more` goes to the page next to the message.
   constructor(status, message, more) {
@@ -384,7 +384,7 @@ export function createPortal(dir, key, workspace) {
       let u = registering ? ticketUser(a) : user(email),
         rescued = false;
       check(
-        u && !u.blocked && u.email === email && u.salt === salt,
+        u && u.email === email && u.salt === salt && !(registering && u.blocked),
         403,
         invalid,
       );
@@ -404,6 +404,8 @@ export function createPortal(dir, key, workspace) {
         audit(email, "Kích hoạt");
       } else {
         check(u.proof && timingSafeEqual(hash, u.proof), 403, invalid);
+        // Only who knows the password hears this.
+        check(!u.blocked, 403, "Tài khoản này đang bị khóa. Liên hệ người quản trị Hub.");
         if (u.otp) {
           if (!a.code) return { needCode: true };
           rescued = otpCheck(u, a.code);

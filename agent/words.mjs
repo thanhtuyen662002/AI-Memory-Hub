@@ -1,3 +1,9 @@
+// "14:30", with the day when it is not today.
+export function clock(at, now = Date.now()) {
+  const say = (t, o) => new Date(t).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", ...o });
+  const day = (t) => say(t, { day: "numeric", month: "numeric" });
+  return say(at, { hour: "2-digit", minute: "2-digit" }) + (day(at) === day(now) ? "" : " ngày " + day(at));
+}
 // Finds text by its words: accents and filler words do not matter, and
 // neighbours count extra ("đặt hàng" says more than "đặt" and "hàng").
 // Every text is numbered once, so a question to thousands of messages takes

@@ -3,6 +3,7 @@
 // conversation as it happens. Nobody changes a file here. An answer may come
 // with a plan for that, which then waits for the owner.
 import { clean, stable } from "./log.mjs";
+import { clock } from "./words.mjs";
 import { notesOf, roomContext, suggest } from "./memory.mjs";
 import { decision, earlier, inWords, pending, planRow } from "./approval.mjs";
 import { Run, check, paid, place, ready, settled, trouble } from "./vps-run.mjs";
@@ -48,7 +49,7 @@ function chosen(rows, { profiles = [], routes = {} }) {
       ? "Chưa có tài khoản AI nào dùng được. Mở " + accounts + " để đăng nhập."
       : shut.length
         ? shut.map((p) => p.name).join(", ") + " cần đăng nhập, các tài khoản khác đã hết hạn mức. Mở " + accounts + "."
-        : "Các tài khoản AI đều đã hết hạn mức. Mở " + accounts + " để xem giờ có lại."),
+        : "Các tài khoản AI đều đã hết hạn mức. Sớm nhất dùng lại được lúc " + clock(Math.min(...mine.map((p) => p.blockedUntil || p.blocked))) + "."),
     { kind: shut.length || !mine.length ? "login" : "quota" },
   );
 }

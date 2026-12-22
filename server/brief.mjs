@@ -1,4 +1,5 @@
 import { modelGuide } from "../agent/models.mjs";
+import { clock } from "../agent/words.mjs";
 import { runsAsTest } from "../agent/team-plan.mjs";
 
 export const short = (t, n) => (t.length > n ? t.slice(0, n / 2) + "\n[…]\n" + t.slice(-n / 2) : t);
@@ -54,11 +55,6 @@ export function paste(files, text, limit = 90000) {
 function quota(p, now) {
   const left = (p.limits || []).filter((l) => !l.extra && Number.isFinite(l.remaining) && !(l.reset && l.reset < now) && !/^Claude/.test(l.name));
   return left.length ? { left: Math.min(...left.map((l) => l.remaining)) + "%" } : {};
-}
-export function clock(at, now = Date.now()) {
-  const say = (t, o) => new Date(t).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", ...o });
-  const day = (t) => say(t, { day: "numeric", month: "numeric" });
-  return say(at, { hour: "2-digit", minute: "2-digit" }) + (day(at) === day(now) ? "" : " ngày " + day(at));
 }
 
 // What somebody needs to know before the first message, one point per item.

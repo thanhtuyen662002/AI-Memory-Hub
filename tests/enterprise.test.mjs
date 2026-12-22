@@ -106,6 +106,10 @@ test("invitation activated once, MFA replay, roles, encrypted versions, isolatio
   );
   await act("block", { email: target });
   await assert.rejects(db.act({ op: "sessions" }, other), { status: 401 });
+  // Who knows the password hears why. Everyone else hears what a wrong password gets.
+  const enter = (proof) => db.act({ op: "login", email: target, proof }, { ...other, sid: "" });
+  await assert.rejects(enter(args.proof), /đang bị khóa/);
+  await assert.rejects(enter("0".repeat(64)), { message: "Email hoặc mật khẩu chưa đúng." });
   await act("unblock", { email: target });
   await assert.rejects(db.act({ op: "sessions" }, other), { status: 401 });
   assert.deepEqual(rested.splice(0), [target]);
