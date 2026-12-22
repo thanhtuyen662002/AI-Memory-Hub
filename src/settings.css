@@ -1,0 +1,440 @@
+/* The settings dialog: sections on the left, one section on the right. */
+.settings.dialog {
+  height: min(780px, calc(100dvh - 48px));
+}
+/* Only its own frame. Other dialogs can open inside it. */
+.settings.dialog > .dialogBox {
+  height: 100%;
+  max-height: none;
+}
+.settings.dialog > .dialogBox > .dialogHead {
+  border-bottom: 1px solid var(--line);
+}
+.settings.dialog > .dialogBox > .dialogBody {
+  flex: 1;
+  display: flex;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.setNav {
+  flex: none;
+  width: 226px;
+  padding: 12px 10px 20px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--sunken);
+}
+.setNav > p {
+  padding: 14px 10px 5px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 550;
+}
+.setNav > p:first-child {
+  padding-top: 2px;
+}
+.setNav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--h);
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+  color: var(--muted);
+  font-weight: 550;
+}
+.setNav button > span {
+  flex: 1;
+  min-width: 0;
+}
+.setNav button > .chevron {
+  display: none;
+  transform: rotate(-90deg);
+}
+.setNav button:hover {
+  background: var(--hover);
+}
+.setNav button[aria-current] {
+  background: var(--hover);
+  color: var(--text);
+}
+.setPage {
+  /* Keeps hidden labels inside the scroll area. */
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 20px 24px 32px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.setPage:focus {
+  outline: none;
+}
+.setPage > div {
+  display: grid;
+  gap: 28px;
+  max-width: 720px;
+}
+
+.group {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.group > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.group > header > div {
+  flex: 1;
+  min-width: 0;
+}
+.group h3 {
+  font-size: 15px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+.group > header p,
+.group > p {
+  color: var(--muted);
+  max-width: 62ch;
+}
+.lines {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+}
+.line {
+  padding: 12px 14px;
+}
+.line + .line {
+  border-top: 1px solid var(--line);
+}
+.lineRow {
+  display: flex;
+  gap: 12px;
+}
+.lineMain {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-width: 0;
+}
+.lineIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+.lineIcon img {
+  width: 20px;
+  height: 20px;
+}
+.lineText {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lineTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.lineText small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.lineText small.good {
+  color: var(--good);
+}
+.lineText small.warn {
+  color: var(--warn);
+}
+.lineText small.bad {
+  color: var(--bad);
+}
+.lineSide {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+/* Small buttons always fit beside the text. An open menu lies next to its button. */
+.lineMain:not(:has(> .lineSide > :not(.iconBtn, .popover))) {
+  flex-wrap: nowrap;
+}
+/* A switch fills its row elsewhere. Here it stands beside other controls. */
+.lineSide > .choice {
+  width: auto;
+}
+.lineRow + * {
+  margin-top: 12px;
+}
+
+/* On a phone the list of sections is a page of its own. */
+@media (max-width: 780px) {
+  .settings.dialog {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+  .setNav {
+    width: 100%;
+    border: 0;
+    background: none;
+  }
+  .setNav button > .chevron {
+    display: block;
+  }
+  .setNav button[aria-current] {
+    background: none;
+    color: var(--muted);
+  }
+  .settings.inside .setNav,
+  .settings:not(.inside) .setPage {
+    display: none;
+  }
+  .setPage {
+    padding: 16px 16px 28px;
+  }
+}
+@media (max-width: 780px) {
+  .settings > .dialogBox > .dialogHead > .dialogBack {
+    display: inline-flex;
+    margin-left: -8px;
+  }
+}
+
+/* Model, thinking level and speed, also inside the message box. */
+.modelFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+
+/* Accounts */
+.group > header {
+  flex-wrap: wrap;
+}
+.group > header > div {
+  flex-basis: 220px;
+}
+.twoColumns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  align-items: center;
+  gap: 12px 28px;
+}
+.accountMore {
+  display: grid;
+  gap: 12px;
+  padding-left: 34px;
+}
+.accountMore > small {
+  color: var(--muted);
+}
+.modelBox {
+  display: grid;
+  gap: 14px;
+  padding: 10px 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+}
+
+/* The guide that connects an account */
+.ways {
+  display: grid;
+  gap: 8px;
+}
+.ways.two {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+}
+.ways + small {
+  display: block;
+  margin-top: 10px;
+}
+.way.btn {
+  justify-content: flex-start;
+  gap: 13px;
+  padding: 11px 14px;
+  border-radius: var(--radius-l);
+  font-weight: 400;
+  text-align: left;
+}
+.way.btn svg,
+.way.btn img {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+.way .badge {
+  margin-left: 4px;
+}
+.way small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.loginCode {
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--sunken);
+  font: 600 26px/1.3 var(--mono);
+  letter-spacing: 0.06em;
+  text-align: center;
+  user-select: all;
+}
+.busyText {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.busyText svg {
+  margin-top: 1px;
+}
+.signSteps {
+  display: grid;
+  gap: 18px;
+  counter-reset: step;
+}
+.signSteps li {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding-left: 34px;
+  counter-increment: step;
+}
+.signSteps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--link);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+}
+.footLeft {
+  margin-right: auto;
+}
+@media (max-width: 480px) {
+  .accountMore {
+    padding-left: 0;
+  }
+}
+
+/* Projects and files */
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.toolbar.end {
+  justify-content: flex-end;
+}
+.toolbar > .grow {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.fileBox {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+}
+.fileBox.over {
+  border-color: var(--ring);
+  background: var(--soft);
+}
+.fileTree .fileTree {
+  margin-left: 15px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+.fileRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fileRow .choice {
+  flex: none;
+  gap: 0;
+  width: auto;
+  padding: 7px 5px;
+}
+.fileRow .choice .check {
+  margin: 0;
+}
+.fileRow .btn {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+  padding-inline: 7px;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+.fileRow .btn:disabled {
+  opacity: 1;
+}
+.fileRow .btn > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fileRow .btn svg {
+  color: var(--faint);
+}
+.fileRow .chevron {
+  transform: none;
+}
+.fileRow [aria-expanded="true"] > .chevron {
+  transform: rotate(90deg);
+}
+.fileRow > small {
+  flex: none;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.fileNames {
+  display: grid;
+  gap: 5px;
+}
+.fileNames li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  overflow-wrap: anywhere;
+}
+.fileNames small {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+/* An export of another service */
+.importFound {
+  display: grid;
+  gap: 12px;
+}
+.importFound > p {
+  color: var(--muted);
+}

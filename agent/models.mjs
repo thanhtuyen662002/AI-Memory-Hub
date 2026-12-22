@@ -19,14 +19,30 @@ export const strengths = {
   opus: "suy luận sâu", sonnet: "cân bằng", haiku: "nhanh, việc dễ",
   "gemini-2.5-pro": "suy luận sâu", "gemini-3.5-flash": "nhanh", "gemini-2.5-flash": "nhanh, việc dễ",
 };
+// A model nobody describes, or one with a better successor, stays available to
+// the user, not to the assigner.
+const offered = (model) => strengths[model] && !strengths[model].startsWith("thế hệ trước");
 export function catalog(agents) {
   return [...new Set(agents)].filter((id) => Object.hasOwn(choices, id)).map((id) => ({
     ai: id,
-    // A model nobody describes stays available to the user, not to the assigner.
-    models: choices[id].filter((model) => strengths[model]).map((model) => ({
+    models: choices[id].filter(offered).map((model) => ({
       model, use: strengths[model], effort: efforts(id, model),
     })),
   }));
+}
+// The one text that tells an assigner which model and level fits which task.
+export function modelGuide(agents) {
+  return [
+    "Chọn model và mức suy luận cho từng việc, vừa đủ để làm đúng, không cao hơn mức cần:",
+    "- Tra cứu, liệt kê, đếm, tóm tắt, câu hỏi ngắn: model nhanh, low.",
+    "- Viết, giải thích, sửa nhỏ và rõ: model hằng ngày, medium.",
+    "- Thiết kế, lỗi khó, thay đổi qua nhiều tệp, bảo mật, dữ liệu: model mạnh nhất, high.",
+    "- Phản biện và kiểm tra trước khi lưu: model mạnh, high, không bao giờ dưới medium. Nếu được, dùng AI khác với người viết.",
+    "- xhigh và max chậm và tốn hạn mức. Chỉ dùng cho phần khó nhất, hoặc khi high đã làm sai.",
+    "- Không chắc thì bỏ trống, Hub dùng mức người dùng đã lưu. Model người dùng ghim (fixedModel) luôn được giữ.",
+    ...catalog(agents).map((c) => c.ai + ": " + c.models.map((m) =>
+      m.model + " (" + m.use + (m.effort.length ? "; " + m.effort.join("/") : "") + ")").join(", ")),
+  ].join("\n");
 }
 // An assigner's choice is a suggestion from a model. Keep only known values.
 export function suggested(id, pick) {

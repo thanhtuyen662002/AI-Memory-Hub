@@ -1,9 +1,9 @@
 import { build } from "esbuild";
 import { build as vite } from "vite";
 import { resolve } from "node:path";
-import { mkdirSync, copyFileSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-const out = ".local/enterprise";
+const out = process.env.HUB_OUT || ".local/enterprise";
 mkdirSync(out + "/public", { recursive: true });
 await build({
   entryPoints: ["enterprise/start.mjs"],
@@ -55,6 +55,7 @@ await vite({
   build: {
     outDir: out + "/public",
     emptyOutDir: true,
+    // The server knows a fixed list of files, so the icons travel in the script.
     assetsInlineLimit: 1000000,
     cssCodeSplit: false,
     rolldownOptions: {
@@ -65,7 +66,7 @@ await vite({
 });
 if (helperHash) copyFileSync(helper, out + "/public/Finora-Codex.exe");
 copyFileSync("public/hub.svg", out + "/public/hub.svg");
-copyFileSync("enterprise/index.html", out + "/public/index.html");
+copyFileSync("public/theme.js", out + "/public/theme.js");
 for (const [to, from] of [
   ["inter", "latin"],
   ["viet", "vietnamese"],
@@ -76,3 +77,8 @@ for (const [to, from] of [
       "-wght-normal.woff2",
     out + "/public/" + to + ".woff2",
   );
+// The page knows its own release by this id and asks to reload after a newer one.
+const page = readFileSync("enterprise/index.html", "utf8"),
+  id = createHash("sha256").update(page);
+for (const file of ["app.js", "app.css", "theme.js"]) id.update(readFileSync(out + "/public/" + file));
+writeFileSync(out + "/public/index.html", page.replace("BUILD", id.digest("hex").slice(0, 12)));

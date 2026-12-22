@@ -18,11 +18,11 @@ import {
   suggest,
   facts,
   collect,
-  rank,
   parseExport,
   commit,
   checkpoint,
 } from "../agent/memory.mjs";
+import { ask, find } from "../agent/words.mjs";
 import { resultOfTest, parseEvent } from "../agent/runner.mjs";
 function create() {
   const root = mkdtempSync(join(tmpdir(), "hub-test-"));
@@ -239,7 +239,9 @@ test("Remote runs stay visible across devices, heartbeat cannot revive a stale l
   assert.equal(pulse([run]).state, "remote");
   vps.db.exec("UPDATE claims SET expires=1");
   assert.equal(pulse([run]).state, "review");
-  assert.throws(() => pulse([run, run, run]));
+  // Enough for every run one person may have on several machines.
+  pulse(Array(8).fill(run));
+  assert.throws(() => pulse(Array(9).fill(run)));
   assert(vps.push(b.make(task, { project: "A" }, {
     kind: "release", id: claim.id.slice(0, 24) + uuid().slice(24),
   })).seq);
@@ -348,18 +350,10 @@ test("T12 · 20 curated Vietnamese queries with distractors and no diacritics", 
     "luu tru",
     "don hang",
   ];
-  const hits = queries.filter((q, i) =>
-    rank(q, items, 5).some((e) => e.id === i),
-  ).length;
+  const found = (q) => find(items, ask(q)).slice(0, 5).map((v) => v.row.id);
+  const hits = queries.filter((q, i) => found(q).includes(i)).length;
   assert(hits >= 16, "hit@5=" + hits + "/20");
-  console.log(
-    "Vietnamese hit@5 before",
-    queries.filter((q, i) => rank(q, items, 5, false).some((e) => e.id === i))
-      .length,
-    "after",
-    hits,
-  );
-  assert.equal(rank("backup", items, 1)[0].id, 5);
+  assert.equal(found("backup")[0], 5);
 });
 test("authenticated encryption rejects wrong key and metadata mutation", () => {
   const { a, task } = create();

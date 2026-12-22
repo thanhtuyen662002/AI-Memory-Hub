@@ -59,7 +59,7 @@ const portal = createPortal(dir, randomBytes(32), (d, k, db) =>
   ticket = randomBytes(32).toString("hex");
 portal.bootstrap("admin@example.test", digest(ticket));
 const origin = "http://127.0.0.1";
-const srv = web(portal, ".local/enterprise/public", origin);
+const srv = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
 srv.listen(0, "127.0.0.1");
 await once(srv, "listening");
 const url = origin + ":" + srv.address().port;
@@ -105,7 +105,7 @@ async function enter(p, link, email) {
   else await label(p, "Nhập lại mật khẩu").fill(pass);
   await label(p, "Mật khẩu").fill(pass);
   await fits(p);
-  await click(p, email ? "Đăng nhập" : "Kích hoạt và mở kho");
+  await click(p, email ? "Đăng nhập" : "Kích hoạt và đăng nhập");
   await label(p, "Tin nhắn").waitFor();
   await p
     .locator(".execTarget")

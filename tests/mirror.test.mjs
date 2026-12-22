@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { Connector } from "../agent/hybrid.mjs";
@@ -186,7 +187,9 @@ test("Edits on both machines never overwrite each other", async (t) => {
   assert.equal(laptop.state().conflicts[0].kind, "both");
   const seen = await laptop.connector.act(project, { action: "mirrorView", path: "a.js" });
   assert.deepEqual([seen.local, seen.cloud], ["from laptop", "from pc"]);
-  await assert.rejects(laptop.connector.prepare(project), /cần bạn chọn bản/);
+  await assert.rejects(laptop.connector.prepare(project, true), /cần bạn chọn bản/);
+  // A question changes no file, so it does not have to wait for the choice.
+  assert.equal((await laptop.connector.prepare(project)).files.length, 1);
   // The choice is refused when either side moved after it was shown.
   const old = laptop.state().conflicts[0];
   laptop.put("a.js", "laptop again");
@@ -320,10 +323,20 @@ test("Sync stops for a changed folder, a locked session and a local run", async 
   pc.put("a.js", "a");
   await pc.on(["a.js"]);
   await w.edit("a.js", "b");
-  pc.hub.runs.set("x", {});
+  // Only a run that works in this folder. Another project, or the VPS, does not count.
+  pc.hub.runs.set("x", { folder: pc.root });
   await pc.sync();
   assert.equal(pc.get("a.js"), "a");
+  assert.equal(pc.state().state, "wait");
+  pc.hub.runs.set("x", { folder: w.dir, cloud: null });
+  pc.hub.runs.set("y", { folder: "", cloud: project });
+  await pc.sync();
+  assert.equal(pc.get("a.js"), "b");
+  assert.equal(pc.state().state, "ok");
   pc.hub.runs.clear();
+  await w.edit("a.js", "a");
+  await pc.sync();
+  await w.edit("a.js", "b");
   pc.hub.suspended = true;
   await pc.sync();
   assert.equal(pc.get("a.js"), "a");
@@ -344,19 +357,22 @@ test("Sync stops for a changed folder, a locked session and a local run", async 
 });
 
 test("Other devices see counts, never paths", (t) => {
-  const bridge = new Bridge({ db: { exec() {} } }, "k");
+  const db = new DatabaseSync(":memory:"),
+    bridge = new Bridge({ db }, "k");
+  t.after(() => db.close());
   const device = randomUUID(),
     actor = randomUUID();
-  const row = { project: id, files: 2, waiting: 1, at: 5 };
+  const row = { project: id, files: 2, waiting: 1, at: 5 },
+    bad = { ...row, project: randomUUID(), state: "error", issue: "x".repeat(300) };
   bridge.peers(actor, {
     op: "pulse",
     device,
     name: "PC",
     projects: [],
-    mirror: [{ ...row, path: "secret.js" }, { project: "x" }, null],
+    mirror: [{ ...row, path: "secret.js", state: "<b>" }, bad, { project: "x" }, null],
   });
   const { devices } = bridge.peers(actor, { op: "devices", device });
-  assert.deepEqual(devices[0].mirror, [row]);
+  assert.deepEqual(devices[0].mirror, [row, { ...bad, issue: "x".repeat(120) }]);
   // Older Windows packages send no summary.
   bridge.peers(actor, { op: "pulse", device, name: "PC", projects: [] });
   assert.deepEqual(bridge.peers(actor, { op: "devices", device }).devices[0].mirror, []);
@@ -434,44 +450,50 @@ test("Machines with wrong clocks keep the lease, the order and a way to reconcil
   assert.equal(ledger.db.prepare("SELECT count(*) n FROM claims").get().n, 0);
 });
 
-test("A VPS result survives a dropped connection, and an unconfirmed stop says so", async (t) => {
+test("A VPS result survives a dropped connection, and a stop counts once the VPS has heard it", async (t) => {
   const w = world(t),
     pc = w.machine("pc"),
-    steps = [];
+    stages = [],
+    { call } = pc.hub;
+  // Short waits, so that the line drops between two polls.
+  pc.hub.call = (path, body) => {
+    const a = JSON.parse(body);
+    return call(path, JSON.stringify(a.wait ? { ...a, wait: 200 } : a));
+  };
   let finish;
   const done = new Promise((r) => (finish = r));
   w.engine.step = async () => {
     await done;
     return { text: "kết quả", used: "mẫu" };
   };
-  const run = (signal) =>
-    pc.connector.vps("info").then((info) =>
-      pc.connector.run(project, randomUUID(), info, {
-        id: "test",
-        prompt: "mẫu",
-        signal,
-        onStep: (s) => steps.push(s),
-        onDelta() {},
-      }),
-    );
-  pc.connector.vps = (op) => pc.connector.rpc(op, { project });
+  const run = async (signal) => {
+    const { revision: base } = await pc.connector.rpc("info", { project });
+    const order = { agent: "test", prompt: "mẫu", task: randomUUID(), write: false, base };
+    return pc.connector.run(project, randomUUID(), order, { signal, onState() {}, onStage: (s) => stages.push(s) });
+  };
   const first = run(new AbortController().signal);
   await delay(1300);
   w.net.down = true;
   await delay(2600);
   finish();
   w.net.down = false;
-  assert.equal((await first).text, "kết quả");
-  assert(steps.some((s) => s.startsWith("Mất kết nối")));
-  assert(steps.some((s) => s.startsWith("Đã kết nối lại")));
+  assert.equal((await first).result.text, "kết quả");
+  assert(stages.some((s) => s.startsWith("Mất kết nối")));
   assert.equal(w.net.calls.filter((c) => c === "pc:start").length, 1);
   const controller = new AbortController();
-  w.engine.step = () => new Promise(() => {});
-  const second = assert.rejects(run(controller.signal), /VPS có thể vẫn chạy/);
+  w.engine.step = async (_s, _a, j) => {
+    while (!j.cancelled) await delay(20);
+    throw Error("Đã dừng.");
+  };
+  const second = run(controller.signal);
   await delay(600);
   w.net.down = true;
   controller.abort();
-  await second;
+  // The AIs may still be at work, so the run is not over yet.
+  assert.equal(await Promise.race([second, delay(1500, "waits")]), "waits");
+  assert(stages.at(-1).startsWith("Đang dừng"));
+  w.net.down = false;
+  assert.equal((await second).status, "cancelled");
 });
 test("A choice waits its turn, and a changed list or a new run cancels it", async (t) => {
   const w = world(t),
@@ -499,7 +521,7 @@ test("A choice waits its turn, and a changed list or a new run cancels it", asyn
   await lap.sync();
   lap.connector.rpc = async (op, a) => {
     const v = await rpc(op, a);
-    if (op === "download") lap.hub.runs.set("run", {});
+    if (op === "download") lap.hub.runs.set("run", { folder: lap.root });
     return v;
   };
   await assert.rejects(lap.pick("cloud"), /Đợi lượt chạy/);
@@ -538,31 +560,25 @@ test("Stopping right after the VPS saved reports the saved result", async (t) =>
     { connector } = w.machine("pc"),
     summary = { applied: true, revision: "r2", text: "Đã lưu" },
     seen = [];
-  const run = (last, extra) => {
+  let asked = [];
+  const run = (last) => {
     const controller = new AbortController();
+    asked = [];
     connector.rpc = async (op) => {
+      asked.push(op);
       if (op === "start") return controller.abort();
-      assert.equal(op, "stop");
-      return { steps: [], ...last };
+      return last;
     };
-    return connector.run(project, randomUUID(), { revision: "r1" }, {
-      id: "codex",
-      prompt: "mẫu",
+    return connector.run(project, randomUUID(), {}, {
       signal: controller.signal,
-      onStep() {},
-      onDelta() {},
-      onState() {},
-      onOutput: (out) => seen.push(out.text),
-      ...extra,
+      onStage() {},
+      onState: (state) => seen.push(state.outputs?.[0].text),
     });
   };
-  const team = { sequence: [{}], teamBuild: {} };
   const done = { status: "done", summary, outputs: [{ text: "Đồng ý" }] };
-  assert.equal(await run(done, team), summary);
-  assert.deepEqual(seen, ["Đồng ý"]);
-  await assert.rejects(run({ status: "running" }, team), /^Error: Đã dừng\.$/);
-  await assert.rejects(
-    run({ status: "done", outputs: [{ changed: 2 }] }),
-    /VPS đã lưu 2 tệp/,
-  );
+  assert.equal((await run(done)).summary, summary);
+  assert.deepEqual([asked, seen], [["start", "stop"], ["Đồng ý"]]);
+  // A VPS that never lets go of the job is asked a few times, not for ever.
+  assert.equal((await run({ status: "running" })).status, "running");
+  assert.deepEqual(asked, ["start", "stop", "poll", "poll", "poll"]);
 });

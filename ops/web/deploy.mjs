@@ -24,6 +24,7 @@ const archive = execFileSync(
     "public/Finora-Codex.exe",
     "public/app.css",
     "public/app.js",
+    "public/theme.js",
     "public/index.html",
     "public/inter.woff2",
     "public/viet.woff2",

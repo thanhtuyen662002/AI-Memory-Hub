@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { seal, open } from "./log.mjs";
 import { modelFiles } from "./model.mjs";
 import { taxonomy, knowledge } from "./tree.mjs";
-import { norm } from "./memory.mjs";
+import { piece, pieces } from "./words.mjs";
 export const dot = (a, b) => {
   let n = 0;
   for (let i = 0; i < 384; i++) n += a[i] * b[i];
@@ -28,14 +28,6 @@ const allowed = new Set([
   "progress",
 ]);
 const tag = "e5-int8-v1";
-const parts = (text) => {
-  const out = [];
-  for (let i = 0; i < text.length; i += 620) {
-    out.push(text.slice(i, i + 700));
-    if (i + 700 >= text.length) break;
-  }
-  return out;
-};
 const topics = [
   "Kiểm thử phần mềm, tìm lỗi bằng test tự động và xác minh kết quả",
   "Vận hành máy chủ đám mây, triển khai dịch vụ lên VPS",
@@ -84,9 +76,7 @@ export class Semantic {
     this.state = "downloading";
     this.downloaded = 0;
     try {
-      const previous = this.worker;
-      this.worker = null;
-      await previous?.terminate();
+      await this.drop();
       mkdirSync(this.folder, { recursive: true });
       for (const [name, hash] of Object.entries(modelFiles)) {
         const r = await fetch(
@@ -131,6 +121,7 @@ export class Semantic {
       return;
     this.state = "loading";
     try {
+      await this.drop();
       if(this.sharedEncode){
         this.anchors=await this.sharedEncode(topics.map(t=>"query: "+t))
         if(this.state==="closed")return
@@ -165,8 +156,20 @@ export class Semantic {
       this.state = "ready";
       await this.refresh();
     } catch {
-      this.state = "error";
+      this.fail();
     }
+  }
+  // Tried again after a while, each time a little later.
+  fail() {
+    if (this.state === "closed") return;
+    this.state = "error";
+    this.pause = Math.min((this.pause || 30000) * 2, 3600000);
+    this.again = Date.now() + this.pause;
+  }
+  async drop() {
+    const w = this.worker;
+    this.worker = null;
+    await w?.terminate();
   }
   encode(texts) {
     if(this.sharedEncode)return this.sharedEncode(texts)
@@ -177,6 +180,7 @@ export class Semantic {
     });
   }
   async refresh() {
+    if (this.state === "error" && Date.now() > this.again) this.ready = this.start();
     if (this.building || this.state !== "ready") return;
     this.building = true;
     try {
@@ -230,7 +234,7 @@ export class Semantic {
       };
       for (const e of pending) {
         if (this.state !== "ready") break;
-        const chunks = parts(e.text),
+        const chunks = pieces(e.text),
           vecs = new Array(chunks.length);
         for (const { part, body } of get.all(e.id)) {
           try {
@@ -255,8 +259,9 @@ export class Semantic {
           }
       }
       await flush();
+      this.pause = 0;
     } catch {
-      if (this.state !== "closed") this.state = "error";
+      this.fail();
     } finally {
       this.building = false;
     }
@@ -320,7 +325,7 @@ export class Semantic {
       if (h && (!hits.has(e.task) || hits.get(e.task).score < h.score))
         hits.set(e.task, {
           ...h,
-          text: e.text.slice(620 * h.part, 620 * h.part + 240),
+          text: piece(e.text, h.part).slice(0, 240),
           ref: e.type === "note" ? e.ref : e.id,
         });
       if (!["user", "request", "import", "answer", "note"].includes(e.type))
@@ -347,10 +352,8 @@ export class Semantic {
   async close() {
     this.state = "closed";
     clearInterval(this.interval);
-    const w = this.worker;
-    this.worker = null;
     for (const p of this.pending.values()) p.reject(Error("closed"));
     this.pending.clear();
-    await w?.terminate();
+    await this.drop();
   }
 }

@@ -1,75 +1,150 @@
 <!doctype html>
 <html lang="vi">
-  <meta charset="utf-8" /><title>Memory Hub</title>
-  <style>
-    body {
-      width: 305px;
-      margin: 18px;
-      color: #1b1a37;
-      font: 14px/1.5 system-ui;
-    }
-    h1 {
-      font-size: 19px;
-    }
-    label,
-    button,
-    input {
-      box-sizing: border-box;
-      display: block;
-      width: 100%;
-      font: inherit;
-    }
-    p,
-    #info {
-      color: #565975;
-      font-size: 13px;
-      margin: 10px 0;
-    }
-    button,
-    input {
-      padding: 9px 12px;
-      border: 1px solid #d7d8ed;
-      margin: 5px 0 10px;
-      border-radius: 10px;
-    }
-    button {
-      background: #fff;
-      color: #4739aa;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    #auto {
-      background: #5443c7;
-      color: white;
-    }
-    button:disabled {
-      opacity: 0.55;
-      cursor: default;
-    }
-    #project {
-      padding: 10px;
-      background: #f4f3fe;
-      color: #43399b;
-      border-radius: 10px;
-    }
-    button,input{appearance:none;transition:background .15s,border-color .15s}
-    button:hover:not(:disabled){background:#eeedfc;border-color:#9887ff}
-    #auto:hover:not(:disabled){background:#412eb0}
-    button:active:not(:disabled){transform:translateY(1px)}
-    button:focus-visible,input:focus-visible{outline:3px solid #8270df;outline-offset:2px}
-  </style>
-  <h1>Memory Hub</h1>
-  <div id="project">Đang kiểm tra kết nối…</div>
-  <label
-    >Bí danh tài khoản<input id="alias" maxlength="50" value="Chính"
-  /></label>
-  <p>
-    Chỉ lưu văn bản hiển thị. Chế độ tự động áp dụng cho các cuộc trò chuyện bạn
-    mở trên trang này trong hồ sơ trình duyệt này.
-  </p>
-  <button id="auto" disabled>Tự lưu trên trang này</button
-  ><button id="start" disabled>Chỉ lưu cuộc trò chuyện này</button>
-  <button id="stop">Dừng lưu trên trang này</button>
-  <div id="info" role="status"></div>
-  <script src="popup.js"></script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Memory Hub</title>
+    <style>
+      /* The colours of the Hub (src/theme.css). They follow the device. */
+      :root {
+        color-scheme: light dark;
+        --surface: #ffffff;
+        --hover: #ebebf1;
+        --control: #a5a5b5;
+        --text: #1a1a23;
+        --muted: #565668;
+        --accent: #5b45d6;
+        --accent-hover: #4a35bd;
+        --ring: #7a66ea;
+        --bad: #b0281f;
+        --bad-soft: #fdebe9;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --surface: #17171c;
+          --hover: #26262f;
+          --control: #565667;
+          --text: #ececf1;
+          --muted: #b0b0bf;
+          --accent: #6f58ea;
+          --accent-hover: #634bdf;
+          --ring: #8f7dff;
+          --bad: #ff9389;
+          --bad-soft: #3a1a17;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        width: 300px;
+        margin: 0;
+        padding: 16px;
+        background: var(--surface);
+        color: var(--text);
+        font: 14px/1.45 system-ui, "Segoe UI", sans-serif;
+      }
+      h1 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 10px;
+        font-size: 15px;
+      }
+      h1 img {
+        width: 22px;
+        height: 22px;
+      }
+      p {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      form,
+      #on {
+        display: grid;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      label {
+        display: grid;
+        gap: 4px;
+        margin-bottom: 4px;
+        font-weight: 600;
+      }
+      small {
+        color: var(--muted);
+        font-size: 12.5px;
+        font-weight: 400;
+      }
+      input,
+      button {
+        width: 100%;
+        height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--control);
+        border-radius: 10px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        appearance: none;
+      }
+      button {
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background 0.12s,
+          border-color 0.12s;
+      }
+      button:hover {
+        background: var(--hover);
+      }
+      #auto {
+        border-color: transparent;
+        background: var(--accent);
+        color: #ffffff;
+      }
+      #auto:hover {
+        background: var(--accent-hover);
+      }
+      #again {
+        border-color: transparent;
+        color: var(--muted);
+      }
+      :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+      #error {
+        margin-top: 12px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        background: var(--bad-soft);
+        color: var(--bad);
+      }
+    </style>
+  </head>
+  <body>
+    <h1><img src="icon.png" alt="" />Memory Hub</h1>
+    <p id="info" role="status">Đang kết nối với Hub…</p>
+    <form id="form" hidden>
+      <label>
+        Tên tài khoản
+        <input id="alias" maxlength="50" autocomplete="off" />
+        <small>Hiện cạnh các cuộc trò chuyện để bạn phân biệt.</small>
+      </label>
+      <button id="auto">Tự lưu trên trang này</button>
+      <button id="start" type="button">Chỉ lưu cuộc trò chuyện này</button>
+      <small>Chỉ phần chữ đang hiện được lưu. Tự lưu áp dụng cho mọi cuộc trò chuyện bạn mở ở trang này.</small>
+    </form>
+    <div id="on" hidden>
+      <button id="stop">Dừng lưu</button>
+      <button id="again">Đổi tên tài khoản</button>
+      <small>Dấu ✓ ở biểu tượng: Hub đã nhận. Dấu !: chưa nối được với Hub.</small>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <script src="popup.js"></script>
+  </body>
 </html>

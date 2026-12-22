@@ -49,8 +49,10 @@ const probe = async () => ({
 });
 const server = createWebServer(hub, new Gate(hub, {}, call), call, probe);
 try {
-  server.listen(47830, "127.0.0.1");
+  // Another port lets several suites run at the same time, one per process.
+  server.listen(process.env.HUB_PORT || 47830, "127.0.0.1");
   await once(server, "listening");
+  hub.origin = "http://127.0.0.1:" + server.address().port;
   const suites = [
     "browser",
     "studio",

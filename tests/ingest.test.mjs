@@ -48,7 +48,7 @@ test("local consent, split bytes, restart, redaction, pause and dedup with hook"
   const line = row("Cần tránh: Đừng quên bản sao lưu", 2);
   const path = file(
     ".codex/sessions/a.jsonl",
-    row("Xin chào token=exampleSecret") + "\n" + line.slice(0, -12),
+    row("Xin chào token=ex4mple5ecretValue") + "\n" + line.slice(0, -12),
   );
   await inbox.tick();
   assert.equal(log.all.length, 0);
@@ -56,7 +56,7 @@ test("local consent, split bytes, restart, redaction, pause and dedup with hook"
   await inbox.configure("codex", "A", "P", "all");
   await idle(inbox);
   assert.equal(log.all.length, 1);
-  assert(!log.all[0].text.includes("exampleSecret"));
+  assert(!log.all[0].text.includes("ex4mple5ecretValue"));
   appendFileSync(path, line.slice(-12) + "\n");
   const copy = new Inbox(dir, log, dir);
   await copy.tick();

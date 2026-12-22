@@ -21,7 +21,7 @@ const portal = createPortal(dir, randomBytes(32), (d, k, db) =>
   rooms(d, k, db, async (actor, a) => Response.json(await engine.handle(actor, a))),
 );
 portal.bootstrap("admin@example.test", digest(ticket));
-const srv = web(portal, ".local/enterprise/public", origin);
+const srv = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
 srv.listen(0, "127.0.0.1");
 await once(srv, "listening");
 const port = srv.address().port,
@@ -62,7 +62,7 @@ try {
   await p.getByLabel("Nhập lại mật khẩu", { exact: true }).fill(pass);
   // Keep the session through the reload below.
   await p.getByLabel(/Ghi nhớ đăng nhập/).check();
-  await button("Kích hoạt và mở kho").click();
+  await button("Kích hoạt và đăng nhập").click();
   const input = p.getByLabel("Tin nhắn", { exact: true });
   await input.waitFor();
   await p.locator(".execTarget").getByText("Oracle VPS").waitFor();

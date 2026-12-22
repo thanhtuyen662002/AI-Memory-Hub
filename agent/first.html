@@ -1,498 +1,567 @@
 <!doctype html>
 <html lang="vi">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  /><title>Ghép máy · Memory Hub</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kết nối máy này · Memory Hub</title>
   <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      background: #f5f6fa;
-      color: #232542;
-      font: 15px/1.6 system-ui;
-      margin: 0;
-    }
     main {
-      width: min(500px, 94vw);
-      margin: 6vh auto;
-      padding: 32px;
-      background: white;
-      border: 1px solid #e3e5ed;
-      border-radius: 20px;
+      width: min(440px, 100%);
     }
-    b {
-      color: #5142bf;
-    }
-    h1 {
-      font-size: 26px;
-      margin: 12px 0;
-    }
-    p {
-      color: #5c6478;
-    }
-    select,
-    input,
-    button {
-      font: inherit;
-      width: 100%;
-      padding: 10px 13px;
-      border-radius: 10px;
-      border: 1px solid #cccfe0;
-      margin: 5px 0 15px;
-    }
-    button {
-      color: #fff;
-      background: #5542cb;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:disabled {
-      opacity: 0.5;
-    }
-    button,
-    input {
-      appearance: none;
-    }
-    button:hover {
-      background: #4636b5;
-    }
-    button:focus-visible,
-    input:focus-visible,
-    .pick:focus-within {
-      outline: 3px solid #7668e0;
-      outline-offset: 2px;
-    }
-    .pick {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      position: relative;
-      border: 1px dashed #aaa2e5;
-      border-radius: 13px;
-      padding: 15px;
-      margin: 8px 0 14px;
-      cursor: pointer;
-      background: #f6f5ff;
-      overflow-wrap: anywhere;
-    }
-    .pick span {
-      display: block;
+    section,
+    #details,
+    #direct > div {
+      display: grid;
+      gap: 14px;
       min-width: 0;
     }
-    .pick input {
-      opacity: 0;
-      position: absolute;
-      inset: 0;
-      margin: 0;
-      height: 100%;
-      cursor: pointer;
+    nav {
+      display: flex;
+      gap: 2px;
+      padding: 3px;
+      border-radius: var(--radius);
+      background: var(--hover);
     }
-    .pick small {
-      color: #5d6281;
-      display: block;
-    }
-    .pick:hover {
-      background: #ece9ff;
-    }
-    #swap,
-    #browse,
-    nav button[aria-pressed="false"],
-    #chooseKey {
-      background: #eeecff;
-      color: #4934b0;
-    }
-    #unpick {
-      color: #513bbf;
-      background: white;
-      width: auto;
+    nav button {
+      flex: 1;
+      min-height: calc(var(--h) - 6px);
+      padding: 3px 8px;
+      border-color: transparent;
+      border-radius: 8px;
+      background: none;
+      color: var(--muted);
       font-size: 13px;
-      position: relative;
-      z-index: 1;
-      margin: 0 0 0 auto;
-      padding: 7px 10px;
     }
-    nav,
-    .row {
-      display: flex;
+    nav button[aria-pressed="true"],
+    nav button[aria-pressed="true"]:hover {
+      border-color: var(--line);
+      background: var(--raised);
+      color: var(--text);
+    }
+    fieldset {
+      display: grid;
       gap: 8px;
-    }
-    .row input {
       min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
     }
-    .row button {
-      width: auto;
-      white-space: nowrap;
+    legend {
+      padding: 0 0 6px;
+      font-size: 13px;
+      font-weight: 550;
     }
-    [hidden] {
-      display: none !important;
+    .choice {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 10px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-l);
+      font-size: 14px;
+      cursor: pointer;
     }
-    #verified {
-      overflow-wrap: anywhere;
-      padding: 12px;
-      background: #ecf8f3;
-      color: #145a44;
-      border-radius: 10px;
+    .choice:hover {
+      background: var(--hover);
     }
-    #verified small {
-      display: block;
+    .choice:has(:checked) {
+      border-color: var(--accent);
+      background: var(--soft);
     }
+    .choice small {
+      font-weight: 400;
+    }
+    [type="radio"],
     [type="checkbox"] {
-      appearance: auto;
+      display: grid;
+      place-content: center;
+      flex: none;
       width: 18px;
       height: 18px;
-      vertical-align: middle;
-      margin: 0 6px 0 0;
+      min-height: 0;
+      margin-top: 1px;
+      padding: 0;
+      border: 1.5px solid var(--faint);
+      border-radius: 5px;
+      background: none;
+      cursor: pointer;
     }
-    #confirm {
-      display: block;
-      margin: 5px 0 16px;
+    [type="radio"] {
+      border-radius: 50%;
     }
-    [role="status"] {
-      overflow-wrap: anywhere;
-      color: #4f388d;
+    [type="radio"]:checked {
+      border: 5px solid var(--accent);
     }
-    @media (max-width: 520px) {
-      main {
-        padding: 18px;
-        margin: 2vh auto;
-      }
-      nav button {
-        padding: 10px 4px;
-      }
+    [type="checkbox"]:checked {
+      border-color: var(--accent);
+      background: var(--accent);
+    }
+    [type="checkbox"]:checked::before {
+      content: "";
+      width: 11px;
+      height: 11px;
+      background: var(--on-accent);
+      clip-path: polygon(13% 45%, 0 59%, 38% 96%, 100% 22%, 85% 9%, 37% 68%);
+    }
+    #file {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .pick {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+      border: 1.5px dashed var(--control);
+      border-radius: var(--radius-l);
+    }
+    .pick:hover {
+      border-color: var(--ring);
+      background: var(--soft);
+    }
+    .pick:has(#file:focus-visible) {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+    .pick svg {
+      flex: none;
+      color: var(--link);
+    }
+    .pick span {
+      flex: 1;
+      min-width: 0;
+    }
+    #unpick {
+      position: relative;
+      flex: none;
+    }
+    #direct > #verified {
+      gap: 2px;
+    }
+    #fingerprint {
+      font-family: ui-monospace, Consolas, monospace;
     }
   </style>
   <main>
-    <b>Memory Hub</b>
-    <h1>Kết nối Memory Hub</h1>
+    <h1>Kết nối máy này</h1>
     <nav aria-label="Cách kết nối">
-      <button id="vpsTab" aria-pressed="true">Trực tiếp với VPS</button>
-      <button id="fileTab" aria-pressed="false">Dùng tệp kết nối</button>
+      <button id="fileTab" aria-pressed="true">Dùng tệp kết nối</button>
+      <button id="vpsTab" aria-pressed="false">Trực tiếp với VPS</button>
     </nav>
-    <section id="vps">
+    <section id="legacy">
       <p>
-        Chọn thư mục tin cậy có khóa SSH <b>.key</b> và tệp thông tin VPS
-        <b>.txt</b>. Hub đối chiếu dấu vân tay trước khi kết nối. Khóa riêng chỉ
-        được đọc trên máy này.
+        Trên máy đang dùng Hub, mở
+        <b>Cài đặt → Máy và sao lưu → Thêm máy</b> để tải tệp kết nối, rồi chọn
+        tệp đó ở đây. Tệp mời và gói .aimh cũng dùng được.
       </p>
-      <label for="folder">Thư mục VPS</label>
-      <div class="row">
-        <input
-          id="folder"
-          placeholder="Đường dẫn trên máy này"
-          autocomplete="off"
-        /><button id="browse">Chọn…</button>
-      </div>
-      <button id="inspect">Kiểm tra VPS</button>
-      <form id="direct" hidden autocomplete="off">
-        <div id="verified">
-          <strong id="host"></strong><small id="fingerprint"></small>
-        </div>
-        <p id="summary"></p>
-        <label>Kho cần kết nối<select id="scope" required></select></label>
-        <div id="recoverVault" hidden>
-          <p>
-            Nhập mật khẩu khôi phục đã đặt trên PC, rồi tạo mật khẩu riêng cho
-            laptop. Hai máy sẽ đồng bộ chung kho chính.
-          </p>
-          <label
-            >Mật khẩu khôi phục kho chính<input
-              type="password"
-              id="recoveryPassword"
-              minlength="10"
-              maxlength="256"
-              autocomplete="off"
-          /></label>
-        </div>
-        <div id="privateVault" hidden>
-          <p id="ownerNotice"></p>
-          <label
-            >Email quản trị viên<input
-              type="email"
-              id="owner"
-              maxlength="160"
-              autocomplete="username"
-          /></label>
-          <label
-            ><span id="adminLabel"></span
-            ><input
-              type="password"
-              id="adminPassword"
-              minlength="10"
-              maxlength="256"
-          /></label>
-          <label id="adminCheck"
-            >Nhập lại mật khẩu quản trị<input
-              type="password"
-              id="adminRepeat"
-              minlength="10"
-              maxlength="256"
-              autocomplete="new-password"
-          /></label>
-          <label id="confirm"
-            ><input type="checkbox" id="consent" /><span id="agree"></span> Kho
-            riêng không tự hợp nhất với kho chính.</label
-          >
-        </div>
-        <div id="newLink" hidden>
-          <label
-            ><span id="deviceLabel"></span
-            ><input
-              type="password"
-              id="devicePassword"
-              minlength="10"
-              maxlength="256"
-              required
-              autocomplete="off"
-          /></label>
-          <label
-            >Nhập lại mật khẩu máy<input
-              type="password"
-              id="deviceRepeat"
-              minlength="10"
-              maxlength="256"
-              required
-              autocomplete="off"
-          /></label>
-          <button id="connect" type="submit">Ghép và bật đồng bộ</button>
-        </div>
-      </form>
-    </section>
-    <section id="legacy" hidden>
-      <p>
-        Trên máy đã ghép, vào
-        <strong>Trung tâm Hybrid → Thiết bị → Tạo tệp kết nối</strong>. Chọn tệp
-        .aimember đó trên máy này. Bạn cũng có thể dùng tệp mời của quản trị
-        viên hoặc gói .aimh.
-      </p>
-      <form>
+      <form id="pair">
         <div class="pick">
           <svg
             width="24"
             height="24"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="#5342c9"
+            stroke="currentColor"
             stroke-width="1.7"
             aria-hidden="true"
           >
-            <path d="M4 16v4h16v-4M12 16V3M6 9l6-6 6 6" /></svg
-          ><span
-            ><b id="filename">Chọn tệp mời hoặc gói ghép máy</b
-            ><small id="filesize">Tệp .aimember hoặc .aimh</small></span
-          ><input
-            aria-label="Chọn tệp mời hoặc gói ghép máy"
+            <path d="M4 16v4h16v-4M12 16V3M6 9l6-6 6 6" />
+          </svg>
+          <span>
+            <b id="filename"></b>
+            <small id="filesize"></small>
+          </span>
+          <input
+            id="file"
             type="file"
+            aria-label="Chọn tệp kết nối"
             accept=".aimh,.aimember"
             required
-            id="file"
-          /><button id="unpick" type="button" hidden>Bỏ tệp</button>
-        </div>
-        <div id="mode" hidden>
-          <p id="address"></p>
-          <button id="swap" type="button"></button>
+          />
+          <button id="unpick" type="button" hidden>Bỏ tệp</button>
         </div>
         <div id="details" hidden>
-          <label
-            ><span id="passLabel">Mật khẩu gói ghép máy</span
-            ><input
-              type="password"
-              autocomplete="off"
-              id="pass"
-              minlength="10"
-              required
-          /></label>
-          <label id="againLabel" hidden
-            >Nhập lại mật khẩu<input
-              type="password"
-              autocomplete="new-password"
-              id="again"
-          /></label>
-          <div id="keyLabel">
-            <label for="path">Khóa SSH riêng trên máy này</label
-            ><input placeholder="D:\Keys\oracle.key" id="path" required />
+          <p id="address"></p>
+          <div class="field">
+            <label for="pass" id="passLabel"></label>
+            <input id="pass" type="password" minlength="10" required />
+          </div>
+          <div class="field" id="againLabel">
+            <label for="again">Nhập lại mật khẩu</label>
+            <input id="again" type="password" autocomplete="new-password" />
+          </div>
+          <div class="field" id="keyLabel">
+            <label for="path">Khóa SSH trên máy này</label>
+            <input id="path" placeholder="D:\Keys\vps.key" spellcheck="false" />
             <button type="button" id="chooseKey">Chọn tệp khóa SSH</button>
           </div>
-          <button type="submit">Ghép và mở Hub</button>
+          <button class="primary"></button>
+          <button type="button" class="quiet" id="swap"></button>
         </div>
       </form>
     </section>
-    <div role="status"></div>
+    <section id="vps" hidden>
+      <p>
+        Chọn thư mục có khóa SSH (.key) và tệp thông tin VPS (.txt). Hub đối
+        chiếu dấu vân tay của VPS trước khi kết nối. Khóa chỉ được đọc trên máy
+        này.
+      </p>
+      <div class="field">
+        <label for="folder">Thư mục VPS</label>
+        <input
+          id="folder"
+          placeholder="Đường dẫn trên máy này"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <button id="browse">Chọn thư mục</button>
+      <button id="inspect" class="primary">Kiểm tra VPS</button>
+      <form id="direct" hidden autocomplete="off">
+        <div id="verified" class="notice good">
+          <b id="host"></b>
+          <small id="fingerprint"></small>
+        </div>
+        <p id="summary"></p>
+        <fieldset id="scope">
+          <legend>Dữ liệu trên máy này</legend>
+        </fieldset>
+        <div id="recoverVault">
+          <p>
+            Nhập mật khẩu khôi phục đã đặt trên PC, rồi tạo mật khẩu riêng cho
+            máy này. Hai máy dùng chung dữ liệu.
+          </p>
+          <div class="field">
+            <label for="recoveryPassword">Mật khẩu khôi phục</label>
+            <input
+              id="recoveryPassword"
+              type="password"
+              minlength="10"
+              maxlength="256"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+        <div id="privateVault">
+          <p id="ownerNotice"></p>
+          <div class="field">
+            <label for="owner">Email quản trị</label>
+            <input
+              id="owner"
+              type="email"
+              maxlength="160"
+              autocomplete="username"
+            />
+          </div>
+          <div class="field">
+            <label for="adminPassword" id="adminLabel"></label>
+            <input
+              id="adminPassword"
+              type="password"
+              minlength="10"
+              maxlength="256"
+            />
+          </div>
+          <div class="field" id="adminCheck">
+            <label for="adminRepeat">Nhập lại mật khẩu quản trị</label>
+            <input
+              id="adminRepeat"
+              type="password"
+              minlength="10"
+              maxlength="256"
+              autocomplete="new-password"
+            />
+          </div>
+          <label class="choice">
+            <input type="checkbox" id="consent" />
+            <span id="agree"></span>
+          </label>
+        </div>
+        <div id="newLink">
+          <div class="field">
+            <label for="devicePassword" id="deviceLabel"></label>
+            <input
+              id="devicePassword"
+              type="password"
+              minlength="10"
+              maxlength="256"
+              required
+              autocomplete="off"
+            />
+          </div>
+          <div class="field">
+            <label for="deviceRepeat">Nhập lại mật khẩu máy</label>
+            <input
+              id="deviceRepeat"
+              type="password"
+              minlength="10"
+              maxlength="256"
+              required
+              autocomplete="off"
+            />
+          </div>
+          <button class="primary">Ghép máy này</button>
+        </div>
+      </form>
+    </section>
+    <p id="note" class="notice" role="status" hidden></p>
   </main>
   <script nonce="APP_NONCE">
-    const token = location.hash.slice(1);
+    const el = (id) => document.getElementById(id),
+      form = el("pair"),
+      file = el("file"),
+      submit = form.querySelector(".primary"),
+      direct = el("direct"),
+      note = el("note");
+    // The key leaves the address. This tab keeps it for a reload.
+    if (location.hash) sessionStorage.link = location.hash.slice(1);
     history.replaceState(null, "", "/");
-    const form = document.querySelector("#legacy form"),
-      out = document.querySelector("[role=status]"),
-      submit = document.querySelector("#legacy button[type=submit]");
-    let op;
-    const el = (id) => document.getElementById(id);
-    const direct = el("direct"),
-      scope = el("scope");
     let state,
+      op,
+      working = false,
+      asked = 0;
+    function say(text, tone = "") {
+      note.textContent = text;
+      note.className = "notice " + tone;
+      note.hidden = !text;
+    }
+    async function send(path, body = {}) {
+      const r = await fetch("/" + path, {
+        method: "POST",
+        headers: { "X-Hub-Pair": sessionStorage.link || "" },
+        body: JSON.stringify(body),
+      }).catch(() => {
+        throw Error("Trang này đã đóng. Mở lại Open-Hub.vbs.");
+      });
+      const text = await r.text();
+      if (!r.ok) throw Error(text);
+      return text;
+    }
+    async function act(text, job) {
+      if (working) return;
+      working = true;
+      const parts = document.querySelectorAll("button, input");
+      parts.forEach((x) => (x.disabled = true));
+      say(text);
+      try {
+        await job();
+      } catch (e) {
+        say(e.message, "bad");
+      }
+      parts.forEach((x) => (x.disabled = false));
       working = false;
+    }
+    // The box can be hidden behind another window, so the page stays usable.
+    async function pick(kind, box) {
+      const mine = ++asked;
+      say("Hộp chọn đang mở trên Windows. Nếu không thấy, bấm nút chọn lần nữa.");
+      try {
+        const chosen = await send("choose-" + kind);
+        if (mine !== asked) return;
+        say("");
+        if (chosen) {
+          box.value = chosen;
+          box.oninput?.();
+        }
+      } catch (e) {
+        if (mine === asked) say(e.message, "bad");
+      }
+    }
+    function done(text) {
+      document.querySelector("nav").hidden = el("legacy").hidden = el("vps").hidden = true;
+      say(text, "good");
+    }
+    function show(way) {
+      el("legacy").hidden = way !== "file";
+      el("vps").hidden = way !== "vps";
+      for (const id of ["file", "vps"])
+        el(id + "Tab").setAttribute("aria-pressed", String(id === way));
+      unpick();
+      clearDirect();
+    }
+    el("fileTab").onclick = () => show("file");
+    el("vpsTab").onclick = () => show("vps");
+
+    function update() {
+      const own = op === "register";
+      el("passLabel").textContent = own
+        ? "Tạo mật khẩu, từ 10 ký tự"
+        : op
+          ? "Mật khẩu"
+          : "Mật khẩu của gói";
+      el("pass").autocomplete = own ? "new-password" : op ? "current-password" : "off";
+      el("againLabel").hidden = !own;
+      el("again").required = own;
+      el("keyLabel").hidden = !!op;
+      el("path").required = !op;
+      el("swap").textContent = own ? "Đã đăng ký? Đăng nhập" : "Chưa có tài khoản? Đăng ký";
+      submit.textContent = own ? "Đăng ký và mở Hub" : op ? "Đăng nhập" : "Ghép và mở Hub";
+    }
+    el("swap").onclick = () => {
+      op = op === "login" ? "register" : "login";
+      update();
+    };
+    function unpick() {
+      file.value = "";
+      file.onchange();
+    }
+    el("unpick").onclick = unpick;
+    file.onchange = async () => {
+      const f = file.files[0];
+      asked++;
+      say("");
+      el("details").hidden = true;
+      el("pass").value = el("again").value = el("path").value = "";
+      el("address").textContent = "";
+      el("filename").textContent = f?.name || "Chọn tệp kết nối";
+      el("filesize").textContent = f
+        ? Math.ceil(f.size / 1024) + " KB. Bấm để đổi tệp."
+        : "Tệp .aimember hoặc .aimh";
+      el("unpick").hidden = !f;
+      if (!f) return;
+      const member = /\.aimember$/i.test(f.name);
+      if ((!member && !/\.aimh$/i.test(f.name)) || f.size > 16384)
+        return say("Chọn tệp .aimember hoặc .aimh, tối đa 16 KB.", "bad");
+      op = undefined;
+      el("swap").hidden = true;
+      if (member)
+        try {
+          const meta = JSON.parse(await f.text());
+          if (file.files[0] !== f) return;
+          if (meta.kind !== "company-v1" || !meta.email) throw Error();
+          op = meta.companion ? "login" : "register";
+          el("swap").hidden = !!meta.companion;
+          el("address").textContent = meta.companion
+            ? "Nhập mật khẩu đã đặt khi tạo tệp này."
+            : "Tài khoản " + meta.email;
+        } catch {
+          if (file.files[0] === f) say("Không đọc được tệp này. Hãy tải lại tệp trên máy kia.", "bad");
+          return;
+        }
+      update();
+      el("details").hidden = false;
+    };
+    el("chooseKey").onclick = () => pick("key", el("path"));
+    const typed = (id) => el(id).value.trim().replaceAll('"', "");
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (el("details").hidden) return;
+      if (op === "register" && el("pass").value !== el("again").value)
+        return say("Hai mật khẩu chưa khớp.", "bad");
+      act("Đang kết nối…", async () => {
+        const data = await file.files[0].text();
+        done(await send("pair", { op, data, pass: el("pass").value, path: typed("path") }));
+        form.reset();
+      });
+    };
+
     function clearDirect() {
       direct.reset();
       direct.hidden = true;
+      el("inspect").classList.add("primary");
       state = null;
-      out.textContent = "";
+      say("");
     }
-    for (const id of ["fileTab", "vpsTab"])
-      el(id).onclick = () => {
-        if (
-          working ||
-          submit.disabled ||
-          el(id).getAttribute("aria-pressed") === "true"
-        )
-          return;
-        clearDirect();
-        form.reset();
-        file.onchange();
-        const legacy = id === "fileTab";
-        el("legacy").hidden = !legacy;
-        el("vps").hidden = legacy;
-        el("fileTab").setAttribute("aria-pressed", String(legacy));
-        el("vpsTab").setAttribute("aria-pressed", String(!legacy));
-      };
     el("folder").oninput = clearDirect;
-    fetch("/initial-folder", {
-      method: "POST",
-      headers: { "X-Hub-Pair": token },
-    })
-      .then((r) => (r.ok ? r.text() : ""))
+    el("browse").onclick = () => pick("vps", el("folder"));
+    send("initial-folder")
       .then((folder) => {
-        if (folder && !el("folder").value && !working)
-          el("folder").value = folder;
+        if (!folder || working || el("folder").value) return;
+        show("vps");
+        el("folder").value = folder;
       })
       .catch(() => {});
-    async function request(path, body = {}) {
-      const r = await fetch("/" + path, {
-        method: "POST",
-        headers: { "X-Hub-Pair": token },
-        body: JSON.stringify(body),
-      });
-      const msg = await r.text();
-      if (!r.ok) throw Error(msg);
-      return path === "choose-vps" ? msg : JSON.parse(msg);
+    const chosen = () => direct.querySelector("[name=scope]:checked")?.value;
+    function option(value, title, hint) {
+      const row = document.createElement("label"),
+        input = document.createElement("input"),
+        text = document.createElement("span"),
+        small = document.createElement("small");
+      row.className = "choice";
+      Object.assign(input, { type: "radio", name: "scope", value });
+      small.textContent = hint;
+      text.append(title, small);
+      row.append(input, text);
+      el("scope").append(row);
+      return input;
     }
-    function busy(value) {
-      working = value;
-      for (const n of document.querySelectorAll(
-        "#vps input,#vps button,#vps select,nav button",
-      ))
-        n.disabled = value;
-    }
-    el("browse").onclick = async () => {
-      busy(true);
-      try {
-        const folder = await request("choose-vps");
-        if (folder) {
-          clearDirect();
-          el("folder").value = folder;
-        }
-      } catch {
-        out.textContent = "Không mở được hộp chọn. Bạn có thể nhập đường dẫn.";
-      } finally {
-        busy(false);
-      }
-    };
-    const folder = () => el("folder").value.trim().replaceAll('"', "");
-    el("inspect").onclick = async () => {
-      if (!folder()) {
+    el("inspect").onclick = () => {
+      if (!typed("folder")) {
         el("folder").focus();
-        out.textContent = "Chọn thư mục VPS trước.";
-        return;
+        return say("Chọn thư mục VPS trước.", "bad");
       }
       clearDirect();
-      busy(true);
-      out.textContent = "Đang kiểm tra khóa và dịch vụ Hub…";
-      try {
-        state = await request("inspect", { folder: folder() });
-        el("host").textContent = "Đã xác minh VPS · " + state.ip;
+      act("Đang kiểm tra khóa và VPS…", async () => {
+        state = JSON.parse(await send("inspect", { folder: typed("folder") }));
+        el("host").textContent = "Đã xác minh VPS " + state.ip;
         el("fingerprint").textContent = state.pin;
-        scope.replaceChildren();
-        if (state.recovery)
-          scope.add(new Option("Khôi phục kho chính", "recover"));
-        for (const id of state.pending)
-          scope.add(new Option("Kho chính · " + id.slice(0, 12), id));
         el("summary").textContent = state.recovery
-          ? "Đã tìm thấy bản khóa mã hóa trên VPS. Bạn có thể ghép khi PC tắt."
+          ? "VPS có bản khóa khôi phục, nên bạn ghép được cả khi PC đang tắt."
           : state.pending.length
-            ? "Chọn đúng mã máy do chủ kho cấp trong 24 giờ qua."
-            : "Chưa có bản khóa khôi phục. Trên PC đang mở kho chính, vào Tài khoản và thành viên → Khôi phục kho chính → Bật khôi phục. Sau đó kiểm tra lại VPS.";
-        if (!state.pending.length && !state.recovery)
-          scope.add(new Option("Chọn cách tiếp tục", ""));
+            ? "Chọn đúng mã máy bạn vừa tạo trên PC trong 24 giờ qua."
+            : "Muốn dùng chung dữ liệu với PC: trên PC, mở Cài đặt → Tài khoản và thành viên → Khôi phục qua VPS, bật lên rồi kiểm tra lại ở đây.";
+        el("scope").querySelectorAll("label").forEach((x) => x.remove());
+        const shared = [
+          state.recovery && option("recover", "Khôi phục dữ liệu chung", "Cần mật khẩu khôi phục đã đặt trên PC"),
+          ...state.pending.map((id) => option(id, "Dùng chung dữ liệu với PC", "Mã máy " + id.slice(0, 12))),
+        ].filter(Boolean);
+        if (shared.length) shared[0].checked = true;
         if (!state.primaryOnly)
-          scope.add(new Option("Tạo kho riêng cho laptop", "separate"));
-        scope.selectedIndex = 0;
-        out.textContent = "";
+          option("separate", "Tạo dữ liệu riêng cho máy này", "Không tự gộp với dữ liệu chung");
+        el("scope").hidden = !shared.length && state.primaryOnly;
+        el("scope").onchange();
+        el("inspect").classList.remove("primary");
         direct.hidden = false;
-        scope.onchange();
-      } catch (e) {
-        out.textContent =
-          e instanceof TypeError ? "Phiên đã đóng. Mở lại Hub." : e.message;
-      } finally {
-        busy(false);
-      }
-      if (state) scope.focus();
+        say("");
+      });
     };
-    scope.onchange = () => {
-      const separate = scope.value === "separate",
+    el("scope").onchange = () => {
+      const value = chosen(),
+        separate = value === "separate",
+        restore = value === "recover",
         reg = state.registered;
-      const restore = scope.value === "recover";
-      el("recoverVault").hidden = !restore;
-      el("recoveryPassword").required = restore;
-      el("privateVault").hidden = !separate;
-      el("newLink").hidden = !scope.value;
-      for (const i of direct.querySelectorAll("input")) {
+      for (const i of direct.querySelectorAll("input:not([type=radio])")) {
         i.value = "";
         i.checked = false;
       }
-      for (const id of ["owner", "adminPassword", "consent"])
-        el(id).required = separate;
+      el("recoverVault").hidden = !restore;
+      el("recoveryPassword").required = restore;
+      el("privateVault").hidden = !separate;
+      el("newLink").hidden = !value;
+      for (const id of ["owner", "adminPassword", "consent"]) el(id).required = separate;
       el("adminCheck").hidden = reg;
       el("adminRepeat").required = separate && !reg;
       el("ownerNotice").textContent = reg
-        ? "Đăng nhập quản trị để cấp kho riêng."
-        : "VPS chưa đăng ký quản trị viên. Tài khoản này cũng dùng để mở Hub trên PC chính. Hãy lưu mật khẩu ở nơi an toàn vì chưa hỗ trợ đặt lại.";
-      el("adminLabel").textContent = reg
-        ? "Mật khẩu quản trị"
-        : "Tạo mật khẩu quản trị · từ 10 ký tự";
+        ? "Đăng nhập tài khoản quản trị để tạo dữ liệu riêng."
+        : "VPS chưa có tài khoản quản trị. Tài khoản tạo ở đây cũng dùng để mở Hub trên PC chính. Hub không đặt lại được mật khẩu, hãy lưu ở nơi an toàn.";
+      el("adminLabel").textContent = reg ? "Mật khẩu quản trị" : "Tạo mật khẩu quản trị, từ 10 ký tự";
       el("agree").textContent = reg
-        ? "Tôi muốn tạo kho riêng trên VPS."
-        : "Tôi là chủ VPS và đồng ý đăng ký quản trị viên, tạo kho riêng.";
+        ? "Tôi muốn tạo dữ liệu riêng cho máy này trên VPS."
+        : "Tôi là chủ VPS, đồng ý tạo tài khoản quản trị và dữ liệu riêng cho máy này.";
       el("deviceLabel").textContent = restore
-        ? "Tạo mật khẩu laptop · từ 10 ký tự"
+        ? "Tạo mật khẩu cho máy này, từ 10 ký tự"
         : separate
-          ? "Tạo mật khẩu máy khác mật khẩu quản trị · từ 10 ký tự"
+          ? "Tạo mật khẩu cho máy này, khác mật khẩu quản trị"
           : "Mật khẩu máy đã đặt trên PC";
-      out.textContent = "";
+      say("");
     };
-    direct.onsubmit = async (e) => {
+    direct.onsubmit = (e) => {
       e.preventDefault();
-      if (working || !state || !scope.value) return;
-      const separate = scope.value === "separate";
+      const value = chosen(),
+        separate = value === "separate";
+      if (!state || !value) return;
       const body = {
-        folder: folder(),
-        mode:
-          scope.value === "recover"
-            ? "recover"
-            : separate
-              ? "separate"
-              : "primary",
-        id: scope.value,
+        folder: typed("folder"),
+        mode: value === "recover" || separate ? value : "primary",
+        id: value,
         registered: state.registered,
         password: el("devicePassword").value,
         repeat: el("deviceRepeat").value,
       };
-      if (body.mode === "recover") {
-        body.recoveryPassword = el("recoveryPassword").value;
-        if (body.recoveryPassword === body.password) {
-          out.textContent = "Dùng mật khẩu máy khác mật khẩu khôi phục.";
-          return;
-        }
-      }
+      if (value === "recover") body.recoveryPassword = el("recoveryPassword").value;
       if (separate)
         Object.assign(body, {
           email: el("owner").value.trim(),
@@ -502,172 +571,28 @@
         });
       if (
         body.password !== body.repeat ||
-        (separate &&
-          !state.registered &&
-          body.adminPassword !== body.adminRepeat)
-      ) {
-        out.textContent = "Hai lần nhập mật khẩu chưa khớp.";
-        return;
-      }
-      if (body.password === body.adminPassword) {
-        out.textContent = "Dùng mật khẩu máy khác mật khẩu quản trị.";
-        return;
-      }
-      busy(true);
-      out.textContent = "Đang xác thực và tạo khóa riêng cho máy…";
-      try {
-        const result = await request("direct", body);
-        clearDirect();
-        el("vps").hidden = document.querySelector("nav").hidden = true;
-        out.textContent = result.fromLaptop
-          ? "Đã ghép. Quay lại cửa sổ kho laptop và chọn Mở kho chính."
-          : "Đã ghép " +
-            (separate ? "kho riêng" : "kho chính") +
-            ". Hub đang mở và sẽ tự đồng bộ.";
-      } catch (e) {
-        out.textContent =
-          e instanceof TypeError
-            ? "Mất kết nối. Mở lại Hub để kiểm tra."
-            : e.message;
-        for (const i of direct.querySelectorAll("input[type=password]"))
-          i.value = "";
-      } finally {
-        busy(false);
-      }
-    };
-    function update() {
-      const reg = op === "register";
-      el("mode").hidden = !op;
-      el("swap").textContent = reg
-        ? "Đã đăng ký? Đăng nhập"
-        : "Chưa có tài khoản? Đăng ký";
-      el("passLabel").textContent = reg
-        ? "Tạo mật khẩu từ 10 ký tự"
-        : op
-          ? "Mật khẩu tài khoản"
-          : "Mật khẩu gói ghép máy";
-      el("pass").autocomplete = reg ? "new-password" : "current-password";
-      el("keyLabel").hidden = !!op;
-      el("path").required = !op;
-      el("againLabel").hidden = !reg;
-      el("again").required = reg;
-      submit.textContent = reg
-        ? "Đăng ký và mở Hub"
-        : op
-          ? "Đăng nhập"
-          : "Ghép và mở Hub";
-      out.textContent = "";
-    }
-    el("swap").onclick = () => {
-      op = op === "login" ? "register" : "login";
-      update();
-    };
-    const file = document.querySelector("#file"),
-      remove = document.querySelector("#unpick");
-    el("chooseKey").onclick = async () => {
-      const selected = file.files[0];
-      el("chooseKey").disabled = true;
-      try {
-        const r = await fetch("/choose-key", {
-          method: "POST",
-          headers: { "X-Hub-Pair": token },
-        });
-        const value = await r.text();
-        if (selected !== file.files[0]) return;
-        if (!r.ok) out.textContent = value;
-        else if (value) {
-          el("path").value = value;
-          out.textContent = "";
-        }
-      } catch {
-        out.textContent = "Không thể chọn tệp. Hãy mở lại ứng dụng.";
-      } finally {
-        el("chooseKey").disabled = false;
-      }
-    };
-    file.onchange = async () => {
-      const f = file.files[0];
-      el("details").hidden = el("mode").hidden = true;
-      el("pass").value = el("again").value = el("path").value = "";
-      el("address").textContent = out.textContent = "";
-      el("filename").textContent = f?.name || "Chọn tệp mời hoặc gói ghép máy";
-      el("filesize").textContent = f
-        ? (f.size / 1024).toFixed(1) + " KB · Bấm để đổi"
-        : "Tệp .aimember hoặc .aimh";
-      remove.hidden = !f;
-      if (!f) return;
-      if (!/\.(aimh|aimember)$/i.test(f.name) || f.size > 16384) {
-        out.textContent = "Chọn tệp .aimember hoặc .aimh tối đa 16 KB.";
-        return;
-      }
-      op = f?.name.toLowerCase().endsWith(".aimember") ? "register" : undefined;
-      if (op) {
+        (separate && !state.registered && body.adminPassword !== body.adminRepeat)
+      )
+        return say("Hai lần nhập mật khẩu chưa khớp.", "bad");
+      if (body.password === body.recoveryPassword)
+        return say("Dùng mật khẩu máy khác mật khẩu khôi phục.", "bad");
+      if (body.password === body.adminPassword)
+        return say("Dùng mật khẩu máy khác mật khẩu quản trị.", "bad");
+      act("Đang ghép máy này…", async () => {
         try {
-          const meta = JSON.parse(await f.text());
-          if (file.files[0] !== f) return;
-          if (meta.kind !== "company-v1" || !meta.email) throw Error();
-          if (meta.companion) {
-            op = "login";
-          }
-          el("swap").hidden = !!meta.companion;
-          el("address").textContent = meta.companion
-            ? "Máy cá nhân · nhập mật khẩu đã đặt khi kết nối"
-            : "Tài khoản · " + meta.email;
-        } catch {
-          if (file.files[0] === f) out.textContent = "Kiểm tra tệp mời.";
-          return;
+          const { fromLaptop } = JSON.parse(await send("direct", body));
+          done(
+            fromLaptop
+              ? "Đã ghép. Quay lại Hub trên laptop và bấm Mở dữ liệu chung."
+              : separate
+                ? "Đã tạo dữ liệu riêng cho máy này. Hub đang mở."
+                : "Đã ghép với dữ liệu chung. Hub đang mở.",
+          );
+        } finally {
+          for (const i of direct.querySelectorAll("[type=password]")) i.value = "";
         }
-      }
-      update();
-      el("details").hidden = false;
+      });
     };
-    remove.onclick = () => {
-      file.value = "";
-      file.onchange();
-    };
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      if (submit.disabled || el("details").hidden) return;
-      file.disabled =
-        remove.disabled =
-        el("swap").disabled =
-        submit.disabled =
-          true;
-      try {
-        const f = document.getElementById("file").files[0];
-        if (f.size > 16384) throw Error();
-        if (op === "register" && el("pass").value !== el("again").value) {
-          out.textContent = "Mật khẩu chưa khớp.";
-          return;
-        }
-        const r = await fetch("/pair", {
-          method: "POST",
-          headers: { "X-Hub-Pair": token },
-          body: JSON.stringify({
-            op,
-            data: await f.text(),
-            pass: document.getElementById("pass").value,
-            path: document
-              .getElementById("path")
-              .value.trim()
-              .replaceAll('"', ""),
-          }),
-        });
-        out.textContent = await r.text();
-        if (r.ok) {
-          form.reset();
-          form.hidden = true;
-          document.querySelector("nav").hidden = true;
-        }
-      } catch {
-        out.textContent = "Kiểm tra gói ghép máy hoặc mở lại ứng dụng.";
-      } finally {
-        file.disabled =
-          remove.disabled =
-          el("swap").disabled =
-          submit.disabled =
-            false;
-      }
-    };
+    unpick();
   </script>
 </html>

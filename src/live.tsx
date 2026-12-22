@@ -1,0 +1,271 @@
+// What the AIs are doing right now, and what they need from the owner.
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  CircleCheck,
+  CircleX,
+  Clock3,
+  CornerDownRight,
+  FilePlus2,
+  FileText,
+  ShieldCheck,
+} from "lucide-react";
+import { AgentName } from "./agent-tags";
+import { Prose } from "./feed";
+import { lasted, type Account, type Approval, type Running } from "./hub";
+import { Mark, title } from "./marks";
+import { describe, type Tuning } from "./models";
+import { Badge, Button, Notice, Spinner, cx } from "./ui";
+
+export type Member = {
+  tag: string;
+  name: string;
+  agent: string;
+  account?: string;
+  role: string;
+  parent?: string;
+  state: string;
+  step: string;
+  partial: string;
+  tuning?: Tuning;
+  waitingFor?: string[];
+  task?: string;
+  since?: number;
+};
+export type CrewView = { used: number; limit: number; members: Member[] };
+
+export function Elapsed({ since }: { since?: number }) {
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return since && now - since > 2000 ? <span className="elapsed">{lasted(now - since)}</span> : null;
+}
+
+const roles: Record<string, string> = { lead: "Phụ trách", writer: "Viết", reviewer: "Phản biện" };
+function Mate({ m, pick }: { m: Member; pick?: (tag: string) => void }) {
+  const doing =
+    m.state === "waiting" && m.waitingFor?.length
+      ? "Chờ " + m.waitingFor.map((t) => "@" + t).join(", ")
+      : m.state === "queued"
+        ? "Chờ tới lượt"
+        : m.state === "failed"
+          ? "Chưa xong"
+          : m.state === "done"
+            ? "Đã trả lời"
+            : m.step || "Đang làm";
+  const body = (
+    <>
+      {m.role === "helper" && <CornerDownRight className="under" aria-hidden="true" />}
+      <Mark id={m.agent} />
+      <span className="mateText">
+        <span>
+          <b>
+            <AgentName name={m.name} />
+          </b>
+          {roles[m.role] && <small>{roles[m.role]}</small>}
+          {m.tuning?.model && <small className="model">{describe("", m.tuning)}</small>}
+        </span>
+        <span className="doing">{doing}</span>
+      </span>
+      {m.state === "working" ? (
+        <>
+          <Elapsed since={m.since} />
+          <Spinner />
+        </>
+      ) : m.state === "done" ? (
+        <CircleCheck className="done" aria-hidden="true" />
+      ) : m.state === "failed" ? (
+        <CircleX className="failed" aria-hidden="true" />
+      ) : (
+        <Clock3 aria-hidden="true" />
+      )}
+    </>
+  );
+  return (
+    <li className={cx("mate", m.role === "helper" && "helper")}>
+      {pick ? (
+        <button type="button" onClick={() => pick(m.tag)} data-tip="Bấm để nhắn riêng">
+          <span className="sr">Nhắn</span>
+          {body}
+        </button>
+      ) : (
+        <div>{body}</div>
+      )}
+    </li>
+  );
+}
+
+export function Live({
+  running,
+  accounts,
+  pick,
+}: {
+  running: Running;
+  accounts: Account[];
+  pick?: (tag: string) => void;
+}) {
+  const crew = running.crew,
+    team = !!crew && crew.members.length > 1;
+  const text = running.live?.text ?? running.partial;
+  const who = running.live || {
+    name: running.speaker || title[running.source] || running.source,
+    agent: running.source,
+  };
+  return (
+    <div className="live">
+      <p className="stage" role="status">
+        <Spinner />
+        <b>{running.stage || (running.step ? running.step + "…" : "Đang làm…")}</b>
+        <Elapsed since={running.since} />
+        {team && (
+          <span className="turns">
+            Lượt {crew.used}/{crew.limit}
+          </span>
+        )}
+      </p>
+      {team && (
+        <ul className="mates" aria-label="Các AI đang làm việc">
+          {crew.members.map((m) => (
+            <Mate key={m.tag} m={m} pick={running.canSay ? pick : undefined} />
+          ))}
+        </ul>
+      )}
+      {text && (
+        <article className="answer writing">
+          <Mark id={who.agent} />
+          <div>
+            <div className="by">
+              <b>
+                <AgentName name={who.name} />
+              </b>
+              <span>đang viết</span>
+            </div>
+            <div className="prose">
+              <Prose text={text} labels={accounts} />
+            </div>
+          </div>
+        </article>
+      )}
+    </div>
+  );
+}
+
+function Paths({ paths, added }: { paths: string[]; added?: string[] }) {
+  return (
+    <ul className="paths">
+      {paths.map((p) => {
+        const fresh = added?.includes(p);
+        return (
+          <li key={p}>
+            {fresh ? <FilePlus2 aria-hidden="true" /> : <FileText aria-hidden="true" />}
+            <code dir="ltr">{p}</code>
+            {fresh && <Badge>Tạo mới</Badge>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+// One card for every question that needs a yes before files change.
+export function Approve({
+  approval: a,
+  busy,
+  grant,
+  decline,
+  replan,
+}: {
+  approval: Approval;
+  busy: boolean;
+  grant: () => void;
+  decline: () => void;
+  replan: () => void;
+}) {
+  const files = a.parts?.flatMap((p) => p.paths) || a.paths || [];
+  const notes: ReactNode[] = [
+    a.untested,
+    a.same && "Chỉ có một tài khoản, nên phiên khác của chính tài khoản này sẽ phản biện.",
+    !!a.unlocked?.length && "Có sửa cấu hình hoặc bài kiểm thử sẵn có: " + a.unlocked.join(", ") + ".",
+    !!a.paid?.length && "Có dùng tài khoản tính phí theo lượt: " + a.paid.join(", ") + ".",
+  ].filter(Boolean);
+  const checkers = a.reviewers?.map((r) => (typeof r === "string" ? r : r.name)).join(", ");
+  return (
+    <section className="approve" aria-label="Cần bạn duyệt">
+      <header>
+        <ShieldCheck aria-hidden="true" />
+        <div>
+          <h2>{files.length ? "Cho phép sửa " + files.length + " tệp?" : "Cần bạn duyệt"}</h2>
+          {a.summary && <p>{a.summary}</p>}
+        </div>
+      </header>
+      <div className="approveBody" tabIndex={0}>
+        {a.parts?.map((p) => (
+          <div className="part" key={p.name + p.paths.join()}>
+            <p>
+              {p.agent && <Mark id={p.agent} />}
+              <b>
+                <AgentName name={p.name} />
+              </b>
+              {p.task && <span>{p.task}</span>}
+            </p>
+            <Paths paths={p.paths} added={a.added} />
+          </div>
+        ))}
+        {!a.parts && !!a.paths?.length && <Paths paths={a.paths} added={a.added} />}
+        {!a.parts && !a.paths?.length && (
+          <p>
+            {[
+              a.write && "Codex được sửa tệp trong thư mục này.",
+              a.test && "Hub chạy kiểm thử bằng mã của dự án.",
+              a.limit && "Các AI trao đổi tối đa " + a.limit + " lượt.",
+            ]
+              .filter(Boolean)
+              .join(" ")}{" "}
+            {a.folder && (
+              <>
+                Thư mục: <b>{a.folder}</b>
+              </>
+            )}
+          </p>
+        )}
+        {!!files.length && (
+          <p className="faint">
+            {[
+              a.untested
+                ? checkers && checkers + " phản biện trước khi lưu."
+                : "Chỉ lưu khi kiểm thử đạt" + (checkers ? " và " + checkers + " đồng ý." : "."),
+              a.turns && "Tối đa " + a.turns + " lượt AI.",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+        )}
+        {notes.map((n, i) => (
+          <Notice key={i} tone="warn" quiet>
+            {n}
+          </Notice>
+        ))}
+        {a.stale && (
+          <Notice tone="warn" quiet>
+            Các tệp này đã đổi sau khi lập kế hoạch. Hãy lập lại kế hoạch trên bản mới.
+          </Notice>
+        )}
+      </div>
+      <footer>
+        <span className="faint">Muốn khác đi thì nhắn ở ô bên dưới.</span>
+        <Button disabled={busy} onClick={decline}>
+          Không làm
+        </Button>
+        {a.stale ? (
+          <Button kind="primary" busy={busy} onClick={replan}>
+            Lập lại kế hoạch
+          </Button>
+        ) : (
+          <Button kind="primary" busy={busy} onClick={grant}>
+            Duyệt và làm
+          </Button>
+        )}
+      </footer>
+    </section>
+  );
+}

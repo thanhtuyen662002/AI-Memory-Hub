@@ -17,7 +17,7 @@ try {
     }
     foreach ($folder in 'agent','extension','dist','node_modules/ssh2/lib','node_modules/asn1/lib') {
         $files += @(Get-ChildItem -LiteralPath $folder -Recurse -File | Where-Object {
-            $_.Extension -in '.js','.mjs','.html','.svg','.woff2','.css' -or $_.Name -eq 'manifest.json'
+            $_.Extension -in '.js','.mjs','.html','.svg','.png','.woff2','.css' -or $_.Name -eq 'manifest.json'
         } | ForEach-Object { (Resolve-Path -Relative $_.FullName).Substring(2).Replace('\','/') })
     }
     if ($files -notcontains 'agent/direct.mjs' -or $files -notcontains 'dist/index.html') { throw 'Missing build' }

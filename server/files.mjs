@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { join, dirname, basename, resolve, relative, sep } from "node:path";
+import { join, dirname, resolve, relative, sep } from "node:path";
 import {
   readFileSync,
   lstatSync,
@@ -11,71 +11,107 @@ import {
   existsSync,
   unlinkSync,
 } from "node:fs";
+import { secretsIn } from "../agent/log.mjs";
 export const digest = (x) => createHash("sha256").update(x).digest("hex");
 export const guard = (ok, msg = "Yêu cầu không hợp lệ.") => {
   if (!ok) throw Error(msg);
 };
 export const cap = 3000000;
-const skip =
-  /^(?:\.|node_modules$|dist$|build$|target$|out$|coverage$|vendor$|__pycache__$|secrets?$|credentials?$|aux(?:\.|$)|prn(?:\.|$)|con(?:\.|$)|nul(?:\.|$)|(?:lpt|com)[0-9](?:\.|$))/i;
-const blocked =
-  /^(?:id_rsa|id_ed25519|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$)/i;
-export function validPath(path) {
-  if (
-    typeof path !== "string" ||
-    !path ||
-    path.length > 240 ||
-    path.includes("//")
-  )
-    return false;
+const most = 600, large = 400000, listed = 200;
+const tooLarge = "Lớn hơn 400 KB";
+const made = /^(?:node_modules|dist|build|target|out|coverage|vendor|__pycache__)$/i;
+const device = /^(?:aux|prn|con|nul|(?:lpt|com)[0-9])(?:\.|$)/i;
+// Data files with such a name usually hold keys. In program code the name says
+// nothing, there only the content counts.
+const vault =
+  /^\.?(?:id_(?:rsa|dsa|ecdsa|ed25519)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$)/i;
+const code =
+  /\.(?:[cm]?[jt]sx?|css|scss|sass|less|html?|vue|svelte|astro|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|rb|swift|lua|r)$/i;
+const readable =
+  /(\.(tsx?|jsx?|mjs|cjs|css|scss|sass|less|html?|mdx?|txt|json|vue|svelte|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|sql|graphql|rb|sh|ps1|toml|ya?ml|xml|swift|lua|r|gradle|ino|prisma|astro|lock|svg)|^Dockerfile|^Makefile)$/i;
+
+const store = /^(?:secret|credential)s?$/i;
+// A config file such as .eslintrc.json belongs to the project, .env and .mcp.json do not.
+const hidden = (name, file) =>
+  name.startsWith(".") && !(file && readable.test(name) && !/^\.(?:env|mcp)(?:[-_.]|$)/i.test(name));
+// Left out everywhere without counting as a problem.
+const quiet = (name, file) => hidden(name, file) || made.test(name) || store.test(name) || device.test(name);
+
+function nameIssue(name, file) {
+  if (!name || name.length > 150 || device.test(name) || /[ .]$|^\s|[<>:"\\|?*\x00-\x1f~]/.test(name))
+    return "Tên không dùng được trên Windows";
+  if (hidden(name, file)) return "Tệp hoặc thư mục ẩn";
+  if (made.test(name)) return "Thư mục tạo tự động";
+  if (store.test(name) || (file && vault.test(name) && !code.test(name)))
+    return "Tên thường dùng cho nơi cất khóa";
+  return "";
+}
+// Why a path or a text stays out of a project, in the owner's words. Empty: it may go in.
+export function pathIssue(path) {
+  if (typeof path !== "string" || !path) return "Thiếu tên tệp";
   const parts = path.split("/");
-  return (
-    parts.length <= 16 &&
-    parts.every(
-      (s) =>
-        s.length &&
-        s.length < 151 &&
-        !skip.test(s) &&
-        !/[ .]$|^\s|[<>:"\\|?*\x00-\x1f~]/.test(s),
-    ) &&
-    !blocked.test(parts.at(-1)) &&
-    /(\.(tsx?|jsx?|mjs|cjs|css|scss|sass|less|html?|mdx?|txt|json|vue|svelte|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|sql|graphql|rb|sh|ps1|toml|ya?ml|xml|swift|lua|r|gradle|ino|prisma|astro|lock|svg)|^Dockerfile|^Makefile)$/i.test(
-      path,
-    )
-  );
-}
-export function checkText(s) {
-  return (
-    typeof s === "string" &&
-    !s.includes("\u0000") &&
-    !s.includes("\uFFFD") &&
-    Buffer.byteLength(s) <= 400000 &&
-    !/\bat-[A-Za-z0-9_.~+\/=-]{16,}|\beyJ[\w-]+\.[\w-]+\.[\w-]+/.test(s) &&
-    !/-----BEGIN [^-\n]*PRIVATE KEY-----|\b(?:sk-[a-z0-9_-]{14,}|gh[pousr]_[\w-]{20,}|github_pat_[\w-]{20,}|AIza[\w-]{30,})\b|(?:password|secret|api[_-]?key|access[_-]?token)["']?\s*[:=]\s*['"][^'"\n]{8,}['"]/i.test(
-      s,
-    )
-  );
-}
-export function checkFiles(files) {
-  guard(Array.isArray(files) && files.length <= 600, "Tối đa 600 tệp.");
-  const seen = new Set();
-  let n = 0;
-  for (const f of files) {
-    guard(
-      validPath(f?.path) &&
-        checkText(f.text) &&
-        !seen.has(f.path.toLowerCase()),
-      "Tệp không hợp lệ, trùng tên, chứa khóa hoặc quá 400 KB.",
-    );
-    seen.add(f.path.toLowerCase());
-    n += Buffer.byteLength(f.text);
+  if (path.length > 240 || parts.length > 16) return "Đường dẫn quá dài";
+  for (const [i, name] of parts.entries()) {
+    const why = nameIssue(name, i === parts.length - 1);
+    if (why) return why;
   }
+  return readable.test(path) ? "" : "Không phải tệp mã hoặc văn bản";
+}
+export const validPath = (path) => !pathIssue(path);
+
+// Stricter than a chat: words after "password:" and a long token without digits
+// may be real ones here, unless a condition chooses between two labels.
+const phrase = /(?:passw(?:or)?d|secret|api[_-]?key|access[_-]?token)["']?\s*[:=]\s*(["'])(?:(?=[^"'\n]* )[\x20-\x7e]{8,}?|[A-Za-z\d+/=-]{16,})\1/gi;
+const choice = /\?\s*["'`][^"'`\n]{0,80}$/;
+export function textIssue(text) {
+  if (typeof text !== "string" || text.includes("\u0000") || text.includes("\uFFFD"))
+    return "Không phải văn bản UTF-8";
+  if (Buffer.byteLength(text) > large) return tooLarge;
+  const at = secretsIn(text)[0]?.[0] ??
+    [...text.matchAll(phrase)].find((m) => !choice.test(text.slice(Math.max(0, m.index - 100), m.index)))?.index;
+  return at === undefined ? "" : "Có khóa hoặc mật khẩu ở dòng " + text.slice(0, at).split("\n").length;
+}
+export const checkText = (text) => !textIssue(text);
+// The size of a whole project. Its files were checked when they came in.
+export function checkSize(files) {
+  guard(files.length <= most, "Tối đa 600 tệp.");
   guard(
-    n <= cap && Buffer.byteLength(JSON.stringify(files)) < 5000000,
+    files.reduce((n, f) => n + Buffer.byteLength(f.text), 0) <= cap &&
+      Buffer.byteLength(JSON.stringify(files)) < 5000000,
     "Vượt 3 MB. Hãy chọn ít tệp hơn.",
   );
   return files;
 }
+const issue = (f) => pathIssue(f?.path) || textIssue(f.text);
+export function checkFiles(files) {
+  guard(Array.isArray(files) && files.length <= most, "Tối đa 600 tệp.");
+  const seen = new Set();
+  for (const f of files) {
+    const why = issue(f);
+    guard(!why, "Không nhận tệp " + String(f?.path ?? "").slice(0, 240) + ". " + why + ".");
+    guard(!seen.has(f.path.toLowerCase()), "Có hai tệp cùng tên " + f.path + ". Tên chỉ khác chữ hoa cũng là trùng.");
+    seen.add(f.path.toLowerCase());
+  }
+  return checkSize(files);
+}
+// What the AIs may see of a stored project. The check can be stricter than on
+// the day a file came in, and one such file must not stop every run.
+export function visible(files) {
+  const withheld = [];
+  const seen = files.filter((f) => {
+    const key = digest(f.path + "\n" + f.text);
+    if (!looked.has(key)) {
+      if (looked.size > 6000) looked.clear();
+      looked.set(key, issue(f));
+    }
+    const why = looked.get(key);
+    if (why) withheld.push({ path: f.path, why });
+    return !why;
+  });
+  return { files: seen, withheld };
+}
+// A project is asked about every few seconds, so each text is read only once.
+const looked = new Map();
 export function location(root, path, create = false) {
   guard(validPath(path), "Đường dẫn không được cấp quyền.");
   guard(
@@ -106,48 +142,65 @@ export function location(root, path, create = false) {
   }
   return here;
 }
+// Reads a folder. `withheld` names what stays out and why, problems first.
+// `skipped` counts only files that someone would expect to be included.
 export function scan(root) {
-  const files = [];
+  const files = [],
+    withheld = [],
+    usual = [];
   let skipped = 0,
     bytes = 0,
     walked = 0,
     clipped = false;
+  const leave = (list, path, why) => {
+    if (list.length < listed) list.push({ path, why });
+  };
   guard(
     realpathSync(root) === resolve(root) && lstatSync(root).isDirectory(),
     "Cần cấp lại thư mục.",
   );
   function visit(dir, depth) {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (++walked > 12000 || files.length >= 600 || bytes >= 8000000) {
+      if (++walked > 12000 || (clipped && withheld.length >= listed)) {
         clipped = true;
         return;
       }
-      if (skip.test(e.name) || e.isSymbolicLink()) continue;
       const p = join(dir, e.name);
       const path = relative(root, p).split(sep).join("/");
+      if (e.isSymbolicLink() || quiet(e.name, e.isFile())) {
+        if (e.name !== ".git")
+          leave(usual, path + (e.isDirectory() ? "/" : ""), e.isSymbolicLink() ? "Liên kết tới nơi khác" : nameIssue(e.name, e.isFile()));
+        continue;
+      }
       try {
         if (e.isDirectory() && depth < 15 && realpathSync(p) === p) {
           visit(p, depth + 1);
           continue;
         }
-        if (!e.isFile() || !validPath(path) || lstatSync(p).size > 400000) {
-          skipped++;
+        const size = lstatSync(p).size;
+        let why = pathIssue(path) || (e.isFile() ? size > large && tooLarge : "Không đọc được");
+        if (!why && (files.length >= most || bytes + size > cap)) {
+          clipped = true;
+          leave(withheld, path, files.length >= most ? "Dự án đã đủ 600 tệp" : "Dự án đã đủ 3 MB");
           continue;
         }
-        const text = readFileSync(location(root, path), "utf8");
-        if (!checkText(text)) {
+        const text = why ? "" : readFileSync(location(root, path), "utf8");
+        why ||= textIssue(text);
+        if (why) {
           skipped++;
+          leave(withheld, path, why);
           continue;
         }
         bytes += Buffer.byteLength(text);
         files.push({ path, text });
       } catch {
         skipped++;
+        leave(withheld, path, "Không đọc được");
       }
     }
   }
   visit(root, 0);
-  return { files, skipped, clipped };
+  return { files, skipped, clipped, withheld: [...withheld, ...usual].slice(0, listed) };
 }
 export const summary = (files) =>
   files.map((f) => ({
@@ -163,12 +216,20 @@ export const revision = (files) =>
       ),
     ),
   );
+// Fills a new folder that nobody else writes to, so one look at each directory
+// is enough. Returns what stays out.
 export function materialize(root, files) {
-  for (const f of checkFiles(files))
-    writeFileSync(location(root, f.path, true), f.text, {
+  const { files: seen, withheld } = visible(files),
+    checked = new Set();
+  for (const f of seen) {
+    const dir = dirname(f.path);
+    writeFileSync(checked.has(dir) ? join(root, f.path) : location(root, f.path, true), f.text, {
       flag: "wx",
       mode: 0o600,
     });
+    checked.add(dir);
+  }
+  return withheld;
 }
 export function applyFiles(root, files, expected, backup) {
   checkFiles(files);

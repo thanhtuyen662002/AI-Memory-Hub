@@ -53,6 +53,8 @@ process.once("SIGTERM", async () => {
   try {
     await workspace.drain();
     server.close(() => process.exit(0));
+    // An open page asks again and again, which would keep its connection for good.
+    setInterval(() => server.closeIdleConnections(), 200);
   } catch {
     console.error("Room sync during shutdown failed");
     process.exit(1);

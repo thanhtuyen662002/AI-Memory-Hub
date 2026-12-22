@@ -25,7 +25,7 @@ async function up() {
   portal = createPortal(dir, key, (d, k, db) =>
     rooms(d, k, db, async (actor, a) => Response.json(await engine.handle(actor, a))),
   );
-  srv = web(portal, ".local/enterprise/public", origin);
+  srv = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
   srv.prependListener("request", (req) => {
     if (req.headers.host === "127.0.0.1:" + port) req.headers.host = "127.0.0.1";
     if (req.headers.origin === origin + ":" + port) req.headers.origin = origin;
@@ -74,7 +74,7 @@ try {
   const a = await open(desk, "/#invite=" + ticket);
   await label(a, "Mật khẩu").fill(pass);
   await label(a, "Nhập lại mật khẩu").fill(pass);
-  await click(a, "Kích hoạt và mở kho");
+  await click(a, "Kích hoạt và đăng nhập");
   await ready(a);
   assert.equal(await saved(a), null);
   await a.reload();

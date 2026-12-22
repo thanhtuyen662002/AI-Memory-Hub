@@ -1,57 +1,215 @@
-import { guard } from "../server/files.mjs";
-import { suggest } from "./memory.mjs";
+// A message for the AIs on the VPS. One person leads, others join when the
+// owner named them or the work needs them, and what each one says goes into the
+// conversation as it happens. Nobody changes a file here. An answer may come
+// with a plan for that, which then waits for the owner.
+import { clean, stable } from "./log.mjs";
+import { notesOf, roomContext, suggest } from "./memory.mjs";
+import { decision, inWords, pending, planRow } from "./approval.mjs";
+import { Run, check, paid, place, ready, settled, trouble } from "./vps-run.mjs";
 
-// Runs one shared room on the VPS and writes what each person says into the
-// conversation as it happens. Read-only: file changes go through approval.
-export async function crewWork({
-  hub, r, project, task, ticket, invoke, add, text, packet, ctx, members, limit, auto, plans, labels,
-}) {
-  const ping = () => hub.ping();
-  return invoke({
-    id: members[0].source,
-    profileId: members[0].profileId,
-    prompt: text,
-    write: false,
-    crew: {
-      members: members.map((m) => m.profileId),
-      limit, auto, plans,
-      context: JSON.stringify({ memory: ctx, file: packet }),
-    },
-    signal: r.controller.signal,
-    onStep: (s) => {
-      r.step = s;
-      ping();
-    },
-    onDelta: () => {},
-    onOutput: () => {},
-    onState: (state) => {
-      guard(!hub.log.deleted.has(task), "Đã dừng.");
-      r.crew = state.crew;
-      const busy = state.crew?.members.filter((m) => m.state === "working") || [];
-      if (busy[0]) {
-        r.source = busy[0].agent;
-        r.speaker = busy.map((m) => m.name).join(", ");
-      }
-      ping();
-    },
-    onEvent: (e) => {
-      const from = e.from;
-      if (e.kind !== "say") {
-        add({ type: "step", source: from.agent, text: from.name + " · " + e.text, run: ticket });
-        if (e.kind === "error") add({ type: "answer", source: from.agent, alias: from.account, helper: helperOf(from), text: e.text, failed: true, run: ticket });
-        return ping();
-      }
-      const data = {
-        type: "answer", source: from.agent, alias: from.account, helper: helperOf(from),
-        to: e.to, asks: e.asks, mentionLabels: labels, text: e.text, tuning: e.tuning,
-        reported: e.reported, usage: e.usage, teamTurn: e.turn, run: ticket,
-      };
-      const id = add(data);
-      if (from.role !== "helper" && !e.to?.length) suggest(hub.log, project, task, { ...data, id });
-      hub.meter = null;
-      ping();
-    },
+// The file that came with a message, as a row of its own.
+export const fileRow = (project, task, id, file) => [task, {
+  project, type: "artifact", ref: id, name: file.name, text: "Tệp đầu vào · " + file.name,
+  data: Buffer.from(file.text).toString("base64"),
+}, { id: stable(id + ":file") }];
+
+const accounts = "Cài đặt → Tài khoản AI";
+const gone = "Tài khoản đã chọn không còn. Hãy chọn lại người trả lời.";
+
+// The accounts the owner named. Checked before the message is stored.
+function named({ profiles = [] }, ids, agreed) {
+  return ids.map((id) => {
+    const p = profiles.find((x) => x.id === id);
+    check(p, gone);
+    check(p.enabled !== false, p.name + " đang tắt trong dự án này. Bật lại trong " + accounts + ".");
+    check(ready(p), p.name + " chưa đăng nhập xong. Mở " + accounts + ".");
+    check(!paid(p) || agreed, p.name + " tính phí theo lượt. Hãy xác nhận trước khi gửi.");
+    return p;
   });
 }
-const helperOf = (from) =>
-  from.role === "helper" ? { tag: from.tag, name: from.name, parent: from.parent } : undefined;
+// Nobody was named. The one who led here last goes on, then the project's own
+// choice. A backup account may be a paid one: choosing it was the owner's yes.
+function chosen(rows, { profiles = [], routes = {} }) {
+  const able = profiles.filter((p) => ready(p) && !((p.blockedUntil || p.blocked) > Date.now())),
+    free = able.filter((p) => !paid(p)),
+    mine = Object.values(routes),
+    last = rows.findLast((e) => e.type === "start" && e.lead)?.lead;
+  const lead =
+    free.find((p) => p.id === last) ||
+    free.find((p) => p.id === routes.codex?.primary) ||
+    free.find((p) => mine.some((r) => r.primary === p.id)) ||
+    free[0] ||
+    able.find((p) => mine.some((r) => r.backup === p.id));
+  if (lead) return lead;
+  const out = profiles.some((p) => ready(p) && !paid(p));
+  throw Object.assign(
+    Error(out
+      ? "Các tài khoản AI đều đã hết hạn mức. Mở " + accounts + " để xem giờ có lại."
+      : "Chưa có tài khoản AI nào dùng được. Mở " + accounts + " để đăng nhập."),
+    { kind: out ? "quota" : "login" },
+  );
+}
+
+// Stores the message at once. Everything slow comes after, and always ends
+// with a finish row.
+export async function message(hub, { project, task, id, text, members, agreed, file, recall, alias }) {
+  const { log } = hub, known = () => log.events.get(id);
+  if (!known()) {
+    const people = members.length ? named(await hub.connector.rpc("info", { project }), members, agreed) : [];
+    await settled(hub, task);
+    if (!known()) {
+      place(hub, task);
+      const labels = people.map(({ tag, name, agent }) => ({ tag, name, agent }));
+      const [stored] = log.addAll([
+        [task, {
+          project, type: "user", source: "Bạn", alias, text, title: text.replace(/\s+/g, " ").slice(0, 90), file: file?.name,
+          ...(people.length > 0 && { people: labels.map((p) => p.tag), mentionLabels: labels }),
+        }, { id }],
+        ...(file ? [fileRow(project, task, id, file)] : []),
+      ]);
+      check(stored, "Cuộc trò chuyện này đã bị xóa.");
+      suggest(log, project, task, known());
+      const room = new Room(hub, known());
+      void room.go(() => room.order(members, file, recall));
+    }
+  }
+  return { task: known().task, id };
+}
+
+export class Room extends Run {
+  kind = "room";
+  constructor(hub, ask) {
+    super(hub, ask.project, ask.task, ask.id);
+    this.ask = ask;
+    this.since = ask.at;
+  }
+  async order(members, file, recall) {
+    const { hub, project, task, ask } = this, { log } = hub;
+    const info = await hub.connector.prepare(project), rows = log.rows(task);
+    check(info.crewVersion, "VPS chưa có bản mới để các AI làm việc chung. Hãy cập nhật VPS.");
+    const now = info.crewVersion > 1, old = pending(rows);
+    const lead = members.length ? info.profiles.find((p) => p.id === members[0]) : chosen(rows, info);
+    check(lead, gone);
+    if (!members.length) this.lead = lead.id;
+    const { used, ...known } = recall
+      ? roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text))
+      : { used: [] };
+    this.used = used;
+    const { models, auto } = this.tuning();
+    return {
+      agent: lead.agent, profileId: lead.id, prompt: ask.text, task, base: info.revision, write: false, models,
+      crew: {
+        members: now || members.length ? members : [lead.id],
+        ...(now && { lead: lead.id }),
+        limit: members.length > 2 ? 16 : members.length > 1 ? 12 : 10,
+        auto,
+        plans: now ? 2 : false,
+        context: JSON.stringify({ ...known, file, ...(old && { draft: inWords(old) }) }),
+      },
+    };
+  }
+  // The VPS has it. From now on this message answers a plan that waited.
+  accepted(state) {
+    const { hub, task, project, run } = this, old = pending(hub.log.rows(task));
+    this.source = state.agent;
+    this.add("start", { type: "start", source: state.agent, ref: run, lead: this.lead, context: this.used, text: "Bắt đầu" });
+    if (old && old.run !== run)
+      hub.log.add(task, { project, run, ...decision(old.id, "superseded", run) }, { id: stable("superseded/" + old.id) });
+  }
+  hear(state) {
+    const crew = state.crew?.members || [], busy = crew.filter((m) => m.state === "working");
+    for (const e of state.events) {
+      const spoken = ["say", "error"].includes(e.kind);
+      if (spoken) this.flush();
+      // The last word of the lead is the result. Only the end shows which one it is.
+      if (e.kind === "say" && e.from.role === "lead" && !e.to?.length && !e.asks?.length) this.held = e;
+      else this.write(e);
+    }
+    const lead = crew.find((m) => m.role === "lead"),
+      // A VPS from before `live` shows the end of what the lead writes.
+      writing = state.live || (!state.version && lead?.partial ? { ...lead, text: lead.partial } : null);
+    if (this.held && writing?.text && !this.held.text.startsWith(writing.text.trim())) this.flush();
+    this.live = seen(writing || (this.held && { ...this.held.from, text: this.held.text }));
+    this.source = busy[0]?.agent || this.source;
+    this.speaker = busy.map((m) => m.name).join(", ") || undefined;
+    this.stage = this.step =
+      state.stage ||
+      (busy.length > 1 ? busy.length + " AI đang làm cùng lúc" : busy[0] ? busy[0].name + " · " + (busy[0].step || "Đang làm") : "Đang chờ tới lượt");
+  }
+  // Writes what the lead said last. The live text goes in the same moment, so
+  // it is never on screen twice.
+  flush(more) {
+    const e = this.held;
+    if (!e) return;
+    this.held = this.live = undefined;
+    this.write(e, more);
+  }
+  write(e, more) {
+    const { from } = e, by = { source: from.agent, alias: from.account || from.name };
+    if (!["say", "error"].includes(e.kind)) return this.add("n" + e.n, { type: "step", ...by, text: from.name + " · " + e.text });
+    this.add("n" + e.n, {
+      type: "answer", ...by, text: e.text, to: e.to, asks: e.asks, tuning: e.tuning, reported: e.reported, usage: e.usage, teamTurn: e.turn,
+      helper: from.role === "helper" ? { tag: from.tag, name: from.name, parent: from.parent } : undefined,
+      mentionLabels: this.ask.mentionLabels,
+      ...(e.conclusion && { conclusion: true }),
+      ...(e.cut && { cut: true }),
+      ...(e.kind === "error" && { failed: true }),
+      ...more,
+    });
+  }
+  async end(state, error) {
+    if (state?.status === "done" && state.summary) return this.conclude(state.summary);
+    // Stopped, or broken on the way. What the lead wrote so far stays.
+    const { live } = this;
+    if (this.held) this.flush();
+    else if (live?.text) {
+      this.live = undefined;
+      this.add("cut", { type: "answer", source: live.agent, alias: live.name, text: live.text, cut: true });
+    }
+    if (this.stopped(state)) return this.finish({ state: "cancelled", text: "Đã dừng." });
+    this.finish(trouble(error || Object.assign(Error(state.error), { kind: state.kind, account: state.account })));
+  }
+  async conclude(result) {
+    const { hub, project, task, run, ask, held } = this, { log } = hub, { text, edit, turns, people } = result;
+    const seat = result.roster?.find((p) => p.profileId === result.lead) || this.crew.members[0],
+      by = { source: seat.agent, alias: seat.account || seat.name };
+    // What the owner asked to keep, and what the lead found worth keeping.
+    for (const note of (result.remember || []).slice(0, 2))
+      hub.remember({ project, task, ref: run, text: note.text, always: note.always === true, shared: false, by: by.alias });
+    const kept = notesOf(log, project).filter((n) => n.origin === run).map(({ id, text }) => ({ id, text }));
+    const last = { conclusion: true, ...(kept.length > 0 && { remembered: kept }) };
+    if (held?.text === text) this.flush(last);
+    else {
+      if (held && !text.includes(held.text)) this.flush();
+      this.held = this.live = undefined;
+      this.add("text", { type: "answer", ...by, text, mentionLabels: ask.mentionLabels, ...last });
+    }
+    const asked = log.rows(task).filter((e) => e.type === "user" && !e.live);
+    if (result.title && asked.length === 1) this.add("title", { type: "rename", auto: true, text: clean(result.title).slice(0, 100) });
+    if (edit) {
+      const { profiles = [] } = await hub.connector.rpc("info", { project, rosterOnly: true }).catch(() => ({}));
+      const names = [...edit.parts, ...edit.reviewers]
+        .filter((s) => profiles.some((p) => p.id === s.profileId && paid(p)))
+        .map((s) => s.alias);
+      this.add("plan", planRow(edit, { ...by, ref: run, paid: [...new Set(names)] }));
+    }
+    this.add("progress", {
+      type: "progress", cloud: true, revision: result.revision,
+      text: "Yêu cầu · " + ask.text.slice(0, 400) + "\nKết quả · " + text.slice(0, 1200),
+    }, { kind: "checkpoint", base: log.rows(task).filter((e) => e.kind === "checkpoint").length });
+    const failed = result.failed || [], missing = [
+      ...failed.map((f) => f.name + " chưa xong: " + f.error),
+      ...(result.missed || []).map((tag) => "Chưa kịp xử lý tin bạn nhắn cho @" + tag + "."),
+    ];
+    this.finish({
+      turns, people,
+      ...(missing.length > 0 && { missing, error: failed[0]?.kind, account: failed[0]?.name }),
+      ...(edit
+        ? { state: "approval", ref: this.row("plan"), text: "Kế hoạch sửa " + edit.paths.length + " tệp đang chờ bạn duyệt." }
+        : result.cut || missing.length
+          ? { state: "partial", text: "Còn phần chưa xong. Nhắn tiếp để làm tiếp." }
+          : { state: "done", text: people > 1 ? people + " AI đã cùng trả lời." : "Đã trả lời." }),
+    });
+  }
+}
+const seen = (x) => (x ? { tag: x.tag, name: x.name, agent: x.agent, text: x.text } : undefined);

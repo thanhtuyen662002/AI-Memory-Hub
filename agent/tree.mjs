@@ -1,4 +1,4 @@
-import { norm, facts, words } from "./memory.mjs";
+import { norm, facts } from "./memory.mjs";
 export const taxonomy = [
   [
     "Kỹ thuật / Kiểm thử",

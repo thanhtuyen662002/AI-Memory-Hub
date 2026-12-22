@@ -76,7 +76,7 @@ test("ARM workspaces and AI profiles scoped by user and project, no keys returne
   await go(a, "route", { agent: "codex", primary: profile.id });
   assert.equal((await go(a, "info")).routes.codex.primary, profile.id);
 });
-test("quota failover is user-selected, excludes pooled subscriptions, does not repeat writes or retry unrelated errors", async () => {
+test("quota failover is user-selected, excludes pooled subscriptions and does not retry unrelated errors", async () => {
   const a = { id: "1", agent: "codex", method: "device", state: "ready" },
     b = { ...a, id: "2" },
     c = { ...b, id: "3", agent: "claudecode", method: "api" };
@@ -89,17 +89,12 @@ test("quota failover is user-selected, excludes pooled subscriptions, does not r
     return { text: "ok" };
   };
   assert.equal(
-    (await withBackup(pick("3"), false, run, () => {})).agent,
+    (await withBackup(pick("3"), run, () => {})).agent,
     "claudecode",
-  );
-  await assert.rejects(
-    withBackup(pick("3"), true, run, () => {}),
-    /hạn mức/,
   );
   await assert.rejects(
     withBackup(
       pick("3"),
-      false,
       () => {
         throw Error("denied");
       },

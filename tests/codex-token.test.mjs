@@ -95,7 +95,7 @@ test("revoked tokens do not trigger paid fallback or overwrite a replacement's s
   assert.ok(!tokenRejected("HTTP 429 usage limit"));
   let attempts=0;
   const fail=async ()=>{attempts++;throw new TokenRejected()};
-  await assert.rejects(withBackup([original,{method:"api"}],false,
+  await assert.rejects(withBackup([original,{method:"api"}],
     p=>engine.withTokenStatus(scope,p,fail),()=>assert.fail()),TokenRejected);
   assert.equal(attempts,1);
   assert.ok(profile().issue);

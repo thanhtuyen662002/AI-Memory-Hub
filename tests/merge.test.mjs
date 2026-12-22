@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { LaptopMerge, commitMerge } from "../agent/merge.mjs";
 import { planMerge } from "../agent/merge-plan.mjs";
+import { facts } from "../agent/memory.mjs";
+import { pending } from "../agent/approval.mjs";
 import { fixture } from "./merge-fixture.mjs";
 const setup = async (t) => {
   const f = await fixture();
@@ -137,6 +139,22 @@ test("merge counts repeated import occurrences and matches only the same thread,
   const plan = planMerge(source, target, randomUUID());
   assert.equal(plan.summary.duplicates, 1);
   assert.equal(plan.additions.length, 2);
+});
+
+test("merge keeps edited memories and decisions, and a plan from there cannot be approved here", () => {
+  const task = randomUUID(),
+    row = (type, more, at = 1) => ({ id: randomUUID(), task, kind: "entry", base: 0, at, project: "A", type, ...more });
+  const plan = row("plan", { text: "Đổi menu", steps: [], approval: { paths: ["menu.js"] } }),
+    note = row("note", { text: "Giá cũ", status: "accepted" }),
+    source = [plan, row("undone", { ref: plan.id }), row("decision", { ref: plan.id, state: "declined" }), note, row("amend", { ref: note.id, text: "Giá mới" })];
+  const into = (all) => planMerge(source, { all, events: new Map(all.map((e) => [e.id, e])), deleted: new Set() }, randomUUID());
+  const { additions } = into([]);
+  assert.equal(additions.length, source.length);
+  assert.equal(pending(additions.filter((e) => e.type !== "decision")), null);
+  assert.equal(facts(additions)[0].text, "Giá mới");
+  // Changed in another way over here: both versions stay.
+  const { summary } = into([note, row("amend", { ref: note.id, text: "Giá khác" })]);
+  assert.equal(summary.conflicts, 1);
 });
 
 test("a concurrent VPS deletion wins over a merge without permanently blocking the queue", async (t) => {

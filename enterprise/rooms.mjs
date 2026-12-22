@@ -1,8 +1,9 @@
-import { mkdirSync, statfsSync, statSync } from "node:fs";
+import { mkdirSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { arch, totalmem, freemem, uptime, availableParallelism } from "node:os";
 import { createHmac, randomUUID } from "node:crypto";
 import { Hub } from "../agent/hub.mjs";
+import { unreachable } from "../agent/network.mjs";
 import { stable, clean, open, seal } from "../agent/log.mjs";
 import { Ledger } from "../server/ledger.mjs";
 import { Bridge } from "../server/bridge.mjs";
@@ -14,31 +15,42 @@ import { Worker } from "node:worker_threads";
 // index and the worker never receives credentials or a database handle.
 function sharedEncoder(folder) {
   let seq = 0,
-    failed = false;
-  const worker = new Worker(new URL("./embedding.mjs", import.meta.url), {
-    workerData: folder,
-    execArgv: [],
-  });
+    again = 0,
+    worker;
   const pending = new Map();
-  const fail = () => {
-    failed = true;
-    for (const p of pending.values()) p.reject(Error("E5"));
-    pending.clear();
-  };
-  worker.on("error", fail);
-  worker.on("exit", fail);
-  worker.on("message", ({ id, error, vectors }) => {
-    const p = pending.get(id);
-    if (!p) return;
-    pending.delete(id);
-    if (error) p.reject(Error("E5"));
-    else p.resolve(vectors);
-  });
+  // A worker that broke is replaced when somebody needs it, once a minute at most.
+  function start() {
+    const w = (worker = new Worker(new URL("./embedding.mjs", import.meta.url), {
+      workerData: folder,
+      execArgv: [],
+    }));
+    again = Date.now() + 60000;
+    const fail = () => {
+      if (worker !== w) return;
+      worker = null;
+      for (const p of pending.values()) p.reject(Error("E5"));
+      pending.clear();
+    };
+    w.on("error", fail);
+    w.on("exit", fail);
+    w.on("message", ({ id, error, vectors }) => {
+      const p = pending.get(id);
+      if (!p) return;
+      pending.delete(id);
+      if (error) p.reject(Error("E5"));
+      else p.resolve(vectors);
+    });
+  }
+  start();
   return {
-    worker,
+    close() {
+      again = Infinity;
+      worker?.terminate();
+    },
     encode(texts) {
       return new Promise((resolve, reject) => {
-        if (failed || pending.size >= 200) return reject(Error("E5"));
+        if (!worker && Date.now() > again) start();
+        if (!worker || pending.size >= 200) return reject(Error("E5"));
         const id = ++seq;
         pending.set(id, { resolve, reject });
         worker.postMessage({ id, texts });
@@ -48,17 +60,17 @@ function sharedEncoder(folder) {
 }
 
 const allowed = new Set(
-  "view models project sync backup semantic tree branch share search context preview discard import note feedback review release grant stop say delete rename checkpoint reject artifact run hybrid".split(
+  "view models project sync backup semantic tree branch share search context preview discard import note feedback review release grant decline changes undo resume dropDraft stop say delete rename checkpoint reject artifact run hybrid".split(
     " ",
   ),
 );
 const hybrid = new Set(
-  "state configure cloudQuotas info account add finishLogin drop limits route versions upgrade stop poll teamSend teamImport teamDelete teamList download upload".split(
+  "state configure cloudQuotas info account add finishLogin retry drop limits route versions upgrade stop poll heads forgetMachine teamSend teamImport teamDelete teamList download upload".split(
     " ",
   ),
 );
 const engineOps = new Set(
-  "info account add finishLogin drop limits route versions upgrade stop poll heads download upload start say".split(
+  "info account add finishLogin retry drop limits route versions upgrade stop poll heads download upload start say checkPlan changes undo dropDraft".split(
     " ",
   ),
 );
@@ -79,7 +91,8 @@ export function engineCall(key) {
     });
 }
 export function rooms(dir, key, db, execute, model, updating = () => false) {
-  let draining = false;
+  let draining = false,
+    closing = false;
   const acceptRun = () => guard(!draining && !updating(),
     "Hub đang cập nhật. Yêu cầu chưa được gửi. Vui lòng thử lại sau ít giây.");
   const shared = model && sharedEncoder(model);
@@ -152,7 +165,16 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
         })),
     };
   }
+  // The file never gets smaller, but what was deleted leaves room in it.
+  function roomLeft({ hub }) {
+    const of = (name) => Object.values(hub.log.db.prepare("PRAGMA " + name).get())[0];
+    guard(
+      (of("page_count") - of("freelist_count")) * of("page_size") < 256 * 1024 * 1024,
+      "Hub đã hết chỗ lưu. Xóa bớt cuộc trò chuyện cũ rồi thử lại.",
+    );
+  }
   function remove(r) {
+    r.hub.dismiss();
     clearInterval(r.hub.poll);
     clearInterval(r.hub.heartbeat);
     clearTimeout(r.hub.timer);
@@ -163,17 +185,15 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
     r.hub.log.key.fill(0);
     users.delete(r.email);
   }
+  // Loading takes a while and the search by meaning comes back even later, so
+  // what was loaded stays for hours. With many people the longest idle one goes.
   const gc = setInterval(() => {
-    for (const r of users.values())
-      if (
-        !r.busy &&
-        !r.hub.log.syncing &&
-        !r.hub.log.saving &&
-        !r.hub.runs.size &&
-        !r.hub.semantic?.building &&
-        Date.now() - r.last > 900000
-      )
-        remove(r);
+    const idle = [...users.values()]
+      .filter(({ busy, hub }) =>
+        !busy && !hub.waiting.size && !hub.runs.size && !hub.log.syncing && !hub.log.saving && !hub.semantic?.building)
+      .sort((a, b) => a.last - b.last);
+    for (const r of idle)
+      if (Date.now() - r.last > (users.size > 20 ? 900000 : 6 * 3600000)) remove(r);
   }, 60000);
   gc.unref();
   function room(email) {
@@ -182,7 +202,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       cached.last = Date.now();
       return cached;
     }
-    guard(users.size < 100, "Đã đạt số phòng đang mở. Hãy thử lại sau.");
+    guard(users.size < 100, "Đang có quá nhiều người dùng. Thử lại sau ít phút.");
     const id = actor(email),
       folder = join(dir, "rooms", id);
     mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -222,8 +242,17 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
   }
   function stop(email) {
     const r = users.get(email);
-    if (r) for (const run of r.hub.runs.values()) run.controller.abort();
+    if (r) {
+      for (const run of r.hub.runs.values()) run.controller.abort();
+      r.hub.dismiss();
+    }
     peers.users.delete(actor(email));
+  }
+  // A page that waits for news. That is no work, so nothing waits for it.
+  async function watch(r, a) {
+    guard(!closing, "Hub đang cập nhật. Trang sẽ tự kết nối lại.");
+    if (!r.hub.online) await r.hub.sync();
+    return r.hub.watch(a);
   }
   async function dispatch(email, a) {
     guard(user(email));
@@ -231,15 +260,19 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       a && typeof a === "object" && allowed.has(a.op),
       "Thao tác không khả dụng trên web.",
     );
-    guard(!a.task || uuid(a.task));
+    guard([a.task, a.id].every((v) => !v || uuid(v)));
     guard(
       !a.project ||
         (typeof a.project === "string" &&
           a.project.trim().length > 0 &&
           a.project.length <= 80),
     );
-    if (a.op === "run") {
-      acceptRun();
+    if (["run", "grant", "resume"].includes(a.op)) acceptRun();
+    if (a.op === "run" && Array.isArray(a.members)) {
+      const { project, task, id, text, members, file, context } = a;
+      guard(task && id && members.length <= 4 && members.every((m) => typeof m === "string" && m.length <= 60));
+      a = { op: "run", project, task, id, new: a.new === true, text, members, paid: a.paid === true, file, context };
+    } else if (a.op === "run") {
       guard(a.target === "cloud" || uuid(a.target));
       guard(typeof a.write === "boolean" && typeof a.approved === "boolean");
       guard(
@@ -251,7 +284,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       );
     }
     if (a.op === "hybrid") {
-      guard(hybrid.has(a.action), "Thao tác Hybrid không được phép.");
+      guard(hybrid.has(a.action), "Thao tác không khả dụng trên web.");
       if (a.action === "configure") {
         guard(a.target === "cloud" || uuid(a.target));
         a = {
@@ -271,6 +304,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       }
     }
     const r = room(email);
+    if (a.op === "view" && a.seen) return watch(r, a);
     r.busy++;
     try {
       const { hub } = r;
@@ -283,18 +317,15 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
           files: a.files,
           remove: a.remove,
           base: a.base,
+          withheld: a.withheld,
         });
       }
-      if (["run", "note", "import", "project"].includes(a.op))
-        guard(
-          statSync(join(hub.dir, "work.db")).size < 256 * 1024 * 1024,
-          "Kho làm việc đã đầy.",
-        );
+      if (["run", "note", "import", "project"].includes(a.op)) roomLeft(r);
       if (a.op === "backup") {
         await hub.sync();
         if (hub.log.saving) throw Error("Đang sao lưu, vui lòng đợi.");
       }
-      if (a.op === "run") acceptRun();
+      if (["run", "grant", "resume"].includes(a.op)) acceptRun();
       return (await hub.dispatch(a)) ?? { ok: true };
     } finally {
       r.busy--;
@@ -326,11 +357,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       if (a.op === "status") return status();
       if (a.op === "sync") {
         guard(Array.isArray(data?.batch) && data.batch.length <= 100);
-        if (data.batch.length)
-          guard(
-            statSync(join(r.hub.dir, "work.db")).size < 256 * 1024 * 1024,
-            "Kho làm việc đã đầy.",
-          );
+        if (data.batch.length) roomLeft(r);
         for (const entry of data.batch) {
           const content = open(r.hub.log.key, entry);
           guard(
@@ -349,10 +376,18 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
         guard(data.confirm === true);
         checkFiles(data.files);
       }
-      const response = await r.hub.call("/api/hybrid", JSON.stringify(data));
+      // No answer is not a refusal: the PC keeps its files and asks again.
+      const silent = () => Object.assign(Error("VPS không phản hồi. Thử lại sau ít phút."), { transient: true });
+      const response = await r.hub.call("/api/hybrid", JSON.stringify(data)).catch((e) => {
+        throw unreachable(e) ? silent() : e;
+      });
+      if (response.status >= 500) throw silent();
       const v = await response.json();
-      guard(response.ok, v.error);
+      if (!response.ok)
+        throw Object.assign(Error(v.error || "Yêu cầu không hợp lệ."), { kind: v.kind, stale: v.stale, account: v.account });
       if (data.op === "info" || data.op === "versions") v.admin = false;
+      // The open pages show which machines are on and what they are waiting for.
+      if (data.op === "pulse") r.hub.renew("machines");
       return v;
     } finally {
       r.busy--;
@@ -366,6 +401,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       });
       const value = await result.json();
       guard(result.ok, value.error);
+      if (action === "commit") users.get(email)?.hub.renew("accounts");
       return value;
     },
     async browser(email, sid, { action, id, name, code, state }) {
@@ -375,6 +411,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       });
       const value = await result.json();
       guard(result.ok, value.error);
+      if (action === "commit") users.get(email)?.hub.renew("accounts");
       return value;
     },
     async drain() {
@@ -385,6 +422,9 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
         await hub.log.syncing;
         if (hub.log.pending) await hub.sync();
       }
+      // Until now the open pages could follow what was still running.
+      closing = true;
+      for (const { hub } of users.values()) hub.dismiss();
     },
     dispatch,
     status,
@@ -393,7 +433,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
     device,
     peers,
     close() {
-      shared?.worker.terminate();
+      shared?.close();
       clearInterval(gc);
       for (const r of users.values()) remove(r);
     },

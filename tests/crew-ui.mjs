@@ -65,7 +65,7 @@ const portal = createPortal(dir, randomBytes(32), (d, k, db) =>
   }),
 );
 portal.bootstrap("admin@example.test", digest(ticket));
-const srv = web(portal, ".local/enterprise/public", origin);
+const srv = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
 srv.listen(0, "127.0.0.1");
 await once(srv, "listening");
 const port = srv.address().port, url = origin + ":" + port;
@@ -92,7 +92,7 @@ try {
   const pass = "Sample-password-2026!";
   await label("Mật khẩu").fill(pass);
   await label("Nhập lại mật khẩu").fill(pass);
-  await button("Kích hoạt và mở kho").click();
+  await button("Kích hoạt và đăng nhập").click();
   const input = label("Tin nhắn");
   await input.waitFor();
 

@@ -422,7 +422,7 @@ export async function run({
       /login|logged in|auth|api key/i.test([problem, answer, diag].join(" "))
     )
       throw Error(
-        "Claude Code chưa đăng nhập. Mở Nguồn & đồng bộ → Kết nối AI để đăng nhập.",
+        "Claude Code chưa đăng nhập. Mở Cài đặt → Công cụ AI trên máy để đăng nhập.",
       );
     throw Error(
       clean(

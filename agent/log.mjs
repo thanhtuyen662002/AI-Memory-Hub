@@ -26,27 +26,73 @@ export function secret(dir, name) {
   if (!/^[a-f0-9]{64}$/.test(text)) throw Error("Bad local key");
   return text;
 }
+// Exports of other apps write a time in seconds, in milliseconds or as text.
+// 0 when it cannot be read.
+export function timeOf(value) {
+  const n = Number(value) || (/^\d{4}-\d\d-\d\d/.test(value) ? Date.parse(value) : 0);
+  const at = Math.round(n < 1e11 ? n * 1000 : n);
+  return at > 1.4e12 && at < Date.now() + 86400000 ? at : 0;
+}
 export function stable(input) {
   const hex = createHash("sha256").update(input).digest("hex").slice(0, 32);
   return hex.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
 }
+// Forms that only real keys have.
+const keys = [
+  /-----BEGIN [^-\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\n]*PRIVATE KEY-----|$)/,
+  /\bat-(?=[\w.~+\/=-]{0,80}[A-Z\d])[\w.~+\/=-]{16,}/,
+  /\beyJ[\w-]{1,2000}\.[\w-]{1,8000}\.[\w-]+/,
+  /\bsk-(?=[\w-]{0,80}[A-Z\d])[\w-]{14,}/,
+  /\b(?:gh[pousr]_|github_pat_|glpat-)[\w-]{20,}/,
+  /\bAIza[\w-]{30,}/,
+  /\bA[KS]IA[A-Z\d]{16}\b/,
+  /\bxox[abprs]-[\w-]{10,}/,
+  /\b[sr]k_live_\w{16,}/,
+  /\b(?:npm_|hf_|gsk_|ntn_|lin_api_|whsec_|GOCSPX-|pplx-|xai-|xapp-|ya29\.|SG\.)(?=[\w.-]{0,80}\d)(?=[\w.-]{0,80}[A-Z])[\w.-]{20,}/,
+  /\b(?:dop_v1_|sbp_)[a-f\d]{40,}/,
+  /\b\d{8,10}:AA[\w-]{32,}/,
+  /(?<=hooks\.slack\.com\/services\/)[\w\/]{20,}/,
+  /(?<=\b[Bb]earer\s{1,4})(?=[\w.~+\/=-]{0,80}\d)[\w.~+\/=-]{8,}/,
+  // The user and password in an address, unless they are filled in later.
+  /(?<=\b[a-z][a-z\d+.-]{0,30}:\/\/)([^\s:@\/'"`$<{]{0,200}):(?!\1@)[^\s@\/'"`$<{]{1,500}(?=@)/,
+];
+const forms = new RegExp(keys.map((r) => r.source).join("|"), "g");
+// A literal value next to a telling name.
+const named =
+  /(passw(?:or)?d|mật khẩu|secret|(?:api|access|account|private|secret)[_-]?key|token|cookie|authorization)["']?\s{0,20}(?::=|=>|[:=]|là\s)\s{0,20}(?:Basic\s+)?(?:(["'`])([^"'`\n]{5,2000})\2|([\w+\/=:~!@#%^&*.-]{5,2000})(?=$|[\s,;"'`)}\]<]))/dgi;
+const bare = (s) => s.replace(/[\s_-]/g, "").toLowerCase();
+// Words on a screen, names of fields and settings, and places to fill in are
+// no secrets.
+const harmless = (name, value, before) =>
+  /\?\s*["'`][^"'`\n]{0,80}$/.test(before) ||
+  bare(name) === bare(value) ||
+  (/\s/.test(value) && (/[^\x00-\x7f]/.test(value) || !/\d/.test(value))) ||
+  (/^[a-z_$][\w$-]*(?:\.[a-z_$][\w$-]*)+$/i.test(value) &&
+    !(/^(?:pass|mật)/i.test(name) && /\d/.test(value) && /(?:^|\.)[A-Z]/.test(value))) ||
+  /^(?:\$\{.*\}|\{\{.*\}\}|<.*>|[A-Z]+(?:_[A-Z]+)*_(?:KEY|SECRET|TOKEN|PASSWORD))$/.test(value);
+// Where a text holds a real key or password: [from, to] of each. Chat (`clean`)
+// and project files (server/files.mjs) use the same rules.
+export function secretsIn(text) {
+  const found = [...text.matchAll(forms)].map((m) => [m.index, m.index + m[0].length]);
+  for (const m of text.matchAll(named)) {
+    const value = m[3] ?? m[4];
+    // Without quotes it may be a word or a variable, so it has to look random.
+    const real = /^(?:pass|mật)/i.test(m[1])
+      ? (m[3] && value.length > 7) || /[\d!@#%^&*~]/.test(value)
+      : (m[3] && value.length > 7 && /secret|key/i.test(m[1])) || (value.length > 11 && /\d:?[a-z]/i.test(value));
+    if (real && !harmless(m[1], value, text.slice(Math.max(0, m.index - 100), m.index)))
+      found.push(m.indices[m[3] ? 3 : 4]);
+  }
+  return found.sort((a, b) => a[0] - b[0]);
+}
 export function clean(text) {
-  return String(text ?? "")
-    .replace(/\bat-[A-Za-z0-9_.~+\/=-]{16,}/g, "[đã ẩn]")
-    .replace(
-      /-----BEGIN [^-\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\n]*PRIVATE KEY-----|$)/gi,
-      "[khóa đã ẩn]",
-    )
-    .replace(
-      /\b(?:sk-[a-z0-9_-]{14,}|gh[pousr]_[\w-]{20,}|github_pat_[\w-]{20,}|AIza[\w-]{30,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/gi,
-      "[đã ẩn]",
-    )
-    .replace(
-      /((?:password|passwd|api[_-]?key|session[_-]?token|access[_-]?token|refresh[_-]?token|secret|token|authorization|cookie|mật khẩu)["']?\s*[:=]\s*)(?:Bearer\s+)?(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi,
-      "$1[đã ẩn]",
-    )
-    .replace(/\bBearer\s+[\w\-.~+/=]{8,}/gi, "Bearer [đã ẩn]")
-    .replace(/(https?:\/\/)[^\s/]+:[^\s/]+@/g, "$1[đã ẩn]@");
+  const s = String(text ?? "");
+  let out = "", from = 0;
+  for (const [at, end] of secretsIn(s)) {
+    if (at >= from) out += s.slice(from, at) + "[đã ẩn]";
+    from = Math.max(from, end);
+  }
+  return out + s.slice(from);
 }
 const meta = (x) =>
   Buffer.from(JSON.stringify([x.id, x.task, x.device, x.kind, x.base]));
@@ -70,6 +116,34 @@ export function open(key, x) {
     Buffer.concat([c.update(b.subarray(12, -16)), c.final()]).toString("utf8"),
   );
 }
+// Every event by id, and again by conversation and by project, so no page or
+// search has to read the whole history. `rev` grows with every change.
+class Events extends Map {
+  tasks = new Map();
+  projects = new Map();
+  rev = 0;
+  set(id, e) {
+    const old = this.get(id);
+    if (old && (old.task !== e.task || old.project !== e.project)) this.delete(id);
+    for (const [index, key] of [[this.tasks, e.task], [this.projects, e.project]]) {
+      if (!index.has(key)) index.set(key, new Map());
+      index.get(key).set(id, e);
+    }
+    this.rev++;
+    return super.set(id, e);
+  }
+  delete(id) {
+    const e = this.get(id);
+    if (!e) return false;
+    for (const [index, key] of [[this.tasks, e.task], [this.projects, e.project]]) {
+      index.get(key).delete(id);
+      if (!index.get(key).size) index.delete(key);
+    }
+    this.rev++;
+    return super.delete(id);
+  }
+}
+const byTime = (list) => [...(list?.values() || [])].sort((a, b) => a.at - b.at);
 export class Log {
   constructor(dir, notify = () => {}, vaultKey) {
     this.dir = dir;
@@ -84,7 +158,7 @@ export class Log {
     CREATE INDEX IF NOT EXISTS log_seq ON log(seq);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER);
     INSERT OR IGNORE INTO meta VALUES('cursor',0);`);
-    this.events = new Map();
+    this.events = new Events();
     this.deleted = new Set();
     // Relay order of each event, and the latest time seen in each task.
     this.seqs = new Map();
@@ -100,10 +174,11 @@ export class Log {
   apply(x) {
     const d = open(this.key, x);
     if (x.kind === "delete") {
-      this.deleted.add(x.task);
-      for (const [k, v] of this.events)
-        if (v.task === x.task) this.events.delete(k);
+      this.erase(x.task);
     } else if (!this.deleted.has(x.task)) {
+      // Older imports keep the time of a message as text beside the row.
+      const said = d.type === "import" && timeOf(d.time);
+      if (said) Object.assign(d, { at: said, time: undefined });
       this.events.set(x.id, {
         ...d,
         id: x.id,
@@ -116,9 +191,11 @@ export class Log {
         this.clock.set(x.task, d.at);
     }
   }
-  record(x, seq = null) {
-    if (this.deleted.has(x.task) && x.kind !== "delete") return;
-    open(this.key, x);
+  erase(task) {
+    this.deleted.add(task);
+    for (const id of [...(this.events.tasks.get(task)?.keys() || [])]) this.events.delete(id);
+  }
+  save(x, seq = null) {
     if (x.kind === "delete")
       this.db.prepare("DELETE FROM log WHERE task=?").run(x.task);
     this.db
@@ -126,6 +203,11 @@ export class Log {
         "INSERT INTO log VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET seq=excluded.seq,body=excluded.body",
       )
       .run(x.id, x.task, seq, JSON.stringify(x));
+  }
+  record(x, seq = null) {
+    if (this.deleted.has(x.task) && x.kind !== "delete") return;
+    open(this.key, x);
+    this.save(x, seq);
     this.apply(x);
     if (seq) this.seqs.set(x.id, seq);
   }
@@ -144,8 +226,7 @@ export class Log {
     const held = new Map(),
       ended = new Set(),
       ticket = (e) => e.task + e.id.slice(0, 24);
-    for (const e of this.events.values()) {
-      if (task && e.task !== task) continue;
+    for (const e of (task ? this.events.tasks.get(task) : this.events)?.values() || []) {
       if (e.kind === "release") ended.add(ticket(e));
       if (e.kind !== "claim") continue;
       const n = this.seqs.get(e.id) ?? Number.MAX_SAFE_INTEGER;
@@ -165,20 +246,31 @@ export class Log {
     if (x.blob.length > 8500000) throw Error("Dữ liệu mỗi mục tối đa 6 MB.");
     return x;
   }
-  add(task, data, opt = {}) {
-    if (this.deleted.has(task) || (opt.id && this.events.has(opt.id)))
-      return false;
-    const x = this.make(task, data, opt);
+  add(task, data, opt) {
+    return this.addAll([[task, data, opt]])[0];
+  }
+  // All of them or none, with one wait for the disk. An event that is known
+  // already, or whose conversation is deleted, gives false.
+  addAll(list) {
+    const fresh = new Map();
+    const ids = list.map(([task, data, opt = {}]) => {
+      if (this.deleted.has(task) || this.events.has(opt.id) || fresh.has(opt.id)) return false;
+      const x = this.make(task, data, opt);
+      fresh.set(x.id, x);
+      return x.id;
+    });
+    if (!fresh.size) return ids;
     this.db.exec("BEGIN");
     try {
-      this.record(x);
+      for (const x of fresh.values()) this.save(x);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
     }
+    for (const x of fresh.values()) this.apply(x);
     this.notify();
-    return x.id;
+    return ids;
   }
   get cursor() {
     return this.db.prepare("SELECT v FROM meta WHERE k='cursor'").get().v;
@@ -191,7 +283,10 @@ export class Log {
     return [...this.events.values()];
   }
   rows(task) {
-    return this.all.filter((e) => e.task === task).sort((a, b) => a.at - b.at);
+    return byTime(this.events.tasks.get(task));
+  }
+  of(project) {
+    return byTime(this.events.projects.get(project));
   }
   async sync(send) {
     if (this.syncing) return this.syncing;
@@ -201,7 +296,9 @@ export class Log {
     return this.syncing;
   }
   async exchange(send) {
-    for (let i = 0; i < 50; i++) {
+    // Enough for a large import. Other work gets a turn between two batches.
+    for (let i = 0; i < 500; i++) {
+      if (i) await new Promise(setImmediate);
       const batch = [];
       let size = 0;
       for (const r of this.db
@@ -231,9 +328,7 @@ export class Log {
             this.seqs.set(x.id, a.seq);
           } else if (a.deleted) {
             this.db.prepare("DELETE FROM log WHERE task=?").run(x.task);
-            this.deleted.add(x.task);
-            for (const [k, v] of this.events)
-              if (v.task === x.task) this.events.delete(k);
+            this.erase(x.task);
           } else if (a.conflict) {
             // A merge has its own durable receipt and a complete source copy.
             // Do not append a second, partial text-only copy on conflict.

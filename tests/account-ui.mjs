@@ -55,7 +55,7 @@ const portal=createPortal(dir,randomBytes(32),(d,k,db)=>rooms(d,k,db,async (acto
 })), ticket=randomBytes(32).toString("hex");
 portal.bootstrap("admin@example.test", digest(ticket));
 const origin = "http://127.0.0.1";
-const srv = web(portal, ".local/enterprise/public", origin);
+const srv = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
 srv.listen(0, "127.0.0.1");
 await once(srv, "listening");
 const url = origin + ":" + srv.address().port;
@@ -78,7 +78,7 @@ try {
   const pass="Test-"+randomUUID();
   await label("Nhập lại mật khẩu").fill(pass);
   await label("Mật khẩu").fill(pass);
-  await click("Kích hoạt và mở kho");
+  await click("Kích hoạt và đăng nhập");
   const input=label("Tin nhắn");
   await input.waitFor();
   await click("Hạn mức");

@@ -11,6 +11,7 @@ import {
   scan,
   summary,
   checkFiles,
+  visible,
   applyFiles,
   location,
 } from "../server/files.mjs";
@@ -32,13 +33,17 @@ const cloudOps = [
   "upgrade",
   "stop",
   "poll",
+  "heads",
+  "retry",
   "teamList",
   "teamDelete",
 ];
 const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {});
 const ttl = 120000;
-// How long to wait for a dropped VPS connection before giving up on a result.
-const patience = 90000;
+// The longest a reply may take when nothing happens on the VPS.
+const longest = 20000;
+const rest = (ms, signal) => delay(Math.max(0, ms), undefined, { signal }).catch(() => {});
+const lost = (text) => Object.assign(Error(text), { kind: "lost" });
 const marker = (id, from, to, reply = false) => ({
   id,
   task: from,
@@ -63,8 +68,9 @@ export class Connector {
     this.checking = new Set();
     this.cache = new Map();
     this.done = new Map();
+    // Messages on their way to another machine, by conversation.
+    this.sending = new Map();
     this.advertise = false;
-    this.patience = patience;
     this.mirror = new Mirror(this, projectId);
     if (hub.companion) this.root = new Root(this, projectId);
   }
@@ -115,8 +121,8 @@ export class Connector {
     const v = await r.json().catch(() => ({}));
     if (!r.ok)
       throw Object.assign(
-        Error(v.error || "Máy chủ Hybrid không phản hồi."),
-        { transient: r.status >= 500 || r.status === 429 },
+        Error(v.error || "VPS không phản hồi. Thử lại sau ít phút."),
+        { transient: r.status >= 500 || r.status === 429, stale: v.stale, kind: v.kind, account: v.account },
       );
     return v;
   }
@@ -240,15 +246,28 @@ export class Connector {
       this.busy = false;
     }
   }
-  async send(to, a) {
+  // Gives a message to another machine. Pressed again, it is still the same one.
+  // `task` is the conversation here, which the other machine may not know yet.
+  send(to, a, task = a.task) {
+    const id = a.id || randomUUID(), key = task || id, now = this.sending.get(key);
+    if (now?.id === id) return now.reply;
+    guard(!now, "Tin trước còn đang được gửi. Đợi một lát rồi gửi tiếp.");
+    const going = { id };
+    this.sending.set(key, going);
+    return (going.reply = this.hand(to, a, going).finally(() => this.sending.delete(key)));
+  }
+  async hand(to, a, going) {
     guard(
       (!a.write && !a.flow.includes("test")) || a.approved === true,
       "Xác nhận yêu cầu trên máy gửi và máy nhận.",
     );
     await this.syncHandoff();
-    const id = randomUUID(),
+    const { id } = going,
       from = this.me,
       k = this.hub.log.key;
+    // The machine keeps the message under this id, so a later try finds it.
+    const known = this.hub.log.events.get(id);
+    if (known) return { task: known.task, remote: true };
     const { project, task, text, context, flow, modes, tagged, base, file } = a;
     const body = seal(k, marker(id, from, to), {
       at: Date.now(),
@@ -266,38 +285,46 @@ export class Connector {
       write: a.write === true,
       approved: a.approved === true,
     });
-    const uncertain =
-      "Chưa xác nhận được máy đích. Kiểm tra lịch sử sau khi kết nối lại trước khi gửi lại.";
+    const uncertain = "Máy kia chưa trả lời. Bạn gửi lại được, tin không bị làm hai lần.";
     try {
       await this.rpc("enqueue", {
         id,
         body,
         to,
         projectId: projectId(project),
+      }).catch(async (e) => {
+        // An earlier try is still on its way. Then only its reply is missing.
+        if (unreachable(e) || !(await this.rpc("reply", { id }).catch(() => null))) throw e;
       });
+      const deadline = Date.now() + 30000;
+      while (Date.now() < deadline) {
+        await delay(850);
+        if (this.hub.suspended) throw Error(uncertain);
+        guard(!going.back, "Đã rút lại. Máy kia chưa bắt đầu.");
+        const { result } = await this.rpc("reply", { id }).catch(() => ({}));
+        if (!result) continue;
+        const reply = open(k, { ...marker(id, to, from, true), blob: result });
+        guard(!reply.error, reply.error);
+        try {
+          await this.syncHandoff();
+        } catch {
+          throw Error("Máy kia đã nhận tin nhưng hội thoại chưa về tới đây. Gửi lại để mở, tin không bị làm hai lần.");
+        }
+        return { ...reply, remote: true };
+      }
     } catch (e) {
       if (unreachable(e)) throw Error(uncertain);
       throw e;
     }
-    const deadline = Date.now() + 30000;
-    while (Date.now() < deadline) {
-      await delay(850);
-      if (this.hub.suspended) throw Error(uncertain);
-      const { result } = await this.rpc("reply", { id }).catch(() => ({}));
-      if (!result) continue;
-      const reply = open(k, { ...marker(id, to, from, true), blob: result });
-      guard(!reply.error, reply.error);
-      try {
-        await this.syncHandoff();
-      } catch {
-        throw Error(
-          "Máy đích đã nhận việc. Đợi đồng bộ hội thoại, không gửi lại.",
-        );
-      }
-      return { ...reply, remote: true };
-    }
     await this.rpc("withdraw", { id }).catch(() => {});
     throw Error(uncertain);
+  }
+  // Takes a message back that the other machine has not answered yet.
+  async withdraw(task) {
+    const going = this.sending.get(task), id = going?.id;
+    if (!id || (await this.rpc("reply", { id })).result) return false;
+    await this.rpc("withdraw", { id });
+    return (going.back = true);
   }
   async compare(project) {
     const root = this.binding(project);
@@ -305,9 +332,10 @@ export class Connector {
       ? scan(root)
       : { files: [], skipped: 0, clipped: false };
     const remote = await this.rpc("download", { project });
-    checkFiles(remote.files);
+    // One old file that the check refuses today must not stop the comparison.
+    const { files: theirs } = visible(remote.files);
     const local = new Map(files.map((f) => [f.path, f.text]));
-    const cloud = new Map(remote.files.map((f) => [f.path, f.text]));
+    const cloud = new Map(theirs.map((f) => [f.path, f.text]));
     const shared = this.mirror.paths(project);
     const rows = [...new Set([...local.keys(), ...cloud.keys()])]
       .sort()
@@ -427,15 +455,17 @@ export class Connector {
     this.cache.delete(k);
     return { count: paths.length };
   }
+  // What this PC saved last goes to the VPS before the AIs look at it. Files
+  // that wait for a choice stop an edit, never a question.
   async prepare(project, write = false) {
     const k = projectId(project);
     if (this.mirror.enabled(project)) {
-      await this.mirror.pass(project);
-      const { conflicts = [], held = 0 } = this.mirror.describe(project) || {};
+      await this.mirror.pass(project).catch((e) => guard(!write, e.message));
+      const { conflicts = [], held = 0 } = this.mirror.describe(project) || {},
+        open = conflicts.length + held;
       guard(
-        !conflicts.length && !held,
-        "Có " + (conflicts.length + held) +
-          " tệp cần bạn chọn bản. Mở Trung tâm Hybrid → Đồng bộ tệp trước khi chạy trên VPS.",
+        !write || !open,
+        "Có " + open + " tệp cần bạn chọn bản. Mở Cài đặt → Đồng bộ, chọn xong rồi thử lại.",
       );
     }
     const auto = this.cfg.auto[k];
@@ -444,7 +474,7 @@ export class Connector {
       this.cfg.auto[k] === auto,
       "Quyền tự đẩy đã đổi. Kiểm tra lại tệp trước khi chạy.",
     );
-    if (auto) {
+    if (auto && (write || info.revision === auto.base)) {
       guard(
         info.revision === auto.base,
         "Có thay đổi trên VPS. So sánh tệp trước khi tiếp tục hoặc tắt tự đẩy.",
@@ -473,140 +503,80 @@ export class Connector {
     }
     return info;
   }
-  // Stop a job and return what the VPS last knew about it.
-  async halt(project, job) {
-    for (let i = 0; i < 5; i++) {
-      try {
-        return await this.rpc("stop", { project, job });
-      } catch (e) {
-        if (!unreachable(e)) return {};
-        if (i < 4) await delay(1500);
-      }
-    }
-    throw Error(
-      "Mất kết nối khi dừng. VPS có thể vẫn chạy. Mở Hoạt động VPS và chọn Dừng khi có mạng.",
-    );
+  // One job on the VPS until its last state. Without `start` it is there
+  // already, for example after this Hub was restarted.
+  async run(project, job, start, o) {
+    if (start) await this.start(project, job, start, o);
+    return this.follow(project, job, o);
   }
-  async run(project, task, info, o) {
-    const batch = !!o.sequence;
-    const job = batch ? (info.job ??= randomUUID()) : randomUUID();
-    guard(!o.signal.aborted, "Đã dừng.");
-    if (!batch || !o.index) {
-      try {
-        await this.rpc("start", {
-          project,
-          agent: o.id,
-          profileId: o.profileId,
-          prompt: o.prompt,
-          task,
-          job,
-          base: info.revision,
-          write: !!o.write,
-          sequence: o.sequence,
-          teamBuild: o.teamBuild,
-          crew: o.crew,
-          tuning: o.tuning,
-          models: o.models,
-        });
-      } catch (e) {
-        // The server might already be running the job. Never resend start.
-        // Keep asking while the network is down, stop at the first real reply.
-        const lost = unreachable(e),
-          until = Date.now() + (lost ? this.patience : 0);
-        let known;
-        for (;;) {
-          try {
-            known = await this.rpc("poll", { project, job });
-            break;
-          } catch (again) {
-            if (!unreachable(again) || Date.now() >= until || o.signal.aborted)
-              break;
-            o.onStep("Mất kết nối VPS. Đang chờ mạng để xác nhận lượt chạy.");
-            await delay(2000);
-          }
-        }
-        if (!known || known.task !== task)
-          throw Error(
-            (lost
-              ? "Chưa xác nhận được lượt VPS."
-              : clean(e.message).slice(0, 160)) +
-              " Kiểm tra Hoạt động VPS trước khi gửi lại.",
-          );
-      }
+  // Sent once. When the reply is lost the VPS may still have the job, so from
+  // then on only ask for it.
+  async start(project, job, a, { signal, onStage }) {
+    guard(!signal.aborted, "Đã dừng.");
+    let refusal;
+    try {
+      return await this.rpc("start", { ...a, project, job });
+    } catch (e) {
+      refusal = e;
     }
-    o.onJob?.(job);
-    let received=0, heard=0, n = batch ? info.progress || 0 : 0,
-      last = "",
-      miss = 0,
-      down = 0;
-    const finish = (state) => {
-      o.onState(state);
-      for (const e of state.events || []) if (e.n >= heard) {
-        o.onEvent(e);
-        heard = e.n + 1;
+    for (let n = 1, unknown = 0; !signal.aborted; n++) {
+      try {
+        return await this.rpc("poll", { project, job });
+      } catch (e) {
+        if (!unreachable(e)) {
+          if (!unreachable(refusal)) throw refusal;
+          // The request may still be on its way.
+          if (++unknown > 2) throw lost("Tin chưa tới được VPS. Kiểm tra mạng rồi gửi lại.");
+        }
       }
-      for (const out of state.outputs?.slice(received) || []) {
-        o.onOutput(out);
-        received++;
-      }
-      if (state.status === "running") return;
-      guard(state.status==="done" && state.summary, state.error || "Chưa xác nhận được kết quả nhóm.");
-      info.revision = state.summary.revision;
-      return state.summary;
-    };
+      onStage("Mất kết nối VPS, đang chờ xác nhận");
+      await rest(Math.min(10000, 1000 * n), signal);
+    }
+  }
+  // Hands every new state to `onState`, each event once and in order. A dropped
+  // connection only takes time, and a stop counts once the VPS has heard it.
+  async follow(project, job, { signal, onState, onStage }) {
+    const pressed = new Promise((done) => signal.addEventListener("abort", done, { once: true }));
+    let version, since = 0, asked = 0, down = 0, refused = 0, halted = 0;
     for (;;) {
-      if (o.signal.aborted) {
-        const last = await this.halt(project, job);
-        // The VPS may have saved just before the stop arrived. Say so.
-        if ((o.teamBuild || o.crew) && last.status === "done" && last.summary)
-          return finish(last);
-        const saved = (last.outputs || [])
-          .slice(o.index || 0)
-          .reduce((sum, out) => sum + (out.changed || 0), 0);
-        throw Error(
-          saved
-            ? "Đã dừng. VPS đã lưu " +
-              saved +
-              " tệp trước khi nhận lệnh dừng. Xem Hoạt động VPS."
-            : "Đã dừng.",
-        );
-      }
-      await delay(this.hub.hosted ? 450 : 1100);
+      guard(!this.hub.suspended, "Phiên máy đã bị khóa.");
+      const stopping = signal.aborted, misses = down || refused;
+      // A VPS that can wait answers as soon as something changed, an older one
+      // at once. All runs of a PC share its allowance of requests.
+      const gap = misses
+        ? Math.min(10000, 1000 * misses)
+        : this.hub.hosted
+          ? version === undefined ? 450 : 250
+          : 1000 * Math.max(1, this.hub.runs.size);
+      await rest(asked + gap - Date.now(), stopping ? undefined : signal);
+      if (signal.aborted !== stopping) continue;
+      asked = Date.now();
       let state;
       try {
-        state = await this.rpc("poll", { project, job, since: heard });
-        if (down) o.onStep("Đã kết nối lại VPS. Đang nhận tiếp kết quả.");
-        miss = down = 0;
+        const reply = this.rpc(stopping && !halted ? "stop" : "poll", {
+          project, job, since, version, wait: stopping ? 3000 : longest,
+        });
+        reply.catch(() => {});
+        state = await (stopping ? reply : Promise.race([reply, pressed]));
       } catch (e) {
+        version = undefined;
         if (unreachable(e)) {
-          if (!down) o.onStep("Mất kết nối VPS. Lượt chạy vẫn tiếp tục, đang thử lại.");
-          down ||= Date.now();
-          if (Date.now() - down < this.patience) continue;
-        } else if (++miss <= 8) continue;
-        throw Error("Mất kết nối. Kiểm tra kết quả trong Hoạt động VPS.");
+          down++;
+          onStage(stopping ? "Đang dừng, chờ có mạng để báo VPS" : "Mất kết nối VPS, các AI vẫn làm tiếp");
+        } else if (e.kind === "lost" && stopping) return { status: "cancelled", events: [] };
+        else if (e.kind === "lost" || ++refused > 8)
+          throw lost(stopping
+            ? "VPS chưa nhận lệnh dừng nên các AI có thể vẫn làm tiếp."
+            : "Không còn lấy được kết quả từ VPS. Hãy gửi lại.");
+        continue;
       }
-      for (const line of state.steps.slice(n)) o.onStep("VPS · " + line);
-      n = state.steps.length;
-      if (state.partial && last !== state.partial) {
-        last = state.partial;
-        o.onDelta(last);
-      }
-      if (batch) info.progress = n;
-      if (o.teamBuild || o.crew) {
-        const summary = finish(state);
-        if (!summary) continue;
-        return summary;
-      }
-      const result = state.outputs?.[o.index || 0] || (!batch && state.result);
-      if (!result && state.status === "running") continue;
-      guard(result, state.error || "Tác vụ VPS chưa hoàn tất.");
-      info.revision = result.revision || info.revision;
-      o.onStep(
-        "VPS · " +
-          result.used +
-          (o.write ? " · " + result.changed + " tệp thay đổi" : ""),
-      );
-      return result;
+      if (signal.aborted !== stopping) continue;
+      down = refused = 0;
+      version = state.version;
+      state.events = (state.events || []).filter((e) => e.n >= since);
+      since = (state.events.at(-1)?.n ?? since - 1) + 1;
+      onState(state);
+      if (state.status !== "running" || (stopping && ++halted > 3)) return state;
     }
   }
   refreshQuotas() {
@@ -653,7 +623,7 @@ export class Connector {
       return { agents, at: Date.now(), refreshing };
     }
     if (action === "chooseFolder")
-      return { folder: await choosePath("folder") };
+      return { folder: await choosePath(this.root ? "sync" : "folder") };
     if (action === "state") {
       const [server, peers] = await Promise.allSettled([
         this.rpc("info", { project }),
@@ -727,6 +697,11 @@ export class Connector {
       }
       return { ok: true };
     }
+    if (action === "forgetMachine") {
+      const { devices } = await this.rpc("devices", { forget: a.id });
+      guard(!devices.some((d) => d.id === a.id), "Máy chủ chưa hỗ trợ gỡ máy. Cập nhật VPS rồi thử lại.");
+      return { devices };
+    }
     if (typeof action === "string" && action.startsWith("root")) {
       guard(this.root, "Đồng bộ thư mục chung chỉ có trên Hub Windows của Finora.");
       return this.root.act(project, a);
@@ -773,7 +748,7 @@ export class Connector {
       );
       return { ok: true };
     }
-    guard(cloudOps.includes(action), "Thao tác Hybrid không hợp lệ.");
+    guard(cloudOps.includes(action), "Thao tác không hợp lệ.");
     return this.rpc(action, { ...a, project });
   }
 }

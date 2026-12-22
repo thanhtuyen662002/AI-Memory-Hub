@@ -1,0 +1,151 @@
+// One run on the VPS, from the owner's press to the row that says how it ended.
+// Its id is the id of the row the owner acted on: the message, the approved
+// plan, or the end of the run whose draft goes on. The VPS knows the job by
+// that id, and every row of the run has an id made from it. So a second press,
+// a lost connection and a restart of this Hub all meet the same run: nothing is
+// started twice and nothing is written twice.
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { clean, stable } from "./log.mjs";
+import { preferences } from "./models.mjs";
+import { unreachable } from "./network.mjs";
+
+export const check = (ok, text) => {
+  if (!ok) throw Error(text);
+};
+export const ready = (p) => p.enabled !== false && (!p.state || p.state === "ready");
+export const paid = (p) => p.method === "api";
+const offline = "Không kết nối được VPS. Kiểm tra mạng rồi thử lại.";
+// What an error means for the owner, as fields of the finish row.
+export const trouble = (e) => ({
+  state: "failed",
+  text: unreachable(e) ? offline : clean(e.message || "Lượt chạy bị ngắt.").slice(0, 500),
+  error: e.kind || (unreachable(e) ? "lost" : undefined),
+  account: e.account,
+});
+
+export class Run {
+  controller = new AbortController();
+  since = Date.now();
+  // `step` says the same as `stage`, for pages from before it existed.
+  stage = "Đang chuẩn bị";
+  step = "Đang chuẩn bị";
+  source = "codex";
+  partial = "";
+  folder = "";
+  constructor(hub, project, task, id) {
+    Object.assign(this, { hub, project, task, cloud: project, run: id });
+    const known = Promise.withResolvers(), done = Promise.withResolvers();
+    // True once the VPS has the job, false when it never got there.
+    this.known = known.promise;
+    this.know = known.resolve;
+    this.done = done.promise;
+    this.close = done.resolve;
+  }
+  row(part) {
+    return stable(this.run + ":" + part);
+  }
+  add(part, data, opt) {
+    return this.hub.log.add(this.task, { project: this.project, run: this.run, ...data }, { id: this.row(part), ...opt });
+  }
+  finish(fields) {
+    this.add("end", { type: "finish", took: Date.now() - this.since, ...fields });
+  }
+  tell(stage) {
+    this.stage = this.step = stage;
+    this.hub.ping();
+  }
+  // Here, or on another page of the same person.
+  stopped(state) {
+    return this.controller.signal.aborted || state?.status === "cancelled";
+  }
+  // `prepare` makes the order for the VPS. Without it the job is there already,
+  // so only its result is fetched. The page never waits for any of this.
+  async go(prepare) {
+    const { hub, project, task, run } = this, { signal } = this.controller;
+    hub.runs.set(task, this);
+    hub.ping();
+    let state, shown;
+    try {
+      if (prepare) await this.claim();
+      state = await hub.connector.run(project, run, prepare && (await prepare()), {
+        signal,
+        onStage: (text) => this.tell(text),
+        onState: (now) => {
+          if (!shown) this.accepted(now);
+          this.know(true);
+          this.crew = now.crew;
+          this.hear(now);
+          const look = JSON.stringify([this.stage, this.live, this.crew]);
+          if (look !== shown) hub.ping();
+          shown = look;
+        },
+      });
+    } catch (e) {
+      this.error = e;
+    }
+    this.ending = true;
+    try {
+      // A Hub that closes writes no end. The next one gets it from the VPS.
+      if (hub.suspended) return;
+      await this.end(state, this.error).catch((e) => this.finish(trouble(e)));
+      if (this.ticket)
+        hub.log.add(task, { project, type: "unlease" }, { kind: "release", id: this.ticket.slice(0, 24) + randomUUID().slice(24) });
+    } finally {
+      hub.runs.delete(task);
+      hub.ping();
+      this.know(false);
+      this.close();
+    }
+  }
+  // A message into the run. `{ ended }` when it came too late for that.
+  async say(text, to) {
+    const { hub, project, run } = this;
+    if (!(await this.known)) return { ended: true };
+    try {
+      return await hub.connector.rpc("say", { project, job: run, text, to });
+    } catch (e) {
+      check(!unreachable(e), "Mất kết nối VPS nên tin chưa gửi được. Thử lại sau ít giây.");
+      // A run that is about to end refuses too. One that goes on had a reason.
+      for (let i = 0; i < 4; i++) {
+        const state = await hub.connector.rpc("poll", { project, job: run }).catch(() => null);
+        if (state?.status !== "running") return { ended: (this.ending = true) };
+        await delay(300);
+      }
+      throw e;
+    }
+  }
+  // Only one machine works in a conversation. The lease names the job, so the
+  // next Hub of this machine can go on with it.
+  async claim() {
+    const { hub, project, task } = this, { log } = hub, id = randomUUID();
+    await hub.sync().catch(() => check(false, offline));
+    const base = log.rows(task).filter((e) => e.kind === "checkpoint").length;
+    const lease = log.make(task, { project, type: "lease", machine: "Oracle VPS", ref: this.run }, { kind: "claim", id, base });
+    const { ack } = await hub.send({ cursor: log.cursor, batch: [lease] });
+    check(ack?.[0]?.seq, "Máy khác vừa làm việc trong cuộc trò chuyện này. Đợi xong rồi gửi lại.");
+    log.record(lease, ack[0].seq);
+    this.ticket = id;
+  }
+  // What the owner set for the models of this project.
+  tuning() {
+    const { cfg } = this.hub.connector, key = stable("workspace:" + this.project);
+    return { models: preferences(cfg.models?.[key]), auto: cfg.fixedModels?.[key] !== true };
+  }
+}
+
+// The run before this one may just be ending.
+export async function settled(hub, task) {
+  const before = hub.runs.get(task) || hub.recover(hub.log.lease(task) || {});
+  if (before?.ending) await Promise.race([before.done, delay(10000, undefined, { ref: false })]);
+}
+// Asked right before a run is stored, without a pause in between.
+export function place(hub, task) {
+  check(!hub.suspended, "Phiên máy đã bị khóa.");
+  check(!hub.runs.has(task), "Cuộc trò chuyện này đang có lượt chạy. Đợi xong hoặc bấm Dừng rồi gửi lại.");
+  const lease = hub.log.lease(task);
+  check(!lease, lease?.device === hub.log.device
+    ? "Lượt trước bị ngắt giữa chừng. Bấm “Đã kiểm tra, làm tiếp” rồi gửi lại."
+    : (lease?.machine || "Máy khác") + " đang làm việc trong cuộc trò chuyện này. Đợi xong rồi gửi lại.");
+  check([...hub.runs.values()].filter((r) => r.cloud).length < 3, "Đang có 3 lượt chạy. Đợi một lượt xong rồi gửi lại.");
+}

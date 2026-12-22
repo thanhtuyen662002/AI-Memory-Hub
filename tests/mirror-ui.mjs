@@ -23,7 +23,7 @@ import { Bridge } from "../server/bridge.mjs";
 import { Engine } from "../server/engine.mjs";
 
 assert.equal(process.env.HUB_LOCAL_TEST, "1");
-const base = "http://127.0.0.1:47830/";
+const base = "http://127.0.0.1:" + (process.env.HUB_PORT || 47830) + "/";
 const dir = mkdtempSync(join(tmpdir(), "hub-mirror-ui-"));
 const key = randomBytes(32).toString("hex");
 const db = new Accounts(dir),

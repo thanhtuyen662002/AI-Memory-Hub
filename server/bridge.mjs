@@ -6,6 +6,25 @@ const str = (x, n) => {
   guard(typeof x === "string" && x.trim().length > 0 && x.length <= n);
   return x.trim();
 };
+// A machine reports every few seconds. After this long it counts as offline.
+const quiet = 35000;
+// Counts, a state and one sentence. File names never get here.
+const summary = (rows) =>
+  (Array.isArray(rows) ? rows : [])
+    .filter(
+      (m) =>
+        uuid(m?.project) &&
+        [m.files, m.waiting, m.at].every((n) => Number.isSafeInteger(n) && n >= 0),
+    )
+    .slice(0, 50)
+    .map(({ project, files, waiting, at, state, issue }) => ({
+      project,
+      files,
+      waiting,
+      at,
+      ...(typeof state === "string" && /^[a-z]{1,12}$/.test(state) && { state }),
+      ...(typeof issue === "string" && issue && { issue: issue.slice(0, 120) }),
+    }));
 export class Bridge {
   constructor(accounts, key) {
     this.accounts = accounts;
@@ -17,39 +36,58 @@ export class Bridge {
     accounts.db.exec(
       "CREATE TABLE IF NOT EXISTS team_notes(id TEXT PRIMARY KEY,source TEXT,target TEXT,body TEXT,at INTEGER)",
     );
+    accounts.db.exec(
+      "CREATE TABLE IF NOT EXISTS computers(actor TEXT,id TEXT,name TEXT,at INTEGER,mirror TEXT,PRIMARY KEY(actor,id))",
+    );
+  }
+  // Machines that are off stay in the list, also after a restart of the service.
+  known(actor) {
+    const user = { devices: new Map(), requests: new Map() };
+    for (const { id, name, at, mirror } of this.accounts.db
+      .prepare("SELECT * FROM computers WHERE actor=?")
+      .all(actor))
+      user.devices.set(id, { id, name, at, projects: [], mirror: JSON.parse(mirror) });
+    this.users.set(actor, user);
+    return user;
+  }
+  forget(actor, devices, id) {
+    devices.delete(id);
+    this.accounts.db.prepare("DELETE FROM computers WHERE actor=? AND id=?").run(actor, id);
   }
   peers(actor, a) {
     guard(uuid(a.device));
     const now = Date.now();
-    if (!this.users.has(actor))
-      this.users.set(actor, { devices: new Map(), requests: new Map() });
-    const { devices, requests } = this.users.get(actor);
-    for (const [k, v] of devices) if (now - v.at > 86400000) devices.delete(k);
+    const { devices, requests } = this.users.get(actor) || this.known(actor);
     for (const [k, v] of requests) if (now - v.at > 120000) requests.delete(k);
-    const me = a.device;
+    const me = a.device,
+      live = (d) => now - d.at < quiet,
+      // By name, so that no machine changes its place while somebody looks.
+      list = () =>
+        [...devices.values()]
+          .map(({ kept, ...d }) => ({ ...d, live: live(d) }))
+          .sort((x, y) => x.name.localeCompare(y.name, "vi") || (x.id < y.id ? -1 : 1));
     if (a.op === "pulse") {
-      guard(devices.has(me) || devices.size < 32);
       guard(
         Array.isArray(a.projects) &&
           a.projects.length < 200 &&
           a.projects.every(uuid),
       );
-      devices.set(me, {
-        id: me,
-        name: str(a.name, 48),
-        at: now,
-        projects: a.projects,
-        mirror: (Array.isArray(a.mirror) ? a.mirror : [])
-          .filter(
-            (m) =>
-              uuid(m?.project) &&
-              [m.files, m.waiting, m.at].every(
-                (n) => Number.isSafeInteger(n) && n >= 0,
-              ),
-          )
-          .slice(0, 50)
-          .map(({ project, files, waiting, at }) => ({ project, files, waiting, at })),
-      });
+      const old = devices.get(me),
+        d = { id: me, name: str(a.name, 48), at: now, projects: a.projects, mirror: summary(a.mirror) };
+      if (!old && devices.size >= 32) {
+        // The one that has been away longest makes room.
+        const [away] = [...devices.values()].filter((x) => !live(x)).sort((x, y) => x.at - y.at);
+        guard(away, "Đã có 32 máy đang kết nối.");
+        this.forget(actor, devices, away.id);
+      }
+      // Once a minute is enough for a list that must survive a restart.
+      const fresh = now - (old?.kept || 0) < 60000;
+      d.kept = fresh ? old.kept : now;
+      devices.set(me, d);
+      if (!fresh)
+        this.accounts.db
+          .prepare("INSERT OR REPLACE INTO computers VALUES(?,?,?,?,?)")
+          .run(actor, me, d.name, now, JSON.stringify(d.mirror));
       const item = [...requests.values()].find((r) => r.to === me && !r.result);
       return {
         item: item && {
@@ -58,10 +96,17 @@ export class Bridge {
           to: item.to,
           body: item.body,
         },
-        devices: [...devices.values()],
+        devices: list(),
       };
     }
-    if (a.op === "devices") return { devices: [...devices.values()] };
+    if (a.op === "devices") {
+      const gone = devices.get(a.forget);
+      if (gone) {
+        guard(!live(gone), "Máy này đang kết nối. Tắt Hub Windows trên máy đó trước.");
+        this.forget(actor, devices, gone.id);
+      }
+      return { devices: list() };
+    }
     guard(uuid(a.id));
     const r = requests.get(a.id);
     if (a.op === "enqueue") {
@@ -78,7 +123,7 @@ export class Bridge {
       guard(
         target &&
           a.to !== me &&
-          now - target.at < 35000 &&
+          live(target) &&
           target.projects.includes(a.projectId),
         "Máy đích đang ngoại tuyến hoặc chưa cấp quyền.",
       );
@@ -198,7 +243,7 @@ export class Bridge {
       answer(400, {
         error:
           e.code || e instanceof TypeError
-            ? "Không kết nối được dịch vụ Hybrid."
+            ? "Dịch vụ AI trên VPS chưa trả lời. Thử lại sau ít phút."
             : e.message.slice(0, 180),
       });
     }

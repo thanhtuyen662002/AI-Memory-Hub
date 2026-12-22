@@ -289,6 +289,49 @@ test("withdrawal during sync prevents dispatch, completed replies do not consume
   assert.equal(b.runs.size, 0);
 });
 
+test("a message for another machine keeps its id, goes once and can be taken back before it starts", async (t) => {
+  const { a, b, queue, call } = await pair(t), seen = [];
+  b.dispatch = async (v, _cli, peer) => {
+    seen.push(v);
+    const task = v.task || randomUUID();
+    b.log.add(task, { type: "user", text: v.text, project, from: peer.from }, { id: peer.request });
+    return { task };
+  };
+  const ask = (more) => ({ op: "run", project, task: randomUUID(), id: randomUUID(), new: true, text: "Xem giúp mình", members: [], ...more });
+  const first = ask(), sent = [a.dispatch(first), a.dispatch(first)];
+  await until(() => queue.size);
+  await b.connector.pulse();
+  const [{ task, id, remote }, again] = await Promise.all(sent);
+  assert.deepEqual([id, remote, again.task, (await a.dispatch(first)).task], [first.id, true, task, task]);
+  // Without a name the machine uses its default, and it only reads.
+  assert.deepEqual(seen.map((v) => [v.flow, v.modes, v.write, v.approved]), [[["codex"], ["do"], false, false]]);
+
+  for (const next of [ask(), ask({ task, new: undefined, members: ["antigravity", "codex"] })]) {
+    const pending = assert.rejects(a.dispatch(next), /Đã rút lại/);
+    await until(() => queue.has(next.id));
+    await assert.rejects(a.dispatch({ ...next, id: randomUUID() }), /Tin trước còn đang được gửi/);
+    await a.dispatch({ op: "stop", project, task: next.task });
+    await pending;
+    await b.connector.pulse();
+  }
+  assert.equal(seen.length, 1);
+
+  // The first try was given up without a word from here, so it is still there.
+  const late = ask({ text: "Lần nữa" });
+  a.call = async (path, body) => {
+    const reply = await call(path, body);
+    if (JSON.parse(body).op !== "enqueue") return reply;
+    a.call = call;
+    throw new TypeError("offline");
+  };
+  await assert.rejects(a.dispatch(late), /không bị làm hai lần/);
+  const second = a.dispatch(late);
+  await delay(300);
+  await b.connector.pulse();
+  assert.equal((await second).remote, true);
+  assert.deepEqual(seen.map((v) => v.text), ["Xem giúp mình", "Lần nữa"]);
+});
+
 test("auto push is restricted to selected files and stale downloads cannot write after unbind", async (t) => {
   const { a, call } = await pair(t);
   const c = a.connector,
@@ -310,7 +353,10 @@ test("auto push is restricted to selected files and stale downloads cannot write
   ]);
   const base = (await c.rpc("info", { project })).revision;
   await c.rpc("upload", { project, base, files: [{ path, text: "{}" }] });
-  await assert.rejects(c.prepare(project), /So sánh/);
+  await assert.rejects(c.prepare(project, true), /So sánh/);
+  // A question reads what the VPS has and overwrites nothing.
+  await c.prepare(project);
+  assert.deepEqual((await c.rpc("download", { project })).files, [{ path, text: "{}" }]);
   const view = await c.compare(project);
   a.call = async (path, body) => {
     const r = await call(path, body);
@@ -346,25 +392,21 @@ test("lost VPS start reply never resends, a restarted connector discovers the re
     return Response.json(result);
   };
   engine.step = async () => ({ text: "Đã chạy trên bản mẫu", used: "fixture" });
-  const info = await a.connector.prepare(project);
-  const result = await a.connector.run(project, randomUUID(), info, {
-    id: "test",
-    prompt: "sample",
-    signal: new AbortController().signal,
-    onStep() {},
-    onDelta() {},
-  });
+  const { revision: base } = await a.connector.prepare(project), job = randomUUID();
+  const follow = { signal: new AbortController().signal, onState() {}, onStage() {} };
+  const order = { agent: "test", prompt: "sample", task: randomUUID(), write: false, base };
+  const result = await a.connector.run(project, job, order, follow);
   assert.equal(starts, 1);
-  assert.equal(result.text, "Đã chạy trên bản mẫu");
+  assert.equal(result.outputs[0].text, "Đã chạy trên bản mẫu");
   remote = new Engine(dir, key);
   const restored = new Connector(a);
   const { jobs } = await restored.act(project, { action: "state" });
-  assert.equal(jobs.length, 1);
-  const state = await restored.act(project, {
-    action: "poll",
-    job: jobs[0].id,
-  });
-  assert.equal(state.outputs[0].text, result.text);
+  assert.deepEqual(jobs.map((j) => j.id), [job]);
+  const state = await restored.act(project, { action: "poll", job });
+  assert.equal(state.outputs[0].text, result.outputs[0].text);
+  // Without an order it only asks for the result.
+  assert.deepEqual((await restored.run(project, job, undefined, follow)).outputs, result.outputs);
+  assert.equal(starts, 1);
 });
 
 test("a disconnected sender can recover the VPS sequence after engine restart, scoped to owner and project", async (t) => {

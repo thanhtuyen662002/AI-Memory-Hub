@@ -15,12 +15,53 @@ import { preferences, modelArgs, reportedModel } from "../agent/models.mjs";
 import { tokens, codexLimits, agyLimits } from "../agent/meter.mjs";
 import { clean } from "../agent/log.mjs";
 const node = "/opt/ai-memory-hub/node/bin/node";
+// What must not leave memory travels beside the masked result: the reply as the
+// AI wrote it, or the list of tests. A spread keeps it and JSON drops it, so it
+// never reaches a poll, a file or the history.
+export const RAW = Symbol("raw");
+// One AI turn. A second limit ends the program when it does not end itself.
+export const TURN = 480000;
+const wrong = (kind, text, more) => Object.assign(Error(text), { kind, ...more });
+// `kind` says what helps: another account for quota and login, one more try for
+// busy, lost and empty, another model for model.
+export function failure(text, { code = "", token = false } = {}) {
+  const is = (codes, words) => codes.test(code) || words.test(text);
+  if (is(/usageLimit|SpendLimit|sessionBudget/, /quota|usage.?limit|resource.?exhausted|credit balance/i)) return wrong("quota", "QUOTA");
+  if (token && (code === "unauthorized" || tokenRejected(text))) return new TokenRejected();
+  if (is(/^unauthorized$/, /\b401\b|unauthorized|authenticat|\blogin\b|\blog in (?:again|to)|logged in|api key not valid/i))
+    return wrong("login", "Phiên không hợp lệ. Đăng nhập lại AI.");
+  if (is(/^modelNotFound$/, /model\b[^.]*\bnot (?:supported|found|available)|unsupported model/i))
+    return wrong("model", "Model không dùng được với tài khoản này.");
+  if (code === "contextWindowExceeded") return wrong("lost", "Nội dung quá dài với model này. Hãy chia nhỏ yêu cầu.");
+  if (is(/rateLimit|Overloaded|Capacity/, /rate.?limit|too many requests|\b(?:429|50[234]|529)\b|overloaded|unavailable|at capacity/i))
+    return wrong("busy", "Nhà cung cấp đang bận.");
+  if (is(/Disconnected|ConnectionFailed|FailedAttempts/, /time ?out|timed out|connection|network|ECONN|disconnected/i))
+    return wrong("lost", "Kết nối với AI bị gián đoạn.");
+}
+export const empty = () => wrong("empty", "AI không trả lời.");
+export const late = () => wrong("lost", "AI chưa trả lời kịp trong 8 phút.", { late: true });
+// What may be shown while an answer is being written: masked as a whole, without
+// the request to the Hub, and without a last long word, which may be half a key.
+export function shown(text) {
+  let end = text.length;
+  while (end && !/\s/.test(text[end - 1])) end--;
+  return clean(text.length - end < 8 ? text : text.slice(0, end))
+    .split(/^[ \t]*```(?:hub\b|(?:json)?[ \t]*\r?\n\s*\{\s*"(?:send|spawn|edit|remember|title)")|```hub[ \t]*\r?\n/m)[0]
+    .replace(/\n?[ \t]*`{1,3}(?:hu?)?$/, "").trimEnd();
+}
+// Masking reads the whole text each time, so it runs only a few times a second.
+export function painter(draw) {
+  let timer;
+  return {
+    ask: () => { timer ||= setTimeout(() => { timer = undefined; draw(); }, 120); },
+    stop: () => { clearTimeout(timer); timer = undefined; },
+  };
+}
 export function box({
   bin,
   home,
   work,
   id,
-  write = false,
   key,
   verifying = false,
   accessToken,
@@ -29,7 +70,7 @@ export function box({
 }) {
   const test = id === "test";
   const file = test ? node : join(bin, id, current(bin, id), names[id]);
-  guard(existsSync(file), "Hãy cài CLI trên Oracle trước.");
+  guard(existsSync(file), "Máy chủ chưa cài chương trình của AI này. Mở Cài đặt → Máy chủ để cài.");
   const ephemeral = verifying || accessToken !== undefined;
   guard(!ephemeral || (id === "codex" && !key));
   if (!ephemeral) mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -110,7 +151,7 @@ export function box({
     ...(test ? [] : ["--ro-bind", node, "/tools/node"]),
     ...(test ? [] : helpersOf(bin, id).flatMap((f) => ["--ro-bind", f, "/tools/" + basename(f)])),
     ...(ephemeral ? ["--tmpfs","/profile","--dir","/profile/.codex"] : ["--bind",home,"/profile"]),
-    ...(verifying ? ["--dir","/work"] : [write ? "--bind" : "--ro-bind",work,"/work"]),
+    ...(verifying ? ["--dir","/work"] : ["--ro-bind",work,"/work"]),
     ...(accessToken ? ["--file","3","/run/codex-input"] : []),
     "--chdir",
     "/work",
@@ -138,7 +179,47 @@ export function box({
   }
   return p;
 }
+// The usual TAP text, then one line with every test: TAP does not say which file
+// a passing test is in, and a comparison with an earlier run needs that.
+const reporter = `import { tap } from "node:test/reporters";
+import { relative } from "node:path";
+import { inspect } from "node:util";
+export default async function* (source) {
+  const tests = [], names = [], said = {};
+  const path = (f) => f ? relative(process.cwd(), f).replaceAll("\\\\", "/") : "";
+  async function* watch() {
+    for await (const e of source) {
+      const d = e.data;
+      if (e.type === "test:start") names[d.nesting] = d.name;
+      if (e.type === "test:stderr") said[path(d.file)] = ((said[path(d.file)] || "") + d.message).slice(0, 9000);
+      if (e.type === "test:pass" || e.type === "test:fail") {
+        const error = d.details?.error, cause = error?.cause ?? error, own = Object(cause) === cause;
+        // A file that does not load fails with "test failed". Its own output says why.
+        const load = error?.message === "test failed" && said[path(d.file)]?.match(/^\\S*:\\d+$|^\\w*Error\\b.*(?:\\n(?! +at |Require stack).+){0,2}/gm)?.slice(0, 2).join("\\n");
+        const value = (k) => own && k in cause && { [k]: inspect(cause[k], { depth: 4 }).slice(0, 200) };
+        tests.push({
+          file: path(d.file), line: d.line, name: [...names.slice(0, d.nesting), d.name].join(" › ").replaceAll("\\\\", "/"),
+          state: d.skip !== undefined ? "skip" : d.todo !== undefined ? "todo" : e.type === "test:pass" ? "pass" : "fail",
+          ...(e.type === "test:fail" && d.todo === undefined && error?.failureType !== "subtestsFailed" && {
+            error: (load || String(own ? cause.message : cause)).slice(0, 500),
+            ...value("expected"), ...value("actual"),
+          }),
+        });
+      }
+      yield e;
+    }
+  }
+  yield* tap(watch());
+  yield "# hub " + JSON.stringify(tests) + "\\n";
+}`;
+export const testArgs = ["--test", "--test-reporter=data:text/javascript," + encodeURIComponent(reporter)];
+// `report.failures` names what failed and where. `[RAW]` lists every test as
+// {file, line, name, state}, undefined when the run did not reach its end.
 export function testReport(out, code) {
+  const facts = [...out.matchAll(/^# hub (.+)$/gm)].at(-1)?.[1];
+  let tests;
+  try { tests = facts && JSON.parse(facts); } catch {}
+  out = out.replace(/^# hub .*\r?\n?/gm, "");
   const count = key => Number([...out.matchAll(new RegExp("^# "+key+" (\\d+)\\s*$","gm"))].at(-1)?.[1] ?? -1);
   const passed=count("pass"), failed=count("fail");
   const complete=count("tests")===passed && passed>0 && failed===0 &&
@@ -146,7 +227,12 @@ export function testReport(out, code) {
   return {
     text: clean(out).slice(-24000) || "Không có kết quả kiểm thử.",
     ok: code===0 && passed>0 && failed===0,
-    report: { passed, failed, exit: code, complete },
+    report: {
+      passed, failed, exit: code, complete,
+      ...(tests && { failures: tests.filter((t) => t.error !== undefined).slice(0, 12).map(({ state, ...t }) =>
+        ({ ...t, error: clean(t.error), ...(t.expected && { expected: clean(t.expected) }), ...(t.actual && { actual: clean(t.actual) }) })) }),
+    },
+    [RAW]: tests?.map(({ file, line, name, state, error }) => ({ file, line, name, state, ...(error !== undefined && { error: clean(error) }) })),
   };
 }
 
@@ -178,15 +264,16 @@ export function execute(
         } catch {}
       });
     p.on("error", () =>
-      bad(Error("Không khởi động được môi trường tách biệt.")),
+      bad(wrong("lost", "Không khởi động được môi trường tách biệt.")),
     );
     p.on("close", (code) => ok({ code, log, out }));
     if (!interactive) p.stdin.end(input);
   });
 }
 export class TokenRejected extends Error {
+  kind = "login";
   constructor() {
-    super("OpenAI từ chối truy cập. Kiểm tra quyền Codex Local hoặc thay token trong Trung tâm Hybrid → Tài khoản AI.");
+    super("OpenAI từ chối truy cập. Kiểm tra quyền Codex Local hoặc thay token trong Cài đặt → Tài khoản AI.");
   }
 }
 export function tokenRejected(message) {
@@ -229,8 +316,51 @@ export async function cloudLimits(opts) {
     throw new TokenRejected();
   return limits;
 }
-export async function perform(opts, job, prompt) {
-  const { id, write, key } = opts;
+async function gemini({ key }, job, prompt, model, draw) {
+  job.abort = new AbortController();
+  let text = "", rest = "", cut = false, usage, reported;
+  const read = (line) => {
+    if (!line.startsWith("data:")) return;
+    const v = JSON.parse(line.slice(5)), part = v.candidates?.[0];
+    if (v.error) throw failure(v.error.code + " " + v.error.message) || empty();
+    text += (part?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+    cut ||= part?.finishReason === "MAX_TOKENS";
+    usage = tokens("gemini", v.usageMetadata) || usage;
+    reported = reportedModel("gemini", v) || reported;
+    draw(text);
+  };
+  try {
+    const r = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":streamGenerateContent?alt=sse",
+      {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        signal: AbortSignal.any([job.abort.signal, AbortSignal.timeout(TURN)]),
+      },
+    );
+    if (!r.ok) throw failure(r.status + " " + (await r.text()).slice(0, 2000), { code: [401, 403].includes(r.status) ? "unauthorized" : "" }) ||
+      wrong("lost", "Gemini không trả kết quả. Kiểm tra quyền và model.");
+    const decoder = new TextDecoder();
+    for await (const chunk of r.body) {
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split(/\r?\n/);
+      rest = lines.pop();
+      lines.forEach(read);
+    }
+    read(rest);
+  } catch (e) {
+    if (e.kind) throw e;
+    if (!text || !job.whole) throw e.name === "TimeoutError" ? late() : wrong("lost", "Kết nối với AI bị gián đoạn.");
+    cut = true;
+  }
+  if (!text) throw empty();
+  if (cut && !job.whole) throw wrong("lost", "AI dừng giữa chừng.");
+  return { text: clean(text), usage, reported, ...(cut && { cut }), [RAW]: text };
+}
+// `job.whole`: a room shows all of the text and keeps what was written when time
+// runs out. A draft needs a complete reply, so there half an answer is an error.
+export async function perform(opts, job, prompt, launch = box) {
+  const { id } = opts;
   const models = preferences(opts.models);
   const flags = modelArgs(id, models);
   const cmd =
@@ -243,7 +373,7 @@ export async function perform(opts, job, prompt) {
           "--ephemeral",
           "--skip-git-repo-check",
           "--sandbox",
-          write ? "workspace-write" : "read-only",
+          "read-only",
           "-",
         ]
       : id === "claudecode"
@@ -253,10 +383,11 @@ export async function perform(opts, job, prompt) {
             "--verbose",
             "--output-format",
             "stream-json",
+            "--include-partial-messages",
             "--permission-mode",
             "plan",
             "--max-turns",
-            "6",
+            "20",
             "--setting-sources",
             "user",
             "--disallowedTools",
@@ -265,7 +396,9 @@ export async function perform(opts, job, prompt) {
         : id === "antigravity"
           ? [
               ...flags,
-              ...(job.structured ? ["--no-server", "--disable-slash-commands"] : []),
+              // With its shared server it often stops without an answer.
+              "--no-server",
+              "--disable-slash-commands",
               "--input-format",
               "stream-json",
               "--output-format",
@@ -274,40 +407,23 @@ export async function perform(opts, job, prompt) {
               "plan",
               "--sandbox",
               "--print-timeout",
-              "5m",
+              "8m",
             ]
-          : ["--test", "--test-reporter=tap"];
-  if (id === "gemini") {
-    job.abort = new AbortController();
-    const r = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        (models.gemini?.model || "gemini-3.5-flash") + ":generateContent",
-      {
-        method: "POST",
-        headers: { "x-goog-api-key": key, "content-type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        signal: AbortSignal.any([
-          job.abort.signal,
-          AbortSignal.timeout(120000),
-        ]),
-      },
-    );
-    if (r.status === 429) throw Error("QUOTA");
-    const v = await r.json();
-    const text = v.candidates?.[0]?.content?.parts
-      ?.filter((p) => !p.thought)
-      .map((p) => p.text)
-      .join("\n");
-    guard(text, "Gemini không trả kết quả. Kiểm tra quyền và model.");
-    return { text: clean(text), usage: tokens(id, v.usageMetadata), reported: reportedModel(id, v) };
-  }
-  const p = (job.child = box({ ...opts, params: cmd }));
+          : testArgs;
   let text = "",
     reported,
     partial = "",
     usage,
     done = false,
     problem = "";
+  const paint = painter(() => { job.partial = job.whole ? shown(partial) : clean(partial).slice(-3000); });
+  const draw = (t) => {
+    partial = t;
+    paint.ask();
+  };
+  if (id === "gemini") return gemini(opts, job, prompt, models.gemini?.model || "gemini-3.5-flash", draw).finally(paint.stop);
+  const began = Date.now();
+  const p = (job.child = launch({ ...opts, params: cmd, ...(id !== "test" && { timeout: TURN + 30000 }) }));
   const { code, log, out } = await execute(p, {
     input:
       id === "test"
@@ -331,39 +447,28 @@ export async function perform(opts, job, prompt) {
           id,
           clean(v.note).replace(/[\s\p{Cc}]+/gu, " ").slice(0, 300),
         );
-      if (v.delta) {
-        partial += v.delta;
-        job.partial = clean(partial).slice(-3000);
-      }
+      // Claude also talks between its steps. Only its last message is the answer.
+      if (e.event?.type === "message_start") partial = "";
+      if (v.delta) draw(partial + v.delta);
       if (v.usage) usage = tokens(id, v.usage);
       if (v.answer) text = v.answer;
       if (v.done) done = true;
       if (v.problem) problem = String(v.problem);
     },
   });
+  paint.stop();
   if (id === "test") {
     return testReport(out, code);
   }
-  if (code !== 0 || !done || !(text || partial)) {
-    if (opts.accessToken && tokenRejected(problem+" "+log)) throw new TokenRejected();
-    if (
-      /(?:quota|rate.limit|usage limit|429\b|resource.exhausted)/i.test(
-        problem + " " + log,
-      )
-    )
-      throw Error("QUOTA");
-    if (/login|unauthorized|authenticat|401\b/i.test(problem + " " + log))
-      throw Error("Phiên không hợp lệ. Đăng nhập lại AI.");
-    if(job.structured) {
-      const detail=problem+" "+log;
-      const reason=/unavailable|overloaded|capacity|50[234]\b/i.test(detail) ? "Nhà cung cấp đang bận."
-        : /timeout|timed out|connection|network|ECONN/i.test(detail) ? "Kết nối bị gián đoạn."
-        : code===null ? "Phiên đã dừng." : "Thiếu kết quả hoàn chỉnh.";
-      throw Error(id+" · "+reason+" Chưa lưu bản nháp.");
-    }
-    throw Error(
-      "CLI trên VPS chưa trả kết quả hoàn chỉnh. Kiểm tra tài khoản, kết nối và quyền.",
-    );
+  const said = (text || partial).slice(0, 400000), whole = code === 0 && done && said;
+  if (!whole) {
+    const token = opts.accessToken !== undefined, warned = failure(log, { token });
+    // The provider's own words come first. The program's log is full of warnings,
+    // so after a normal end without a word it only counts when it names the account.
+    const silent = code === 0 && !said && !problem && !["quota", "login", "model"].includes(warned?.kind);
+    const error = /print.?timeout|deadline/i.test(problem) || (code === null && Date.now() - began >= TURN) ? late()
+      : silent ? empty() : failure(problem, { token }) || warned || wrong("lost", "AI dừng giữa chừng.");
+    if (!job.whole || !said || !["lost", "busy"].includes(error.kind)) throw error;
   }
-  return { text: clean(text || partial).slice(0, 400000), usage, reported };
+  return { text: clean(said), usage, reported, ...(!whole && { cut: true }), [RAW]: said };
 }

@@ -18,14 +18,16 @@ import { Hub } from "./hub.mjs";
 import { Semantic } from "./semantic.mjs";
 import { probe } from "./probe.mjs";
 import { createWebServer } from "./web.mjs";
-import { checkRoot, suggestRoot } from "./root.mjs";
+import { checkRoot, lastRoot, suggestRoot } from "./root.mjs";
 import { choosePath } from "./picker.mjs";
+import { dress } from "./look.mjs";
 import {
   dropSession,
   loadSession,
   openAtSignIn,
   root,
   saveSession,
+  stayClosed,
   whole,
 } from "./keep.mjs";
 
@@ -33,6 +35,8 @@ const host = "memory.finora.io.vn";
 const home = join(process.env.LOCALAPPDATA, "AI-Memory-Hub", "finora");
 const background = process.argv.includes("--background");
 const hidden = process.argv.includes("--hidden");
+// Connected before, and not any more: opened by itself to say so.
+const ended = background || process.argv.includes("--ended");
 const secret = () => randomBytes(32).toString("hex");
 function openPage(url) {
   spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
@@ -167,6 +171,26 @@ async function start(s) {
     for (const peer of hub.peers) peer.end();
     setTimeout(() => process.exit(0), 800);
   }
+  // One refusal can come from a service that is just being updated. The
+  // connection is over only when the answer stays the same.
+  let doubt = false;
+  async function recheck() {
+    doubt = true;
+    for (const wait of [2000, 3000]) {
+      await delay(wait);
+      const r = await post({ op: "status" }, s).catch(() => {});
+      if (closed || r?.status !== 401) return (doubt = false);
+    }
+    quit();
+    if (!s.keep) return;
+    dropSession(home);
+    // Sync must not stop in silence. Ask to connect again.
+    spawn(process.execPath, [fileURLToPath(import.meta.url), "--ended"], {
+      detached: true,
+      windowsHide: true,
+      stdio: "ignore",
+    }).unref();
+  }
   const call = async (path, raw) => {
     if (closed) throw Error("Phiên đã đóng.");
     const op = {
@@ -176,18 +200,7 @@ async function start(s) {
     }[path];
     if (!op) throw Error("Thao tác không khả dụng.");
     const r = await post({ op, data: raw ? JSON.parse(raw) : undefined }, s);
-    if (r.status === 401 && !closed) {
-      quit();
-      if (s.keep) {
-        dropSession(home);
-        // Sync must not stop in silence. Ask to pair again once.
-        spawn(
-          process.execPath,
-          [fileURLToPath(import.meta.url), "--ended"],
-          { detached: true, windowsHide: true, stdio: "ignore" },
-        ).unref();
-      }
-    }
+    if (r.status === 401 && !closed && !doubt) void recheck();
     return r;
   };
   const hub = new Hub(dir, call, Buffer.from(s.vault, "hex"), true);
@@ -255,7 +268,10 @@ async function start(s) {
           });
         }
         if (op === "logout" && gate.valid(req)) {
-          if (s.keep) dropSession(home);
+          if (s.keep) {
+            dropSession(home);
+            stayClosed();
+          }
           post({ op: "logout" }, s).catch(() => {});
           send(200, { ok: true });
           quit();
@@ -276,9 +292,11 @@ async function start(s) {
   if (s.folder)
     try {
       hub.connector.root.set(s.folder);
-    } catch {} // The Hub asks for another folder on its sync screen.
-  else if (!background || !s.keep)
-    openPage(current + (hub.connector.root.folder ? "" : "/sync"));
+    } catch (e) {
+      // For example the folder of another account. The Hub says it and asks.
+      hub.connector.root.refused = e.message;
+    }
+  else if (!background) openPage(current);
   setInterval(() => {
     if (hub.canReceive()) hub.connector.pulse(true).catch(() => {});
   }, 6000);
@@ -295,7 +313,8 @@ async function start(s) {
   hub.sync().catch(() => {});
 }
 const token = secret(),
-  nonce = secret();
+  nonce = secret(),
+  name = hostname().slice(0, 48);
 let working = false,
   asked,
   origin;
@@ -319,12 +338,19 @@ const page = createServer(async (req, res) => {
   if ("http://" + req.headers.host !== origin || req.url !== "/")
     return reply(403);
   if (req.method === "GET") {
+    const before = lastRoot(home);
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     return res.end(
-      readFileSync(new URL("./finora.html", import.meta.url), "utf8")
+      dress(readFileSync(new URL("./finora.html", import.meta.url), "utf8"), req.headers.cookie)
         .replace("NONCE", nonce)
-        .replace("ENDED", process.argv.includes("--ended") ? "" : "hidden")
-        .replace("FOLDER", () => escape(asked?.folder || suggestRoot(home))),
+        .replaceAll("ENDED", ended ? "" : "hidden")
+        .replace(
+          "HINT",
+          before
+            ? "Giữ thư mục đã dùng để tiếp tục như trước, hoặc chọn một thư mục trống."
+            : "Chọn một thư mục trống. Mỗi dự án là một thư mục con, giống nhau trên mọi máy.",
+        )
+        .replace("FOLDER", () => escape(asked?.folder || before || suggestRoot(home))),
     );
   }
   if (req.method !== "POST" || req.headers.origin !== origin)
@@ -337,11 +363,17 @@ const page = createServer(async (req, res) => {
     }
     const a = JSON.parse(raw),
       link = req.headers["x-link"];
-    if (a.op === "choose" && link === token)
-      return reply(200, { folder: await choosePath("folder") });
-    if (a.op === "begin" && link === token) {
+    // Back from the web, the page only knows the key of its own request.
+    if (link !== token && link !== asked?.state) return reply(403);
+    if (a.op === "choose") return reply(200, { folder: await choosePath("sync") });
+    if (a.op === "leave" && ended) {
+      stayClosed();
+      reply(200);
+      return page.close();
+    }
+    if (a.op === "begin") {
       asked = {
-        folder: checkRoot(a.folder, home),
+        folder: checkRoot(a.folder, home, "", lastRoot(home)),
         state: secret(),
         verifier: secret(),
       };
@@ -355,60 +387,55 @@ const page = createServer(async (req, res) => {
           "/#connect=" +
           [page.address().port, asked.state, challenge].join(".") +
           "." +
-          encodeURIComponent(hostname().slice(0, 48)),
+          encodeURIComponent(name),
       });
     }
-    if (a.op !== "finish" || !asked || link !== asked.state || working)
-      return reply(403);
+    if (a.op !== "finish" || link !== asked?.state || working) return reply(403);
     working = true;
-    const { folder, verifier } = asked;
-    const response = await post({
-        op: "enroll",
-        code: a.code,
-        verifier,
-        keep: true,
-      }),
-      s = await response.json();
-    if (!response.ok)
-      return reply(400, {
-        error: (s.error || "Chưa kết nối được.") + " Mở lại Finora-Windows.cmd để thử lại.",
-      });
-    if (!whole(s)) throw Error("Finora trả lời không đúng. Hãy thử lại.");
     try {
-      prepare(home);
-      saveSession(home, s);
-      s.keep = true;
-      openAtSignIn();
-    } catch {} // Sync still works now. Only the next start asks again.
-    try {
-      checkRoot(folder, home, s.id);
-      s.folder = folder;
-    } catch {} // Used by another account. The Hub asks for a folder instead.
-    await start(s);
-    reply(200, { to: current + "/sync" });
+      await finish(a.code);
+    } finally {
+      working = false;
+    }
+    reply(200, { to: current });
     page.close();
   } catch (e) {
+    // What Windows says comes with a code and in English.
     reply(400, {
-      error: e.code
-        ? "Kiểm tra mạng và quyền truy cập thư mục trên máy này."
-        : e.message,
+      error: e.code ? "Chưa làm được trên máy này. Mở lại Finora-Windows.cmd rồi thử lại." : e.message,
     });
-  } finally {
-    working = false;
   }
 });
+async function finish(code) {
+  const { folder, verifier } = asked;
+  const r = await post({ op: "enroll", code, verifier, name, keep: true }).catch(() => {}),
+    s = await r?.json().catch(() => ({}));
+  if (!r?.ok || !whole(s))
+    throw Error(
+      (r ? s.error || "Finora chưa trả lời đúng." : "Chưa kết nối được. Kiểm tra mạng.") +
+        " Bấm Đồng bộ để thử lại.",
+    );
+  try {
+    prepare(home);
+    saveSession(home, s);
+    s.keep = true;
+    openAtSignIn();
+  } catch {} // Sync still works now. Only the next start asks again.
+  await start({ ...s, folder });
+}
 // A worker that is closing still owns the pipe for a moment.
 for (let i = 0; !(await claim()); i++) {
   if (await wake()) process.exit(0);
   if (i > 20) throw Error("Finora is still closing.");
   await delay(150);
 }
+// Right after signing in Windows can be too slow for the first try. When it
+// stays unreadable, for example after a password reset, connect again.
 let saved = null;
-try {
-  saved = loadSession(home);
-} catch {
-  // Unreadable here, for example after a Windows password reset. Pair again.
-}
+for (let i = 0; i < 2 && !saved; i++)
+  try {
+    saved = loadSession(home);
+  } catch {}
 if (saved) {
   await start({ ...saved, keep: true });
   try {
@@ -424,7 +451,8 @@ if (saved) {
   page.once("close", () => {
     if (current === waiting) current = undefined;
   });
-  setTimeout(() => page.close(), 3600000).unref();
+  // Nobody may be here when the connection ends, so that page stays open.
+  if (!ended) setTimeout(() => page.close(), 43200000).unref();
 }
 // The launcher waits for this before it closes its window.
 if (hidden) process.disconnect?.();

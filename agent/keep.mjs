@@ -1,7 +1,7 @@
 // Keep one paired session on this Windows account, and open the Hub at sign-in.
 // Windows encrypts the session (DPAPI), so another account or PC cannot read it.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { replaceFile } from "./member.mjs";
@@ -38,7 +38,7 @@ function dpapi(way, input) {
       "powershell.exe",
     ),
     ["-NoProfile", "-NonInteractive", "-Command", script],
-    { input, encoding: "utf8", windowsHide: true, timeout: 20000, stdio: ["pipe", "pipe", "ignore"] },
+    { input, encoding: "utf8", windowsHide: true, timeout: 60000, stdio: ["pipe", "pipe", "ignore"] },
   ).trim();
 }
 export const whole = (s) =>
@@ -58,10 +58,8 @@ export function loadSession(dir) {
   );
   return whole(s) ? s : null;
 }
-export function dropSession(dir) {
-  for (const file of [join(dir, name), startup()])
-    if (existsSync(file)) unlinkSync(file);
-}
+export const dropSession = (dir) => rmSync(join(dir, name), { force: true });
+export const stayClosed = () => rmSync(startup(), { force: true });
 export function openAtSignIn() {
   const q = (x) => '"' + x.replaceAll('"', '""') + '"';
   const file = startup();

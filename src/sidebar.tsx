@@ -1,0 +1,390 @@
+// Projects, conversations and the way to settings.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  ChevronDown,
+  CircleAlert,
+  Ellipsis,
+  Folder,
+  FolderSync,
+  House,
+  LogOut,
+  Monitor,
+  Moon,
+  PanelLeftClose,
+  Plus,
+  Settings2,
+  ShieldCheck,
+  SquarePen,
+  Sun,
+  TriangleAlert,
+} from "lucide-react";
+import { finds, relative, type Machine, type Me, type Thread, type View } from "./hub";
+import type { Room } from "./room-state";
+import { setTheme, useTheme } from "./theme";
+import { Button, Fold, IconButton, Input, Menu, Popover, SearchBox, Spinner, Waiting, ask, cx, type Tone } from "./ui";
+
+type Hit = { task: string; title: string; id: string; at: number; text: string; project: string };
+type Props = {
+  room: Room;
+  me?: Me;
+  go: (hash: string) => void;
+  open: (task: string, row?: string) => void;
+  hide: () => void;
+};
+
+export function Sidebar({ room, me, go, open, hide }: Props) {
+  const { data, task, project } = room;
+  const [query, search] = useState(""),
+    [hits, found] = useState<Hit[]>(),
+    [looking, look] = useState(false);
+  const text = query.trim();
+  useEffect(() => {
+    found(undefined);
+    look(text.length > 1);
+    if (text.length < 2) return;
+    let current = true;
+    const t = setTimeout(async () => {
+      try {
+        const v = await room.call("search", { text });
+        if (current) found(Array.isArray(v) ? v : v.hits);
+      } catch {
+        if (current) found([]);
+      }
+      if (current) look(false);
+    }, 350);
+    return () => {
+      current = false;
+      clearTimeout(t);
+    };
+  }, [text, room.call]);
+
+  const tasks = data?.tasks;
+  const groups = useMemo(() => arrange(tasks || []), [tasks]);
+  const named = text ? (tasks || []).filter((t) => finds(t.title, text)) : [];
+  // The request a title was made of would only say the same twice.
+  const inside = hits?.filter((h) => !named.some((t) => t.id === h.task) || !finds(h.text, h.title));
+  const rows = (list: Thread[]) => (
+    <ul className="threads">
+      {list.map((t) => (
+        <ThreadRow key={t.id} {...{ t, room, open }} on={t.id === task} />
+      ))}
+    </ul>
+  );
+  return (
+    <>
+      <div className="railHead">
+        <img src="/hub.svg" alt="" />
+        <strong>Memory Hub</strong>
+        {data?.companion && (
+          <IconButton size="s" label="Về trang chính" onClick={() => go("#home")}>
+            <House />
+          </IconButton>
+        )}
+        <IconButton size="s" className="leftToggle" label="Thu gọn thanh bên" onClick={hide}>
+          <PanelLeftClose />
+        </IconButton>
+      </div>
+      <Projects room={room} />
+      <Button wide kind="primary" icon={<SquarePen />} onClick={() => open("")}>
+        Cuộc trò chuyện mới
+      </Button>
+      <SearchBox label="Tìm cuộc trò chuyện" value={query} onChange={search} busy={looking} />
+      <nav className="railList" aria-label="Các cuộc trò chuyện">
+        {!data ? (
+          <Waiting lines={5} />
+        ) : text ? (
+          <>
+            {!!named.length && rows(named)}
+            {!!inside?.length && (
+              <>
+                <h2>Trong nội dung</h2>
+                <ul className="threads">
+                  {inside.map((h) => (
+                    <li key={h.id}>
+                      <button type="button" className="hit" onClick={() => open(h.task, h.id)}>
+                        <b>{h.title}</b>
+                        <span>{h.text}</span>
+                        <small>{relative(h.at)}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {!named.length && inside && !inside.length && <p className="faint">Không tìm thấy “{text}” trong {project}.</p>}
+          </>
+        ) : (
+          <>
+            {groups.map(([name, list]) =>
+              name === "Từ ứng dụng khác" ? (
+                <Fold key={name} title={name + " · " + list.length} open={!groups[1] || list.some((t) => t.id === task)}>
+                  {rows(list)}
+                </Fold>
+              ) : (
+                <section key={name} aria-label={name}>
+                  <h2>{name}</h2>
+                  {rows(list)}
+                </section>
+              ),
+            )}
+            {!groups.length && !data.loading && <p className="faint">Chưa có cuộc trò chuyện nào trong {project}.</p>}
+            {data.loading && !groups.length && <Waiting lines={4} />}
+          </>
+        )}
+      </nav>
+      <div className="railFoot">
+        <SyncLine data={data} go={go} />
+        <Account me={me} go={go} />
+      </div>
+    </>
+  );
+}
+
+const DAY = 86400000;
+// What needs the owner comes first, then what is still running, then by age.
+function arrange(tasks: Thread[]): [string, Thread[]][] {
+  const today = new Date().setHours(0, 0, 0, 0);
+  const place = (t: Thread) =>
+    t.state === "approval" || t.needsApproval || t.state === "review"
+      ? 0
+      : ["working", "remote", "waiting"].includes(t.state)
+        ? 1
+        : t.imported
+          ? 6
+          : t.at >= today
+            ? 2
+            : t.at >= today - DAY
+              ? 3
+              : t.at >= today - 7 * DAY
+                ? 4
+                : 5;
+  const names = ["Cần bạn", "Đang chạy", "Hôm nay", "Hôm qua", "7 ngày qua", "Cũ hơn", "Từ ứng dụng khác"];
+  const list = names.map((n) => [n, []] as [string, Thread[]]);
+  for (const t of tasks) list[place(t)][1].push(t);
+  return list.filter(([, all]) => all.length);
+}
+
+const marks: Record<string, [ReactNode, string]> = {
+  working: [<Spinner />, "Đang chạy"],
+  remote: [<Monitor className="wait" />, "Đang chạy trên máy khác"],
+  waiting: [<Monitor className="wait" />, "Chờ máy khác"],
+  approval: [<ShieldCheck className="warn" />, "Cần bạn duyệt"],
+  review: [<TriangleAlert className="warn" />, "Cần bạn kiểm tra"],
+  failed: [<CircleAlert className="bad" />, "Chưa xong"],
+  partial: [<TriangleAlert className="warn" />, "Còn phần chưa xong"],
+};
+export const threadActions = (t: Thread, room: Room, rename: () => void) => [
+  { label: "Đổi tên", run: rename },
+  {
+    label: "Xóa",
+    danger: true,
+    disabled: ["working", "remote", "waiting"].includes(t.state),
+    run: async () => {
+      const yes = await ask({
+        title: "Xóa cuộc trò chuyện này?",
+        text: "“" + t.title + "” sẽ mất trên mọi máy. Những điều đã ghi nhớ vẫn còn.",
+        action: "Xóa cuộc trò chuyện",
+        danger: true,
+      });
+      if (!yes) return;
+      if (await room.act(() => room.call("delete", { task: t.id }))) if (t.id === room.task) room.pick("");
+    },
+  },
+];
+function ThreadRow({ t, room, open, on }: { t: Thread; room: Room; open: Props["open"]; on: boolean }) {
+  const [naming, name] = useState(false);
+  const mark = marks[t.needsApproval ? "approval" : t.state];
+  if (naming)
+    return (
+      <li>
+        <Rename t={t} room={room} done={() => name(false)} />
+      </li>
+    );
+  return (
+    <li className={cx("thread", on && "on")}>
+      <button type="button" aria-current={on ? "page" : undefined} onClick={() => open(t.id)} onDoubleClick={() => name(true)}>
+        <span className="threadTitle">{t.title}</span>
+        {mark && (
+          <span className="threadMark" data-tip={mark[1]}>
+            {mark[0]}
+            <span className="sr">{mark[1]}</span>
+          </span>
+        )}
+      </button>
+      <Menu size="s" label={"Tùy chọn · " + t.title} items={threadActions(t, room, () => name(true))}>
+        <Ellipsis />
+      </Menu>
+    </li>
+  );
+}
+export function Rename({ t, room, done }: { t: Thread; room: Room; done: () => void }) {
+  const [text, write] = useState(t.title),
+    over = useRef(false);
+  async function save() {
+    if (over.current) return;
+    over.current = true;
+    const next = text.trim();
+    if (next && next !== t.title) await room.act(() => room.call("rename", { task: t.id, text: next }));
+    done();
+  }
+  return (
+    <form
+      className="rename"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <Input
+        label="Tên cuộc trò chuyện"
+        hideLabel
+        autoFocus
+        maxLength={80}
+        value={text}
+        onChange={write}
+        onFocus={(e) => e.target.select()}
+        onBlur={() => void save()}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.stopPropagation();
+          over.current = true;
+          done();
+        }}
+      />
+    </form>
+  );
+}
+
+function Projects({ room }: { room: Room }) {
+  const [open, show] = useState(false),
+    [query, search] = useState(""),
+    [name, write] = useState<string>(),
+    button = useRef<HTMLButtonElement>(null);
+  const all = room.data?.projects || [room.project];
+  const list = all.filter((p) => finds(p, query));
+  const close = (back = true) => {
+    show(false);
+    search("");
+    write(undefined);
+    if (back) button.current?.focus();
+  };
+  async function create() {
+    const next = name?.trim();
+    if (!next) return;
+    if (all.includes(next)) return room.change(next), close(false);
+    // A hidden project of the same name comes back under its own spelling.
+    let made = next;
+    if (await room.act(async () => void (made = (await room.call("project", { task: "", project: next })).project))) {
+      room.change(made);
+      close(false);
+    }
+  }
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={cx("select projectPick", open && "on")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={"Dự án: " + room.project}
+        onClick={() => (open ? close() : show(true))}
+      >
+        <Folder />
+        <span>{room.project}</span>
+        <ChevronDown className="chevron" />
+      </button>
+      {open && (
+        <Popover anchor={button} close={close} fit role="dialog" aria-label="Chọn dự án" className="projects">
+          {all.length > 7 && <SearchBox label="Tìm dự án" value={query} onChange={search} autoFocus />}
+          <ul>
+            {list.map((p) => (
+              <li key={p}>
+                <button
+                  type="button"
+                  className="option"
+                  aria-current={p === room.project || undefined}
+                  onClick={() => {
+                    if (p !== room.project) room.change(p);
+                    close(false);
+                  }}
+                >
+                  <Folder />
+                  <span>{p}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {name === undefined ? (
+            <button type="button" className="option apart" onClick={() => write(query)}>
+              <Plus />
+              <span>Dự án mới</span>
+            </button>
+          ) : (
+            <form
+              className="newProject"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void create();
+              }}
+            >
+              <Input label="Tên dự án mới" hideLabel autoFocus placeholder="Tên dự án" maxLength={80} value={name} onChange={write} />
+              <Button kind="primary" type="submit" busy={room.busy} disabled={!name.trim()}>
+                Tạo
+              </Button>
+            </form>
+          )}
+        </Popover>
+      )}
+    </>
+  );
+}
+
+// One line that says whether files are safe on every machine.
+export function syncState(machines: Machine[] = []): { text: string; tone?: Tone } {
+  if (!machines.length) return { text: "Đồng bộ với máy tính" };
+  const sick = machines.find((m) => m.live && m.issue),
+    waiting = machines.reduce((n, m) => n + m.waiting, 0),
+    live = machines.filter((m) => m.live);
+  if (sick) return { text: sick.name + " cần kiểm tra", tone: "warn" };
+  if (waiting) return { text: waiting + " tệp cần bạn chọn", tone: "warn" };
+  if (!live.length) return { text: machines.length > 1 ? "Các máy đang ngoại tuyến" : machines[0].name + " đang ngoại tuyến" };
+  return { text: live.length === 1 ? live[0].name + " đang đồng bộ" : live.length + " máy đang đồng bộ", tone: "good" };
+}
+function SyncLine({ data, go }: { data?: View; go: Props["go"] }) {
+  if (!data) return null;
+  const now = data.issue ? { text: "Đang nối lại máy chủ", tone: "warn" as Tone } : syncState(data.machines);
+  return (
+    <button type="button" className="railRow" onClick={() => go("#settings/sync")} data-tip="Mở đồng bộ">
+      <FolderSync />
+      <span>{now.text}</span>
+      <i className={cx("dot", now.tone)} />
+    </button>
+  );
+}
+function Account({ me, go }: { me?: Me; go: Props["go"] }) {
+  const { dark } = useTheme();
+  return (
+    <div className="railRow railMe">
+      <button type="button" onClick={() => go("#settings")}>
+        <Settings2 />
+        <span>
+          Cài đặt
+          {me?.email && <small>{me.email}</small>}
+        </span>
+      </button>
+      <IconButton
+        size="s"
+        label={dark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+        onClick={() => setTheme(dark ? "light" : "dark")}
+      >
+        {dark ? <Sun /> : <Moon />}
+      </IconButton>
+      {me?.email && (
+        <IconButton size="s" label={me.out.label} onClick={me.out.run}>
+          <LogOut />
+        </IconButton>
+      )}
+    </div>
+  );
+}

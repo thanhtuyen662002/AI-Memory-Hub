@@ -131,7 +131,7 @@ test("invitation activated once, MFA replay, roles, encrypted versions, isolatio
   for (const s of [text, secret, rescue, proof, ticket])
     assert.equal(backup.includes(s), false);
 });
-test("a remembered device reopens for 30 days and ends with sign-out, revocation or a new password", async (t) => {
+test("a remembered device reopens while it is used and ends after 30 idle days, sign-out, revocation or a new password", async (t) => {
   const { ctx, db, dir, email, ticket, act } = fixture(t);
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const day = 86400000,
@@ -162,11 +162,15 @@ test("a remembered device reopens for 30 days and ends with sign-out, revocation
   // Idle for days, well past the usual 30 minutes and 12 hours.
   t.mock.timers.tick(20 * day);
   await assert.rejects(act("sessions"), { status: 401 });
+  const { cookie } = pc.c;
+  pc.c.seconds = 0;
   const again = await pc.act("resume");
+  // The 30 days start again, on the server and in the browser.
+  assert.deepEqual([pc.c.cookie, pc.c.seconds], [cookie, 30 * 86400]);
   const { vault } = await openOnDevice(body, again);
   assert.equal(await read(vault, ["x"], note), "ghi chú");
-  // Sensitive actions still need a recent sign-in.
-  await assert.rejects(pc.act("setup"), { status: 403 });
+  // Sensitive actions still need the password again.
+  await assert.rejects(pc.act("setup"), { status: 403, more: { confirm: true, needCode: false } });
   // A plain sign-in elsewhere clears old sessions but not remembered ones.
   const plain = await login(false);
   const { items } = await pc.act("sessions");
@@ -178,7 +182,9 @@ test("a remembered device reopens for 30 days and ends with sign-out, revocation
   await pc.act("revoke", { id: laptop.c.sid });
   await assert.rejects(laptop.act("resume"), { status: 401 });
   await plain.act("logout");
-  t.mock.timers.tick(10 * day + 1000);
+  t.mock.timers.tick(29 * day);
+  await pc.act("resume");
+  t.mock.timers.tick(30 * day + 1000);
   await assert.rejects(pc.act("resume"), { status: 401 });
   const next = await login(),
     other = await login();
@@ -187,16 +193,57 @@ test("a remembered device reopens for 30 days and ends with sign-out, revocation
   await other.act("password", await changePassword(password, "new test only password", other.user, salt));
   await assert.rejects(other.act("resume"), { status: 401 });
 });
+test("the password is given again in place, with a code when two-step is on", async (t) => {
+  const { ctx, email, ticket, act } = fixture(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const later = () => t.mock.timers.tick(16 * 60000);
+  const { salt } = await act("invitation", { ticket });
+  const { proof, wrap } = await derive("test-only password", salt, email);
+  ctx.sid = (await act("activate", { ticket, email, proof, ...(await createVault(wrap, email)) })).sid;
+  later();
+  const wrong = "0".repeat(64);
+  await assert.rejects(act("setup"), { status: 403, more: { confirm: true, needCode: false } });
+  await assert.rejects(act("confirm", { proof: wrong }), { status: 403 });
+  await assert.rejects(act("setup"), { status: 403 });
+  assert.deepEqual(await act("confirm", { proof }), {});
+  const totp = new TOTP({ secret: (await act("setup")).secret });
+  const { rescue } = await act("confirm", { code: totp.generate() });
+  assert.equal((await act("sessions")).mfa, true);
+  later();
+  // Changing the recovery code or turning the second step off needs both again.
+  for (const op of ["rescue", "mfaOff"])
+    await assert.rejects(act(op), { status: 403, more: { confirm: true, needCode: true } });
+  await assert.rejects(act("confirm", { proof }), { status: 403 });
+  await assert.rejects(act("confirm", { proof, code: rescue }), { status: 403 });
+  const code = totp.generate();
+  await act("confirm", { proof, code });
+  await assert.rejects(act("confirm", { proof, code }), { status: 403 });
+  const fresh = await act("rescue");
+  await assert.rejects(act("login", { email, proof, code: rescue }), { status: 403 });
+  const { events } = await act("admin");
+  assert.deepEqual(
+    events.slice(0, 4).map((x) => x.event),
+    ["Tạo mã khôi phục mới", "Xác nhận mật khẩu", "Bật xác minh hai bước", "Xác nhận mật khẩu"],
+  );
+  const back = await act("login", { email, proof, code: fresh.rescue });
+  assert.deepEqual([back.rescued, back.mfa], [true, false]);
+  ctx.sid = back.sid;
+  const again = new TOTP({ secret: (await act("setup")).secret });
+  await act("confirm", { code: again.generate() });
+  await assert.rejects(act("setup"), { status: 409 });
+  await act("mfaOff");
+  assert.equal((await act("sessions")).mfa, false);
+  assert.equal((await act("login", { email, proof })).rescued, false);
+  // Guessing is as slow as at the sign-in page.
+  ctx.sid = (await act("login", { email, proof })).sid;
+  for (let i = 0; i < 10; i++) await assert.rejects(act("confirm", { proof: wrong }), { status: 403 });
+  await assert.rejects(act("confirm", { proof }), { status: 429 });
+});
 test("public boundary requires exact host, origin and JSON and excludes Windows APIs", async (t) => {
-  const { db, dir } = fixture(t);
-  for (const name of [
-    "index.html",
-    "app.css",
-    "app.js",
-    "inter.woff2",
-    "viet.woff2",
-  ])
+  const { db, dir, ctx, email, ticket, act } = fixture(t);
+  for (const name of ["app.css", "app.js", "theme.js", "inter.woff2", "viet.woff2"])
     writeFileSync(join(dir, name), "test");
+  writeFileSync(join(dir, "index.html"), '<meta name="build" content="abc123" />');
   const origin = "https://memory.finora.io.vn";
   const s = web(db, dir, origin);
   s.listen(0, "127.0.0.1");
@@ -244,4 +291,30 @@ test("public boundary requires exact host, origin and JSON and excludes Windows 
     /frame-ancestors 'none'/,
   );
   assert.match(res.headers.get("cache-control"), /no-store/);
+  // The page is always fresh. Its files travel compressed, and only once.
+  assert.equal(res.headers.get("etag"), null);
+  const file = (path, h) => fetch(url + path, { headers: h });
+  const packed = await file("/app.js", { "accept-encoding": "br" }),
+    tag = packed.headers.get("etag");
+  assert.equal(packed.headers.get("content-encoding"), "br");
+  assert.equal(await packed.text(), "test");
+  assert.equal((await file("/app.js", { "accept-encoding": "gzip" })).headers.get("content-encoding"), null);
+  assert.match(packed.headers.get("cache-control"), /no-cache/);
+  assert.equal((await file("/app.js", { "if-none-match": tag })).status, 304);
+  assert.equal((await file("/app.js", { "if-none-match": 'W/"old"' })).status, 200);
+  assert.match((await file("/inter.woff2")).headers.get("cache-control"), /max-age/);
+  // Every answer names the release, and none with private text is compressed.
+  const answer = await post({ "accept-encoding": "br" });
+  assert.deepEqual([answer.headers.get("x-build"), answer.headers.get("content-encoding")], ["abc123", null]);
+  // A file to install needs a session, and says so when the release has none.
+  const { salt } = await act("invitation", { ticket });
+  const { proof, wrap } = await derive("test-only password", salt, email);
+  const { sid } = await act("activate", { ticket, email, proof, ...(await createVault(wrap, email)) });
+  const mine = { cookie: "__Host-finora=" + ctx.cookie, "x-tab": sid };
+  const missing = await post(mine, "windowsPackage");
+  assert.equal(missing.status, 503);
+  assert.match((await missing.json()).error, /Finora-Windows\.zip/);
+  writeFileSync(join(dir, "Finora-Windows.zip"), "package");
+  const got = await post(mine, "windowsPackage");
+  assert.deepEqual([got.status, got.headers.get("content-length"), await got.text()], [200, "7", "package"]);
 });

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { stable } from "./log.mjs";
 
 const allowed = new Set(
-  "project user answer import note review feedback branch rename artifact step test start finish progress conflict plan reject request".split(
+  "project user answer import note amend review feedback branch rename artifact step test start finish progress conflict plan decision undone reject request".split(
     " ",
   ),
 );
@@ -36,7 +36,7 @@ function normalize(row) {
     !row.project.trim() ||
     !Number.isFinite(row.at)
   )
-    throw Error("Có mục chưa được hỗ trợ. Đã dừng để giữ nguyên cả hai kho.");
+    throw Error("Có mục chưa được hỗ trợ. Đã dừng, dữ liệu hai bên giữ nguyên.");
   const e = { ...row };
   // Requests and execution state are history only. Never carry project-wide sharing.
   if (e.type === "request") {
@@ -44,6 +44,8 @@ function normalize(row) {
     e.title = "Yêu cầu đã lưu · " + (e.title || "");
   }
   if (e.type === "note") delete e.shared;
+  // A plan can only be approved where its files and accounts are.
+  if (e.type === "plan") delete e.approval;
   if (e.type === "artifact") {
     if (
       typeof e.data !== "string" ||
@@ -85,7 +87,7 @@ function divergent(rows, existing, events, ids) {
   if (!existing.length) return rows.some((e) => events.has(e.id));
   const changes = new Map();
   for (const e of existing) {
-    if (["review", "rename", "branch"].includes(e.type))
+    if (["review", "rename", "branch", "amend"].includes(e.type))
       changes.set(e.type + ":" + e.ref, e);
   }
   for (const e of rows) {
@@ -202,7 +204,7 @@ export function planMerge(source, target, sourceId) {
           imported(found) === imported(e)
         )
       )
-        throw Error("Bản sao đã thay đổi. Hãy giữ cả hai kho để đối chiếu.");
+        throw Error("Bản sao đã thay đổi. Hãy giữ cả hai bên để đối chiếu.");
       counts.duplicates++;
       continue;
     }

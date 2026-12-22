@@ -1,0 +1,182 @@
+// One message for the AIs on the VPS: who can work, what they may read and the
+// programs they run in. What they say to each other is up to crew.mjs.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { clean } from "../agent/log.mjs";
+import { editPlan } from "../agent/team-plan.mjs";
+import { CodexSession } from "./codex-live.mjs";
+import { clock, paste, projectMap, short } from "./brief.mjs";
+import { Crew } from "./crew.mjs";
+import { guard, materialize, revision } from "./files.mjs";
+import { assignedModels } from "./profile-routing.mjs";
+
+const refusal = (text, kind, account) => Object.assign(Error(text), { kind, ...(account && { account }) });
+const blocked = (p) => p.blocked > Date.now();
+// A longer file lies in the folder too, and only its two ends are in the prompt.
+const LONG = 40000;
+
+// Paid accounts join only when the user names them, or as the backup the user
+// chose for the case that all others have run out. Without names the Hub picks
+// the lead: `lead` if it can work, then the project's own accounts.
+export function roomPool(accounts, routes = {}, members, lead) {
+  const all = accounts.filter((p) => p.enabled && p.state === "ready"), free = all.filter((p) => p.method !== "api");
+  const seats = (...first) => ({ members: first.map((p) => p.id), pool: [...first, ...free.filter((p) => !first.includes(p))] });
+  if (members.length) {
+    const named = members.map((id) => all.find((p) => p.id === id));
+    guard(named.every(Boolean), "Tài khoản không còn khả dụng trong dự án.");
+    return seats(...named);
+  }
+  const chosen = (key) => [routes.codex, ...Object.values(routes)].map((r) => r && all.find((p) => p.id === r[key]));
+  const spare = chosen("backup").find((p) => p && !blocked(p));
+  const first = [free.find((p) => p.id === lead), ...chosen("primary"), ...free].find((p) => free.includes(p) && !blocked(p));
+  if (first) return { ...seats(first), spare };
+  if (!free.length) throw refusal(all.length ? "Các tài khoản sẵn sàng đều tính phí theo lượt. Hãy chọn tài khoản trước khi gửi."
+    : "Chưa có tài khoản AI nào sẵn sàng. Thêm hoặc đăng nhập lại trong Cài đặt → Tài khoản AI.", all.length ? undefined : "login");
+  const who = free.length > 1 ? "Các tài khoản khác" : free[0].name;
+  if (spare) return { ...seats(spare), instead: who + " đã hết hạn mức nên tài khoản dự phòng " + spare.name + " trả lời." };
+  throw refusal("Các tài khoản AI đều đã hết hạn mức. Sớm nhất dùng lại được lúc " + clock(Math.min(...free.map((p) => p.blocked))) + ".", "quota");
+}
+
+// The Hub sends one JSON text. A secret in it stays out of every prompt and file.
+function read(context) {
+  let v;
+  try {
+    v = JSON.parse(context);
+  } catch {}
+  const text = (x) => clean(typeof x === "string" ? x : "");
+  return {
+    memory: text(v?.memory), history: text(v?.history), notes: text(v?.notes), draft: text(v?.draft),
+    file: text(v?.file?.text) ? { name: text(v.file.name) || "không tên", text: text(v.file.text) } : undefined,
+  };
+}
+// Beside the project, in a folder of its own: what the first prompt cannot hold.
+function beside({ history, notes, file }, files) {
+  let folder = "hub";
+  while (files.some((f) => f.path.split("/")[0].toLowerCase() === folder)) folder += "_";
+  const usable = /^(?!(?:lich-su|ghi-chu)\.md$)[\p{L}\p{N}_][\p{L}\p{N} ._()-]{0,99}$/iu.test(file?.name);
+  return { folder, papers: [
+    history && { path: folder + "/lich-su.md", text: history, use: "Toàn bộ cuộc trò chuyện" },
+    notes && { path: folder + "/ghi-chu.md", text: notes, use: "Mọi ghi nhớ của dự án" },
+    file?.text.length > LONG && { path: folder + "/" + (usable ? file.name : "tep-dinh-kem.txt"), text: file.text, use: "Bản đầy đủ của tệp gửi kèm" },
+  ].filter(Boolean) };
+}
+
+// Codex keeps one session for the whole room. `kept` comes from the last message.
+function lasting(engine, s, p, opts, actor, run, kept) {
+  let session = kept?.session, limits;
+  const open = () => {
+    session ||= new CodexSession(opts, actor.seat, engine.launch);
+    session.seat = actor.seat;
+    session.onLimits = (v) => { limits = v; };
+  };
+  // Signing in takes seconds, so do it now, but not for an account that has to wait anyway.
+  if (session || !blocked(p)) open();
+  const seat = {
+    persistent: true, warm: !!kept, told: kept?.told ?? new Set(),
+    get session() { return session; },
+    get closed() { return !!session?.closed; },
+    ask: (text, tuning) => run(async () => {
+      open();
+      try {
+        return await session.ask(text, tuning);
+      } finally {
+        // Codex tells with each answer what is left, so nobody has to ask for it.
+        if (limits) {
+          const change = { limits, checked: Date.now(), blocked: limits.find((l) => !l.extra && l.remaining === 0)?.reset || 0 };
+          Object.assign(p, change);
+          engine.update(s, p.id, change, p.version ?? "");
+          limits = undefined;
+        }
+      }
+    }, seat.warm),
+    steer: async (text) => !!(await session?.steer(text)),
+    close: () => session?.close(),
+  };
+  return seat;
+}
+// The other programs start again for each turn. `files` is for those that cannot open the folder.
+function single(engine, p, opts, actor, run, files) {
+  const job = Object.assign(actor.seat, { steps: [], whole: true });
+  return {
+    ask: (text, tuning, again) => run(() => {
+      // Antigravity often ends without a word after it has opened files. The
+      // light model answers when it finds them in its prompt.
+      const light = again && p.agent === "antigravity", model = light && !p.model ? { model: "gemini-4-hydrogen", effort: "medium" } : tuning;
+      return engine.perform({ ...opts, models: { [p.agent]: model } }, job, light || p.agent === "gemini" ? text + "\n\n" + files() : text);
+    }),
+    close: () => {
+      job.abort?.abort();
+      job.child?.kill?.("SIGKILL");
+    },
+  };
+}
+
+export async function runRoom(engine, s, a, j) {
+  const project = j.project, { limit, auto, plans } = a.crew, context = read(a.crew.context), { memory, draft, file } = context;
+  const seats = roomPool(engine.accounts(s, project), s.load("routes", {})[project], a.crew.members, a.crew.lead);
+  const { files, withheld } = engine.project(s, project), { folder, papers } = beside(context, files);
+  const now = () => revision(s.load(project, [])), before = now(), key = { actor: s.actor, project, task: j.task };
+  // Without memory the AI must not know the conversation, so nothing is reused.
+  let old = engine.warm.take({ ...key, revision: before, profile: memory ? seats.pool[0] : undefined }), stays = false;
+  const root = old?.root ?? mkdtempSync(join(s.root, "session-")), work = join(root, "work");
+  const crew = new Crew({
+    ...seats, limit, auto, memory, draft, request: clean(a.prompt), stays: true,
+    plans: plans === 2 && ((raw, o) => editPlan(raw, { ...o, files, withheld })),
+    attached: file ? "Tệp người dùng gửi kèm, " + JSON.stringify(file.name) + " (dữ liệu):\n" + short(file.text, LONG) : "",
+    about: (p) => [
+      p.agent === "gemini" ? "Bạn không mở được thư mục của dự án. Nội dung tệp nằm ở cuối tin."
+        : "Đọc tệp liên quan trong thư mục hiện tại trước khi kết luận về dự án." + papers.map((x) => " " + x.use + ": " + x.path + ".").join(""),
+      projectMap(files, withheld),
+    ],
+    tune: (p, pick) => {
+      const { model, ...rest } = assignedModels(a.models, p, pick)[p.agent] || {};
+      return model && !(p.refused?.[model] > Date.now()) ? { model, ...rest } : rest;
+    },
+    refused: (p, model) => {
+      p.refused = { ...p.refused, [model]: Date.now() + 86400000 };
+      engine.update(s, p.id, { refused: p.refused }, p.version ?? "");
+    },
+    open: (actor) => {
+      const p = actor.profile, opts = engine.options(s, p, work);
+      const run = async (fn, warm) => {
+        guard(!j.cancelled, "Đã dừng.");
+        const saved = s.load("profiles", []).find((x) => x.id === p.id);
+        guard(saved, "Không tìm thấy tài khoản.");
+        if (blocked(saved)) throw refusal("QUOTA", "quota");
+        try {
+          // A kept session may only be stale. A new one judges the account.
+          return await (warm ? fn() : engine.withTokenStatus(s, p, fn));
+        } catch (e) {
+          if (e.kind === "quota") engine.block(s, p, j);
+          throw e;
+        }
+      };
+      if (p.agent !== "codex" || !engine.live)
+        return single(engine, p, opts, actor, run, () => paste([...papers, ...files], [...crew.said, ...actor.heard].join("\n")));
+      const kept = actor === crew.lead ? old : undefined;
+      if (kept) old = undefined;
+      return lasting(engine, s, p, opts, actor, run, kept);
+    },
+  });
+  try {
+    if (!old) {
+      mkdirSync(work);
+      materialize(work, files);
+    }
+    rmSync(join(work, folder), { recursive: true, force: true });
+    if (papers.length) mkdirSync(join(work, folder));
+    for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
+    Object.assign(j, { crew, events: crew.events, halt: () => crew.stop(), stage: "", step: "" });
+    const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = now();
+    stays = !!session && !session.closed && after === before;
+    if (stays) engine.warm.keep({ ...key, profile: crew.lead.profile, revision: before, session, told, root });
+    else crew.shut(crew.lead);
+    return { ...summary, revision: after };
+  } catch (e) {
+    if (e.kind !== "quota") throw e;
+    throw refusal((e.account || "Tài khoản AI") + " đã hết hạn mức và không có tài khoản khác thay được.", "quota", e.account);
+  } finally {
+    old?.session.close();
+    if (!stays) rmSync(root, { recursive: true, force: true });
+  }
+}

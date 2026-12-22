@@ -5,7 +5,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-const base = "http://127.0.0.1:47830";
+const base = "http://127.0.0.1:" + (process.env.HUB_PORT || 47830);
 const token = readFileSync(
   join(process.env.LOCALAPPDATA, "AI-Memory-Hub", "browser"),
   "utf8",

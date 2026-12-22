@@ -122,11 +122,11 @@ export class BrowserLogin {
     const available = name => {
       const profiles = scope.load("profiles", []);
       guard(profiles.length < 30 && !profiles.some(p => p.agent === "codex" && p.name === name),
-        "Bí danh đã dùng hoặc đã đủ 30 hồ sơ.");
+        "Tên đã dùng hoặc đã đủ 30 tài khoản AI.");
       return profiles;
     };
     if (a.action === "begin") {
-      guard(typeof a.name === "string" && a.name.trim() && a.name.length <= 45 && clean(a.name) === a.name, "Nhập bí danh cho Codex.");
+      guard(typeof a.name === "string" && a.name.trim() && a.name.length <= 45 && clean(a.name) === a.name, "Nhập tên cho tài khoản Codex.");
       available(a.name.trim());
       return this.begin(engine, scope, a.sid, a.name.trim());
     }

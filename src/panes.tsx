@@ -1,9 +1,9 @@
-// Width and visibility of the two side panes. Nothing is stored until the
-// person changes something, and only sizes are kept, never content.
+// Width and visibility of the two side panes. The left one starts open, the
+// right one closed. Only what the person changed is stored, never content.
 import { useSyncExternalStore, type PointerEvent } from "react";
 
 export type Side = "left" | "right";
-type Saved = { left?: number; right?: number; shut?: Side[] };
+type Saved = { left?: number; right?: number; shut?: Side[]; shown?: Side[] };
 const key = "hub-panes";
 const least = { left: 200, right: 240 };
 const clamp = (min: number, value: number, max: number) =>
@@ -17,7 +17,8 @@ function load(): Saved {
     return {
       left: size(v?.left),
       right: size(v?.right),
-      shut: ["left", "right"].filter((s) => v?.shut?.includes?.(s)) as Side[],
+      shut: v?.shut?.includes?.("left") ? ["left"] : [],
+      shown: v?.shown?.includes?.("right") ? ["right"] : [],
     };
   } catch {
     return {};
@@ -34,9 +35,7 @@ function save(next: Saved) {
 }
 export const resize = (side: Side, width?: number) => save({ [side]: width });
 export const toggle = (side: Side, open: boolean) =>
-  save({
-    shut: [...(saved.shut || []).filter((s) => s !== side), ...(open ? [] : [side])],
-  });
+  save(side === "left" ? { shut: open ? [] : [side] } : { shown: open ? [side] : [] });
 
 function measure() {
   const w = innerWidth,
@@ -50,8 +49,8 @@ function measure() {
   // Steps of 8 keep a window resize from redrawing the room at every pixel.
   const step = (n: number) => Math.round(n / 8) * 8;
   const usual = {
-    left: over.left ? 304 : clamp(224, step(w * 0.15), 288),
-    right: over.right ? 328 : clamp(264, step(w * 0.18), 352),
+    left: over.left ? 304 : clamp(232, step(w * 0.17), 288),
+    right: over.right ? 340 : clamp(280, step(w * 0.22), 360),
   };
   // Phones have no divider, so a width chosen on a large screen must not stick.
   const pane = (side: Side) => ({
@@ -59,7 +58,7 @@ function measure() {
     min: least[side],
     max: max[side],
     over: over[side],
-    open: !over[side] && !saved.shut?.includes(side),
+    open: !over[side] && (side === "left" ? !saved.shut?.length : !!saved.shown?.length),
   });
   return JSON.stringify({ left: pane("left"), right: pane("right") });
 }
@@ -80,19 +79,12 @@ export function usePanes(): Record<Side, Pane> {
 export function Divider({ side, pane, close }: { side: Side; pane: Pane; close: () => void }) {
   const name = side === "left" ? "--rail" : "--inspector",
     away = side === "left" ? 1 : -1;
-  const hide = () => {
-    close();
-    // The divider is about to disappear, so keep the keyboard somewhere useful.
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLElement>("." + side + "Toggle")?.focus(),
-    );
-  };
   // Move the pane without redrawing the conversation, then save once at the end.
   function drag(e: PointerEvent<HTMLDivElement>) {
     if (e.button) return;
     e.preventDefault();
     const bar = e.currentTarget,
-      room = bar.parentElement!,
+      room = bar.closest<HTMLElement>(".room")!,
       from = e.clientX;
     let wanted = pane.size;
     bar.setPointerCapture(e.pointerId);
@@ -108,7 +100,7 @@ export function Divider({ side, pane, close }: { side: Side; pane: Pane; close: 
       bar.classList.remove("closing");
       const drop = m.type === "pointerup" && wanted < pane.min - 60;
       if (drop || m.type !== "pointerup") room.style.setProperty(name, pane.size + "px");
-      if (drop) hide();
+      if (drop) close();
       else if (m.type === "pointerup" && wanted !== pane.size)
         resize(side, clamp(pane.min, wanted, pane.max));
     };
@@ -126,7 +118,7 @@ export function Divider({ side, pane, close }: { side: Side; pane: Pane; close: 
       aria-valuenow={pane.size}
       aria-valuemin={pane.min}
       aria-valuemax={pane.max}
-      title="Kéo để đổi chiều rộng. Nhấp đúp để về mặc định."
+      data-tip="Kéo để đổi chiều rộng, nhấp đúp để về mặc định"
       onPointerDown={drag}
       onDoubleClick={() => resize(side)}
       onKeyDown={(e) => {
@@ -137,7 +129,7 @@ export function Divider({ side, pane, close }: { side: Side; pane: Pane; close: 
           End: pane.max,
         }[e.key];
         if (to !== undefined) resize(side, clamp(pane.min, to, pane.max));
-        else if (e.key === "Enter") hide();
+        else if (e.key === "Enter") close();
         else return;
         e.preventDefault();
       }}

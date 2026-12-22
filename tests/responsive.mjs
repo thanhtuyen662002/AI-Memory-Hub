@@ -10,7 +10,7 @@ import { Accounts } from "../server/accounts.mjs";
 import { Ledger } from "../server/ledger.mjs";
 import { Hub } from "../agent/hub.mjs";
 import { revision } from "../agent/vault-recovery.mjs";
-const root = "http://127.0.0.1:47830";
+const root = "http://127.0.0.1:" + (process.env.HUB_PORT || 47830);
 const browser = await chromium.launch({ channel: "msedge" });
 const p = await browser.newPage({ viewport: { width: 1917, height: 948 } });
 const dir = mkdtempSync(join(tmpdir(), "hub-qa-"));

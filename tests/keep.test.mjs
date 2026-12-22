@@ -45,13 +45,13 @@ async function setup(t) {
     wrapped: randomBytes(100).toString("base64"),
     pub: randomBytes(65).toString("base64"),
   });
-  const pair = async (web, keep) => {
+  const pair = async (web, keep, name) => {
     const { code } = await web("hub", { data: { op: "pairWindows", challenge: digest(verifier) } });
     const s = await portal.device(
-      { op: "enroll", code, verifier, keep },
+      { op: "enroll", code, verifier, keep, name },
       { ip: "127.0.0.1" },
     );
-    return { ...s, ask: () => portal.device({ op: "sync", data: {} }, s) };
+    return { ...s, ask: (a) => portal.device({ op: "sync", data: {}, ...a }, s) };
   };
   return { portal, first, enter, pair, proof, tick: (n) => t.mock.timers.tick(n) };
 }
@@ -96,10 +96,26 @@ test("connecting a machine needs its own Hub, one use and the owner", async (t) 
   // A browser that stayed signed in for days asks for the password once.
   const web = await enter("login", { remember: true });
   tick(3 * day);
-  assert.deepEqual(await ask(web), { needPassword: true, needCode: false });
-  await assert.rejects(ask(web, { proof: "3".repeat(64) }), { status: 403 });
-  const again = await ask(web, { proof });
+  await assert.rejects(ask(web), { status: 403, more: { confirm: true, needCode: false } });
+  await assert.rejects(web("confirm", { proof: "3".repeat(64) }), { status: 403 });
+  await assert.rejects(ask(web), { status: 403 });
+  await web("confirm", { proof });
+  const again = await ask(web);
   assert.ok((await enroll({ code: again.code, verifier })).access);
+});
+test("the list of sessions names every machine", async (t) => {
+  const { first, enter, pair } = await setup(t);
+  const a = await pair(first, true, "VĂN PHÒNG <b>"),
+    old = await pair(first, true);
+  const names = async (web) =>
+    Object.fromEntries((await web("sessions")).items.map((x) => [x.id, x.name]));
+  assert.deepEqual([(await names(first))[a.sid], (await names(first))[old.sid]], ["VĂN PHÒNG b", null]);
+  // A PC that was connected before names were sent tells it with its pulse.
+  await old.ask({ op: "hybrid", data: { op: "pulse", name: "LAPTOP" } });
+  assert.equal((await names(first))[old.sid], "LAPTOP");
+  await first("revoke", { id: old.sid });
+  const web = await enter("login");
+  assert.deepEqual(Object.values(await names(web)).filter(Boolean), ["VĂN PHÒNG b"]);
 });
 test("a kept device ends at once when revoked, signed out or after a new password", async (t) => {
   const { portal, first, pair } = await setup(t);
@@ -121,7 +137,7 @@ test("a kept device ends at once when revoked, signed out or after a new passwor
     { status: 401 },
   );
 });
-test("the session on disk is encrypted by Windows and removed with the start-up entry", { skip: process.platform !== "win32" }, async (t) => {
+test("the session on disk is encrypted by Windows, and the start-up entry outlives it", { skip: process.platform !== "win32" }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "keep-"));
   const before = process.env.APPDATA;
   process.env.APPDATA = dir;
@@ -129,7 +145,7 @@ test("the session on disk is encrypted by Windows and removed with the start-up 
     process.env.APPDATA = before;
     rmSync(dir, { recursive: true, force: true });
   });
-  const { dropSession, loadSession, openAtSignIn, saveSession, root } =
+  const { dropSession, loadSession, openAtSignIn, saveSession, stayClosed, root } =
     await import("../agent/keep.mjs");
   const s = {
     id: randomUUID(),
@@ -151,6 +167,11 @@ test("the session on disk is encrypted by Windows and removed with the start-up 
   const script = readFileSync(vbs, "utf16le");
   assert.ok(script.includes(root) && script.includes("--background"));
   assert.ok(!script.includes(s.access));
+  // An ended session leaves the disk. At the next sign-in the Hub still opens and asks.
   dropSession(dir);
-  assert.ok(!existsSync(file) && !existsSync(vbs));
+  assert.ok(!existsSync(file) && existsSync(vbs));
+  assert.equal(loadSession(dir), null);
+  stayClosed();
+  stayClosed();
+  assert.ok(!existsSync(vbs));
 });

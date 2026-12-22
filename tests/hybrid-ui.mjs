@@ -126,7 +126,7 @@ const hy = () => click("Trung tâm Hybrid");
 const tab = async (name) =>
   p.locator(".hyNav").getByRole("button", { name, exact: true }).click();
 try {
-  const base = "http://127.0.0.1:47830/";
+  const base = "http://127.0.0.1:" + (process.env.HUB_PORT || 47830) + "/";
   await p.goto(base + "#hybrid");
   await p.locator(".lockbox, h1").first().waitFor();
   assert.equal(

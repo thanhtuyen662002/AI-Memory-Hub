@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-const base = "http://127.0.0.1:47830";
+const base = "http://127.0.0.1:" + (process.env.HUB_PORT || 47830);
 const dir = mkdtempSync(join(tmpdir(), "hub-ui-fake-"));
 const hub = new Hub(dir, async () => {
   throw Error("offline");

@@ -2,14 +2,15 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { fixture } from "./merge-fixture.mjs";
-import { createWebServer, origin } from "../agent/web.mjs";
+import { createWebServer } from "../agent/web.mjs";
 assert.equal(process.env.HUB_LOCAL_TEST, "1");
 const f = await fixture(),
   server = createWebServer(f.hub, f.gate, f.call, async () => ({}));
 const browser = await chromium.launch({ channel: "msedge" });
 try {
-  server.listen(47830, "127.0.0.1");
+  server.listen(process.env.HUB_PORT || 47830, "127.0.0.1");
   await once(server, "listening");
+  f.hub.origin = "http://127.0.0.1:" + server.address().port;
   const page = await browser.newPage({ viewport: { width: 360, height: 720 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -18,7 +19,7 @@ try {
     (t) => localStorage.setItem("hub-session", t),
     f.hub.token,
   );
-  await page.goto(origin + "/#work");
+  await page.goto(f.hub.origin + "/#work");
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).last().click();
   await click("Tài khoản và thành viên");

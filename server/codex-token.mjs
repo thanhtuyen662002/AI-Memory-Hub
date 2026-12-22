@@ -4,7 +4,7 @@ import { guard } from "./files.mjs";
 import { box, execute } from "./sandbox.mjs";
 
 const invalid = "OpenAI chưa xác nhận token. Kiểm tra thời hạn, quyền Codex Local, quyền tạo token và kết nối VPS.";
-const conflict = "Hồ sơ đã thay đổi. Hãy làm mới rồi thử lại.";
+const conflict = "Tài khoản vừa thay đổi. Đóng ô này rồi mở lại.";
 const expired = "Phiên xác minh đã hết hạn. Hãy thử lại.";
 export async function verifyToken(bin, token) {
   try {
@@ -27,11 +27,10 @@ export class TokenLogin {
       if (previous) {
         const old = all.find(x=>x.id === item.id);
         guard(old?.method === "token" && old.agent === "codex" && old.version === previous, conflict);
-        guard(![...engine.jobs.values()].some(j=>j.actor === actor && j.status === "running"),
-          "Hãy đợi lượt chạy kết thúc trước khi thay token.");
+        guard(!engine.working(actor,old),"Hãy đợi lượt chạy kết thúc trước khi thay token.");
       } else {
         guard(all.length < 30 && !all.some(p=>p.agent === "codex" && p.name === item.name),
-          "Bí danh đã dùng hoặc đã đủ 30 hồ sơ.");
+          "Tên đã dùng hoặc đã đủ 30 tài khoản AI.");
       }
       return all;
     };
@@ -45,7 +44,7 @@ export class TokenLogin {
       else guard(typeof name === "string" && name.trim() && name.length <= 45 &&
         !/[\x00-\x1f]/.test(name) && clean(name) === name &&
         (name.trim().length < 10 || !token.includes(name.trim())),
-        "Chọn bí danh ngắn, không chứa thông tin bí mật.");
+        "Chọn tên ngắn, không chứa thông tin bí mật.");
       const item = {id:prior?.id ?? randomUUID(), agent:"codex", method:"token", state:"ready",
         name:prior?.name ?? name.trim(), created:prior?.created ?? Date.now(), version:randomUUID(),
         changed: Date.now(), token};

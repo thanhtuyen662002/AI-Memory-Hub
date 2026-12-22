@@ -28,7 +28,7 @@ BindReadOnlyPaths=/etc/memory-hub-m0/engine-resolv:/etc/resolv.conf
 IPAddressDeny=link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
 MemoryMax=5G
 CPUQuota=270%
-TasksMax=500
+TasksMax=1500
 LimitFSIZE=550M
 UMask=0077
 

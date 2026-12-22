@@ -24,10 +24,12 @@
   if (!Object.hasOwn(routes, location.hostname)) return;
   const [source, user, ai, allowed] = routes[location.hostname],
     key = "watch-" + source;
-  let stop = () => {};
+  let stop = () => {},
+    now = null;
   function begin(o) {
     stop();
     if (!o?.enable) return;
+    now = o;
     let thread = location.pathname,
       previous = "",
       done = false,
@@ -55,6 +57,7 @@
     const interval = setInterval(navigate, 1000);
     stop = () => {
       done = true;
+      now = null;
       clearInterval(interval);
       clearTimeout(timer);
       observer.disconnect();
@@ -136,23 +139,20 @@
   }
   chrome.runtime.onMessage.addListener((o, s, reply) => {
     if (s.id !== chrome.runtime.id) return;
+    // The popup asks what is being saved here.
+    if (o.type === "state") return void reply(now);
     if (
       o.enable &&
       !allowed.test(location.pathname) &&
       !o.auto &&
       chrome.storage
     ) {
-      reply("Mở một cuộc trò chuyện đã lưu trước.");
+      reply("Mở một cuộc trò chuyện đã có tin nhắn rồi bấm lại.");
       return;
     }
     begin(o);
-    reply(
-      !o.enable
-        ? "Đã dừng lưu."
-        : o.auto
-          ? "Đã bật tự lưu. Dấu ✓ báo Hub đã nhận, dấu ! báo cần kiểm tra kết nối."
-          : "Đã bật cho cuộc trò chuyện này đến khi chuyển trang.",
-    );
+    // Words mean a refusal.
+    reply("");
   });
   if (chrome.storage) {
     chrome.storage.local.get(key).then((v) => {

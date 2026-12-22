@@ -2,6 +2,7 @@
 // network calls, account access, filesystem writes, or permanent listener.
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
+import { dress } from "./look.mjs";
 const origin = "https://memory.finora.io.vn";
 const sha = value => createHash("sha256").update(value).digest("hex");
 const hex = s => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
@@ -40,13 +41,14 @@ export function bridge() {
           sha(state) === expected && (denied ? !params.has("code") :
             params.getAll("code").length === 1 && /^[A-Za-z0-9_.~-]{8,4096}$/.test(code));
         if (valid) result = denied ? { denied:true } : { code, state };
-        const message = !valid ? "Liên kết đã hết hạn hoặc không thuộc lượt này." :
-          denied ? "Bạn chưa cấp quyền cho Codex." : "Đã nhận phản hồi của OpenAI.";
+        const [title, text] = !valid ? ["Liên kết này đã hết hạn", "Quay lại Memory Hub và bấm đăng nhập lại."] :
+          denied ? ["Bạn chưa cấp quyền cho Codex", "Quay lại Memory Hub để thử lại. Bạn có thể đóng trang này."] :
+          ["Đã nhận phản hồi của OpenAI", "Quay lại Memory Hub để hoàn tất. Bạn có thể đóng trang này."];
         res.writeHead(valid ? 200 : 400, { "Content-Type":"text/html; charset=utf-8" });
-        return res.end(`<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-          <title>Finora · Codex</title><script nonce="${nonce}">history.replaceState(null,"","/")</script>
-          <style nonce="${nonce}">body{font:17px/1.6 system-ui;background:#f5f6fc;color:#212446;padding:7vw}main{margin:auto;max-width:480px;background:white;padding:32px;border-radius:18px}b{color:#5945c5}h1{font-size:24px}</style>
-          <main><b>Memory Hub · Finora</b><h1>${message}</h1>Quay lại thẻ Memory Hub để kiểm tra kết quả. Bạn có thể đóng thẻ này.</main></html>`);
+        return res.end(dress(`<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Đăng nhập Codex · Finora</title><script nonce="${nonce}">history.replaceState(null,"","/")</script>
+          <style nonce="${nonce}"></style>
+          <main><h1>${title}</h1><p>${text}</p></main></html>`, h.cookie));
       }
       if (h.origin !== origin || !["/check","/bind","/read","/close"].includes(req.url))
         return send(403);
@@ -96,6 +98,6 @@ if (import.meta.main) {
     process.exitCode = 1;
   });
   server.listen(1455,"127.0.0.1",()=>{
-    console.log("Finora · Đăng nhập Codex\nQuay lại memory.finora.io.vn, nhấn Bắt đầu đăng nhập.\nGiữ cửa sổ này mở. Tiện ích sẽ tự đóng sau khi dùng.");
+    console.log("Finora · Đăng nhập Codex\nQuay lại memory.finora.io.vn rồi bấm Bắt đầu.\nGiữ cửa sổ này mở. Tiện ích tự đóng sau khi dùng.");
   });
 }

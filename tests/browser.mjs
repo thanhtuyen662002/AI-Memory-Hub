@@ -4,7 +4,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 const browser = await chromium.launch({ channel: "msedge" });
-const base = "http://127.0.0.1:47830";
+const base = "http://127.0.0.1:" + (process.env.HUB_PORT || 47830);
 try {
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const p = await context.newPage(),

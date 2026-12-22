@@ -9,6 +9,7 @@ import {
   statSync,
   lstatSync,
 } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { Connector } from "./hybrid.mjs";
 import { Inbox, webSources } from "./ingest.mjs";
 import { knowledge, branchPath } from "./tree.mjs";
@@ -19,20 +20,35 @@ import {
   suggest,
   checkpoint,
   parseExport,
+  readExport,
   distinctRows,
   commit,
   collect,
   facts,
-  rank,
+  threads,
+  listed,
+  allNotes,
+  notesOf,
+  noteList,
+  remember,
+  change,
+  settle,
+  copies,
+  wishes,
+  search,
   uuid,
 } from "./memory.mjs";
+import { ask, find } from "./words.mjs";
+import { mark, news } from "./watch.mjs";
+import { card, pending } from "./approval.mjs";
 import { run, revision } from "./runner.mjs";
 import { mentions } from "../src/mentions.mjs";
 import { preferences, withTuning } from "./models.mjs";
-import { crewWork } from "./crew-work.mjs";
-import { teamWork as runTeamWork } from "./team-work.mjs";
+import { Room, fileRow, message } from "./crew-work.mjs";
+import { Build, changes, decline, dropDraft, grant, resume, undo } from "./team-work.mjs";
 import { planPrompt, validatePlan, waitForConsent } from "./planner.mjs";
 const actions = ["codex", "antigravity", "claudecode", "gemini", "test"];
+const isId = (s) => typeof s === "string" && /^[a-f0-9-]{36}$/.test(s);
 const check = (condition, msg) => {
   if (!condition) throw Error(msg);
 };
@@ -43,6 +59,8 @@ function field(s, n = 1000) {
   );
   return clean(s.trim());
 }
+// A file that comes with a message.
+const input = (f) => f && { name: field(basename(f.name), 100), text: field(f.text, 60000) };
 const give = (res, v, code = 200) => {
   res.writeHead(code, {
     "Content-Type": "application/json",
@@ -54,6 +72,25 @@ const give = (res, v, code = 200) => {
 const binding = (dir) => join(dir, "bindings.json");
 const safeTitle = (s) => clean(s).replace(/\s+/g, " ").slice(0, 90);
 const projectId = (s) => stable("workspace:" + s);
+// The result, or nothing when it takes too long.
+function within(job, ms) {
+  let timer;
+  const late = new Promise((done) => (timer = setTimeout(done, ms, null)));
+  return Promise.race([job, late]).finally(() => clearTimeout(timer));
+}
+// What the page needs of a conversation and of a machine.
+const thread = ({ id, title, at, state, version, imported, machine, needsApproval, remoteStep, remoteAgent }) => ({
+  id, title, at, state, version, imported, machine, needsApproval, remoteStep, remoteAgent,
+});
+const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], mirror = [] }) => ({
+  id, name, live, projects,
+  files: mirror.reduce((n, m) => n + m.files, 0),
+  waiting: mirror.reduce((n, m) => n + m.waiting, 0),
+  issue: mirror.find((m) => m.issue)?.issue,
+  at: at - (at % 60000),
+});
+// About the whole project, whatever conversation is open.
+const wide = new Set("view note search project models hybrid settings semantic sync backup preview discard import".split(" "));
 function overlaps(a, b) {
   const left = resolve(a).toLowerCase() + sep,
     right = resolve(b).toLowerCase() + sep;
@@ -83,6 +120,12 @@ export class Hub {
     this.last = 0;
     this.online = false;
     this.issue = "";
+    // Answers of the VPS, and the pages that wait for news.
+    this.known = new Map();
+    this.waiting = new Set();
+    this.pages = new Map();
+    this.round = 0;
+    this.patience = 20000;
 
     this.send = async (body) => {
       const r = await call("/api/sync", JSON.stringify(body));
@@ -99,6 +142,7 @@ export class Hub {
     this.debounce = setTimeout(() => {
       this.debounce = null;
       for (const r of this.peers) r.write("data: update\n\n");
+      for (const wake of this.waiting) wake();
     }, 90);
   }
   soon() {
@@ -127,6 +171,7 @@ export class Hub {
       this.online = true;
       this.issue = "";
       if (!previous) this.ping();
+      this.heed();
       if (this.log.events.size)
         this.log.snapshot().catch(() => {
           this.issue = "Lỗi sao lưu Windows";
@@ -134,176 +179,309 @@ export class Hub {
         });
     } catch (e) {
       this.online = false;
-      this.issue = "Chưa đồng bộ. Dữ liệu đã ghi trên máy này.";
+      this.issue = "Chưa gửi được lên VPS. Dữ liệu vẫn nằm trên máy này.";
       if (previous) this.ping();
       throw Error(this.issue);
     }
   }
+  // Runs on the VPS that nobody here follows, and runs here that were stopped
+  // on another machine.
+  heed() {
+    for (const { task, remaining } of this.suspended ? [] : this.leases?.values() || []) {
+      const run = this.runs.get(task), lease = this.log.lease(task);
+      if (run?.ticket) {
+        if (this.log.rows(task).some((e) => e.stop === run.ticket)) run.controller.abort();
+      } else if (lease?.device === this.log.device) this.recover(lease);
+      // The machine that started it has been away too long.
+      else if (this.hosted && lease?.ref && remaining <= 0) void this.unlock(lease).catch(() => {});
+    }
+  }
+  // The VPS went on while this Hub was away. Only the result is fetched.
+  recover(lease, freed) {
+    const { log } = this, row = log.events.get(lease?.ref), plan = row?.approval ? row : log.events.get(row?.ref);
+    if (!row || this.runs.has(lease.task) || (lease.device !== log.device && !freed)) return;
+    if (row.type !== "user" && !plan?.approval) return;
+    const run = row.type === "user" ? new Room(this, row) : new Build(this, plan, row === plan ? undefined : row);
+    if (!freed) run.ticket = lease.id;
+    void run.go();
+    return run;
+  }
+  // Frees a conversation when the run that holds it has no Hub any more.
+  async unlock(lease) {
+    const x = this.log.make(
+      lease.task,
+      { project: lease.project, type: "unlease" },
+      { kind: "release", id: lease.id.slice(0, 24) + uuid().slice(24) },
+    );
+    const { ack } = await this.send({ cursor: this.log.cursor, batch: [x] });
+    check(ack[0].seq, "Máy khác còn giữ lượt này. Đợi tối đa 15 phút rồi thử lại.");
+    this.log.record(x, ack[0].seq);
+    return this.recover(lease, true);
+  }
+  // The conversations of a project, with who works in them right now.
   summary(project) {
-    const rows = this.log.all
-      .filter((e) => e.project === project)
-      .sort((a, b) => a.at - b.at);
-    const tasks = new Map(),
-      leases = this.log.leases();
-    for (const e of rows) {
-      if (e.type === "project") continue;
-      if (!tasks.has(e.task))
-        tasks.set(e.task, {
-          id: e.task,
-          title: e.title || safeTitle(e.text || "Cuộc trò chuyện"),
-          at: e.at,
-          source: e.source,
-          state: "saved",
-          count: 0,
-          version: 0,
-          lock: null,
-        });
-      const t = tasks.get(e.task);
-      if (leases.has(e.task)) {
-        const c = leases.get(e.task);
-        leases.delete(e.task);
-        t.lock = c.id;
-        t.owner = c.device;
-        t.needsApproval = c.needsApproval === true;
-        t.remoteStep = null;
-        t.remoteAgent = null;
-        t.machine = typeof c.machine === "string" && c.machine.trim()
-          ? c.machine.slice(0, 48) : "Máy " + c.device.slice(0, 8);
-        t.claimedAt = c.at;
-      }
-      t.at = Math.max(t.at, e.at);
-      if (e.type === "rename") t.title = e.text;
-      if (["user", "answer", "import", "request"].includes(e.type)) t.count++;
-      if (e.kind === "checkpoint") {
-        t.version++;
-        t.progress = e.text;
-        t.revision = e.revision;
-      }
-      if (e.type === "request") {
-        t.state = "pending";
-        t.request = e.id;
-      }
-      if (e.type === "reject") t.state = "rejected";
-      if (e.type === "start") {
-        t.state = "working";
-        t.request = null;
-        if (e.run === t.lock) t.needsApproval = false;
-      }
-      if (e.type === "step" && t.lock && e.run === t.lock &&
-          typeof e.text === "string" && /^Bước \d+ \/ \d+/.test(e.text)) {
-        t.remoteStep = e.text.slice(0, 60);
-        t.remoteAgent = e.source;
-      }
-      if (e.type === "finish") t.state = e.state;
-      if (e.type === "import") t.state = "imported";
-    }
-    for (const t of tasks.values()) {
-      if (this.runs.has(t.id)) t.state = "working";
-      else if (t.lock) {
-        const lease = this.leases?.get(t.id);
-        const remaining = lease?.ticket === t.lock.slice(0, 23)
-          ? lease.remaining
-          : t.claimedAt + 900000 - Date.now();
-        t.state = t.owner === this.log.device || remaining <= 0
-          ? "review"
-          : this.online && remaining > 855000 ? "remote" : "waiting";
-      }
-    }
-    return [...tasks.values()].sort((a, b) => b.at - a.at);
+    const leases = this.log.leases();
+    return threads(this.log, project).map((t) => {
+      const run = this.runs.get(t.id), lease = leases.get(t.id);
+      if (!lease) return { ...t, state: run ? (run.approval ? "approval" : "working") : t.state, lock: null };
+      const mine = lease.device === this.log.device, id = lease.ref || lease.id;
+      const known = this.leases?.get(t.id);
+      const remaining = known?.ticket === lease.id.slice(0, 23)
+        ? known.remaining
+        : lease.at + 900000 - Date.now();
+      const rows = this.log.rows(t.id), step = rows.findLast((e) => e.type === "step" && e.run === id && e.text);
+      return {
+        ...t,
+        state: run ? (run.approval ? "approval" : "working")
+          : mine || remaining <= 0 ? "review"
+            : this.online && remaining > 855000 ? "remote" : "waiting",
+        lock: lease.id,
+        owner: lease.device,
+        claimedAt: lease.at,
+        machine: typeof lease.machine === "string" && lease.machine.trim() ? lease.machine.slice(0, 48) : "Máy khác",
+        needsApproval: lease.needsApproval === true && !rows.some((e) => e.type === "start" && e.run === id),
+        remoteStep: step?.text.slice(0, 60) || null,
+        remoteAgent: step?.source || null,
+      };
+    });
   }
   projects() {
-    return [...new Set(["Cá nhân", ...this.log.all.map((e) => e.project)])];
+    return this.allProjects().filter((p) => !this.isHidden(p));
+  }
+  hidden() {
+    return this.allProjects().filter((p) => this.isHidden(p));
+  }
+  allProjects() {
+    return [...new Set(["Cá nhân", ...[...this.log.events.projects.keys()].filter(Boolean)])];
+  }
+  // The last time the owner hid or showed a project counts.
+  isHidden(project) {
+    return this.log.rows(projectId(project)).findLast((e) => typeof e.hidden === "boolean")?.hidden === true;
+  }
+  // What a text means, for E5. A slow model must not keep anybody waiting.
+  async meaning(text) {
+    return this.semantic ? within(this.semantic.query(text), 400) : null;
   }
   saveBindings() {
     writeFileSync(binding(this.dir), JSON.stringify(this.bindings), {
       mode: 0o600,
     });
   }
-  config(project, task) {
-    const projects = this.projects();
-    const tasks = this.summary(project);
-    const current = tasks.find((t) => t.id === task);
-    const r = this.runs.get(task);
-    const notes = facts(
-      this.log.all
-        .filter((e) => e.project === project)
-        .sort((a, b) => a.at - b.at),
-    ).reverse();
-    const rows = current
-      ? this.log
-          .rows(task)
-          .filter(
-            (e) =>
-              e.project === project &&
-              e.kind !== "claim" &&
-              e.kind !== "release",
-          )
-          .map(({ data, ...e }) =>
-            e.type !== "start"
-              ? e
-              : {
-                  ...e,
-                  context: (e.context || []).map((o) => {
-                    const original = this.log.events.get(o.id);
-                    return {
-                      ...o,
-                      text:
-                        original?.project === project ||
-                        (original?.type === "note" &&
-                          facts(this.log.rows(original.task)).some(
-                            (n) =>
-                              n.id === o.id &&
-                              n.shared &&
-                              n.status === "accepted",
-                          ))
-                          ? original.text?.slice(-900)
-                          : "Đã xóa nguồn",
-                    };
-                  }),
-                },
-          )
-      : [];
-    const local = this.bindings[projectId(project)];
+  // What the VPS knows and every open page shows. The last answer is given at
+  // once. A newer one is fetched beside it and wakes the pages when it differs.
+  recent(name, load) {
+    let v = this.known.get(name);
+    if (!v) {
+      this.known.set(name, (v = { load }));
+      this.fetch(v);
+      v.first = within(v.busy, 700);
+    } else if (!v.busy && Date.now() - v.at >= (this.hosted ? 5000 : 12000)) this.fetch(v);
+    return v.value;
+  }
+  fetch(v) {
+    v.at = Date.now();
+    v.busy = v
+      .load()
+      .then((value) => {
+        if (JSON.stringify(value) === JSON.stringify(v.value)) return;
+        v.value = value;
+        this.ping();
+      })
+      .catch(() => {})
+      .finally(() => {
+        v.busy = null;
+        // Changed while this was on its way.
+        if (!v.at) this.fetch(v);
+      });
+  }
+  // Somebody changed it, so it is asked for again now.
+  renew(kind) {
+    for (const [name, v] of this.known) {
+      if (!name.startsWith(kind)) continue;
+      v.at = 0;
+      if (!v.busy) this.fetch(v);
+    }
+  }
+  // The first time the VPS gets a moment to answer, so no page starts half empty.
+  async warm(project, task) {
+    this.state(project, task);
+    await Promise.all([...this.known.values()].map((v) => v.first));
+  }
+  // Everything the page shows around the conversations. `task` is the open one.
+  state(project, task) {
+    const key = projectId(project), { cfg } = this.connector, local = this.bindings[key];
+    const target = this.connector.target(project), r = this.runs.get(task);
     return {
-      projects,
-      tasks,
-      rows,
-      notes,
-      remoteRequests: [...this.runs.entries()]
+      projects: this.projects(),
+      hidden: this.hidden(),
+      // An older VPS sends no state, and only those that are ready.
+      accounts: target !== "cloud" ? [] : this.recent("accounts " + project, () =>
+        this.connector.rpc("info", { project, rosterOnly: true }).then((v) => (v.profiles || []).map((p) => ({ state: "ready", ...p })))),
+      machines: this.recent("machines", () => this.connector.rpc("devices").then((v) => v.devices.map(machine)))
+        ?.map(({ projects, ...m }) => ({ ...m, works: projects.includes(key), ...(m.id === this.log.device && { me: true }) })),
+      remoteRequests: [...this.runs]
         .filter(([, v]) => v.from && v.approval)
         .map(([id, v]) => ({ id, from: v.from, project: v.project })),
       device: this.log.device.slice(0, 8),
-      target: this.connector.target(project),
-      targetName: this.connector.cfg.targetNames?.[projectId(project)],
-      models: this.connector.cfg.models?.[projectId(project)] || {},
-      autoModel: this.connector.cfg.fixedModels?.[projectId(project)] !== true,
-      pending: this.log.pending,
+      companion: this.companion || undefined,
+      target,
+      targetName: cfg.targetNames?.[key] || null,
+      models: cfg.models?.[key] || {},
+      autoModel: cfg.fixedModels?.[key] !== true,
+      pending: this.hosted ? 0 : this.log.pending,
       importing: this.inbox.running.size,
-      sourceIssues: Object.values(this.inbox.settings).filter(
-        (s) => s.enabled && s.issue,
-      ).length,
-      queued: this.hosted||this.companion ? 0 : queued(this.dir).length,
+      sourceIssues: Object.values(this.inbox.settings).filter((s) => s.enabled && s.issue).length,
+      queued: this.hosted || this.companion ? 0 : queued(this.dir).length,
       online: this.online,
       issue: this.issue,
       last: this.last,
       folder: local?.folder || "",
       capture: !!local?.capture,
       alias: local?.alias || "Chính",
+      gemini: !!process.env.GEMINI_API_KEY,
       running: r
         ? {
-            source: r.source,
-            speaker:r.speaker,
+            run: r.run || r.ticket,
+            kind: r.kind || "steps",
+            since: r.since || r.started,
+            stage: r.stage || r.step,
+            live: r.live,
             crew: r.crew,
             canSay: !!r.say,
+            source: r.source,
+            speaker: r.speaker,
             partial: r.partial,
             step: r.step,
             from: r.from,
-            approval: r.approval,
+            approval: r.approval && { kind: "machine", ...r.approval },
           }
         : null,
-      gemini: !!process.env.GEMINI_API_KEY,
+      // A plan cannot be approved while a new message is worked on.
+      approval: r || !task ? null : card(pending(this.log.rows(task))),
+    };
+  }
+  // The whole view at once, for a page from before `watch`.
+  config(project, task) {
+    const { log } = this, tasks = this.summary(project), open = tasks.some((t) => t.id === task);
+    const notes = allNotes(log), known = (id) => {
+      const n = notes.find((n) => n.id === id), e = n || log.events.get(id);
+      return e?.project === project || (n?.shared && n.status === "accepted") ? e.text?.slice(-900) : "Đã xóa nguồn";
+    };
+    const state = this.state(project, open ? task : "");
+    return {
+      ...state,
+      accounts: state.accounts?.filter((p) => p.state !== "login"),
+      tasks,
+      rows: open
+        ? log
+            .rows(task)
+            .filter((e) => e.kind !== "claim" && e.kind !== "release")
+            .map(({ data, ...e }) =>
+              e.type !== "start" ? e : { ...e, context: (e.context || []).map((o) => ({ ...o, text: known(o.id) })) },
+            )
+        : [],
+      notes: notes.filter((n) => n.project === project).reverse(),
       active: this.runs.size,
     };
+  }
+  // The long poll of the page. `a.seen` tells what it has, so only what changed
+  // travels. It waits for the next change, 20 seconds at most.
+  async watch(a) {
+    const project = field(a.project || "Cá nhân", 80), task = a.task || "", of = mark(project + "/" + task);
+    const { log, round, pages } = this, seen = a.seen.of === of ? a.seen : {}, begin = Date.now();
+    // Two answers to one page keep some distance. All windows of a login share
+    // one budget of requests, so with several busy ones the distance grows.
+    for (const [k, at] of pages) if (at < begin - 3000) pages.delete(k);
+    const from = Math.min(begin, seen.at || 0) + 400 * Math.max(1, pages.size);
+    while (this.round === round && !this.suspended) {
+      const now = Date.now();
+      if (now < from) {
+        await this.nap(from - now);
+        continue;
+      }
+      const rows = task ? log.rows(task) : [], open = listed(rows);
+      if (open && rows[0].project !== project) return { seen: {}, found: rows[0].project };
+      if (!seen.at) {
+        await this.warm(project, open ? task : "");
+        if (this.round !== round || this.suspended) break;
+      }
+      const v = news(
+        {
+          ...this.state(project, open ? task : ""),
+          tasks: this.summary(project).map(thread),
+          notes: noteList(log, project),
+          gone: (!!task && !open) || undefined,
+        },
+        open ? log.rows(task) : [],
+        noteList(log, project),
+        seen,
+      );
+      if (v) {
+        const at = Date.now();
+        if (seen.id) pages.set(seen.id, at);
+        return { ...v, seen: { ...v.seen, of, id: seen.id || at, at } };
+      }
+      if (now - begin >= this.patience) break;
+      await this.nap(Math.min(5000, begin + this.patience - now));
+    }
+    return { seen: a.seen, same: true };
+  }
+  // Until the next change, or for this long.
+  nap(ms) {
+    return new Promise((done) => {
+      const wake = () => {
+        clearTimeout(timer);
+        this.waiting.delete(wake);
+        done();
+      };
+      const timer = setTimeout(wake, ms);
+      this.waiting.add(wake);
+    });
+  }
+  // Every waiting page gets its answer now, without news: locked, or closing.
+  dismiss() {
+    this.round++;
+    for (const wake of this.waiting) wake();
+  }
+  // The one operation behind "Ghi nhớ": write, change, remove, bring back, and
+  // decide about old suggestions.
+  note(project, task, a) {
+    const { log } = this, flag = (v) => (v === undefined ? undefined : v === true);
+    const text = a.text === undefined ? undefined : field(a.text, 6000);
+    if (Array.isArray(a.ids)) {
+      settle(log, a.ids, a.use === true);
+      return { ok: true };
+    }
+    if (a.id) {
+      change(log, a.id, { text, always: flag(a.always), shared: flag(a.shared), remove: flag(a.remove) });
+      return { id: a.id };
+    }
+    const from = a.ref && log.events.get(a.ref);
+    check(!a.ref || from?.project === project, "Không tìm thấy tin nhắn gốc.");
+    const id = remember(log, {
+      project,
+      text: text ?? field(a.text),
+      always: flag(a.always) ?? (a.tag === "Quy tắc" || undefined),
+      shared: flag(a.shared),
+      task: from?.task || (log.rows(task).some((e) => e.project === project) ? task : undefined),
+      ref: from?.id,
+    });
+    check(id, "Điều này đã có trong Ghi nhớ.");
+    return { id, task: log.events.get(id).task };
+  }
+  // What an AI wants to keep. Nobody is asked, so it must be new, short, and a
+  // rule only when the owner's own message set one.
+  remember({ project, task, ref, text, always, shared, by }) {
+    const { log } = this, kept = clean(String(text || "").trim()).slice(0, 600);
+    const known = notesOf(log, project).filter((n) => n.status === "accepted");
+    if (!kept || find(known, ask(kept))[0]?.held > 0.7) return null;
+    const said = log.rows(task).filter((e) => e.type === "user" && [e.id, e.run].includes(ref));
+    return (
+      remember(log, {
+        project, task, ref, text: kept, by, shared: shared === true,
+        always: always === true && said.some((e) => wishes(e.text).some((w) => w.always)),
+      }) || null
+    );
   }
   async api(req, res) {
     const path = req.url;
@@ -331,7 +509,7 @@ export class Hub {
     if (path !== "/hub/action" || req.method !== "POST" || (!web && !cli))
       return give(
         res,
-        { error: "Mở Open-Hub.cmd để xác thực trên máy này." },
+        { error: "Mở " + (this.companion ? "Finora-Windows.cmd" : "Open-Hub.cmd") + " trên máy này để vào Hub." },
         403,
       );
     try {
@@ -379,30 +557,24 @@ export class Hub {
     }
   }
   async dispatch(a, cli = false, peer = null) {
+    if (a.op === "view" && a.seen) return this.watch(a);
     const project = field(a.project || "Cá nhân", 80);
     const log = this.log,
       task = a.task || "",
       cfg = this.bindings[projectId(project)];
     const rows = task ? log.rows(task) : [];
-    if (a.op === "view" && task && !rows.length)
-      return this.config(project, "");
-    if (task)
+    if (task && !wide.has(a.op))
       check(
-        rows.length &&
+        (rows.length || (a.op === "run" && a.new === true) || (a.op === "stop" && this.connector.sending.has(task))) &&
           rows.every((e) => e.project === project && e.type !== "project"),
         "Không tìm thấy cuộc trò chuyện trong dự án này.",
       );
     const add = (data, opt) => log.add(task, { project, ...data }, opt);
     switch (a.op) {
-      case "view": {
-        const view=this.config(project,task);
-        if(this.hosted && view.target==="cloud"){
-          const info=await this.connector.rpc("info",{project,rosterOnly:true}).catch(()=>null);
-          view.accounts=(info?.profiles||[]).filter(p=>p.tag && (!p.state || p.state==="ready"))
-            .map(({id,name,agent,tag,enabled,model,method,primary})=>({id,name,agent,tag,enabled,model,method,primary}));
-        }
-        return view;
-      }
+      case "view":
+        check(!rows.length || rows[0].project === project, "Không tìm thấy cuộc trò chuyện trong dự án này.");
+        await this.warm(project, task);
+        return this.config(project, task);
       case "models": {
         check(!cli && !peer, "Cần thao tác trên Hub.");
         const key = projectId(project);
@@ -419,7 +591,10 @@ export class Hub {
       }
       case "hybrid":
         check(!cli, "Cần thao tác trên Hub.");
-        return this.connector.act(project, a);
+        return this.connector.act(project, a).finally(() => {
+          if (["account", "add", "finishLogin", "drop", "limits", "route", "retry"].includes(a.action)) this.renew("accounts");
+          if (a.action === "forgetMachine") this.renew("machines");
+        });
       case "settings":
         check(!this.companion||!["startup","extension","setup","pair"].includes(a.action),"Tính năng tích hợp hệ thống này chỉ dành cho hồ sơ Windows độc lập.")
         return settings(this, project, a);
@@ -469,19 +644,21 @@ export class Hub {
       case "backup":
         await log.snapshot(true);
         return { ok: true };
-      case "project":
-        check(
-          project !== "+" &&
-            !this.log.events.has(projectId(project)) &&
-            project !== "Cá nhân",
-          "Tên dự án đã tồn tại hoặc không hợp lệ.",
-        );
-        log.add(
-          projectId(project),
-          { project, type: "project" },
-          { id: projectId(project) },
-        );
-        return { project };
+      case "project": {
+        const known = this.allProjects().find((p) => p.toLowerCase() === project.toLowerCase());
+        const show = (project, hidden) => log.add(projectId(project), { project, type: "project", hidden });
+        if (typeof a.hidden === "boolean") {
+          check(known === project, "Không tìm thấy dự án này.");
+          check(!a.hidden || project !== "Cá nhân", "Dự án Cá nhân không ẩn được.");
+          if (this.isHidden(project) !== a.hidden) show(project, a.hidden);
+          return { project };
+        }
+        check(project !== "+", "Hãy đặt tên khác cho dự án.");
+        check(!known || this.isHidden(known), "Đã có dự án tên này.");
+        if (known) show(known, false);
+        else log.add(projectId(project), { project, type: "project" }, { id: projectId(project) });
+        return { project: known || project };
+      }
       case "bind": {
         check(!this.runs.size, "Đợi các lượt đang chạy kết thúc.");
         // Windows copies a path with quotes around it.
@@ -531,41 +708,10 @@ export class Hub {
         break;
       }
       case "search": {
-        const text = field(a.query, 500);
-        const q = await this.semantic?.query(text);
-        const dense = this.semantic?.scores(
-          q,
-          log.all.filter((e) => e.project === project).map((e) => e.id),
-        );
-        return rank(
-          text,
-          log.all
-            .filter(
-              (e) =>
-                e.project === project &&
-                [
-                  "user",
-                  "answer",
-                  "import",
-                  "note",
-                  "progress",
-                  "test",
-                ].includes(e.type),
-            )
-            .map((e) => ({
-              id: e.id,
-              task: e.task,
-              text: e.text,
-              source: e.source,
-              at: e.at,
-            })),
-          40,
-          true,
-          dense,
-        ).map((e) => {
-          const start = (dense?.get(e.id)?.part || 0) * 620;
-          return { ...e, text: e.text.slice(start, start + 500) };
-        });
+        // An older page sends `query` and expects a plain list.
+        const text = field(a.text ?? a.query, 500);
+        const hits = search(log, a.all === true ? this.projects() : [project], text, this.semantic, await this.meaning(text));
+        return a.text === undefined ? hits : { hits };
       }
       case "context":
         return collect(
@@ -574,7 +720,7 @@ export class Hub {
           task,
           a.text || "",
           this.semantic,
-          await this.semantic?.query(String(a.text || "")),
+          await this.meaning(String(a.text || "")),
         );
       case "webcapture": {
         const source = field(a.source, 20),
@@ -644,29 +790,28 @@ export class Hub {
       case "preview": {
         for (const [k, v] of this.packets)
           if (v.expires < Date.now()) this.packets.delete(k);
-        check(this.packets.size < 4, "Đóng bản xem trước cũ hoặc đợi 5 phút.");
-        const { rows, report } = parseExport(
-          a.raw,
-          a.source,
-          field(a.alias, 50),
-          project,
-        );
+        // A page that was reloaded left its previews behind. The oldest makes room.
+        while (this.packets.size > 3) this.packets.delete(this.packets.keys().next().value);
+        // An export brings the whole history again. Under the name the account had
+        // the last time, nothing is stored twice.
+        const data = readExport(a.raw);
+        const names = new Set([
+          field(a.alias || "Chính", 50),
+          ...log.of(project).filter((e) => e.type === "import" && e.source === a.source && e.alias).map((e) => e.alias),
+        ]);
+        const known = ({ rows }) => rows.filter((e) => log.events.tasks.has(e.task) || log.deleted.has(e.task)).length;
+        const [{ rows, report }] = [...names]
+          .map((alias) => parseExport(data, a.source, alias, project))
+          .sort((x, y) => known(y) - known(x));
         const key = uuid();
         this.packets.set(key, { rows, project, expires: Date.now() + 300000 });
+        const fresh = distinctRows(log, rows).filter((e) => !log.events.has(e.id) && !log.deleted.has(e.task));
         return {
           key,
           ...report,
           total: rows.length,
           threads: new Set(rows.map((m) => m.task)).size,
-          duplicates:
-            rows.length -
-            new Set(
-              distinctRows(log, rows)
-                .filter(
-                  (e) => !log.events.has(e.id) && !log.deleted.has(e.task),
-                )
-                .map((e) => e.id),
-            ).size,
+          duplicates: rows.length - new Set(fresh.map((e) => e.id)).size,
           example: rows[0].text.slice(0, 180),
         };
       }
@@ -677,7 +822,7 @@ export class Hub {
         const v = this.packets.get(a.key);
         check(
           v?.project === project && v.expires > Date.now(),
-          "Hãy xem trước lại tệp.",
+          "Bản xem trước đã hết hạn. Hãy chọn lại tệp.",
         );
         this.packets.delete(a.key);
         return commit(log, v.rows);
@@ -724,30 +869,27 @@ export class Hub {
             .slice(-8)
             .map(({ data, ...e }) => e),
         };
-      case "propose":
-      case "note": {
+      // Another app on this PC suggests something. The owner decides.
+      case "propose": {
         const t = task || uuid(),
           ref = rows.find((e) => e.id === a.ref);
         check(!a.ref || ref, "Không tìm thấy bằng chứng.");
-        const text = field(a.text, 4000),
-          tag = ["Quy tắc", "Bài học", "Cần tránh", "Quyết định"].includes(
-            a.tag,
-          )
-            ? a.tag
-            : "Bài học";
+        const text = field(a.text, 4000);
         const id = log.add(t, {
           project,
           type: "note",
           title: "Ghi chú · " + safeTitle(text),
           ref: ref?.id,
           text,
-          tag,
-          source: cli ? "MCP" : "Bạn",
-          status: cli ? "candidate" : "accepted",
-          verified: !cli,
+          tag: ["Quy tắc", "Cần tránh", "Quyết định"].includes(a.tag) ? a.tag : "Bài học",
+          source: "MCP",
+          status: "candidate",
+          verified: false,
         });
         return { id, task: t };
       }
+      case "note":
+        return this.note(project, task, a);
       case "feedback": {
         check(
           rows.some((e) => e.type === "note" && e.id === a.ref) &&
@@ -774,63 +916,92 @@ export class Hub {
       case "release": {
         check(task && !this.runs.has(task), "Lượt vẫn đang chạy.");
         await this.sync();
-        const event = log.lease(task);
-        check(event, "Không còn khóa.");
-        if (this.hosted && event.device === log.device) {
-          const { jobs } = await this.connector.rpc("info", { project });
-          check(
-            !jobs?.some((j) => j.task === task && j.status === "running"),
-            "VPS vẫn đang xử lý. Xem Hoạt động VPS trước khi gỡ khóa.",
-          );
-        }
-        const x = log.make(
-          task,
-          { project, type: "unlease" },
-          { kind: "release", id: event.id.slice(0, 24) + uuid().slice(24) },
-        );
-        const reply = await this.send({ cursor: log.cursor, batch: [x] });
-        check(
-          reply.ack[0].seq,
-          "Máy khác còn giữ quyền. Hãy đợi tối đa 15 phút trước khi đối soát.",
-        );
-        log.record(x, reply.ack[0].seq);
-        add({
-          type: "finish",
-          state: "cancelled",
-          text: "Đã gỡ khóa lượt bị gián đoạn. Yêu cầu chưa được gửi lại.",
-          reconciled: true,
-        });
+        // The sync may have found it on the VPS, where it goes on by itself.
+        if (this.runs.has(task)) break;
+        const lease = log.lease(task);
+        check(lease, "Cuộc trò chuyện này không còn bị giữ.");
+        if (!(await this.unlock(lease)))
+          add({
+            type: "finish",
+            state: "cancelled",
+            text: "Lượt trước bị ngắt giữa chừng. Tin nhắn chưa được gửi lại.",
+            reconciled: true,
+          });
         break;
       }
       case "grant": {
+        check(typeof a.id === "string" && a.confirmed === true, "Hãy xác nhận trước khi duyệt.");
         const r = this.runs.get(task);
-        check(
-          !!r?.approval && r.project===project && a.id === r.approval.id && a.confirmed === true,
-          "Yêu cầu duyệt không còn hiệu lực.",
-        );
-        r.confirm(true);
+        if (r?.approval?.id === a.id) r.confirm(true);
+        else await grant(this, task, a.id);
         break;
       }
+      case "decline": {
+        const r = this.runs.get(task);
+        if (r?.approval && r.approval.id === a.id) r.confirm(false);
+        else decline(this, project, task, a.id);
+        break;
+      }
+      case "changes":
+        return changes(this, project, task, a.id);
+      case "undo":
+        check(a.confirmed === true, "Hãy xác nhận trước khi hoàn tác.");
+        await undo(this, project, task, a.id);
+        break;
+      case "resume":
+        check(a.confirmed === true, "Hãy xác nhận trước khi làm tiếp.");
+        await resume(this, task, a.id);
+        break;
+      case "dropDraft":
+        await dropDraft(this, project, task, a.id);
+        break;
+      // Into the run that goes on. `ended` when it came too late for that, and
+      // the page then sends it as a new message with the same id.
       case "say": {
-        const r = this.runs.get(task);
         check(!cli && !peer, "Cần thao tác trên Hub.");
-        const text = field(a.text, 24000);
-        check(r?.say && r.project === project && !r.controller.signal.aborted, "Lượt vừa kết thúc. Gửi lại như tin nhắn mới.");
-        const { to } = await r.say(text, a.to ? field(a.to, 80) : undefined);
-        log.add(task, { project, type: "user", live: true, sentTo: to, text, source: "Bạn", alias: cfg?.alias || "Chính" });
+        if (log.events.has(a.id)) return { ok: true };
+        const text = field(a.text, 24000), file = input(a.file), r = this.runs.get(task);
+        const whole = text + (file ? "\n\nTệp kèm theo " + file.name + ":\n" + file.text : "");
+        check(whole.length <= 24000, "Tệp này dài quá nên chưa gửi được vào lượt đang chạy. Đợi lượt này xong rồi gửi.");
+        const { to, ended } = r?.say && !r.controller.signal.aborted
+          ? await r.say(whole, a.to ? field(a.to, 80) : undefined)
+          : { ended: true };
+        if (ended) {
+          check(a.id, "Lượt vừa kết thúc. Gửi lại như tin nhắn mới.");
+          return { ended };
+        }
+        const id = a.id || uuid();
+        log.addAll([
+          [task, { project, type: "user", live: true, run: r.run, sentTo: to, text, file: file?.name, source: "Bạn", alias: cfg?.alias || "Chính" }, { id }],
+          ...(file ? [fileRow(project, task, id, file)] : []),
+        ]);
+        return { ok: true };
+      }
+      case "stop": {
+        // The other machine has not started yet.
+        if (await this.connector.withdraw(task)) break;
+        if (!this.runs.has(task)) await this.sync().catch(() => {});
+        const r = this.runs.get(task), lease = !r && log.lease(task);
+        r?.controller.abort();
+        if (!lease || lease.device === log.device) break;
+        // A run on the VPS stops there, whoever started it. Any other run is
+        // stopped by its own machine, which reads this row with the next sync.
+        if (lease.ref) await this.connector.rpc("stop", { project, job: lease.ref });
+        else add({ type: "step", stop: lease.id, text: "Bạn muốn dừng lượt này" });
+        for (let i = 0; i < 12 && log.lease(task)?.id === lease.id; i++) {
+          await delay(1000);
+          await this.sync().catch(() => {});
+        }
+        check(lease.ref || log.lease(task)?.id !== lease.id,
+          "Chưa dừng được từ đây. Hãy dừng trên " + (lease.machine || "máy đang chạy") + ".");
         break;
       }
-      case "stop":
-        check(this.runs.has(task), "Không có lượt đang chạy trên máy này.");
-        this.runs.get(task).controller.abort();
-        break;
       case "delete":
-        check(
-          task && !this.runs.has(task) &&
-            !log.lease(task),
-          "Dừng lượt đang chạy hoặc đối soát trước khi xóa.",
-        );
-        add({ type: "erased" }, { kind: "delete" });
+        check(task, "Chọn cuộc trò chuyện.");
+        check(!this.runs.has(task), "Cuộc trò chuyện này đang có lượt chạy. Dừng lượt đó rồi mới xóa.");
+        check(!log.lease(task), "Lượt trước chưa kết thúc. Mở cuộc trò chuyện để kiểm tra rồi mới xóa.");
+        // What was remembered here moves out first, and both happen or none.
+        log.addAll([...copies(log, task), [task, { project, type: "erased" }, { kind: "delete" }]]);
         break;
       case "rename":
         check(task, "Chọn công việc.");
@@ -850,44 +1021,50 @@ export class Hub {
         return { data: e.data, name: e.name };
       }
       case "run": {
-        const settings = preferences(this.connector.cfg.models?.[projectId(project)]);
+        check(!this.installing, "Đang cài công cụ AI. Đợi cài xong rồi gửi lại.");
+        const { cfg: set } = this.connector, key = projectId(project),
+          target = peer ? "local" : this.connector.target(project),
+          models = preferences(peer ? a.models : set.models?.[key]);
         if (!peer && a.models !== undefined)
-          check(JSON.stringify(settings) === JSON.stringify(a.models),
+          check(JSON.stringify(models) === JSON.stringify(a.models),
             "Cấu hình AI vừa thay đổi. Xem lại trước khi gửi.");
-        a.models = peer ? preferences(a.models) : settings;
-        a.autoModel = peer ? a.autoModel !== false : this.connector.cfg.fixedModels?.[projectId(project)] !== true;
-        check(!this.installing, "Đang cài CLI. Hãy chờ hoàn tất.");
-        const t = task || uuid(),
-          text = field(a.text, 24000);
-        const target = peer ? "local" : this.connector.target(project);
-        const requested=a.profileIds;
-        const explicit=Array.isArray(requested) && requested.some(id=>id!=null);
-        check(!explicit || target==="cloud","Tài khoản VPS chỉ dùng khi chọn Oracle VPS.");
-        const roster=target==="cloud" && (explicit || a.tagged===true) ?
-          (await this.connector.rpc("info",{project,rosterOnly:true})).profiles || [] : [];
-        const tagged = a.tagged === true
-          ? mentions(text,roster.filter(p=>p.tag && (!p.state || p.state==="ready")),a.exchange)
-          : null;
+        check(!this.hosted || target !== "local", "Cần chọn VPS hoặc máy đã ghép.");
+        if (!peer && a.target !== undefined)
+          check(
+            a.target === target &&
+              (target !== "local" || a.folder === (cfg?.folder || "")),
+            "Nơi chạy hoặc thư mục đã đổi. Kiểm tra lại trước khi gửi.",
+          );
+        const id = peer?.request || a.id || uuid(), t = task || uuid(),
+          text = field(a.text, 24000), file = input(a.file), alias = cfg?.alias || "Chính";
+        check(isId(id) && isId(t), "Tin nhắn không hợp lệ. Tải lại trang rồi gửi lại.");
+        // A page from before this version names an account for each step.
+        const members = [...new Set(a.members ?? a.profileIds?.filter(Boolean))];
+        check(members.length <= 4, "Mỗi tin nhắn gửi cho tối đa 4 AI.");
+        if (target === "cloud")
+          return message(this, {
+            project, task: t, id, text, members, file, alias,
+            agreed: a.paid === true, recall: a.context !== false,
+          });
+        check(a.members || !members.length, "Tài khoản VPS chỉ dùng khi dự án chạy trên VPS.");
+        const known = log.events.get(id);
+        if (known) return { task: known.task, id };
+        const sameVersion = rows.filter((e) => e.kind === "checkpoint").length;
+        // Another machine works with its own programs, one after another.
+        if (a.members) {
+          const flow = members.length ? members : ["codex"];
+          a = { ...a, flow, modes: flow.map((_, i) => (i ? "review" : "do")), tagged: false, write: false, approved: false, base: sameVersion };
+        }
+        const tagged = a.tagged === true ? mentions(text) : null;
         if (tagged) {
           check(
             !tagged.error && tagged.steps.length,
             tagged.error || "Chưa có tên AI.",
           );
-          if(tagged.team) {
-            check(this.hosted && target==="cloud" && !peer && !cli &&
-              requested?.length===tagged.steps.length && Array.isArray(requested) &&
-              Number.isInteger(a.turnLimit) && a.turnLimit>=tagged.steps.length+1 && a.turnLimit<=16,
-              "Hãy chọn thành viên và giới hạn lượt trong nhóm trên web.");
-          }
           check(!tagged.dialogue || !a.write,"Chế độ trao đổi không cấp quyền sửa tệp.");
-          if (tagged.roundTrip) check(Array.isArray(requested) && requested.length===3,
-            "Hãy xác nhận lượt trả lời thứ ba trong ô chat.");
-          tagged.labels=tagged.steps.filter(s=>s.profileId).map(({tag,alias,source})=>({tag,name:alias,agent:source}));
           a.flow = tagged.steps.map((s) => s.source);
           a.modes = tagged.steps.map((s) => s.mode);
         }
-        check(!a.teamWork || (a.teamWork===true && tagged?.team && a.flow.includes("codex") && !a.write && !a.approved),
-          "Chọn nhóm có Codex và duyệt kế hoạch tại ô chat.");
         check(!a.write || a.approved === true, "Hãy xác nhận quyền ghi.");
         check(
           !a.write ||
@@ -903,76 +1080,52 @@ export class Hub {
             a.flow.every((v) => actions.includes(v)),
           "Chọn từ 1 đến 4 bước.",
         );
-        a.profileIds=a.flow.map((agent,i)=>{
-          const id=tagged ? tagged.steps[i].profileId : requested?.[i];
-          check(!tagged || !requested || (requested[i]??null)===(id??null),
-            "Tên tài khoản vừa thay đổi. Hãy chọn lại bằng @.");
-          if(id==null) return null;
-          check(roster.some(p=>p.id===id && p.agent===agent && p.enabled!==false && (!p.state || p.state==="ready")),
-            "Tài khoản không còn khả dụng trong dự án.");
-          return id;
-        });
-        check(!this.hosted || (target !== "local" && !peer), "Cần chọn VPS hoặc máy đã ghép.");
-        if (!peer && a.target !== undefined)
-          check(
-            a.target === target &&
-              (target !== "local" || a.folder === (cfg?.folder || "")),
-            "Nơi chạy hoặc thư mục đã đổi. Kiểm tra lại trước khi gửi.",
-          );
         if (peer)
           check(
-            this.connector.cfg.permissions[projectId(project)] && cfg?.folder,
+            set.permissions[key] && cfg?.folder,
             "Đã thu hồi quyền.",
           );
         check(
-          !this.runs.has(t) && (!task || !log.lease(task)),
-          "Lượt trước chưa kết thúc. Hãy kiểm tra hoạt động.",
+          !this.runs.has(t) && !log.lease(t),
+          "Lượt trước trong cuộc trò chuyện này chưa kết thúc.",
         );
-        if (!["cloud", "local"].includes(target))
-          return this.connector.send(target, { ...a, project, text, task });
-        const cloud = target === "cloud";
+        if (target !== "local")
+          return { id, ...(await this.connector.send(target, { ...a, id, project, text, file, models, task: rows.length ? t : "" }, t)) };
         check(
-          cloud || !a.flow.includes("gemini") || process.env.GEMINI_API_KEY,
+          !a.flow.includes("gemini") || process.env.GEMINI_API_KEY,
           "Chưa đặt GEMINI_API_KEY.",
         );
-        check(!this.runs.has(t) && this.runs.size < 2, "Đã có lượt đang chạy.");
-        const folder = cloud ? "" : cfg?.folder || "";
+        // Runs on the VPS cost this PC nothing.
+        check([...this.runs.values()].filter((r) => !r.cloud).length < 2,
+          "Đang có 2 lượt chạy trên máy này. Đợi một lượt xong rồi gửi lại.");
+        const folder = cfg?.folder || "";
         if (folder)
           check(
             realpathSync(folder) === folder,
             "Thư mục đã thay đổi, cần gắn lại.",
           );
         check(
-          (!a.write && !a.flow.includes("test")) ||
-            ((folder || cloud) && a.approved),
+          (!a.write && !a.flow.includes("test")) || (folder && a.approved),
           "Cần duyệt và chọn thư mục dự án.",
         );
         check(
           !folder || ![...this.runs.values()].some((r) => r.folder === folder),
           "Thư mục đang được sử dụng.",
         );
-        const sameVersion = rows.filter((e) => e.kind === "checkpoint").length;
         check(
-          !task || a.base === sameVersion,
+          !rows.length || a.base === sameVersion,
           "Tiến độ đã thay đổi, hãy tải lại.",
         );
-        const packet = a.file
-          ? {
-              name: field(basename(a.file.name), 100),
-              text: field(a.file.text, 60000),
-            }
-          : null;
-        check(
-          !cloud || ![...this.runs.values()].some((r) => r.cloud === project),
-          "Dự án VPS đang chạy.",
-        );
         const run = {
+          run: id,
+          kind: "steps",
+          since: Date.now(),
           from: peer?.from,
           project,
-          cloud: cloud ? project : null,
           controller: new AbortController(),
           folder,
           source: a.flow[0],
+          stage: "Đang nhận việc",
           step: "Đang nhận việc",
           partial: "",
         };
@@ -985,10 +1138,10 @@ export class Hub {
               : collect(
                   log,
                   project,
-                  task,
+                  t,
                   text,
                   this.semantic,
-                  await this.semantic?.query(text),
+                  await this.meaning(text),
                 );
           check(
             !run.controller.signal.aborted &&
@@ -996,9 +1149,8 @@ export class Hub {
               (!peer || this.canReceive?.() !== false),
             "Phiên đã đóng hoặc bị dừng.",
           );
-          const messageId = log.add(
-            t,
-            {
+          const [stored] = log.addAll([
+            [t, {
               project,
               type: "user",
               from: peer?.from,
@@ -1007,17 +1159,13 @@ export class Hub {
               source: "Bạn",
               flow: a.flow,
               direct: !!tagged?.direct,
-              mentionLabels:tagged?.labels,
-              teamMembers:tagged?.team ? a.profileIds : undefined,
-              turnLimit:tagged?.team ? a.turnLimit : undefined,
-              alias: cfg?.alias || "Chính",
-              file: packet?.name,
-            },
-            peer ? { id: peer.request } : {},
-          );
-          check(messageId, "Lệnh đã nhận hoặc hội thoại đã bị xóa.");
-          const message = log.events.get(messageId);
-          if (message) suggest(log, project, t, message);
+              alias,
+              file: file?.name,
+            }, { id }],
+            ...(file ? [fileRow(project, t, id, file)] : []),
+          ]);
+          check(stored, "Lệnh đã nhận hoặc hội thoại đã bị xóa.");
+          suggest(log, project, t, log.events.get(id));
         } catch (e) {
           this.runs.delete(t);
           this.ping();
@@ -1025,50 +1173,51 @@ export class Hub {
         }
         this.execute({
           ...a,
-          cloud,
+          models,
+          auto: peer || set.fixedModels?.[key] !== true,
           peer,
           tagged,
           project,
           text,
           task: t,
           ctx,
-          packet,
+          file,
           run,
           sameVersion,
           folder,
         })
           .catch((e) => {
-            if (!log.deleted.has(t))
-              log.add(t, {
-                project,
-                type: "finish",
-                state: run.controller.signal.aborted ? "cancelled" : "failed",
-                text: clean(e.message || "Lỗi thực thi").slice(0, 500),
-              });
+            const stopped = run.controller.signal.aborted, end = { project, run: run.ticket };
+            if (stopped && run.partial.trim())
+              log.add(t, { ...end, type: "answer", source: run.source, text: clean(run.partial), cut: true });
+            log.add(t, {
+              ...end,
+              type: "finish",
+              state: e.state || (stopped ? "cancelled" : "failed"),
+              took: Date.now() - run.since,
+              text: clean(e.message || "Lỗi thực thi").slice(0, 500),
+            });
           })
           .finally(() => {
             this.runs.delete(t);
             this.ping();
           });
-        return { task: t };
+        return { task: t, id };
       }
       default:
         throw Error("Thao tác không được hỗ trợ.");
     }
   }
+  // A run with the AI programs of this PC, one step after another.
   async execute({
     flow,
-    profileIds = [],
-    turnLimit,
-    teamWork=false,
     project,
     text,
     task,
     ctx,
-    packet,
+    file,
     run: r,
     models,
-    cloud,
     peer,
     sameVersion,
     folder,
@@ -1076,16 +1225,18 @@ export class Hub {
     modes = [],
     repair = false,
     tagged,
-    autoModel = true,
+    auto,
   }) {
     const log = this.log;
     const add = (d, opt) => log.add(task, { project, ...d }, opt);
+    const tell = (step) => {
+      r.step = r.stage = step;
+      this.ping();
+    };
+    const version = () => log.rows(task).filter((e) => e.kind === "checkpoint").length;
     await this.sync();
-    const version = log
-      .rows(task)
-      .filter((e) => e.kind === "checkpoint").length;
     check(
-      version === sameVersion && !log.deleted.has(task),
+      version() === sameVersion && !log.deleted.has(task),
       "Có thay đổi từ máy khác. Kiểm tra lại trước khi chạy.",
     );
     const ticket = uuid();
@@ -1093,93 +1244,28 @@ export class Hub {
       task,
       {
         project, type: "lease",
-        machine: cloud ? "Oracle VPS" : peer ? this.connector.cfg.name : undefined,
+        machine: peer ? this.connector.cfg.name : undefined,
         needsApproval: !!peer && !tagged?.auto && (write || flow.includes("test")),
       },
-      { kind: "claim", id: ticket, base: version },
+      { kind: "claim", id: ticket, base: sameVersion },
     );
     const result = await this.send({ cursor: log.cursor, batch: [claim] });
     check(
       result.ack?.[0]?.seq,
-      "Máy khác đang giữ việc hoặc lượt trước chưa được đối soát.",
+      "Máy khác đang làm việc trong cuộc trò chuyện này, hoặc lượt trước chưa kết thúc.",
     );
     log.record(claim, result.ack[0].seq);
     r.ticket = ticket;
     r.started = Date.now();
     try {
       const cwd = folder || join(this.dir, "sessions", task);
-      if (!folder && !cloud) mkdirSync(cwd, { recursive: true });
+      if (!folder) mkdirSync(cwd, { recursive: true });
       const previous = log
         .rows(task)
         .filter((e) => e.revision)
         .at(-1);
-      const server = cloud ? await this.connector.prepare(project) : null;
-      const before = server ? server.revision : folder ? revision(cwd) : null;
-      const invoke = (options) =>
-        server
-          ? this.connector.run(project, task, server, {
-              ...options, models,
-              onJob: (job) => {
-                if (options.crew || options.teamBuild)
-                  r.say = (text, to) => this.connector.rpc("say", { project, job, text, to });
-              },
-            }).finally(() => { r.say = r.crew = undefined; })
-          : run({ ...options, models: withTuning(models, options.id, options.tuning) });
-      if (server) {
-        const missing = flow.filter(
-          (id,i) => id !== "test" && (profileIds[i] ?
-            !server.profiles?.some(p=>p.id===profileIds[i] && p.enabled!==false && p.agent===id && p.state==="ready")
-            : !server.routes[id]),
-        );
-        check(
-          !missing.length,
-          "Chọn tài khoản trong Hybrid cho " + missing.join(", ") + ".",
-        );
-        add({
-          type: "step",
-          text: "Oracle VPS · " + server.files.length + " tệp đã cấp",
-          run: ticket,
-        });
-      }
-      const team=tagged?.team ? {members:tagged.steps,lead:tagged.steps[0],limit:turnLimit,auto:autoModel} : null;
-      const direct=server?.profiles?.find(p=>p.id===profileIds[0]);
-      // One account can call helpers too. A paid one keeps to a single answer.
-      const room=server && !peer && !write && (team ? !teamWork :
-        server.crewVersion===1 && flow.length===1 && flow[0]!=="test" && direct && direct.method!=="api");
-      let outcome;
-      if(team) {
-        const paid=server.profiles.filter(p=>profileIds.includes(p.id) && p.method==="api").map(p=>p.name);
-        if(paid.length) await waitForConsent(r,{
-          folder:"Oracle VPS · "+project,paid,limit:team.limit,write:false,test:false,
-        },()=>this.ping());
-        if(teamWork) {
-          outcome=await runTeamWork({hub:this,team,r,server,project,task,version,ticket,invoke,add,text,packet,ctx});
-          if(outcome.applied) add({type:"progress",cloud:true,revision:outcome.revision,
-            text:"Yêu cầu · "+text.slice(0,400)+"\n"+outcome.text},{kind:"checkpoint",base:version});
-          add({type:"finish",state:outcome.applied?"done":"unverified",text:outcome.text,run:ticket});
-          return;
-        }
-      }
-      if(room) {
-        check(server.crewVersion===1,"VPS chưa hỗ trợ phòng làm việc chung.");
-        if(packet) add({type:"artifact",name:packet.name,data:Buffer.from(packet.text).toString("base64"),text:"Tệp đầu vào · "+packet.name});
-        const limit=team?.limit || 10;
-        add({type:"start",source:flow[0],flow,run:ticket,write:false,
-          context:ctx.map(({id,source,task})=>({id,source,task})),
-          text:team ? "Làm việc nhóm · tối đa "+limit+" lượt" : "Bắt đầu · tối đa "+limit+" lượt"});
-        outcome=await crewWork({hub:this,r,project,task,ticket,invoke,add,text,packet,ctx,limit,
-          members:team?.members || [{source:flow[0],profileId:direct.id}],auto:autoModel,plans:!team,labels:tagged?.labels});
-        if(outcome.missed?.length) add({type:"step",source:flow[0],run:ticket,
-          text:"Chưa kịp xử lý tin bạn nhắn cho "+outcome.missed.map(t=>"@"+t).join(", ")+". Hãy gửi lại."});
-        if(!outcome.steps) {
-          const people=outcome.people || 1;
-          add({type:"progress",revision:server.revision,cloud:true,
-            text:"Yêu cầu · "+text.slice(0,400)+"\nKết quả · "+outcome.text.slice(-1200)},{kind:"checkpoint",base:version});
-          add({type:"finish",state:"done",run:ticket,text:outcome.cut ? "Đã dùng hết "+outcome.turns+" lượt, còn phần chưa xong. Nhắn tiếp để làm tiếp."
-            : people>1 ? "Hoàn tất · "+people+" AI, "+outcome.turns+" lượt." : "Đã nhận kết quả các bước."});
-          return;
-        }
-      }
+      const before = folder ? revision(cwd) : null;
+      const invoke = (options) => run({ ...options, models: withTuning(models, options.id, options.tuning) });
       let delegated;
       if (peer && !tagged?.auto && (write || flow.includes("test"))) {
         check(before && folder, "Gắn thư mục Git để duyệt lệnh.");
@@ -1195,99 +1281,73 @@ export class Hub {
             !r.controller.signal.aborted &&
             this.connector.cfg.permissions[projectId(project)] &&
             held?.id === ticket &&
-            log.rows(task).filter((e) => e.kind === "checkpoint").length ===
-              version &&
+            version() === sameVersion &&
             revision(folder) === before,
           "Quyền, tiến độ hoặc mã nguồn đã đổi.",
         );
       }
-      if (tagged?.auto || outcome?.steps) {
+      if (tagged?.auto) {
         const lead = flow[0],
-          canTest =
-            !peer &&
-            (server
-              ? server.files.some((f) => f.path === "package.json")
-              : !!(
-                  before &&
-                  folder &&
-                  existsSync(join(folder, "package.json"))
-                ));
-        const roster=outcome ? outcome.roster.map(({key,id})=>({...server.profiles.find(p=>p.id===id),key})) : server && profileIds[0] ? server.profiles
-          .filter(p=>p.enabled!==false && p.state==="ready")
-          .sort((a,b)=>Number(b.id===profileIds[0])-Number(a.id===profileIds[0]))
-          .map((p,i)=>({...p,key:"a"+(i+1),model:p.model||models[p.agent]?.model||""})) : [];
-        const allowed = roster.length ? [...roster.map(p=>p.key),...(canTest?["test"]:[])] : server
-          ? [...Object.keys(server.routes), ...(canTest ? ["test"] : [])]
-          : [
-              ...new Set([
-                lead,
-                "codex",
-                "antigravity",
-                ...(process.env.GEMINI_API_KEY ? ["gemini"] : []),
-                ...(canTest ? ["test"] : []),
-              ]),
-            ];
-        r.step = "Đang phân công";
-        this.ping();
-        if (!outcome) add({
+          canTest = !peer && !!(
+            before &&
+            folder &&
+            existsSync(join(folder, "package.json"))
+          );
+        const allowed = [
+          ...new Set([
+            lead,
+            "codex",
+            "antigravity",
+            ...(process.env.GEMINI_API_KEY ? ["gemini"] : []),
+            ...(canTest ? ["test"] : []),
+          ]),
+        ];
+        tell("Đang phân công");
+        add({
           type: "step",
           source: lead,
           text: "Đang lập quy trình",
           run: ticket,
         });
-        const result = outcome ? {text:JSON.stringify({steps:outcome.steps}),used:direct.name} : await invoke({
+        const result = await invoke({
           id: lead,
-          profileId:profileIds[0],
           cwd,
-          prompt: planPrompt(text, allowed, canTest, ctx, packet,roster,autoModel),
+          prompt: planPrompt(text, allowed, canTest, ctx, file, auto),
           write: false,
           signal: r.controller.signal,
-          onStep: (s) => {
-            r.step = s;
-            this.ping();
-          },
+          onStep: tell,
           onDelta: () => {},
         });
-        delegated = validatePlan(result.text, allowed,roster,autoModel);
+        delegated = validatePlan(result.text, allowed, auto);
         flow = delegated.map((s) => s.source);
         write = delegated.some((s) => s.write);
         repair = false;
         add({
           type: "plan",
-          tuning: result.tuning || models?.[lead] || {},
-          alias: result.used,
+          tuning: models[lead] || {},
           reported: result.reported,
           source: lead,
           run: ticket,
-          steps: delegated.map(({profileId,...step})=>step),
+          steps: delegated,
           text: "Quy trình đã phân công",
           usage: result.usage,
         });
-        const paid=roster.filter(p=>p.method==="api" && p.id!==profileIds[0] &&
-          delegated.some(s=>s.profileId===p.id)).map(p=>p.name);
-        if (write || flow.includes("test") || paid.length) {
+        if (write || flow.includes("test")) {
           check(
             !peer || !write,
             "Máy gửi cần chọn rõ bước Codex và duyệt quyền ghi trước khi giao việc.",
           );
           check(
-            before && (folder || cloud),
-            "Hãy gắn thư mục Git trong Cài đặt dự án trước khi thực thi.",
+            before && folder,
+            "Chọn thư mục của dự án trong Cài đặt trước khi sửa tệp hoặc kiểm thử.",
           );
           await waitForConsent(
             r,
-            {
-              folder: cloud ? "Oracle VPS · " + project : folder,
-              paid,
-              write,
-              test: flow.includes("test"),
-            },
+            { folder, write, test: flow.includes("test") },
             () => this.ping(),
           );
           check(
-            (cloud
-              ? (await this.connector.rpc("info", { project })).revision
-              : revision(folder)) === before,
+            revision(folder) === before,
             "Mã nguồn đã đổi trong lúc chờ duyệt.",
           );
           add({
@@ -1301,33 +1361,24 @@ export class Hub {
         check(
           !log.deleted.has(task) &&
             held?.id === ticket &&
-            log.rows(task).filter((e) => e.kind === "checkpoint").length ===
-              version,
+            version() === sameVersion,
           "Việc đã thay đổi trong lúc phân công.",
         );
       }
       if (
-        !cloud &&
         (write || flow.includes("test")) &&
         previous?.revision &&
         !previous.cloud
       )
         check(
           before && previous.revision === before,
-          "Phiên bản nguồn khác checkpoint. Đồng bộ mã hoặc bắt đầu việc mới.",
+          "Mã trên máy này khác với lượt trước. Đồng bộ mã hoặc bắt đầu cuộc trò chuyện mới.",
         );
       if (write || flow.includes("test"))
         check(
           before,
-          "Cần thư mục Git để kiểm tra phiên bản khi ghi hoặc kiểm thử.",
+          "Thư mục này chưa dùng Git nên chưa sửa tệp hoặc kiểm thử được.",
         );
-      if (packet && !outcome)
-        add({
-          type: "artifact",
-          name: packet.name,
-          data: Buffer.from(packet.text).toString("base64"),
-          text: "Tệp đầu vào · " + packet.name,
-        });
       add({
         type: "start",
         source: flow[0],
@@ -1337,7 +1388,7 @@ export class Hub {
         run: ticket,
         write: !!write,
       });
-      let last = "", previousAgent = "",
+      let last = "",
         confirmed = true,
         retries = 0,
         latestTest = null;
@@ -1345,7 +1396,6 @@ export class Hub {
         delegated ||
         flow.map((source, i) => ({
           source,
-          profileId:profileIds[i],
           task: tagged?.steps[i]?.part,
           review: i > 0 && modes[i] !== "do",
         }));
@@ -1358,9 +1408,7 @@ export class Hub {
           "Hub chuyển nội dung trả lời sang lượt sau. Bạn không có kênh riêng để gọi AI khác. Chỉ xác nhận những gì bạn thực sự nhận được, không giả lập lời người khác.",
           index===0
             ? "Trả lời người dùng và nói trực tiếp với người tiếp theo. Nếu người dùng thử kết nối, hãy gửi một lời chào ngắn và đề nghị người tiếp theo xác nhận."
-            : tagged.roundTrip && index===plan.length-1
-              ? "Đọc phản hồi vừa được chuyển lại, trả lời và kết luận ngắn gọn cho người dùng dựa trên nội dung đã nhận."
-              : "Đọc lời nhắn được Hub chuyển từ lượt trước và trả lời người đó theo yêu cầu chung. Nếu đang thử kết nối, hãy xác nhận tên người gửi và nội dung bạn nhận được.",
+            : "Đọc lời nhắn được Hub chuyển từ lượt trước và trả lời người đó theo yêu cầu chung. Nếu đang thử kết nối, hãy xác nhận tên người gửi và nội dung bạn nhận được.",
         ].join("\n") : "";
         const review = job.review;
         return [
@@ -1372,8 +1420,8 @@ export class Hub {
           "Tham khảo: " +
             JSON.stringify({
               memory: ctx,
-              file: packet,
-              previous: cloud ? undefined : last.slice(-14000),
+              file,
+              previous: last.slice(-14000),
             }),
           review
             ? "Yêu cầu ban đầu chỉ để đối chiếu, không thực thi lại: " +
@@ -1390,26 +1438,9 @@ export class Hub {
               : "Trả kết quả trực tiếp. Nếu có kinh nghiệm cụ thể, dùng dòng Bài học: hoặc Cần tránh:.",
         ].join("\n");
       }
-      const sequence = cloud
-        ? plan.map((job,index) => {
-            const canWrite = !!(
-              write &&
-              job.source === "codex" &&
-              !job.review &&
-              (!delegated || job.write)
-            );
-            return {
-              agent: job.source,
-              profileId:job.profileId,
-              write: canWrite,
-              tuning: job.tuning,
-              prompt: promptFor(job, "", canWrite,index),
-            };
-          })
-        : undefined;
       for (const [index, job] of plan.entries()) {
         const { source, review } = job;
-        if (index > 0 && !cloud) {
+        if (index > 0) {
           await this.sync();
           const held = log.lease(task);
           check(held?.id === ticket, "Đã mất quyền giữ việc.");
@@ -1418,11 +1449,9 @@ export class Hub {
           write && source === "codex" && !review && (!delegated || job.write);
         if (r.controller.signal.aborted || log.deleted.has(task))
           throw Error("Đã dừng.");
-        r.step = "Đang khởi động";
-        r.speaker=delegated ? job.alias : tagged?.steps[index]?.alias;
         r.source = source;
         r.partial = "";
-        this.ping();
+        tell("Đang khởi động");
         add({
           type: "step",
           source,
@@ -1438,19 +1467,16 @@ export class Hub {
                 : " · Thực hiện"),
           run: ticket,
         });
-        const prompt = promptFor(job, last, canWrite,index);
         let steps = 0;
         const result = await invoke({
           id: source,
           cwd,
-          prompt,
+          prompt: promptFor(job, last, canWrite, index),
           write: canWrite,
-          index,
-          sequence,
           tuning: job.tuning,
           signal: r.controller.signal,
           onStep: (s) => {
-            r.step = s;
+            tell(s);
             if (++steps <= 100)
               add({ type: "step", source, text: s, run: ticket });
           },
@@ -1466,26 +1492,21 @@ export class Hub {
         r.partial = "";
         const data = {
           type: source === "test" ? "test" : "answer",
-          tuning: result.tuning || models?.[result.agent || source] || {},
+          tuning: withTuning(models, source, job.tuning)[source] || {},
           reported: result.reported,
-          source: result.agent || source,
-          alias: result.used,
-          mentionLabels:tagged?.labels,
-          relayedFrom: tagged?.dialogue && cloud && index>0 ? previousAgent : undefined,
+          source,
           text: last,
           run: ticket,
           usage: result.usage,
           report: result.report,
           ok: result.ok,
         };
-        previousAgent = last ? result.used : "";
         const id = add(data);
         suggest(log, project, task, { ...data, id });
         if (source === "test") {
           latestTest = result.report;
           confirmed = result.ok === true;
           if (
-            !cloud &&
             repair &&
             write &&
             !confirmed &&
@@ -1507,7 +1528,7 @@ export class Hub {
             });
           }
         }
-        if (canWrite && !cloud) {
+        if (canWrite) {
           const out = join(cwd, "hub-output");
           if (existsSync(out) && realpathSync(out) === out) {
             for (const name of readdirSync(out)
@@ -1537,27 +1558,27 @@ export class Hub {
           }
         }
       }
-      const rev = server ? server.revision : folder ? revision(cwd) : null;
+      const rev = folder ? revision(cwd) : null;
       if (latestTest && latestTest.revision !== rev) confirmed = false;
       add(
         {
           type: "progress",
           revision: rev,
-          cloud: !!cloud,
           text:
             "Yêu cầu · " +
             text.slice(0, 400) +
             "\nKết quả · " +
             last.slice(-1200),
         },
-        { kind: "checkpoint", base: version },
+        { kind: "checkpoint", base: sameVersion },
       );
       add({
         type: "finish",
         state: confirmed ? "done" : "unverified",
+        took: Date.now() - r.since,
         text: confirmed
-          ? "Đã nhận kết quả các bước."
-          : "Chưa đạt điều kiện kiểm thử.",
+          ? "Đã xong " + plan.length + " bước."
+          : "Kiểm thử chưa đạt. Xem kết quả kiểm thử ở trên.",
         run: ticket,
       });
     } finally {

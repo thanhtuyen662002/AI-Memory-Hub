@@ -63,7 +63,7 @@ export function createWebServer(hub, gate, call, probe) {
     if (path.startsWith("/hub/")) return hub.api(req, res);
     const scan = req.method === "POST" && path === "/api/status";
     if (
-      !/^\/(|hub\.svg|assets\/[\w.-]+\.(css|js|woff2|svg)|api\/status)$/.test(
+      !/^\/(|hub\.svg|theme\.js|assets\/[\w.-]+\.(css|js|woff2|svg)|api\/status)$/.test(
         path,
       )
     )

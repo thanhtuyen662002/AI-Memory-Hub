@@ -1,0 +1,1470 @@
+/* The room. Three columns on a desk, one at a time on a phone. */
+.room {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  overflow: clip;
+  background: var(--surface);
+}
+.rail,
+.panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+}
+.rail {
+  width: var(--rail);
+  gap: 8px;
+  padding: 8px 10px 0;
+  border-right: 1px solid var(--line);
+}
+.panel {
+  width: var(--inspector);
+  border-left: 1px solid var(--line);
+}
+.rail.cover,
+.panel.cover {
+  position: absolute;
+  inset-block: 0;
+  z-index: 20;
+  max-width: calc(100vw - 48px);
+  box-shadow: var(--shadow-3);
+  animation: rise 0.16s ease-out;
+}
+.rail.cover {
+  left: 0;
+}
+.panel.cover {
+  right: 0;
+}
+.veil {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  background: var(--veil);
+}
+
+/* Between the panes */
+.divider {
+  position: absolute;
+  inset-block: 0;
+  width: 9px;
+  z-index: 21;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.divider.left {
+  left: calc(var(--rail) - 5px);
+}
+.divider.right {
+  right: calc(var(--inspector) - 5px);
+}
+.divider::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 4px;
+  width: 2px;
+  transition: background 0.15s;
+}
+.divider:is(:hover, :active, :focus-visible)::after {
+  background: var(--ring);
+}
+.divider.closing::after {
+  background: var(--bad);
+}
+@media (max-width: 780px) {
+  .divider {
+    display: none;
+  }
+}
+
+/* Left: projects and conversations */
+.railHead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding-left: 6px;
+}
+.railHead img {
+  width: 22px;
+  height: 22px;
+}
+.railHead strong {
+  flex: 1;
+  font-size: 15px;
+  letter-spacing: -0.2px;
+}
+.projectPick {
+  font-weight: 550;
+}
+.projects .option svg {
+  color: var(--muted);
+}
+.projects .option[aria-current] {
+  background: var(--soft);
+  font-weight: 600;
+}
+.projects .option:hover {
+  background: var(--hover);
+}
+.projects ul {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.projects .searchBox {
+  margin-bottom: 5px;
+}
+.newProject {
+  display: flex;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 5px;
+  border-top: 1px solid var(--line);
+}
+.newProject .field {
+  flex: 1;
+}
+.railList {
+  flex: 1;
+  min-height: 60px;
+  margin: 2px -10px 0;
+  padding: 0 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.railList h2 {
+  padding: 12px 8px 4px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 550;
+}
+.railList > p {
+  padding: 14px 8px;
+}
+.railList > .fold {
+  margin-top: 10px;
+}
+.railList .foldBody {
+  padding: 2px 0;
+}
+.thread {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-s);
+}
+.thread > button:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: inherit;
+}
+.threadTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.threadMark {
+  display: grid;
+  place-items: center;
+}
+.threadMark svg {
+  width: 15px;
+  height: 15px;
+  color: var(--faint);
+}
+.threadMark .warn {
+  color: var(--warn);
+}
+.threadMark .bad {
+  color: var(--bad);
+}
+.thread:hover,
+.thread:focus-within {
+  background: var(--hover);
+}
+.thread.on {
+  background: var(--soft);
+}
+.thread.on .threadTitle {
+  font-weight: 600;
+}
+.thread > .iconBtn {
+  width: 28px;
+  height: 28px;
+  margin-right: 3px;
+}
+/* The menu takes the place of the mark while the row is in use. */
+@media (hover: hover) {
+  .thread > .iconBtn {
+    position: absolute;
+    right: 0;
+    opacity: 0;
+  }
+  .thread:is(:hover, :focus-within) > .iconBtn,
+  .thread > .iconBtn.on {
+    opacity: 1;
+  }
+  .thread:is(:hover, :focus-within) > button:first-child {
+    padding-right: 34px;
+  }
+}
+.rename {
+  flex: 1;
+  min-width: 0;
+}
+.rename .input {
+  min-height: 34px;
+  padding: 4px 8px;
+}
+.hit {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius-s);
+  line-height: 1.4;
+}
+.hit:hover {
+  background: var(--hover);
+}
+.hit b,
+.hit span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.hit b {
+  -webkit-line-clamp: 1;
+}
+.hit span {
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: 13px;
+}
+.hit small {
+  color: var(--faint);
+  font-size: 12px;
+}
+.railFoot {
+  display: grid;
+  gap: 2px;
+  margin: 0 -10px;
+  padding: 7px 10px max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.railRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: var(--radius-s);
+}
+.railRow span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.railRow > svg,
+.railRow > button > svg {
+  color: var(--muted);
+}
+.railRow.railMe {
+  padding: 0;
+  gap: 2px;
+}
+.railRow.railMe > button:first-child {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 4px 8px;
+  border-radius: inherit;
+  line-height: 1.35;
+}
+.railRow.railMe small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: 12px;
+}
+button.railRow:hover,
+.railRow.railMe > button:first-child:hover {
+  background: var(--hover);
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--control);
+}
+.dot.good {
+  background: var(--good);
+}
+.dot.warn {
+  background: var(--warn);
+}
+
+/* Middle */
+.chat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.chatHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 48px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.chatHead h1 {
+  min-width: 0;
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+}
+.chatHead .rename {
+  max-width: 420px;
+}
+.chatHead .space {
+  flex: 1;
+}
+.feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.column {
+  width: 100%;
+  max-width: 808px;
+  margin: 0 auto;
+  padding-inline: 24px;
+}
+.feed > .column {
+  padding-block: 22px 26px;
+}
+.feed.blank {
+  display: grid;
+  place-items: center;
+}
+.welcome {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  text-wrap: balance;
+}
+.welcome img {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+}
+.welcome h2 {
+  font-size: 24px;
+  font-weight: 620;
+  letter-spacing: -0.5px;
+}
+.welcome p {
+  max-width: 44ch;
+  color: var(--muted);
+}
+.welcome .btn {
+  margin-top: 10px;
+}
+
+/* One request and what came of it */
+.turn {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.turn + .turn {
+  margin-top: 30px;
+}
+.turn > * {
+  min-width: 0;
+}
+.ask {
+  justify-self: end;
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  max-width: min(600px, 88%);
+}
+.bubble {
+  padding: 9px 15px;
+  border-radius: 18px 18px 5px;
+  background: var(--soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agentTag {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--link);
+  font-weight: 550;
+}
+/* A white cloud still shows on a white page. */
+.nameIcon {
+  font-family: var(--emoji);
+  font-weight: 400;
+  filter: drop-shadow(0 0 0.7px var(--muted));
+}
+.attached,
+.made {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: var(--h-s);
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  overflow-wrap: anywhere;
+}
+.attached svg,
+.made svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+button.attached:hover,
+.made:hover {
+  background: var(--hover);
+}
+.made {
+  justify-self: start;
+}
+.askFoot,
+.answerFoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.askFoot .iconBtn,
+.answerFoot .iconBtn {
+  width: 28px;
+  height: 28px;
+  color: var(--faint);
+}
+.answer {
+  display: flex;
+  gap: 12px;
+}
+.answer > div {
+  flex: 1;
+  min-width: 0;
+}
+.agentLogo {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.answer > .agentLogo {
+  width: 24px;
+  height: 24px;
+}
+.by {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  min-height: 24px;
+}
+.by time,
+.by span:last-child:not(.nameIcon) {
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.by b > span:last-child {
+  font-size: inherit;
+  color: inherit;
+}
+.answerFoot {
+  margin: 8px 0 0 -6px;
+}
+.remembered {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.remembered > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--link);
+}
+.faint {
+  color: var(--muted);
+  font-size: 13px;
+}
+.found {
+  border-radius: var(--radius);
+  outline: 2px solid var(--ring);
+  outline-offset: 6px;
+}
+[id^="ev-"]:focus {
+  outline: none;
+}
+
+/* Answers are Markdown */
+.prose {
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.prose.small {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.prose > * + *,
+.prose li > p + p {
+  margin-top: 0.75em;
+}
+.prose :is(h1, h2, h3, h4) {
+  margin-top: 1.4em;
+  font-size: 1.07em;
+  font-weight: 640;
+  line-height: 1.4;
+}
+.prose h1 {
+  font-size: 1.24em;
+}
+.prose h2 {
+  font-size: 1.14em;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose :is(ul, ol) {
+  padding-left: 1.5em;
+  list-style: revert;
+}
+.prose li + li {
+  margin-top: 0.3em;
+}
+.prose li > :is(ul, ol) {
+  margin-top: 0.3em;
+}
+.prose .contains-task-list {
+  padding-left: 0.2em;
+  list-style: none;
+}
+.prose input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border: 1.5px solid var(--faint);
+  border-radius: 4px;
+  vertical-align: -2px;
+}
+.prose input[type="checkbox"]:checked {
+  border-color: var(--good);
+  background: var(--good);
+}
+.prose blockquote {
+  margin-inline: 0;
+  margin-bottom: 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+.prose hr {
+  margin-block: 1.4em;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.prose :not(pre) > code,
+.paths code {
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: var(--hover);
+}
+.plainText {
+  white-space: pre-wrap;
+}
+.codeBox {
+  position: relative;
+}
+.codeBox pre,
+.report,
+.fileText {
+  margin: 0;
+  padding: 13px 15px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  font-size: 13px;
+  line-height: 1.6;
+  tab-size: 2;
+}
+.codeBox .iconBtn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: var(--sunken);
+}
+.tableBox {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.tableBox table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tableBox :is(th, td) {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.tableBox th {
+  background: var(--sunken);
+  font-weight: 600;
+}
+.tableBox tr + tr :is(th, td),
+.tableBox tbody td {
+  border-top: 1px solid var(--line);
+}
+
+/* How the AIs got there */
+.workSum > .fold > .foldHead {
+  gap: 8px;
+}
+.faces {
+  display: inline-flex;
+  gap: 3px;
+  margin-right: 7px;
+  vertical-align: -3px;
+}
+.faces .agentLogo {
+  width: 16px;
+  height: 16px;
+}
+.workRows {
+  display: grid;
+  gap: 2px;
+}
+.workSum .foldBody {
+  padding: 6px 0 2px;
+}
+.workRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 5px 0 5px 10px;
+  border-radius: var(--radius-s);
+}
+.workRow > svg,
+.workRow > .agentLogo {
+  width: 18px;
+  height: 18px;
+  margin-top: 5px;
+  color: var(--faint);
+}
+.workRow.good > svg {
+  color: var(--good);
+}
+.workRow.bad > svg {
+  color: var(--bad);
+}
+.workRow.helper {
+  padding-left: 26px;
+}
+.workRow > .fold {
+  flex: 1;
+  min-width: 0;
+}
+.workRow > .fold > .foldHead {
+  width: 100%;
+}
+.workRow > .fold > .foldHead > .chevron {
+  order: 2;
+}
+.workRow > .fold > .foldHead > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workRow b {
+  color: var(--text);
+}
+.workRow.said {
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.workRow.said > svg {
+  margin-top: 0;
+}
+.workRows > .mid {
+  display: grid;
+  padding: 8px 0;
+}
+.workRow .foldBody {
+  padding: 4px 4px 10px;
+}
+.gist {
+  color: var(--muted);
+}
+.handed {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-s);
+  background: var(--sunken);
+  font-size: 13px;
+}
+.handed p {
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.planSteps {
+  display: grid;
+  gap: 10px;
+}
+.planSteps li {
+  display: flex;
+  gap: 9px;
+}
+.planSteps .agentLogo,
+.planSteps svg {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+}
+.planSteps b {
+  margin-right: 7px;
+}
+.planSteps p {
+  color: var(--muted);
+}
+.planSteps small {
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.report {
+  max-height: 320px;
+  white-space: pre-wrap;
+}
+.outcome {
+  display: flex;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+}
+.outcome > svg {
+  width: 20px;
+  height: 20px;
+  color: var(--good);
+}
+.outcome.undone > svg {
+  color: var(--faint);
+}
+.outcome > div {
+  flex: 1;
+  min-width: 0;
+}
+.outcome p {
+  color: var(--muted);
+}
+p.paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.outcomeActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.outcomeActs:not(:empty) {
+  margin-top: 10px;
+}
+.missing {
+  padding-left: 18px;
+  list-style: disc;
+}
+
+/* Right now */
+.live {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.stage {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+}
+.stage .spinner {
+  color: var(--link);
+}
+.stage b {
+  font-weight: 550;
+}
+.elapsed,
+.turns {
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.turns {
+  margin-left: auto;
+}
+.mates {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+}
+.mate + .mate {
+  border-top: 1px solid var(--line);
+}
+.mate > :is(button, div) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 13px;
+}
+.mate > button:hover {
+  background: var(--hover);
+}
+.mate.helper > * {
+  padding-left: 24px;
+}
+.mate svg {
+  width: 16px;
+  height: 16px;
+  color: var(--faint);
+}
+.mate .spinner {
+  color: var(--link);
+}
+.mate .done {
+  color: var(--good);
+}
+.mate .failed {
+  color: var(--bad);
+}
+.mateText {
+  flex: 1;
+  min-width: 0;
+}
+.mateText > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+.mateText small {
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.mateText .doing {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+.writing .prose > :last-child:not(ul, ol, .codeBox, .tableBox)::after,
+.writing .prose > :is(ul, ol):last-child > li:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  vertical-align: -2px;
+  animation: breathe 0.7s ease-in-out infinite alternate;
+}
+
+/* Bottom: what needs an answer, and the message box */
+.dock {
+  flex: none;
+  padding: 2px 0 max(14px, env(safe-area-inset-bottom));
+}
+.dock > .column {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+.dock > .column > * {
+  min-width: 0;
+}
+.toEnd {
+  position: absolute;
+  top: -48px;
+  left: calc(50% - 18px);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--raised);
+  box-shadow: var(--shadow-2);
+}
+.lostLine {
+  display: inline-flex;
+  gap: 8px;
+}
+.approve {
+  border: 1px solid var(--ring);
+  border-radius: var(--radius-xl);
+  background: var(--raised);
+  box-shadow: var(--shadow-2);
+}
+.approve > header {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px 0;
+}
+.approve > header > svg {
+  width: 21px;
+  height: 21px;
+  color: var(--link);
+}
+.approve h2 {
+  font-size: 15px;
+  font-weight: 620;
+}
+.approve > header p {
+  color: var(--muted);
+}
+.approveBody {
+  display: grid;
+  gap: 11px;
+  max-height: clamp(56px, 100dvh - 330px, min(38vh, 360px));
+  padding: 11px 16px 13px;
+  overflow-y: auto;
+}
+.part > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.part > p > span {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+.part .agentLogo {
+  width: 17px;
+  height: 17px;
+}
+ul.paths {
+  display: grid;
+  gap: 3px;
+  margin-top: 5px;
+}
+ul.paths li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+ul.paths svg {
+  width: 15px;
+  height: 15px;
+  color: var(--faint);
+}
+ul.paths code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.approve > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.approve > footer > span {
+  flex: 1 1 180px;
+}
+.composer {
+  position: relative;
+  padding: 5px 6px 6px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-xl);
+  background: var(--raised);
+  transition:
+    border-color 0.14s,
+    box-shadow 0.14s;
+}
+.composer:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 14%, transparent);
+}
+.composer.over {
+  border: 1px dashed var(--ring);
+  background: var(--soft);
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: calc(100% - 12px);
+  margin: 5px 6px 0;
+  padding: 1px 3px 1px 10px;
+  border-radius: var(--radius-s);
+  background: var(--hover);
+}
+.chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.chip small {
+  color: var(--faint);
+}
+.editor {
+  position: relative;
+}
+.editor textarea,
+.shade {
+  display: block;
+  width: 100%;
+  padding: 8px 10px 6px;
+  font-size: 15px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.editor textarea {
+  position: relative;
+  min-height: 38px;
+  max-height: min(34vh, 300px);
+  overflow-y: auto;
+  resize: none;
+  outline: none;
+  field-sizing: content;
+}
+@supports not (field-sizing: content) {
+  .editor textarea {
+    height: 86px;
+  }
+}
+/* Colours the names behind the text. The text itself stays in the box above. */
+.shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+}
+.shade .agentTag {
+  color: transparent;
+  font-weight: inherit;
+}
+.shade .nameIcon {
+  font-family: inherit;
+}
+@media (pointer: coarse) {
+  .editor textarea,
+  .shade {
+    font-size: 16px;
+  }
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.tools .iconBtn,
+.tool,
+.send {
+  flex: none;
+  height: 34px;
+  min-width: 34px;
+  border-radius: var(--radius);
+}
+.tools .iconBtn {
+  width: 34px;
+}
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  padding: 0 9px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.tool > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool:hover,
+.tool.on {
+  background: var(--hover);
+  color: var(--text);
+}
+.tool > :is(svg, .agentLogo) {
+  width: 17px;
+  height: 17px;
+}
+.tool .chevron {
+  width: 14px;
+  height: 14px;
+}
+.toolNote {
+  flex: 1;
+  min-width: 0;
+  padding-right: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.sendArea {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  margin-left: auto;
+}
+.send {
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.send:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.send:disabled {
+  background: var(--hover);
+  color: var(--faint);
+}
+.tools .stop {
+  color: var(--bad);
+}
+.tools .stop svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+.nameChoices {
+  position: absolute;
+  inset: auto 0 calc(100% + 6px);
+  z-index: 5;
+  max-height: min(320px, 44vh);
+  padding: 5px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  box-shadow: var(--shadow-2);
+}
+.nameChoices .option small {
+  flex: none;
+}
+.nameChoices .option > .agentLogo,
+.picker .option > .agentLogo {
+  width: 20px;
+  height: 20px;
+}
+.picker {
+  width: 340px;
+}
+.picker .option:hover:not(:disabled) {
+  background: var(--hover);
+}
+.picker .option .radio,
+.picker .option .check {
+  margin: 0;
+}
+.picker .option[aria-checked="true"] {
+  font-weight: 600;
+}
+.picker .option[aria-checked="true"] small {
+  font-weight: 400;
+}
+.picker em {
+  font-style: normal;
+}
+.picker em.warn {
+  color: var(--warn);
+}
+.picker em.bad {
+  color: var(--bad);
+}
+.pickHint {
+  margin: 5px 0;
+  padding: 8px 10px 3px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.picker .check {
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 650;
+}
+.tuning {
+  width: 330px;
+  padding: 14px;
+}
+.tuning > * + * {
+  margin-top: 10px;
+}
+
+/* Right: memory */
+.panelHead {
+  display: flex;
+  gap: 8px;
+  padding: 12px 10px 10px 16px;
+}
+.panelHead > div {
+  flex: 1;
+  min-width: 0;
+}
+.panelHead h2 {
+  font-size: 15px;
+  font-weight: 620;
+}
+.panelHead p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.memory {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  padding: 2px 16px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.memory > * {
+  min-width: 0;
+}
+.notes {
+  display: grid;
+  gap: 8px;
+}
+.note {
+  padding: 10px 12px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+.note p {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.noteText {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.noteText .iconBtn {
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px 0 0;
+}
+.noteFoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  margin: 6px 0 3px;
+}
+.noteFoot small {
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.noteEditor {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+.editorActs,
+.suggestActs {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.suggestActs {
+  justify-content: flex-start;
+  margin-bottom: 8px;
+}
+.suggested .foldBody {
+  padding-left: 0;
+}
+
+/* What a run changed */
+.fileText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: 13px/1.6 var(--mono);
+}
+.diff pre {
+  margin: 0;
+  min-width: max-content;
+}
+.diff span {
+  display: block;
+  padding-right: 14px;
+}
+.diff i {
+  display: inline-block;
+  width: 44px;
+  padding-right: 10px;
+  color: var(--faint);
+  font-style: normal;
+  text-align: right;
+  user-select: none;
+}
+.diff b {
+  display: inline-block;
+  width: 18px;
+  color: var(--faint);
+}
+.diff .add {
+  background: var(--good-soft);
+}
+.diff .cut {
+  background: var(--bad-soft);
+}
+.diff > p {
+  padding: 3px 14px 3px 62px;
+  border-block: 1px solid var(--line);
+  background: var(--sunken);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12.5px;
+}
+
+@media (max-width: 780px) {
+  .column {
+    padding-inline: 14px;
+  }
+  .dock > .column {
+    padding-inline: 8px;
+  }
+  .dock {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .chatHead {
+    padding-inline: 6px;
+  }
+  .thread > button:first-child,
+  .railRow {
+    min-height: 44px;
+  }
+  .tools .iconBtn,
+  .tool,
+  .send {
+    height: 40px;
+    min-width: 40px;
+  }
+  .tools .iconBtn {
+    width: 40px;
+  }
+  .answer {
+    gap: 9px;
+  }
+  .approve > footer .btn {
+    flex: 1;
+  }
+}
+/* On a narrow box the model keeps its icon and the people keep their names. */
+@media (max-width: 600px) {
+  .mate .model {
+    display: none;
+  }
+  .approve > footer > span {
+    flex-basis: 100%;
+  }
+  .modelTool span,
+  .toolNote:not([role]) {
+    display: none;
+  }
+  .toolNote {
+    text-align: left;
+  }
+}
+/* A phone on its side has little height. */
+@media (max-height: 480px) {
+  .chatHead {
+    min-height: 42px;
+    padding-block: 2px;
+  }
+  .welcome img {
+    display: none;
+  }
+  .editor textarea {
+    max-height: 90px;
+  }
+}
+@media (max-height: 360px) {
+  .dock {
+    max-height: calc(100dvh - 42px);
+    overflow-y: auto;
+  }
+}

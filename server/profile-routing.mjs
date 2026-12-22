@@ -36,7 +36,7 @@ export function editAccount(s,project,a) {
     guard(!reserved.has(tag) && !forProject(profiles).some(other=>other.id!==p.id &&
       (other.tag.toLowerCase()===tag || handle(other.name).toLowerCase()===tag)),
       "Tên gọi đã dùng hoặc trùng tên AI. Hãy chọn tên khác.");
-    guard(p.name===a.previous,"Tên vừa thay đổi. Hãy làm mới danh sách.");
+    guard(p.name===a.previous,"Tên vừa được đổi ở nơi khác. Đóng ô này rồi mở lại.");
     if(p.token || p.key) guard(name.length<10 || !(p.token||p.key).includes(name),"Tên không được chứa thông tin xác thực.");
     p.name=name;
     p.savedTag=handle(name);

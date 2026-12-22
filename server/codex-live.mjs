@@ -1,11 +1,10 @@
-import { box, execute, tokenRejected, TokenRejected } from "./sandbox.mjs";
+import { box, execute, failure, empty, late, shown, painter, RAW, TURN } from "./sandbox.mjs";
 import { clean } from "../agent/log.mjs";
-import { tokens } from "../agent/meter.mjs";
+import { tokens, codexLimits } from "../agent/meter.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 
-const TURN = 480000;
-// Longer than a room can last, including its final turns.
-const LIFE = 3000000;
+// Long enough for a room and a few follow-up messages.
+export const LIFE = 7200000;
 const kinds = {
   commandExecution: "command_execution", fileChange: "file_change",
   mcpToolCall: "mcp_tool_call", webSearch: "web_search", imageGeneration: "image_generation",
@@ -14,33 +13,34 @@ const kinds = {
 export function codexFailure(error, token) {
   const info = error?.codexErrorInfo;
   const code = typeof info === "string" ? info : Object.keys(info || {})[0] || "";
-  const text = String(error?.message || "");
-  if (/usageLimit|rateLimit|SpendLimit|sessionBudget/.test(code) || /usage limit|429\b/i.test(text))
-    return Error("QUOTA");
-  if (token && (code === "unauthorized" || tokenRejected(text))) return new TokenRejected();
-  if (code === "unauthorized" || /\b401\b|unauthorized/i.test(text))
-    return Error("Phiên không hợp lệ. Đăng nhập lại AI.");
-  if (code === "modelNotFound" || /model\b[^.]*\bnot (?:supported|found|available)|unsupported model/i.test(text))
-    return Object.assign(Error("Model không dùng được với tài khoản này."), { model: true });
-  if (code === "contextWindowExceeded") return Error("Nội dung quá dài với model này. Hãy chia nhỏ yêu cầu.");
-  if (/Overloaded|Capacity/i.test(code)) return Error("Nhà cung cấp đang bận.");
-  return Error("Codex chưa trả kết quả hoàn chỉnh. Kiểm tra tài khoản, kết nối và quyền.");
+  return failure(String(error?.message || ""), { code, token: !!token }) ||
+    Object.assign(Error("Codex dừng giữa chừng."), { kind: "lost" });
 }
 
 // One Codex thread that stays open. A message can join the turn in progress,
 // and each turn can use another model. Read-only: nothing here can grant more.
 export class CodexSession {
   persistent = true;
+  born = Date.now();
+  // How long one answer may take. Set shorter in tests.
+  time = TURN;
   constructor(opts, seat, launch = box) {
     this.opts = opts;
     this.seat = seat;
     this.waits = new Map();
     this.next = 0;
+    this.text = "";
     this.spent = {};
     this.meter = { size: 0 };
-    this.child = launch({ ...opts, write: false, params: ["app-server"], timeout: LIFE });
+    this.paint = painter(() => {
+      if (this.turn) this.seat.partial = [...this.turn.said.map((t) => shown(t + "\n")), shown(this.text)].filter(Boolean).join("\n\n");
+    });
+    this.child = launch({ ...opts, params: ["app-server"], timeout: LIFE });
     execute(this.child, { interactive: true, meter: this.meter, onLine: (e) => this.receive(e) })
       .then(({ log }) => this.end(codexFailure({ message: log }, opts.accessToken)), (e) => this.end(e));
+    // Signing in and opening the thread take seconds. Do that before the first question.
+    this.ready = this.start();
+    this.ready.catch(() => {});
   }
   write(message) {
     if (!this.closed) this.child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
@@ -51,7 +51,7 @@ export class CodexSession {
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => {
         this.waits.delete(id);
-        fail(Error("Codex không phản hồi."));
+        fail(Object.assign(Error("Codex không phản hồi."), { kind: "lost" }));
       }, limit);
       this.waits.set(id, {
         ok: (v) => { clearTimeout(timer); ok(v); },
@@ -81,18 +81,29 @@ export class CodexSession {
       return;
     }
     const v = e.params || {}, turn = this.turn;
+    // What is left of the account, told for free with each answer.
+    if (e.method === "account/rateLimits/updated" && (v.rateLimits?.limitId ?? "codex") === "codex") {
+      const limits = codexLimits(v);
+      if (limits.length) this.onLimits?.(limits);
+      return;
+    }
     if (!turn || (v.threadId && v.threadId !== this.thread)) return;
     if (e.method === "turn/started") turn.id ||= v.turn?.id;
     else if (e.method === "item/agentMessage/delta") {
-      this.text = (this.text || "") + v.delta;
-      this.seat.partial = clean(this.text).slice(-3000);
+      if (turn.aside) return;
+      this.text += v.delta;
+      this.paint.ask();
     } else if (e.method === "item/started" || e.method === "item/completed") {
       const item = v.item || {};
-      if (item.type === "agentMessage" && e.method === "item/completed") {
+      if (item.type === "agentMessage") {
+        // Remarks between two steps are not the answer.
+        turn.aside = e.method === "item/started" && item.phase === "commentary";
+        if (e.method === "item/started") return;
         this.text = "";
         // A steered turn may file its first answer as commentary. Keep requests to the Hub.
         if (item.phase === "commentary" && !item.text.includes("```hub")) this.step(item.text);
         else turn.said.push(item.text);
+        this.paint.ask();
       } else if (kinds[item.type])
         this.step(parseEvent("codex", {
           type: e.method === "item/started" ? "item.started" : "item.completed",
@@ -102,7 +113,8 @@ export class CodexSession {
     else if (e.method === "warning")
       console.warn("CLI notice codex", clean(v.message).replace(/[\s\p{Cc}]+/gu, " ").slice(0, 300));
     else if (e.method === "turn/completed" && (!turn.id || v.turn?.id === turn.id)) {
-      if (v.turn.status === "completed") turn.ok();
+      if (v.turn.status === "completed") turn.cut = false;
+      if (v.turn.status === "completed" || turn.cut) turn.ok();
       else turn.fail(codexFailure(v.turn.error, this.opts.accessToken));
     }
   }
@@ -120,7 +132,7 @@ export class CodexSession {
     this.thread = thread.id;
   }
   async ask(text, { model, effort, speed } = {}) {
-    await (this.ready ||= this.start());
+    await this.ready;
     const turn = (this.turn = { said: [], ...Promise.withResolvers() });
     turn.ok = turn.resolve;
     turn.fail = turn.reject;
@@ -128,10 +140,10 @@ export class CodexSession {
     this.text = "";
     // The output cap applies to each turn, not to the whole session.
     this.meter.size = 0;
-    const timer = setTimeout(() => {
-      turn.fail(Error("Đã dừng một lượt chạy quá 8 phút."));
-      this.close();
-    }, TURN);
+    const timers = [
+      setTimeout(() => void this.steer("[Hub]\nCòn 2 phút. Trả lời ngay với những gì đã có và nêu phần chưa xem."), Math.max(this.time - 120000, this.time * 0.75)),
+      setTimeout(() => void this.interrupt(turn), this.time),
+    ];
     try {
       const started = await this.call("turn/start", {
         threadId: this.thread, input: [{ type: "text", text, text_elements: [] }],
@@ -141,13 +153,25 @@ export class CodexSession {
       turn.id ||= started?.turn?.id;
       await turn.promise;
     } finally {
-      clearTimeout(timer);
+      timers.forEach(clearTimeout);
+      this.paint.stop();
       this.turn = null;
-      this.seat.partial = "";
     }
-    const answer = turn.said.join("\n\n").trim();
-    if (!answer) throw codexFailure({});
-    return { text: clean(answer).slice(0, 400000), parts: turn.said.map((t) => clean(t).slice(0, 400000)), usage: this.usage() };
+    const usage = this.usage();
+    const parts = turn.cut && this.text ? [...turn.said, this.text] : turn.said, answer = parts.join("\n\n").trim();
+    if (!answer) throw turn.cut ? late() : empty();
+    return { text: clean(answer), usage, ...(turn.cut && { cut: true }), [RAW]: parts };
+  }
+  // Time is up. What was written so far is still an answer, and the thread stays usable.
+  async interrupt(turn) {
+    turn.cut = true;
+    try {
+      await this.call("turn/interrupt", { threadId: this.thread, turnId: turn.id }, 8000);
+      await Promise.race([turn.promise, new Promise((ok, fail) => setTimeout(fail, 8000).unref())]);
+    } catch {
+      turn.ok();
+      this.close();
+    }
   }
   // The thread reports a running total. Charge each turn for its own part.
   usage() {

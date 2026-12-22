@@ -19,6 +19,8 @@ export const digest = (s) => createHash("sha256").update(s).digest("hex");
 const emailOf = (v) => (typeof v === "string" ? v.trim().toLowerCase() : "");
 const hex = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
 const uuid = (v) => typeof v === "string" && /^[a-f0-9-]{36}$/.test(v);
+const plain = (v) =>
+  typeof v === "string" ? v.replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 48) : "";
 const blob = (v, n = 100000) =>
   typeof v === "string" &&
   v.length >= 40 &&
@@ -26,13 +28,15 @@ const blob = (v, n = 100000) =>
   /^[a-zA-Z0-9+/]+={0,2}$/.test(v);
 const invalid = "Email, mật khẩu hoặc mã xác minh chưa đúng.";
 export class Fault extends Error {
-  constructor(status, message) {
+  // `more` goes to the page next to the message.
+  constructor(status, message, more) {
     super(message);
     this.status = status;
+    this.more = more;
   }
 }
-function check(ok, status = 400, message = "Yêu cầu không hợp lệ.") {
-  if (!ok) throw new Fault(status, message);
+function check(ok, status = 400, message = "Yêu cầu không hợp lệ.", more) {
+  if (!ok) throw new Fault(status, message, more);
 }
 function validate(email) {
   check(
@@ -57,6 +61,7 @@ export function createPortal(dir, key, workspace) {
  ticket TEXT UNIQUE,expiry INTEGER,salt TEXT,proof BLOB,wrapped TEXT,pub TEXT,otp TEXT,counter INTEGER DEFAULT -1,rescue TEXT);
  CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,digest TEXT UNIQUE,email TEXT,created INTEGER,seen INTEGER,device TEXT);
  CREATE TABLE IF NOT EXISTS remembered(id TEXT PRIMARY KEY,until INTEGER,device TEXT);
+ CREATE TABLE IF NOT EXISTS machines(id TEXT PRIMARY KEY,name TEXT);
  CREATE TABLE IF NOT EXISTS records(seq INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT,id TEXT,rev INTEGER,body TEXT,at INTEGER,UNIQUE(email,id));
  CREATE INDEX IF NOT EXISTS by_user ON records(email,seq);
  CREATE TABLE IF NOT EXISTS shares(id TEXT PRIMARY KEY,sender TEXT,recipient TEXT,team TEXT,pub TEXT,body TEXT,at INTEGER);
@@ -73,6 +78,11 @@ export function createPortal(dir, key, workspace) {
     check(hex(ctx.access) && uuid(ctx.sid), 401);
     const { u, s } = session({ cookie: "native:" + ctx.access, sid: ctx.sid });
     return { u, s };
+  }
+  // Kept apart from the sessions, so the release before this one still runs.
+  function named(id, name) {
+    if (name && get("SELECT name FROM machines WHERE id=?", id)?.name !== name)
+      run("INSERT OR REPLACE INTO machines VALUES(?,?)", id, name);
   }
   async function device(a, ctx) {
     check(hub && typeof a?.op === "string");
@@ -121,7 +131,9 @@ export function createPortal(dir, key, workspace) {
           email,
         );
       }
-      audit(email, a.keep === true ? "Ghép và ghi nhớ Windows" : "Ghép Windows");
+      const name = plain(a.name);
+      named(sid, name);
+      audit(email, "Kết nối máy", name || "Hub Windows");
       return {
         access,
         sid,
@@ -131,7 +143,9 @@ export function createPortal(dir, key, workspace) {
       };
     }
     const { u, s } = deviceSession(ctx);
-    limit("native:" + s.id, 150, 60000);
+    pace(s.id, 150);
+    // A PC connected before names were sent tells its own with every pulse.
+    if (a.op === "hybrid" && a.data?.op === "pulse") named(s.id, plain(a.data.name));
     if (a.op === "hybrid" && a.data?.op === "start")
       limit("jobs:" + u.email, 24, 60000);
     if (a.op === "logout") {
@@ -144,11 +158,13 @@ export function createPortal(dir, key, workspace) {
       return v;
     } catch (e) {
       if (e instanceof Fault) throw e;
+      const { kind, stale, account } = e;
       throw new Fault(
-        400,
+        e.transient ? 503 : 400,
         e.code || e instanceof TypeError
           ? "Không thể đồng bộ máy."
           : e.message.slice(0, 200),
+        { kind, stale, account },
       );
     }
   }
@@ -197,7 +213,20 @@ export function createPortal(dir, key, workspace) {
   }
   let busy = 0,
     lastSweep = 0;
-  const pending = new Map();
+  const pending = new Map(),
+    pages = new Map(),
+    proven = new Map();
+  // An open page asks all the time. Counting that needs no disk.
+  function pace(sid, max) {
+    const now = Date.now(),
+      v = pages.get(sid);
+    if (v?.start > now - 60000)
+      check(++v.hits <= max, 429, "Quá nhiều yêu cầu. Đợi một phút rồi thử lại.");
+    else {
+      if (pages.size > 999) pages.clear();
+      pages.set(sid, { start: now, hits: 1 });
+    }
+  }
   function limit(k, max, window = 300000) {
     const now = Date.now();
     if (now - lastSweep > 60000) {
@@ -232,11 +261,23 @@ export function createPortal(dir, key, workspace) {
     );
     if (now - s.seen > 30000)
       run("UPDATE sessions SET seen=? WHERE id=?", now, s.id);
-    // A kept Windows device has no key here. It lasts while it is being used.
-    if (kept?.device === "" && kept.until < now + remembered - day / 24)
+    // The 30 days start again with every use. A Windows device has no cookie.
+    if (kept?.until < now + remembered - day / 24) {
       run("UPDATE remembered SET until=? WHERE id=?", now + remembered, s.id);
+      if (kept.device) ctx.setCookie(ctx.cookie, remembered / 1000);
+    }
     return { u, s, kept };
   }
+  // Signing in or giving the password again counts for 15 minutes.
+  function fresh(u, s) {
+    check(
+      Math.max(s.created, proven.get(s.id) || 0) > Date.now() - 900000,
+      403,
+      "Nhập lại mật khẩu để tiếp tục.",
+      { confirm: true, needCode: !!u.otp },
+    );
+  }
+  // Returns true when the recovery code was used instead of the app.
   function otpCheck(u, code) {
     const totp = new TOTP({
       secret: open(key, { ...stage(u.email), blob: u.otp }),
@@ -265,12 +306,14 @@ export function createPortal(dir, key, workspace) {
       );
       run("DELETE FROM sessions WHERE email=?", u.email);
       audit(u.email, "Dùng mã khôi phục");
-    } else
-      run(
-        "UPDATE users SET counter=? WHERE email=?",
-        totp.counter({ timestamp }) + delta,
-        u.email,
-      );
+      return true;
+    }
+    run(
+      "UPDATE users SET counter=? WHERE email=?",
+      totp.counter({ timestamp }) + delta,
+      u.email,
+    );
+    return false;
   }
   function ticketUser(a) {
     const u =
@@ -283,7 +326,7 @@ export function createPortal(dir, key, workspace) {
     check(
       u && !u.blocked,
       403,
-      "Liên kết đã hết hạn, đã dùng hoặc bị hủy. Hãy xin lời mời mới.",
+      "Liên kết đã hết hạn, đã dùng hoặc bị hủy. Nếu đã đặt mật khẩu, hãy đăng nhập. Nếu chưa, hãy xin liên kết mới.",
     );
     return u;
   }
@@ -334,7 +377,8 @@ export function createPortal(dir, key, workspace) {
     }
     const cookie = token();
     const result = atomic(() => {
-      let u = registering ? ticketUser(a) : user(email);
+      let u = registering ? ticketUser(a) : user(email),
+        rescued = false;
       check(
         u && !u.blocked && u.email === email && u.salt === salt,
         403,
@@ -358,7 +402,7 @@ export function createPortal(dir, key, workspace) {
         check(u.proof && timingSafeEqual(hash, u.proof), 403, invalid);
         if (u.otp) {
           if (!a.code) return { needCode: true };
-          otpCheck(u, a.code);
+          rescued = otpCheck(u, a.code);
         }
       }
       u = user(email);
@@ -382,7 +426,7 @@ export function createPortal(dir, key, workspace) {
         String(ctx.device || "").slice(0, 160),
       );
       run(
-        "DELETE FROM sessions WHERE email=? AND id NOT IN (SELECT id FROM remembered WHERE device='') AND id NOT IN (SELECT id FROM sessions WHERE email=? AND id NOT IN (SELECT id FROM remembered WHERE device='') ORDER BY created DESC,rowid DESC LIMIT 12)",
+        "DELETE FROM sessions WHERE email=? AND id NOT IN (SELECT id FROM remembered WHERE device='') AND id NOT IN (SELECT id FROM sessions WHERE email=? AND id NOT IN (SELECT id FROM remembered WHERE device='') ORDER BY seen DESC,rowid DESC LIMIT 12)",
         email,
         email,
       );
@@ -396,7 +440,8 @@ export function createPortal(dir, key, workspace) {
           seal(key, { id: sid, kind: "device" }, device),
         );
       // Signing out, revoking and changing the password only delete sessions.
-      run("DELETE FROM remembered WHERE id NOT IN (SELECT id FROM sessions)");
+      for (const table of ["remembered", "machines"])
+        run("DELETE FROM " + table + " WHERE id NOT IN (SELECT id FROM sessions)");
       audit(email, device ? "Đăng nhập và ghi nhớ máy" : "Đăng nhập");
 
       return {
@@ -408,6 +453,7 @@ export function createPortal(dir, key, workspace) {
         wrapped: u.wrapped,
         pub: u.pub,
         mfa: !!u.otp,
+        rescued,
       };
     });
     if (result.sid)
@@ -431,7 +477,7 @@ export function createPortal(dir, key, workspace) {
     }
     const { u, s, kept } = session(ctx),
       email = u.email;
-    limit("requests:" + s.id, 200, 60000);
+    pace(s.id, 200);
     if (a.op === "resume") {
       check(kept, 401, "Phiên đã hết hạn. Hãy đăng nhập lại.");
       return {
@@ -451,9 +497,8 @@ export function createPortal(dir, key, workspace) {
         if (a.data?.op === "codexToken") {
           const {id, name, token} = a.data;
           check(a.data.consent === true && !a.data.action && !a.data.ticket,400);
+          fresh(u,s);
           limit("codex-token:"+email,6);
-          check(Date.now()-s.created < 900000,403,
-            "Hãy đăng nhập lại Finora. Bạn có thể kết nối hoặc thay token trong 15 phút đầu phiên.");
           const {ticket} = await hub.codexToken(email,s.id,{action:"verify",id,name,token});
           try { session(ctx); }
           catch (err) {
@@ -468,9 +513,8 @@ export function createPortal(dir, key, workspace) {
           const { action, id } = a.data;
           check(["begin", "finish", "cancel"].includes(action), 400);
           if (action === "begin") {
+            fresh(u, s);
             limit("browser:" + email, 5);
-            check(Date.now() - s.created < 900000, 403,
-              "Đăng nhập lại Finora để kết nối Codex trong 15 phút đầu phiên.");
           }
           const result = await hub.browser(email, s.id, a.data);
           session(ctx);
@@ -480,14 +524,9 @@ export function createPortal(dir, key, workspace) {
           return saved;
         }
         if (a.data?.op === "pairWindows") {
-          limit("pair:" + email, 12);
           check(hex(a.data.challenge));
-          // A session left open for a while must prove it is still the owner.
-          if (Date.now() - s.created >= 900000) {
-            if (!a.data.proof) return { needPassword: true, needCode: !!u.otp };
-            await confirmOwner(u, a.data);
-            session(ctx);
-          }
+          fresh(u, s);
+          limit("pair:" + email, 12);
           const code = randomBytes(12).toString("hex");
           pairs.set(email, {
             hash: digest(code),
@@ -582,25 +621,37 @@ export function createPortal(dir, key, workspace) {
     if (a.op === "sessions")
       return {
         items: all(
-          "SELECT s.id,s.device,s.created,s.seen,r.until FROM sessions s LEFT JOIN remembered r ON r.id=s.id WHERE s.email=? AND (r.until>? OR (r.id IS NULL AND s.seen>? AND s.created>?)) ORDER BY s.seen DESC",
+          "SELECT s.id,s.device,s.created,s.seen,r.until,m.name FROM sessions s LEFT JOIN remembered r ON r.id=s.id LEFT JOIN machines m ON m.id=s.id WHERE s.email=? AND (r.until>? OR (r.id IS NULL AND s.seen>? AND s.created>?)) ORDER BY s.seen DESC",
           email,
           Date.now(),
           Date.now() - 1800000,
           Date.now() - day / 2,
         ),
+        mfa: !!u.otp,
       };
     if (a.op === "revoke") {
       check(uuid(a.id) && a.id !== s.id);
-      run("DELETE FROM sessions WHERE id=? AND email=?", a.id, email);
-      audit(email, "Thu hồi phiên");
+      const gone = get(
+        "DELETE FROM sessions WHERE id=? AND email=? RETURNING device,(SELECT name FROM machines m WHERE m.id=sessions.id) AS name",
+        a.id,
+        email,
+      );
+      if (gone?.device === "Finora Windows") audit(email, "Gỡ máy", gone.name || "Hub Windows");
+      else if (gone) audit(email, "Đăng xuất nơi khác");
+      return {};
+    }
+    if (a.op === "confirm" && a.proof !== undefined) {
+      await confirmOwner(u, a);
+      session(ctx);
+      const now = Date.now();
+      for (const [id, at] of proven) if (at < now - 900000) proven.delete(id);
+      proven.set(s.id, now);
+      audit(email, "Xác nhận mật khẩu");
       return {};
     }
     if (a.op === "setup") {
-      check(
-        !u.otp && Date.now() - s.created < 900000,
-        403,
-        "Hãy đăng nhập lại trước khi bật xác minh.",
-      );
+      check(!u.otp, 409, "Xác minh hai bước đang bật.");
+      fresh(u, s);
       for (const [id, v] of pending)
         if (v.until < Date.now()) pending.delete(id);
       const totp = new TOTP({
@@ -618,13 +669,13 @@ export function createPortal(dir, key, workspace) {
       check(
         !u.otp && t?.until > timestamp,
         400,
-        "Mã QR đã hết hạn. Hãy tạo lại.",
+        "Mã QR đã hết hạn. Đóng bảng này rồi bấm Bật để lấy mã mới.",
       );
       const delta =
         typeof a.code === "string" && /^\d{6}$/.test(a.code)
           ? t.totp.validate({ token: a.code, timestamp, window: 1 })
           : null;
-      check(delta !== null, 400, "Kiểm tra mã 6 chữ số trên điện thoại.");
+      check(delta !== null, 400, "Mã chưa đúng. Hãy nhập mã đang hiện trên điện thoại.");
       const rescue = token().slice(0, 32);
       atomic(() => {
         run(
@@ -638,6 +689,19 @@ export function createPortal(dir, key, workspace) {
         audit(email, "Bật xác minh hai bước");
       });
       pending.delete(s.id);
+      return { rescue };
+    }
+    if (a.op === "rescue" || a.op === "mfaOff") {
+      check(u.otp, 409, "Xác minh hai bước đang tắt.");
+      fresh(u, s);
+      if (a.op === "mfaOff") {
+        run("UPDATE users SET otp=NULL,counter=-1,rescue=NULL WHERE email=?", email);
+        audit(email, "Tắt xác minh hai bước");
+        return {};
+      }
+      const rescue = token().slice(0, 32);
+      run("UPDATE users SET rescue=? WHERE email=?", digest(rescue), email);
+      audit(email, "Tạo mã khôi phục mới");
       return { rescue };
     }
 
@@ -676,7 +740,7 @@ export function createPortal(dir, key, workspace) {
             a.body.length <=
             64 * 1024 * 1024,
           413,
-          "Kho cá nhân đã đầy.",
+          "Đã hết chỗ lưu ghi chú.",
         );
         run(
           "INSERT OR REPLACE INTO records(email,id,rev,body,at) VALUES(?,?,?,?,?)",

@@ -16,14 +16,14 @@ export async function choosePath(kind) {
     "v1.0",
     "powershell.exe",
   );
-  const folder = kind === "folder" || kind === "vps";
+  const folder = kind !== "key";
   const script = [
     "$env:PSModulePath=Join-Path $PSHOME 'Modules'",
     "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)",
     "Add-Type -AssemblyName System.Windows.Forms",
     folder
       ? "$d=[Windows.Forms.FolderBrowserDialog]::new();$d.Description='AI Memory Hub · Chọn thư mục " +
-        (kind === "vps" ? "VPS" : "dự án") +
+        { vps: "VPS", sync: "đồng bộ", folder: "dự án" }[kind] +
         "'"
       : "$d=[Windows.Forms.OpenFileDialog]::new();$d.Title='AI Memory Hub · Chọn khóa SSH riêng trên máy này';$d.CheckFileExists=$true",
     // Windows keeps a dialog above its owner only when the owner is on screen.

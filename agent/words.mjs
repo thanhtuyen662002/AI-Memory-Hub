@@ -1,0 +1,195 @@
+// Finds text by its words: accents and filler words do not matter, and
+// neighbours count extra ("đặt hàng" says more than "đặt" and "hàng").
+// Every text is numbered once, so a question to thousands of messages takes
+// milliseconds.
+export const norm = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/đ/g, "d")
+    .replace(/[^\p{L}\d]+/gu, " ")
+    .trim();
+// Long texts are searched, and understood by E5, in pieces that overlap a little.
+const step = 620, size = 700;
+export const piece = (text, i) => text.slice(i * step, i * step + size);
+export function pieces(text) {
+  const out = [piece(text, 0)];
+  while (out.length * step + size - step < text.length) out.push(piece(text, out.length));
+  return out;
+}
+const hash = (s) => {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h;
+};
+// Written with their accents, so "đang" is one of them and "đăng" is not.
+const small = (
+  "và là của có cho được không các những một này đó kia đây thì mà ở với như để khi đã sẽ đang rồi nhé ạ à nhỉ mình bạn " +
+  "tôi anh em chị giúp hãy làm cái gì nào vì nên cần phải thêm cũng trong trên dưới theo về ra vào lại nữa chưa đi đến " +
+  "từ bị hơn nhất rất quá thế vậy hay hoặc nếu do ai đâu ơi dạ vâng còn chỉ đều luôn tiếp ok oke the an of to in is are " +
+  "and for on it this that with be as at by or"
+).split(" ");
+const filler = new Set(small.map(hash));
+const loose = new Set(small.map((w) => hash(norm(w)) >>> 2));
+// For every character: 1 a gap, 2 an accent on its own, otherwise its plain letter.
+const plain = new Uint16Array(65536);
+function letter(c) {
+  const s = String.fromCharCode(c), p = norm(s);
+  return (plain[c] = p ? p.charCodeAt(0) : /\p{M}/u.test(s) ? 2 : 1);
+}
+// One number for each word that matters, and in `places` where it stands.
+function scan(text, places) {
+  const list = [], s = text.toLowerCase() + " ";
+  let word = 0, written = 0, length = 0, digit = false, from = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i), p = plain[c] || letter(c);
+    if (p === 2) continue;
+    if (p > 2) {
+      if (!length++) from = i;
+      word = Math.imul(word ^ p, 16777619);
+      written = Math.imul(written ^ c, 16777619);
+      digit ||= p < 58;
+      continue;
+    }
+    if ((length > 1 || digit) && !filler.has(written)) {
+      list.push(word >>> 2);
+      places?.push([from, i]);
+    }
+    word = written = length = 0;
+    digit = false;
+  }
+  return list;
+}
+// Different words for one thing. The first word of each leads to the rest.
+const kin = new Map();
+[
+  "đăng nhập|xác thực|login|access token|authentication",
+  "sao lưu|backup|khôi phục|restore",
+  "kiểm thử|kiểm tra|test|verification",
+  "hội thoại|lịch sử|cuộc trò chuyện|chat",
+  "bộ nhớ|ghi nhớ|kiến thức|memory",
+  "đồng bộ|sync|mất mạng|ngoại tuyến",
+  "sự cố|lỗi|bug|failure",
+  "hình ảnh|ảnh nền|image",
+  "dữ liệu|database|cơ sở dữ liệu",
+  "phân quyền|permission|từ chối quyền",
+  "bảo mật|bí mật|secret",
+].forEach((group, i) => {
+  for (const words of group.split("|").map((p) => scan(p)))
+    kin.set(words[0], [...(kin.get(words[0]) || []), { words, group: -1 - i }]);
+});
+function numbers(text) {
+  const list = scan(text), groups = new Set();
+  for (let i = 0; i < list.length; i++)
+    for (const { words, group } of kin.get(list[i]) || [])
+      if (words.every((w, j) => list[i + j] === w)) groups.add(group);
+  return [...list, ...groups];
+}
+const known = new WeakMap();
+function numbered(row) {
+  let v = known.get(row);
+  if (!v) known.set(row, (v = pieces(row.text || "").map(numbers)));
+  return v;
+}
+const most = 4000;
+const pair = (a, b) => (a + 1) * most + b;
+// A question ready to be looked up. `hint` is what a short one is about, for
+// example the subject of its conversation.
+export function ask(text, hint = "") {
+  const terms = new Map(), weight = new Map(), side = new Set();
+  for (const source of [text, hint]) {
+    // Without accents filler words look like others, so they only count less.
+    const bare = !/[^\x00-\x7f]/.test(source);
+    const add = (k, value) => {
+      if (weight.has(k)) return;
+      weight.set(k, value);
+      if (source === hint) side.add(k);
+    };
+    let last = -1;
+    for (const n of numbers(source)) {
+      if (!terms.has(n) && terms.size === most) break;
+      if (!terms.has(n)) terms.set(n, terms.size);
+      const i = terms.get(n);
+      add(i, bare && loose.has(n) ? 0.2 : 1);
+      if (last >= 0 && n >= 0) add(pair(last, i), 0.7);
+      last = i;
+    }
+  }
+  return { terms, weight, side };
+}
+// The rows that fit a question, best first. `held` is how much of the question
+// the best piece of a row holds, from 0 to 1, and `hits` how many of its words and
+// pairs. `dense` are the rows E5 finds close in meaning. They raise the score.
+export function find(rows, { terms, weight, side }, dense = new Map()) {
+  const found = [], times = new Map(), best = new Map();
+  let total = 0;
+  for (const row of rows)
+    for (const [part, list] of numbered(row).entries()) {
+      let hits, last = -1;
+      total++;
+      for (const n of list) {
+        const i = terms.get(n) ?? -1;
+        if (i >= 0) {
+          hits ||= new Set();
+          hits.add(i);
+          if (last >= 0 && weight.has(pair(last, i))) hits.add(pair(last, i));
+        }
+        last = i;
+      }
+      if (!hits) continue;
+      for (const k of hits) times.set(k, (times.get(k) || 0) + 1);
+      found.push({ row, part, hits });
+    }
+  // Rare words say more than common ones. A long question is not expected to be
+  // held as a whole.
+  const worth = new Map([...weight].map(([k, v]) => [k, v * Math.log(1 + total / (1 + (times.get(k) || 0)))]));
+  const sum = (list) => list.map((k) => worth.get(k)).sort((a, b) => b - a).slice(0, 20).reduce((n, v) => n + v, 0);
+  const full = sum([...weight.keys()].filter((k) => !side.has(k))), more = sum([...side]);
+  for (const { row, part, hits } of found) {
+    let own = 0, about = 0, count = 0;
+    for (const k of hits)
+      if (side.has(k)) about += worth.get(k);
+      else {
+        own += worth.get(k);
+        count++;
+      }
+    own = Math.min(1, own / (full || 1));
+    about = Math.min(1, about / (more || 1));
+    // The hint alone counts when the question itself says nothing ("làm tiếp đi").
+    const v = full ? { score: own + about * 0.4, held: Math.max(own, about * 0.6), hits: count } : { score: about, held: about, hits: hits.size };
+    if (!(best.get(row)?.score >= v.score)) best.set(row, { row, part, ...v });
+  }
+  if (dense.size)
+    for (const row of rows) {
+      const near = dense.get(row.id);
+      if (!near) continue;
+      const v = best.get(row) || { row, part: near.part, score: 0, held: 0, hits: 0 };
+      best.set(row, { ...v, score: v.score + near.bonus / 10 });
+    }
+  return [...best.values()].sort((a, b) => b.score - a.score || (b.row.at || 0) - (a.row.at || 0));
+}
+// About 160 characters around the place where a question is found.
+export function around(text, { terms, weight }, part = 0, length = 160) {
+  const places = [], list = scan(piece(text, part), places);
+  let at = 0, top = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (!terms.has(list[i])) continue;
+    const seen = new Set();
+    let sum = 0;
+    for (let j = i; j < list.length && places[j][1] - places[i][0] < length - 40; j++) {
+      const t = terms.get(list[j]);
+      if (t === undefined || seen.has(t)) continue;
+      seen.add(t);
+      sum += weight.get(t);
+    }
+    if (sum > top) [top, at] = [sum, places[i][0]];
+  }
+  at += part * step;
+  // Start and end with a whole word.
+  const from = at < 40 ? 0 : at - 30 + text.slice(at - 30, at).search(/\s/) + 1;
+  const more = from + length < text.length;
+  let cut = text.slice(from, from + length);
+  if (more) cut = cut.replace(/\s+\S*$/, "");
+  return (from ? "…" : "") + cut.replace(/[*#`>|]+/g, "").replace(/\s+/g, " ").trim() + (more ? "…" : "");
+}

@@ -106,7 +106,7 @@ export class Ledger {
     batch.forEach(check);
     // Optional for older clients. Only renew a matching, unexpired run.
     if (renew !== undefined) {
-      if (!Array.isArray(renew) || renew.length > 2 ||
+      if (!Array.isArray(renew) || renew.length > 8 ||
           renew.some(r => ![r?.task, r?.device, r?.ticket].every(
             id => typeof id === "string" && uuid.test(id))))
         throw Error("invalid renewal");

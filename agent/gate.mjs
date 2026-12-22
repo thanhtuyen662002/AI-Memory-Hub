@@ -64,6 +64,7 @@ export class Gate {
     for (const r of this.hub.runs.values()) if (r.from) r.controller.abort();
     for (const stream of this.hub.peers) stream.end();
     this.hub.peers.clear();
+    this.hub.dismiss?.();
   }
   async api(req, res) {
     const send = (value, status = 200) => {
@@ -75,7 +76,7 @@ export class Gate {
     };
     if (
       req.method !== "POST" ||
-      req.headers.origin !== "http://127.0.0.1:47830" ||
+      req.headers.origin !== (this.hub.origin || "http://127.0.0.1:47830") ||
       req.headers["x-hub-session"] !== this.hub.token
     )
       return send({ error: "Mở lối tắt AI Memory Hub trên Windows." }, 403);

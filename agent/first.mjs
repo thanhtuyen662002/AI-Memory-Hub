@@ -15,6 +15,9 @@ import { dir } from "./client.mjs";
 import { unpack } from "./transfer.mjs";
 import { choosePath } from "./picker.mjs";
 import { directSession } from "./direct.mjs";
+import { dress } from "./look.mjs";
+// Other programs answer in English or with a code. The Hub's own words stay.
+const plain = (e, text) => (e.code || !/[À-ỹ]/.test(e.message) ? text : e.message);
 export function prepare(base = dir) {
   mkdirSync(base, { recursive: true });
   const system = join(process.env.SystemRoot, "System32");
@@ -40,7 +43,6 @@ export async function first(
   const token = randomBytes(32).toString("hex"),
     nonce = randomBytes(32).toString("hex");
   let origin,
-    picking = false,
     pairing = false,
     finished = false;
   const server = http.createServer(async (req, res) => {
@@ -62,7 +64,7 @@ export async function first(
         "utf8",
       );
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.end(html.replace("APP_NONCE", nonce));
+      res.end(dress(html, req.headers.cookie).replace("APP_NONCE", nonce));
       return;
     }
     if (
@@ -78,34 +80,23 @@ export async function first(
       req.headers.origin !== origin ||
       req.headers["x-hub-pair"] !== token
     )
-      return fail(403, "Phiên không hợp lệ.");
+      return fail(403, "Trang này đã cũ. Mở lại Open-Hub.vbs.");
     if (finished || pairing) return fail(409, "Đang ghép hoặc đã ghép xong.");
     if (req.url === "/initial-folder")
       return fail(200, show ? process.env.AIMH_VPS_FOLDER || "" : "");
-    if (req.url === "/choose-key" || req.url === "/choose-vps") {
-      if (picking) return fail(409, "Hộp chọn tệp đang mở.");
-      picking = true;
+    if (req.url === "/choose-key" || req.url === "/choose-vps")
       try {
-        return fail(
-          200,
-          await choosePath(req.url === "/choose-key" ? "key" : "vps"),
-        );
+        return fail(200, await choosePath(req.url.slice(8)));
       } catch {
-        return fail(
-          400,
-          "Không mở được hộp chọn tệp. Bạn có thể nhập đường dẫn.",
-        );
-      } finally {
-        picking = false;
+        return fail(400, "Hộp chọn đã đóng. Bấm nút chọn để mở lại, hoặc dán đường dẫn vào ô.");
       }
-    }
     pairing = true;
     try {
       let raw = "";
       req.setEncoding("utf8");
       for await (const b of req) {
         raw += b;
-        if (raw.length > 40000) return fail(400, "Gói quá lớn.");
+        if (raw.length > 40000) return fail(400, "Tệp này quá lớn.");
       }
       const body = JSON.parse(raw);
       if (req.url !== "/pair") {
@@ -120,9 +111,7 @@ export async function first(
         } catch (e) {
           fail(
             400,
-            e.code || e instanceof SyntaxError || !/[À-ỹ]/.test(e.message)
-              ? "Không thể ghép. Kiểm tra thư mục VPS, mật khẩu và kết nối rồi thử lại."
-              : e.message,
+            plain(e, "Chưa ghép được. Kiểm tra thư mục VPS, mật khẩu và mạng rồi thử lại."),
           );
         }
         return;
@@ -134,15 +123,13 @@ export async function first(
         } catch (e) {
           return fail(
             400,
-            e.code || e instanceof SyntaxError
-              ? "Kiểm tra tệp mời và quyền Windows."
-              : e.message,
+            plain(e, "Chưa kết nối được. Kiểm tra mạng và mật khẩu, hoặc tải lại tệp kết nối."),
           );
         }
         res.end(
           fromLaptop
-            ? "Đã ghép. Quay lại cửa sổ kho laptop và chọn Mở kho chính."
-            : "Đã kết nối tài khoản. Hub đang mở trên máy này.",
+            ? "Đã ghép. Quay lại Hub trên laptop và bấm Mở dữ liệu chung."
+            : "Đã kết nối. Hub đang mở trên máy này.",
         );
         finished = true;
         server.close();
@@ -169,7 +156,7 @@ export async function first(
     } catch {
       fail(
         400,
-        "Không thể ghép máy. Kiểm tra mật khẩu, gói .aimh và hồ sơ hiện có.",
+        "Chưa ghép được. Kiểm tra mật khẩu và gói .aimh. Máy đã ghép rồi thì không ghép lại được.",
       );
     } finally {
       pairing = false;
@@ -195,7 +182,7 @@ export async function first(
       stdio: "ignore",
     }).unref();
   }
-  const expiry = setTimeout(() => server.close(), 900000);
+  const expiry = setTimeout(() => server.close(), 3600000);
   server.on("close", () => {
     clearTimeout(expiry);
     if (show) {

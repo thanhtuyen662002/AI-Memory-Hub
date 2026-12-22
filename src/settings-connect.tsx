@@ -1,0 +1,528 @@
+// One guide that connects an AI account, or signs in again on an old card.
+// The shortest way comes first and finishes by itself.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Copy, Download, ExternalLink, KeyRound, MonitorDown, Ticket } from "lucide-react";
+import { freeName, paid, providers } from "./account-words";
+import { Mark, title } from "./marks";
+import { signIn, type Stage } from "./sign-in";
+import { hosted, remote } from "./transport";
+import { Button, Check, Dialog, Fold, Input, Notice, Secret, Spinner, toast } from "./ui";
+import { said, type Profile, type VpsState } from "./vps";
+import { downloadWindows, helperHash } from "./windows";
+
+export const tokenPage = "https://chatgpt.com/admin/access-tokens";
+const google = "https://aistudio.google.com/apikey";
+const keyPages: Record<string, string> = {
+  codex: "https://platform.openai.com/api-keys",
+  claudecode: "https://platform.claude.com/settings/keys",
+  antigravity: google,
+  gemini: google,
+};
+const offers: Record<string, string> = {
+  codex: "Dùng gói ChatGPT của bạn",
+  antigravity: "Dùng tài khoản Google của bạn",
+  claudecode: "Khóa API, tính phí theo lượt",
+  gemini: "Khóa API, tính phí theo lượt",
+};
+const open = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+const Out = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a href={href} target="_blank" rel="noopener noreferrer">
+    {children}
+  </a>
+);
+
+// Empty for a new account. Otherwise sign in again, or replace the token.
+export type Start = { id?: string; token?: boolean };
+type Way = "" | "code" | "browser" | "token" | "key";
+
+export function Connect({ vps, start, close }: { vps: VpsState; start: Start; close: () => void }) {
+  const profiles = vps.data?.profiles || [];
+  const [old, keep] = useState(() => profiles.find((p) => p.id === start.id)),
+    [agent, choose] = useState(old?.agent || ""),
+    [way, take] = useState<Way>(start.token ? "token" : ""),
+    [id, hold] = useState(""),
+    [joined, finish] = useState<Profile>(),
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false),
+    [opened, mark] = useState(false),
+    [secret, write] = useState(""),
+    [agreed, agree] = useState(false),
+    [stage, show] = useState<Stage>();
+  // An account this guide made, until somebody has signed in to it.
+  const fresh = useRef(""),
+    turn = useRef(0),
+    login = useRef<{ stop: () => void }>(undefined);
+  const p = profiles.find((x) => x.id === id);
+  const forget = (except = "") => {
+    turn.current++;
+    login.current?.stop();
+    const id = fresh.current;
+    if (!id || id === except) return;
+    fresh.current = "";
+    return vps.ask("drop", { id }).then(vps.load, () => {});
+  };
+
+  // Another AI or another way. What was started and not finished goes away,
+  // except the account that signs in once more.
+  async function to(agent: string, way: Way, old?: Profile, again = old?.id) {
+    choose(agent);
+    take(way);
+    keep(old);
+    hold("");
+    fail("");
+    write("");
+    agree(false);
+    mark(false);
+    wait(false);
+    show(undefined);
+    const gone = forget(again),
+      mine = turn.current;
+    if (way !== "code") return;
+    await gone;
+    if (again && profiles.find((x) => x.id === again)?.state === "pending") return hold(again);
+    await attempt(async () => {
+      if (again) return (await vps.ask("retry", { id: again })).id;
+      const made = await vps.ask("add", { name: freeName(agent, profiles), agent, method: "device" });
+      if (mine !== turn.current) return void vps.ask("drop", { id: made.id }).catch(() => {});
+      fresh.current = made.id;
+      return made.id;
+    });
+  }
+  // Runs one step that ends with an account, and keeps what was typed when it fails.
+  async function attempt(job: () => Promise<string | void>) {
+    const mine = turn.current;
+    wait(true);
+    fail("");
+    try {
+      const id = await job();
+      if (mine !== turn.current || !id) return;
+      await vps.load();
+      hold(id);
+    } catch (e) {
+      if (mine === turn.current) fail(said(e));
+    } finally {
+      if (mine === turn.current) wait(false);
+    }
+  }
+  const pick = (agent: string) => to(agent, agent === "codex" || agent === "antigravity" ? "code" : "key");
+  useEffect(() => {
+    if (old && !start.token) void to(agent, "code", old);
+    return () => {
+      turn.current++;
+      login.current?.stop();
+    };
+  }, []);
+  useEffect(() => {
+    if (!p) return;
+    if (p.state === "ready") {
+      fresh.current = "";
+      if (!old) return finish(p);
+      toast("Đã đăng nhập " + p.name + ".");
+      close();
+    } else if (p.state !== "pending" && way === "key") {
+      // The key was refused after all. Clear the card and let the owner try again.
+      void forget();
+      hold("");
+      fail("Nhà cung cấp không nhận khóa này.");
+    }
+  }, [p?.state]);
+
+  function leave() {
+    // The page may be open in another tab, so that sign-in can still finish.
+    if (!opened) void forget();
+    close();
+  }
+  function saveKey() {
+    const key = secret.trim();
+    if (!key) return fail("Dán khóa API vào ô bên trên.");
+    void attempt(async () => {
+      const made = await vps.ask("add", { name: freeName(agent, profiles), agent, method: "api", key });
+      fresh.current = made.id;
+      return made.id;
+    });
+  }
+  function saveToken() {
+    const token = secret.trim();
+    if (!token) return fail("Dán token vào ô bên trên.");
+    if (!agreed) return fail("Đánh dấu ô đồng ý để tiếp tục.");
+    void attempt(async () => {
+      const made = await remote("codexToken", {
+        id: old?.id,
+        name: old ? undefined : freeName(agent, profiles),
+        token,
+        consent: true,
+      });
+      if (!old) return made.id;
+      toast("Đã thay token. Hãy thu hồi token cũ trên ChatGPT.");
+      void vps.load();
+      close();
+    });
+  }
+  function startBrowser() {
+    if (!agreed) return fail("Đánh dấu ô đồng ý để tiếp tục.");
+    void attempt(async () => {
+      const run = signIn(freeName(agent, profiles), show);
+      login.current = run;
+      try {
+        return await run.done;
+      } finally {
+        show(undefined);
+      }
+    });
+  }
+
+  if (joined)
+    return (
+      <NameDialog title={"Đã kết nối " + title[agent]} action="Xong" p={joined} vps={vps} close={close}>
+        <p>
+          {paid(joined)
+            ? "Tài khoản này tính phí theo lượt. Hub chỉ dùng khi bạn gọi tên hoặc chọn nó làm dự phòng."
+            : "AI này đã sẵn sàng làm việc trong mọi dự án."}
+        </p>
+      </NameDialog>
+    );
+
+  const others = way === "code" && (
+    <Fold title="Cách khác">
+      <div className="ways">
+        {agent === "codex" && hosted && (
+          <Way icon={<Ticket />} label="Access Token" hint="Cho ChatGPT Business, khi trang không nhận mã" run={() => to(agent, "token")} />
+        )}
+        {agent === "codex" && hosted && helperHash && navigator.userAgent.includes("Windows") && (
+          <Way icon={<MonitorDown />} label="Đăng nhập qua máy Windows này" hint="Cần mở một tiện ích nhỏ, không phải cài đặt" run={() => to(agent, "browser")} />
+        )}
+        <Way
+          icon={<KeyRound />}
+          label="Khóa API"
+          hint="Tính phí theo lượt. Hub chỉ dùng khi bạn gọi tên tài khoản"
+          run={() => to(agent, "key")}
+        />
+      </div>
+      {old && <small className="faint">Được thêm thành một tài khoản mới. Bạn có thể gỡ {old.name} sau đó.</small>}
+    </Fold>
+  );
+  // Codex checks a key once more on the VPS.
+  const working = busy || (way === "key" && p?.state === "pending");
+  const body = {
+    "": (
+      <div className="ways two">
+        {providers.map((id, i) => (
+          <Way key={id} icon={<Mark id={id} />} label={title[id]} hint={offers[id]} run={() => pick(id)} first={!i} />
+        ))}
+      </div>
+    ),
+    code: (
+      <>
+        {error ? (
+          <Again text={error} label="Thử lại" run={() => to(agent, "code", old)} />
+        ) : p && p.state !== "pending" ? (
+          <Again text="Chưa đăng nhập được. Mã có thể đã hết hạn." label="Lấy mã mới" run={() => to(agent, "code", old, p.id)} />
+        ) : !p?.url || (agent === "codex" && !p.code) ? (
+          <p className="busyText" role="status">
+            <Spinner /> Đang mở phiên đăng nhập trên VPS…
+          </p>
+        ) : agent === "codex" ? (
+          <>
+            <p>Sao chép mã, dán vào trang ChatGPT rồi xác nhận.</p>
+            <output className="loginCode" aria-label="Mã đăng nhập">
+              {p.code}
+            </output>
+            <Button
+              kind="primary"
+              wide
+              autoFocus
+              icon={<Copy />}
+              onClick={async () => {
+                await navigator.clipboard?.writeText(p.code!).catch(() => {});
+                open(p.url!);
+                mark(true);
+              }}
+            >
+              Sao chép mã và mở trang
+            </Button>
+          </>
+        ) : (
+          <Google p={p} vps={vps} opened={opened} open={() => (open(p.url!), mark(true))} />
+        )}
+        {agent === "codex" && opened && p?.state === "pending" && (
+          <p className="busyText" role="status">
+            <Spinner />
+            <span>
+              Đang chờ ChatGPT xác nhận. Cửa sổ này tự hoàn tất. Chưa thấy trang? <Out href={p.url!}>Mở lại</Out>
+            </span>
+          </p>
+        )}
+        {others}
+      </>
+    ),
+    token: (
+      <>
+        <p>
+          <Out href={tokenPage}>Tạo token trên ChatGPT</Out>: chọn workspace Business, chỉ cấp quyền Codex và đặt ngày hết hạn.
+        </p>
+        <Secret
+          label={old ? "Token mới" : "Access Token"}
+          what="token"
+          autoComplete="off"
+          autoFocus
+          value={secret}
+          maxLength={16384}
+          hint={old && "Token cũ vẫn dùng được nếu token mới không hợp lệ."}
+          onChange={(v) => (write(v), fail(""))}
+        />
+        <Check
+          checked={agreed}
+          onChange={(v) => (agree(v), fail(""))}
+          label="Tôi được phép lưu token này trên VPS và chạy Codex ở đó"
+          hint="Token được mã hóa. Đừng dán mật khẩu, cookie hoặc khóa API."
+        />
+        {error && <Notice tone="bad">{error}</Notice>}
+        <Fold title="Không thấy nút tạo token?">
+          <p>Kiểm tra bạn đang ở đúng workspace và có quyền Access Token, Codex Local. Nếu chưa có, hãy nhờ chủ workspace cấp.</p>
+        </Fold>
+      </>
+    ),
+    browser: stage ? (
+      <>
+        <p className="busyText" role="status">
+          {!stage.code && <Spinner />} {stage.text}
+        </p>
+        {stage.code && (
+          <output className="loginCode" aria-label="Mã đối chiếu">
+            {stage.code}
+          </output>
+        )}
+        {stage.link && (
+          <>
+            <Button kind="primary" wide icon={<ExternalLink />} onClick={() => open(stage.link!)}>
+              Đăng nhập trên trang OpenAI
+            </Button>
+            <Countdown until={stage.until!} />
+          </>
+        )}
+      </>
+    ) : (
+      <>
+        <ol className="signSteps">
+          <li>
+            Tải và mở tiện ích trên máy Windows này. Tiện ích tự đóng khi xong.
+            <Helper fail={fail} />
+            <small className="faint">Tệp chưa có chữ ký số nên Windows có thể hỏi lại. Trang này kiểm tra tệp trước khi lưu.</small>
+          </li>
+          <li>Bấm Bắt đầu. Nếu trình duyệt hỏi quyền kết nối tới máy này, chọn Cho phép.</li>
+          <li>Đăng nhập trên trang OpenAI. Chỉ nhập mật khẩu ở trang đó.</li>
+        </ol>
+        <Check
+          checked={agreed}
+          onChange={(v) => (agree(v), fail(""))}
+          label="Tôi được phép kết nối workspace này và lưu phiên Codex trên VPS"
+          hint="Phiên này tách riêng với máy của bạn. Gỡ tài khoản là xóa phiên."
+        />
+        {error && <Notice tone="bad">{error}</Notice>}
+      </>
+    ),
+    key: (
+      <>
+        <p>
+          <Out href={keyPages[agent]}>Tạo khóa ở trang của nhà cung cấp</Out>, rồi dán vào đây. Mỗi lượt chạy được tính phí vào
+          tài khoản đó. Hub chỉ dùng khi bạn gọi tên hoặc chọn làm dự phòng.
+        </p>
+        <Secret
+          label="Khóa API"
+          what="khóa"
+          autoComplete="off"
+          autoFocus
+          value={secret}
+          maxLength={512}
+          onChange={(v) => (write(v), fail(""))}
+          onKeyDown={(e) => e.key === "Enter" && !working && saveKey()}
+        />
+        {error && <Notice tone="bad">{error}</Notice>}
+      </>
+    ),
+  }[way];
+  const go = {
+    "": undefined,
+    code: undefined,
+    token: { label: old ? "Thay token" : "Kết nối", run: saveToken },
+    browser: { label: "Bắt đầu", run: startBrowser },
+    key: { label: "Kết nối", run: saveKey },
+  }[way];
+  const step = way === "key" && !["codex", "antigravity"].includes(agent) ? "" : way === "code" ? "" : agent;
+  return (
+    <Dialog
+      title={
+        old
+          ? (start.token ? "Thay token của " : "Đăng nhập ") + old.name
+          : agent
+            ? "Kết nối " + title[agent]
+            : "Kết nối tài khoản AI"
+      }
+      close={leave}
+      locked={working || !!secret}
+      foot={
+        (go || (way && !old)) && (
+          <>
+            {way && !old && (
+              <Button className="footLeft" kind="quiet" icon={<ArrowLeft />} onClick={() => (step ? pick(step) : to("", ""))}>
+                {step ? "Quay lại" : "Chọn AI khác"}
+              </Button>
+            )}
+            {go && !stage && (
+              <Button kind="primary" busy={working} onClick={go.run}>
+                {working ? "Đang kiểm tra…" : go.label}
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      {body}
+    </Dialog>
+  );
+}
+
+const Way = ({ icon, label, hint, run, first }: {
+  icon: ReactNode;
+  label: string;
+  hint: string;
+  run: () => void;
+  first?: boolean;
+}) => (
+  <Button className="way" icon={icon} onClick={run} data-focus={first || undefined}>
+    <b>{label}</b>
+    <small>{hint}</small>
+  </Button>
+);
+const Again = ({ text, label, run }: { text: string; label: string; run: () => void }) => (
+  <>
+    <Notice tone="warn">{text}</Notice>
+    <Button kind="primary" wide autoFocus onClick={run}>
+      {label}
+    </Button>
+  </>
+);
+// Google shows a code that has to come back here. It can be sent once.
+function Google({ p, vps, opened, open }: { p: Profile; vps: VpsState; opened: boolean; open: () => void }) {
+  const [code, write] = useState(""),
+    [error, fail] = useState(""),
+    [sent, send] = useState(false);
+  async function save() {
+    if (!code.trim()) return fail("Dán mã Google đưa cho bạn vào đây.");
+    send(true);
+    try {
+      await vps.ask("finishLogin", { id: p.id, code: code.trim() });
+    } catch (e) {
+      fail(said(e));
+      send(false);
+    }
+  }
+  return (
+    <ol className="signSteps">
+      <li>
+        Mở trang Google, chọn tài khoản và đồng ý.
+        <Button kind={opened ? "plain" : "primary"} wide autoFocus icon={<ExternalLink />} onClick={open}>
+          Mở trang Google
+        </Button>
+      </li>
+      <li>
+        Google đưa cho bạn một mã. Dán mã đó vào đây.
+        <Input
+          label="Mã từ Google"
+          hideLabel
+          value={code}
+          error={error}
+          disabled={sent}
+          autoComplete="off"
+          onChange={(v) => (write(v), fail(""))}
+          onKeyDown={(e) => e.key === "Enter" && void save()}
+        />
+        <Button kind={opened ? "primary" : "plain"} wide busy={sent} onClick={save}>
+          {sent ? "Đang xác nhận với Google…" : "Hoàn tất đăng nhập"}
+        </Button>
+      </li>
+    </ol>
+  );
+}
+function Helper({ fail }: { fail: (text: string) => void }) {
+  const [busy, wait] = useState(false);
+  return (
+    <Button
+      wide
+      icon={<Download />}
+      busy={busy}
+      onClick={async () => {
+        wait(true);
+        fail("");
+        await downloadWindows(true).catch((e) => fail(said(e)));
+        wait(false);
+      }}
+    >
+      Tải Finora-Codex.exe
+    </Button>
+  );
+}
+function Countdown({ until }: { until: number }) {
+  const [now, tick] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.max(0, Math.round((until - now) / 1000));
+  return (
+    <small className="faint">
+      Còn {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")} để đăng nhập.
+    </small>
+  );
+}
+
+// The name is how the owner calls this AI in a message.
+export function NameDialog({ title, action, p, vps, close, children }: {
+  title: string;
+  action: string;
+  p: Profile;
+  vps: VpsState;
+  close: () => void;
+  children?: ReactNode;
+}) {
+  const [name, set] = useState(p.name),
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false);
+  async function save() {
+    if (name.trim() === p.name) return close();
+    wait(true);
+    try {
+      await vps.ask("account", { id: p.id, actionType: "rename", name: name.trim(), previous: p.name });
+      await vps.load();
+      close();
+    } catch (e) {
+      fail(said(e));
+      wait(false);
+    }
+  }
+  return (
+    <Dialog
+      title={title}
+      size="s"
+      close={close}
+      foot={
+        <Button kind="primary" busy={busy} onClick={save}>
+          {action}
+        </Button>
+      }
+    >
+      {children}
+      <Input
+        label="Tên gọi"
+        data-focus
+        value={name}
+        maxLength={45}
+        error={error}
+        hint="Gõ @ trong chat để gọi AI theo tên này."
+        onChange={(v) => (set(v), fail(""))}
+        onFocus={(e) => e.target.select()}
+        onKeyDown={(e) => e.key === "Enter" && void save()}
+      />
+    </Dialog>
+  );
+}

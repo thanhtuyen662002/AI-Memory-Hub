@@ -120,9 +120,13 @@ for (const denied of [false,true]) test("one-use local callback, denied="+denied
   assert.equal((await fetch(callback+"&state=bad")).status,400);
   assert.equal((await fetch(callback.replace(state,"wrong"))).status,400);
   assert.ok((await (await post("/read")).json()).pending);
-  const response=await fetch(callback);
+  // The page follows the theme chosen in the Hub, with only its own style.
+  const response=await fetch(callback,{headers:{cookie:"hub-theme=dark"}});
   assert.equal(response.status,200);
-  assert.ok(!(await response.text()).includes(code));
+  const page=await response.text();
+  const [nonce]=/(?<=style-src 'nonce-)[0-9a-f]{32}(?='$)/.exec(response.headers.get("content-security-policy"));
+  assert.ok(!page.includes(code));
+  assert.ok(page.includes('<html data-theme="dark"')&&page.includes('<style nonce="'+nonce+'">')&&!page.includes("style="));
   assert.equal((await fetch(callback)).status,400);
   assert.equal((await post("/read",{channel:random()})).status,403);
   assert.deepEqual(await (await post("/read")).json(),denied?{denied:true}:{state,code});

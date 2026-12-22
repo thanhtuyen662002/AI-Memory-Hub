@@ -7,7 +7,6 @@ import {randomUUID,randomBytes} from "node:crypto";
 import {Engine,chooseProfiles,withBackup} from "../server/engine.mjs";
 import {forProject,pickRoute,accountModels,retainTags} from "../server/profile-routing.mjs";
 import {mentions} from "../src/mentions.mjs";
-import {validatePlan} from "../agent/planner.mjs";
 import {Connector} from "../agent/hybrid.mjs";
 import {codexLimits} from "../agent/meter.mjs";
 const ready=(name,agent="codex",method="browser")=>({id:randomUUID(),agent,name,state:"ready",method});
@@ -28,11 +27,6 @@ test("Unicode tags, reserved handles, exact profile assignments and automatic de
   assert(mentions("@Hà kiểm tra",profiles.map(p=>({...p,enabled:false}))).error);
   assert(mentions("@Thiếu lập bảng",profiles).error);
   assert.equal(mentions("abc@Hà.vn",profiles).steps.length,0);
-  const roster=profiles.map((p,i)=>({...p,key:"a"+(i+1)}));
-  const plan=(source,write=false)=>validatePlan(JSON.stringify({steps:[{mode:"do",task:"test",source,write}]}),roster.map(p=>p.key),roster);
-  assert.equal(plan("a2")[0].profileId,profiles[1].id);
-  assert.throws(()=>plan("codex"));
-  assert.throws(()=>plan("a4",true));
 });
 test("Account settings stay scoped to user and project, name is global and no credential is published",async t=>{
   const engine=new Engine(fixture(t),randomBytes(32).toString("hex"));
@@ -67,7 +61,7 @@ test("Account settings stay scoped to user and project, name is global and no cr
   const named=chooseProfiles((await call("info")).profiles,"codex",pickRoute("codex",route,a.id));
   assert.equal(named.length,1);
   const seen=[];
-  await assert.rejects(withBackup(named,false,async p=>{seen.push(p.id);throw Error("QUOTA")},()=>{}),/hạn mức/);
+  await assert.rejects(withBackup(named,async p=>{seen.push(p.id);throw Error("QUOTA")},()=>{}),/hạn mức/);
   assert.deepEqual(seen,[a.id]);
   await edit("toggle",{id:api.id,enabled:false});
   assert.equal(chooseProfiles((await call("info")).profiles,"codex",route).length,1);

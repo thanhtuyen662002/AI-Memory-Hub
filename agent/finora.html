@@ -3,151 +3,116 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Đồng bộ máy này · Finora</title>
-  <style>
-    body {
-      margin: 0;
-      background: #f4f5fc;
-      color: #1f1d40;
-      font:
-        16px/1.6 "Segoe UI",
-        sans-serif;
-    }
-    main {
-      max-width: 460px;
-      margin: 8vh auto;
-      padding: 32px;
-      border-radius: 24px;
-      background: white;
-    }
-    h1 {
-      font-size: 30px;
-      margin: 0 0 8px;
-    }
-    label {
-      display: block;
-      font-weight: 600;
-    }
-    input {
-      box-sizing: border-box;
-      width: 100%;
-      margin: 6px 0 10px;
-      padding: 12px;
-      border: 1px solid #c4c4d9;
-      border-radius: 10px;
-      font: inherit;
-    }
-    button {
-      width: 100%;
-      min-height: 48px;
-      border: 1px solid #c4c4d9;
-      border-radius: 10px;
-      background: white;
-      color: inherit;
-      font: inherit;
-      cursor: pointer;
-    }
-    button.primary {
-      margin-top: 18px;
-      border: 0;
-      background: #5440c9;
-      color: white;
-      font-weight: 600;
-    }
-    button:disabled {
-      opacity: 0.6;
-      cursor: default;
-    }
-    small {
-      display: block;
-      margin-top: 14px;
-      color: #5a5b77;
-    }
-    .ended {
-      padding: 12px 14px;
-      border-radius: 10px;
-      background: #fff3da;
-      color: #6d470d;
-    }
-    [hidden] {
-      display: none;
-    }
-  </style>
+  <style></style>
   <main>
     <h1>Đồng bộ máy này</h1>
-    <p class="ended" ENDED>
-      Kết nối của máy này đã bị thu hồi hoặc hết hạn nên đồng bộ đang dừng. Tệp
-      trên máy vẫn giữ nguyên. Bấm Đồng bộ để tiếp tục.
+    <p class="notice warn" ENDED>
+      Đồng bộ đang dừng vì kết nối của máy này đã hết hạn hoặc bị thu hồi. Tệp
+      trên máy vẫn giữ nguyên. Bấm Đồng bộ rồi cho phép lại trên web.
     </p>
     <form>
-      <p>
-        Chọn một thư mục trống. Hub giữ thư mục này giống nhau trên mọi máy của
-        bạn, mỗi dự án một thư mục con.
-      </p>
-      <label
-        >Thư mục đồng bộ<input
-          name="folder"
+      <div class="field">
+        <label for="folder">Thư mục đồng bộ</label>
+        <input
+          id="folder"
           value="FOLDER"
           autocomplete="off"
           spellcheck="false"
           required
-      /></label>
-      <button type="button" id="choose">Chọn thư mục khác</button>
+          aria-describedby="hint"
+        />
+        <small id="hint">HINT</small>
+      </div>
+      <p id="note" class="notice" role="status" hidden></p>
+      <button type="button" id="choose">Chọn thư mục</button>
       <button class="primary">Đồng bộ</button>
-      <small
-        >Trình duyệt sẽ mở trang Finora để bạn cho phép máy này một lần. Sau đó
-        Hub tự chạy cùng Windows. Chỉ dùng trên máy của riêng bạn.</small
-      >
+      <button type="button" class="quiet" id="leave" ENDED>
+        Không dùng trên máy này nữa
+      </button>
+      <small>
+        Trang Finora sẽ mở để bạn cho phép máy này một lần. Sau đó Hub tự chạy
+        cùng Windows. Chỉ dùng trên máy của riêng bạn.
+      </small>
+      <small>
+        Hub đồng bộ mã nguồn và tệp văn bản, mỗi tệp đến 400 KB, mỗi dự án đến
+        600 tệp và 3 MB. Ảnh, PDF và tệp Office ở lại trên máy.
+      </small>
     </form>
-    <p role="status"></p>
   </main>
   <script nonce="NONCE">
-    const hash = location.hash.slice(1);
+    const hash = location.hash.slice(1),
+      back = hash.match(/^connected=([a-f0-9]{24})\.([a-f0-9]{64})$/);
+    // The key leaves the address. This tab keeps it for a reload.
+    if (hash) sessionStorage.link = back ? back[2] : hash;
     history.replaceState(null, "", "/");
-    const form = document.querySelector("form"),
-      statusEl = document.querySelector("[role=status]"),
-      buttons = form.querySelectorAll("button");
-    const back = hash.match(/^connected=([a-f0-9]{24})\.([a-f0-9]{64})$/);
-    async function send(token, body) {
+    const el = (id) => document.getElementById(id),
+      form = document.querySelector("form"),
+      folder = el("folder"),
+      note = el("note"),
+      parts = document.querySelectorAll("button, input");
+    let asked = 0;
+    // The end of a long path says more than its start.
+    const show = () => (folder.scrollLeft = folder.scrollWidth);
+    function say(text, bad) {
+      note.textContent = text;
+      note.classList.toggle("bad", !!bad);
+      note.hidden = !text;
+    }
+    async function send(op, more) {
       const r = await fetch("/", {
         method: "POST",
-        headers: { "X-Link": token },
-        body: JSON.stringify(body),
+        headers: { "X-Link": sessionStorage.link || "" },
+        body: JSON.stringify({ op, ...more }),
       }).catch(() => {
-        throw Error("Hub đã đóng. Mở lại Finora-Windows.cmd.");
+        throw Error("Hub Windows đã đóng. Mở lại Finora-Windows.cmd.");
       });
       const v = await r.json().catch(() => ({}));
-      if (!r.ok)
-        throw Error(v.error || "Mở lại Finora-Windows.cmd rồi thử lại.");
+      if (!r.ok) throw Error(v.error || "Trang này đã cũ. Mở lại Finora-Windows.cmd.");
       return v;
     }
     async function act(text, job) {
-      buttons.forEach((b) => (b.disabled = true));
-      statusEl.textContent = text;
+      parts.forEach((x) => (x.disabled = true));
+      say(text);
       try {
         await job();
       } catch (e) {
-        statusEl.textContent = e.message;
-      } finally {
-        buttons.forEach((b) => (b.disabled = false));
+        say(e.message, true);
       }
+      parts.forEach((x) => (x.disabled = false));
     }
+    show();
     if (back) {
-      form.hidden = true;
+      document.querySelector(".warn").hidden = true;
       act("Đang kết nối máy này…", async () => {
-        location.replace((await send(back[2], { op: "finish", code: back[1] })).to);
+        location.replace((await send("finish", { code: back[1] })).to);
       });
     }
-    document.querySelector("#choose").onclick = () =>
-      act("Hộp chọn thư mục đang mở trên Windows.", async () => {
-        const { folder } = await send(hash, { op: "choose" });
-        if (folder) form.elements.folder.value = folder;
-        statusEl.textContent = "";
+    folder.oninput = () => say("");
+    // The box can be hidden behind another window, so the page stays usable.
+    el("choose").onclick = async () => {
+      const mine = ++asked;
+      say("Hộp chọn thư mục đang mở trên Windows. Nếu không thấy, bấm Chọn thư mục lần nữa.");
+      try {
+        const chosen = (await send("choose")).folder;
+        if (mine !== asked) return;
+        if (chosen) folder.value = chosen;
+        show();
+        say("");
+      } catch (e) {
+        if (mine === asked) say(e.message, true);
+      }
+    };
+    el("leave").onclick = () =>
+      act("Đang tắt…", async () => {
+        await send("leave");
+        form.replaceWith(note);
+        document.querySelector(".warn").remove();
+        say("Đã tắt. Hub Windows không tự mở cùng Windows nữa. Muốn đồng bộ lại, mở Finora-Windows.cmd.");
       });
     form.onsubmit = (e) => {
       e.preventDefault();
       act("Đang mở trang Finora…", async () => {
-        const folder = form.elements.folder.value;
-        location.href = (await send(hash, { op: "begin", folder })).to;
+        location.href = (await send("begin", { folder: folder.value })).to;
       });
     };
   </script>

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
@@ -31,10 +32,14 @@ test("Only provider-specific model options can reach the runtime", () => {
   ]) assert.throws(()=>preferences(invalid));
 });
 
-test("Web Hub runs an ordered agent workflow, isolates users, syncs Windows and revokes sessions", async (t) => {
+test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sessions", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "rooms-"));
   const token = () => randomBytes(32).toString("hex");
   const jobs = [];
+  const people = ["codex", "antigravity"].map((agent, i) => ({
+    id: randomUUID(), agent, name: ["Mây", "Bơ"][i], tag: ["Mây", "Bơ"][i], method: "device", enabled: true, state: "ready",
+  }));
+  let hold = false;
   let service, updating = false;
   const portal = createPortal(
     dir,
@@ -45,7 +50,10 @@ test("Web Hub runs an ordered agent workflow, isolates users, syncs Windows and 
           return Response.json({
             revision: "1",
             files: [],
-            routes: { codex: {}, antigravity: {} },
+            routes: {},
+            profiles: people,
+            crewVersion: 2,
+            teamBuildVersion: 2,
           });
         if (a.op === "start") {
           jobs.push({ actor, ...a });
@@ -53,15 +61,19 @@ test("Web Hub runs an ordered agent workflow, isolates users, syncs Windows and 
         }
         if (a.op === "poll") {
           const j = jobs.find((j) => j.job === a.job && j.actor === actor);
+          await delay(20);
+          const ids = j.crew.members.length ? j.crew.members : [j.crew.lead];
+          const members = ids.map((id, i) => {
+            const { tag, name, agent } = people.find((p) => p.id === id);
+            return { tag, name, account: name, agent, role: i ? "member" : "lead", state: "working", step: "", partial: "" };
+          });
+          const crew = { used: 1, limit: j.crew.limit, members };
+          if (hold) return Response.json({ id: a.job, status: "running", agent: "codex", version: 1, events: [], crew });
+          const text = "Reply " + members[0].agent;
           return Response.json({
-            task: j.task,
-            steps: [],
-            status: "done",
-            outputs: j.sequence.map(({ agent }) => ({
-              agent,
-              used: "fixture",
-              text: "Reply " + agent,
-            })),
+            id: a.job, status: "done", agent: "codex", version: 2, crew,
+            events: [{ n: 0, at: Date.now(), kind: "say", from: members[0], to: [], asks: [], text, turn: 1, conclusion: true }].slice(a.since || 0),
+            summary: { text, turns: 1, people: ids.length, lead: ids[0], roster: [], missed: [], failed: [], cut: false, revision: "1" },
           });
         }
         throw Error("Unexpected call " + a.op);
@@ -99,16 +111,8 @@ test("Web Hub runs an ordered agent workflow, isolates users, syncs Windows and 
   }
   const { act, hub } = await activate(email, ticket);
   const r = service.room(email);
-  const run = {
-    op: "run",
-    text: "@Codex đọc bản mẫu @Antigravity phản biện",
-    tagged: true,
-    flow: [],
-    modes: [],
-    write: false,
-    approved: false,
-    target: "cloud",
-  };
+  const fresh = () => ({ op: "run", task: randomUUID(), id: randomUUID(), new: true });
+  const run = { text: "@Mây đọc bản mẫu, @Bơ phản biện", members: people.map((p) => p.id) };
   for (const data of [
     { op: "bind" },
     { op: "settings" },
@@ -127,24 +131,35 @@ test("Web Hub runs an ordered agent workflow, isolates users, syncs Windows and 
       confirm: true,
       remove: [],
     },
-    { ...run, write: true },
-    { ...run, text: "@Test" },
+    { ...fresh(), ...run, id: undefined },
+    { ...fresh(), ...run, id: "1" },
+    { ...fresh(), ...run, task: "x" },
+    { ...fresh(), ...run, members: [{}] },
+    { ...fresh(), ...run, members: Array(5).fill(people[0].id) },
+    { ...fresh(), ...run, members: [randomUUID()] },
+    { ...fresh(), ...run, file: { name: "a.txt", text: "x".repeat(60001) } },
+    { op: "say", id: "1", text: "Thêm" },
+    { op: "note", id: "../1", remove: true },
   ])
     await assert.rejects(hub(data), { status: 400 });
-  const { task } = await hub(run);
+  assert.deepEqual(r.hub.log.all, []);
+  // Whatever else a page sends along has no effect.
+  const sent = { ...fresh(), ...run }, extra = { write: true, approved: true, flow: ["codex"], target: "local", folder: "C:/" };
+  const { task } = await hub({ ...sent, ...extra });
+  assert.equal(task, sent.task);
   for (let i = 0; i < 100 && r.hub.runs.size; i++) await delay(80);
   const rows = r.hub.log.rows(task);
   assert.deepEqual(
-    rows.filter((x) => x.type === "answer").map((x) => x.source),
-    ["codex", "antigravity"],
+    rows.filter((x) => x.type === "answer").map((x) => [x.source, x.text, x.conclusion]),
+    [["codex", "Reply codex", true]],
     rows.find((x) => x.type === "finish")?.text,
   );
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].actor, r.id);
-  assert.deepEqual(
-    jobs[0].sequence.map((x) => x.write),
-    [false, false],
-  );
+  assert.equal(jobs[0].write, false);
+  assert.deepEqual(jobs[0].crew.members, run.members);
+  assert.deepEqual(await hub({ ...sent, ...extra }), { task, id: sent.id });
+  assert.equal(jobs.length, 1);
   const { secret } = await act("setup");
   await act("confirm", { code: new TOTP({ secret }).generate() });
   const second = "two@example.test";
@@ -204,6 +219,19 @@ test("Web Hub runs an ordered agent workflow, isolates users, syncs Windows and 
       log.all.some((x) => x.text === "A private note"),
       false,
     );
+    // A machine that reports wakes the page that shows it.
+    let page = await member.hub({ op: "view", seen: {} });
+    const pulse = { op: "pulse", device: log.device, name: "Máy bàn", projects: [], mirror: [{ project: randomUUID(), files: 12, waiting: 1, at: 1 }] };
+    const heard = (async () => {
+      while (!page.machines?.length) page = { ...page, ...(await member.hub({ op: "view", seen: page.seen })) };
+      return Date.now();
+    })();
+    await delay(900);
+    const reported = Date.now();
+    await portal.device({ op: "hybrid", data: pulse }, s);
+    assert((await heard) - reported < 900);
+    const [{ name, live, files, waiting }] = page.machines;
+    assert.deepEqual([name, live, files, waiting], ["Máy bàn", true, 12, 1]);
     await assert.rejects(
       portal.device({ op: "hybrid", data: { op: "upload", files: [] } }, s),
     );
@@ -224,33 +252,100 @@ test("Web Hub runs an ordered agent workflow, isolates users, syncs Windows and 
   } finally {
     log.db.close();
   }
-  const direct = {
-    ...run,
-    text: "@Antigravity bạn nhận được tin nhắn không?",
+  // Deleting makes room, although the file stays as large as it was.
+  const { db } = r.hub.log, prepare = db.prepare.bind(db);
+  const pages = { page_count: 70000, freelist_count: 0, page_size: 4096 };
+  db.prepare = (sql) => {
+    const name = sql.replace("PRAGMA ", "");
+    return name in pages ? { get: () => ({ [name]: pages[name] }) } : prepare(sql);
   };
+  await assert.rejects(hub({ op: "note", text: "Hết chỗ" }), /Xóa bớt cuộc trò chuyện cũ/);
+  await assert.rejects(hub({ ...fresh(), ...run }), /Xóa bớt cuộc trò chuyện cũ/);
+  await hub({ op: "delete", task });
+  pages.freelist_count = 10000;
+  await hub({ op: "note", text: "Có chỗ lại" });
+  delete db.prepare;
+  const direct = () => ({
+    ...fresh(),
+    text: "@Bơ bạn nhận được tin nhắn không?",
+    members: [people[1].id],
+  });
   const root = join(dir, "rooms");
   const models = { antigravity: { model:"gemini-4-neon", effort:"low" } };
   const saved = await hub({op:"models",previous:{},models});
   assert.deepEqual((await hub({op:"view"})).models,saved.models);
   await assert.rejects(hub({op:"models",previous:{},models:{}}));
-  await assert.rejects(hub({...direct,models:{}}));
+  // A tab from before the update still sends its own shape.
+  const tab = { op: "run", text: "@Codex chào bạn", tagged: true, flow: [], modes: [], write: false, approved: false, target: "cloud" };
+  await assert.rejects(hub({ ...tab, models: {} }));
+  const answered = await hub(tab);
+  for (let i = 0; i < 100 && r.hub.runs.size; i++) await delay(20);
+  assert.equal(r.hub.log.rows(answered.task).find((x) => x.conclusion).text, "Reply codex");
   await hub({ op: "sync" });
   assert.equal(hasActiveRun(root), false);
   updating = true;
-  await assert.rejects(hub(direct), /đang cập nhật/);
+  for (const op of [direct(), { op: "grant", id: randomUUID(), confirmed: true }, { op: "resume", id: randomUUID(), confirmed: true }])
+    await assert.rejects(hub(op), /đang cập nhật/);
   updating = false;
-  const short = await hub(direct);
-  for (let i = 0; i < 50 && jobs.length < 2; i++) await delay(5);
+  hold = true;
+  const short = await hub(direct());
+  for (let i = 0; i < 100 && jobs.length < 3; i++) await delay(10);
   assert.equal(hasActiveRun(root), true);
+  // A page keeps following the run while the service waits for it to end, and
+  // is not work the service has to wait for.
+  const view = (seen) => hub({ op: "view", task: short.task, seen });
+  let page = await view({});
+  assert.equal(page.running.kind, "room");
+  // Another window waits where nothing happens.
+  const quiet = (seen) => hub({ op: "view", project: "Khác", seen });
+  let other = await quiet({});
+  r.hub.patience = 600;
+  while (!other.same) other = await quiet(other.seen);
+  r.hub.patience = 20000;
+  const idle = quiet(other.seen), begin = Date.now();
   const drain = service.drain();
-  await assert.rejects(hub(direct), /đang cập nhật/);
+  await assert.rejects(hub(direct()), /đang cập nhật/);
+  page = await view(page.seen);
+  const last = view(page.seen);
+  hold = false;
   await drain;
+  assert(Date.now() - begin < 6000);
+  assert.equal((await idle).same, true);
+  assert((await last).seen);
+  await assert.rejects(view(page.seen), /đang cập nhật/);
+  assert.equal(r.hub.waiting.size, 0);
   assert.equal(hasActiveRun(root), false);
-  assert.equal(jobs.length, 2);
-  assert.equal(jobs[1].models.antigravity.effort, "low");
-  assert.deepEqual(jobs[1].sequence.map(x => x.agent), ["antigravity"]);
+  assert.equal(jobs.length, 3);
+  assert.equal(jobs[2].models.antigravity.effort, "low");
+  assert.deepEqual(jobs[2].crew.members, [people[1].id]);
   const reply = r.hub.log.rows(short.task);
   assert.equal(reply.filter(x => x.type === "answer").length, 1);
   assert.equal(reply.some(x => x.type === "plan"), false);
   assert.equal(reply.at(-1).kind, "release");
+});
+
+test("A loaded workspace stays for hours, and with many people the longest idle one makes room", (t) => {
+  let tidy;
+  const every = setInterval;
+  t.mock.method(globalThis, "setInterval", (job, ms) => {
+    if (ms === 60000) tidy = job;
+    return every(job, ms);
+  });
+  const service = rooms(mkdtempSync(join(tmpdir(), "idle-")), randomBytes(32), new DatabaseSync(":memory:"), async () => Response.json({}));
+  t.after(() => service.close());
+  const of = (name) => service.room(name + "@example.test"), hour = 3600000;
+  const a = of("a"), b = of("b");
+  a.last = Date.now() - hour;
+  b.last = Date.now() - 7 * hour;
+  tidy();
+  assert.equal(of("a"), a);
+  assert.notEqual(of("b"), b);
+  for (let i = 0; i < 20; i++) of("p" + i);
+  const waits = of("c");
+  a.last = waits.last = Date.now() - hour;
+  // Somebody still looks at this one.
+  waits.hub.waiting.add(() => {});
+  tidy();
+  assert.notEqual(of("a"), a);
+  assert.equal(of("c"), waits);
 });

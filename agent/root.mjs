@@ -1,5 +1,6 @@
 // One sync folder per machine. Every project gets its own subfolder and is kept
 // equal on all machines. A new subfolder with files in it becomes a project.
+import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
@@ -13,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { clean } from "./log.mjs";
-import { guard, scan, validPath } from "../server/files.mjs";
+import { guard, pathIssue, scan } from "../server/files.mjs";
 
 const marker = ".finora-sync";
 const noise = /^(?:desktop\.ini|thumbs\.db|\..*)$/i;
@@ -27,6 +28,27 @@ const owner = (folder) => {
     return "";
   }
 };
+// No file in it or below, so nothing can be sent by mistake.
+const bare = (folder) =>
+  readdirSync(folder, { withFileTypes: true }).every(
+    (e) => noise.test(e.name) || (e.isDirectory() && bare(join(folder, e.name))),
+  );
+// Why a folder does not become a project.
+const empty = "Thư mục trống";
+const unfit = (name) =>
+  pathIssue(name + "/a.txt") ||
+  (name.length > 80 || name === "+" || clean(name) !== name ? "Tên này không dùng được cho dự án" : "");
+function hollow(folder) {
+  try {
+    return scan(realpathSync(folder)).files.length
+      ? ""
+      : bare(folder)
+        ? empty
+        : "Chưa có tệp mã hoặc văn bản";
+  } catch {
+    return "Không đọc được thư mục này";
+  }
+}
 // Windows forbids some characters and names that a project title may have.
 export function folderName(project) {
   const name = project
@@ -37,8 +59,9 @@ export function folderName(project) {
     ? "_" + name
     : name;
 }
-// An empty folder, or one this account already used, so nothing else is sent.
-export function checkRoot(typed, home, id) {
+// An empty folder, or one that was the sync folder before, so nothing else is
+// sent. `last` is known by its path, also when its mark was tidied away.
+export function checkRoot(typed, home, id, last = "") {
   const path = String(typed || "")
     .trim()
     .replace(/^"(.*)"$/, "$1")
@@ -52,7 +75,11 @@ export function checkRoot(typed, home, id) {
       existsSync(dirname(resolve(path))),
       "Thư mục cha chưa có trên máy. Bấm Chọn thư mục rồi tạo mới trong hộp chọn.",
     );
-    mkdirSync(path);
+    try {
+      mkdirSync(path);
+    } catch {
+      throw Error("Không tạo được thư mục này. Chọn một nơi khác trên máy.");
+    }
   }
   const folder = realpathSync(path);
   guard(
@@ -67,10 +94,14 @@ export function checkRoot(typed, home, id) {
     !known || !id || known === id,
     "Thư mục này đang dùng cho một tài khoản Finora khác. Chọn thư mục trống khác.",
   );
-  guard(
-    known || readdirSync(folder).every((n) => noise.test(n)),
-    "Thư mục này đã có tệp. Chọn một thư mục trống, rồi chép tệp vào sau.",
-  );
+  if (known || (last && low(folder) === low(last))) return folder;
+  let clear;
+  try {
+    clear = bare(folder);
+  } catch {
+    throw Error("Không đọc được thư mục này. Chọn một nơi khác trên máy.");
+  }
+  guard(clear, "Thư mục này đã có tệp. Chọn một thư mục trống, rồi chép tệp vào sau.");
   return folder;
 }
 export function suggestRoot(home) {
@@ -83,13 +114,30 @@ export function suggestRoot(home) {
   }
   return "";
 }
+// The folder this PC synced most recently, also after its session has ended.
+export function lastRoot(home) {
+  let folder = "",
+    newest = 0;
+  for (const name of existsSync(home) ? readdirSync(home) : [])
+    try {
+      const file = join(home, name, "connector.json"),
+        at = statSync(file).mtimeMs,
+        cfg = JSON.parse(readFileSync(file, "utf8")),
+        last = cfg.root || cfg.lastRoot;
+      if (at > newest && last && existsSync(dirname(last))) [folder, newest] = [last, at];
+    } catch {}
+  return folder;
+}
 export class Root {
   constructor(connector, id) {
     this.connector = connector;
     this.hub = connector.hub;
     this.id = id;
     this.issue = "";
+    // Why the folder chosen while pairing was not taken.
+    this.refused = "";
     this.loose = 0;
+    this.ignored = [];
     this.seen = new Set();
   }
   get folder() {
@@ -98,17 +146,34 @@ export class Root {
   get mirror() {
     return this.connector.mirror;
   }
+  get ours() {
+    return owner(this.folder) === this.hub.member;
+  }
   inside(folder) {
     return !!folder && !!this.folder && within(folder, this.folder);
   }
   describe() {
-    const { bindings } = this.hub;
+    const { bindings } = this.hub,
+      { lastRoot } = this.connector.cfg;
+    // A hidden project that syncs here can need the owner as well.
+    const names = new Set([
+      ...this.hub.projects(),
+      ...Object.values(bindings)
+        .filter((b) => b.project && this.inside(b.folder))
+        .map((b) => b.project),
+    ]);
     return {
       folder: this.folder,
-      suggestion: this.folder ? "" : suggestRoot(this.hub.dir),
-      issue: this.issue,
+      suggestion: this.folder
+        ? ""
+        : lastRoot && existsSync(lastRoot)
+          ? lastRoot
+          : suggestRoot(this.hub.dir),
+      issue: this.folder ? this.issue : this.refused,
+      busy: !!this.working || this.mirror.moving.size > 0,
       loose: this.loose,
-      projects: this.hub.projects().map((name) => {
+      ignored: this.ignored,
+      projects: [...names].map((name) => {
         const folder = bindings[this.id(name)]?.folder || "";
         return {
           name,
@@ -120,30 +185,59 @@ export class Root {
       }),
     };
   }
+  // A run works in one of the folders and its binding must stay.
+  idle() {
+    guard(![...this.hub.runs.values()].some((r) => r.folder), "Đợi lượt chạy trên máy này kết thúc.");
+  }
   set(typed) {
-    guard(!this.hub.runs.size, "Đợi các lượt đang chạy kết thúc.");
-    const folder = checkRoot(typed, this.hub.dir, this.hub.member);
-    if (this.folder && low(folder) === low(this.folder)) return this.provision();
+    this.idle();
+    const last = this.folder || this.connector.cfg.lastRoot;
+    const folder = checkRoot(typed, this.hub.dir, this.hub.member, last);
+    this.refused = "";
+    if (this.folder && low(folder) === low(this.folder)) {
+      this.mark();
+      // Lost project folders come back empty and are filled from the VPS.
+      for (const b of Object.values(this.hub.bindings))
+        if (this.inside(b.folder) && !existsSync(b.folder) && this.mirror.enabled(b.project))
+          this.fill(b.project, b.folder);
+      return this.provision();
+    }
     guard(
       !Object.values(this.hub.bindings).some(
         (b) => b.folder && !this.inside(b.folder) && overlaps(b.folder, folder),
       ),
       "Thư mục này đang gắn với một dự án. Chọn thư mục trống khác.",
     );
+    this.mark(folder);
     this.release();
-    writeFileSync(join(folder, marker), this.hub.member + "\n");
     this.connector.cfg.root = folder;
     this.connector.cfg.rootSkip = {};
     this.connector.save();
     this.provision();
   }
+  mark(folder = this.folder) {
+    if (owner(folder) === this.hub.member) return;
+    try {
+      writeFileSync(join(folder, marker), this.hub.member + "\n");
+    } catch {
+      throw Error("Không ghi được vào thư mục này. Kiểm tra quyền ghi hoặc chọn thư mục khác.");
+    }
+  }
+  fill(project, folder) {
+    if (!existsSync(folder)) mkdirSync(folder);
+    this.mirror.adopt(project, folder);
+  }
   // Files stay on the disk and on the VPS. Only the link between them ends.
   release() {
-    for (const b of Object.values(this.hub.bindings))
-      if (this.inside(b.folder)) this.unbind(b.project);
+    const inside = Object.values(this.hub.bindings).filter((b) => this.inside(b.folder));
+    this.mirror.off(...inside.map((b) => this.id(b.project)));
+    for (const b of inside) this.unbind(b.project);
+    if (this.folder) this.connector.cfg.lastRoot = this.folder;
     delete this.connector.cfg.root;
     this.issue = "";
+    this.refused = "";
     this.loose = 0;
+    this.ignored = [];
     this.connector.save();
   }
   unbind(project) {
@@ -151,16 +245,27 @@ export class Root {
     delete this.hub.bindings[this.id(project)];
     this.hub.saveBindings();
   }
+  // The folder of this project is gone from this machine and the owner does not
+  // want it back. The project stays on the VPS and on the other machines.
+  leave(project) {
+    const k = this.id(project),
+      folder = this.hub.bindings[k]?.folder;
+    if (!this.inside(folder) || existsSync(folder)) return false;
+    this.unbind(project);
+    (this.connector.cfg.rootSkip ??= {})[k] = true;
+    this.connector.save();
+    return true;
+  }
   ready() {
-    this.issue =
-      existsSync(this.folder) && owner(this.folder) === this.hub.member
-        ? ""
+    this.issue = this.ours
+      ? ""
+      : existsSync(this.folder)
+        ? "Thư mục đồng bộ thiếu tệp đánh dấu của Hub. Chọn lại thư mục để tiếp tục."
         : "Không thấy thư mục đồng bộ. Kiểm tra ổ đĩa, hoặc chọn lại thư mục.";
     return !this.issue;
   }
   provision() {
-    if (!this.folder || this.hub.suspended || this.hub.runs.size) return;
-    if (!this.ready()) return;
+    if (!this.folder || this.hub.suspended || !this.ready()) return;
     const { bindings } = this.hub;
     const projects = this.hub.projects();
     const taken = new Set(
@@ -173,12 +278,18 @@ export class Root {
       if (bindings[k]?.folder || this.connector.cfg.rootSkip?.[k]) continue;
       const base = folderName(project);
       let folder = join(this.folder, base);
-      for (let n = 2; taken.has(low(folder)); n++)
-        folder = join(this.folder, base + " (" + n + ")");
-      if (!existsSync(folder)) mkdirSync(folder);
-      if (!lstatSync(folder).isDirectory()) continue;
+      // The name can belong to another project, to a link or to a file.
+      const used = () =>
+        taken.has(low(folder)) || (existsSync(folder) && !lstatSync(folder).isDirectory());
+      for (let n = 2; used(); n++) folder = join(this.folder, base + " (" + n + ")");
       taken.add(low(folder));
-      this.join(project, realpathSync(folder));
+      try {
+        if (!existsSync(folder)) mkdirSync(folder);
+        this.join(project, realpathSync(folder));
+      } catch {
+        this.issue =
+          "Không tạo được thư mục " + basename(folder) + ". Kiểm tra quyền ghi và dung lượng ổ đĩa.";
+      }
     }
     this.discover(taken);
   }
@@ -195,34 +306,41 @@ export class Root {
   // Folders the user made here. Wait for a second look and for the project list
   // from the VPS, so "New folder" or a known project never becomes a new one.
   discover(taken) {
-    const next = new Set();
+    const next = new Set(),
+      ignored = [],
+      projects = this.hub.projects();
     let loose = 0;
     for (const e of readdirSync(this.folder, { withFileTypes: true })) {
-      if (noise.test(e.name) || e.isSymbolicLink()) continue;
+      const folder = join(this.folder, e.name);
+      if (noise.test(e.name) || taken.has(low(folder))) continue;
       if (e.isFile()) loose++;
-      if (!e.isDirectory()) continue;
-      const folder = join(this.folder, e.name),
-        name = e.name.normalize("NFC").trim();
-      if (
-        taken.has(low(folder)) ||
-        name.length > 80 ||
-        name === "+" ||
-        clean(name) !== name ||
-        !validPath(name + "/a.txt")
-      )
+      if (!e.isDirectory() && !e.isSymbolicLink()) continue;
+      // A project title can hold signs that its folder cannot.
+      const name =
+        projects.find((p) => folderName(p).toLowerCase() === e.name.toLowerCase()) ??
+        e.name.normalize("NFC").trim();
+      const k = this.id(name);
+      const why = e.isSymbolicLink()
+        ? "Liên kết tới nơi khác"
+        : this.hub.bindings[k]?.folder
+          ? "Dự án này dùng một thư mục khác"
+          : this.connector.cfg.rootSkip?.[k]
+            ? "Dự án này đang tắt trên máy này"
+            : (!projects.includes(name) && unfit(name)) || hollow(folder);
+      if (why) {
+        if (why !== empty) ignored.push({ name: e.name, why });
         continue;
-      if (!this.hub.online || !scan(realpathSync(folder)).files.length) continue;
+      }
+      if (!this.hub.online) continue;
       next.add(e.name);
       if (!this.seen.has(e.name)) continue;
-      const k = this.id(name);
-      if (this.hub.bindings[k]?.folder || this.connector.cfg.rootSkip?.[k])
-        continue;
-      if (!this.hub.projects().includes(name))
+      if (!projects.includes(name))
         this.hub.log.add(k, { project: name, type: "project" }, { id: k });
       this.join(name, realpathSync(folder));
     }
     this.seen = next;
     this.loose = loose;
+    this.ignored = ignored;
   }
   async act(project, a) {
     const k = this.id(project),
@@ -232,20 +350,40 @@ export class Root {
         this.set(a.folder);
         break;
       case "rootOff":
-        guard(a.confirm === true && !this.hub.runs.size);
+        guard(a.confirm === true, "Cần xác nhận trước khi dừng đồng bộ.");
+        this.idle();
         this.release();
         break;
-      case "rootNow":
+      case "rootOpen":
+        guard(this.folder && existsSync(this.folder), "Không thấy thư mục đồng bộ trên máy này.");
+        // Always in quotes, because Explorer splits a bare path at a comma.
+        spawn("explorer.exe", ['"' + this.folder + '"'], {
+          detached: true,
+          stdio: "ignore",
+          windowsVerbatimArguments: true,
+        })
+          .on("error", () => {})
+          .unref();
+        return { ok: true };
+      case "rootNow": {
         guard(this.folder, "Chọn thư mục đồng bộ trước.");
-        guard(!this.hub.runs.size, "Đợi lượt chạy trên máy này kết thúc.");
-        break;
+        this.working = true;
+        this.hub.ping();
+        try {
+          const result = await this.mirror.now();
+          return { ok: true, ...(this.issue ? { done: false, text: this.issue } : result) };
+        } finally {
+          this.working = false;
+          this.hub.ping();
+        }
+      }
       // Turn a project on again, or move it here from a folder of its own.
       case "rootJoin": {
-        guard(this.folder && !this.hub.runs.size, "Chọn thư mục đồng bộ trước.");
+        guard(this.folder, "Chọn thư mục đồng bộ trước.");
+        guard(!this.mirror.paused(project), "Đợi lượt chạy trên máy này kết thúc.");
         guard(this.ready(), this.issue);
         if (this.inside(folder)) {
-          if (!existsSync(folder)) mkdirSync(folder);
-          this.mirror.adopt(project, folder);
+          this.fill(project, folder);
           break;
         }
         if (this.mirror.enabled(project)) {
@@ -264,8 +402,10 @@ export class Root {
       default:
         throw Error("Thao tác đồng bộ không hợp lệ.");
     }
-    const round = this.mirror.tick().catch(() => {});
-    if (a.action === "rootNow") await round;
+    // A round that is already under way does not know about this change.
+    void Promise.resolve(this.mirror.ticking)
+      .then(() => this.mirror.tick())
+      .catch(() => {});
     this.hub.ping();
     return { ok: true, folder: this.folder && basename(this.folder) };
   }

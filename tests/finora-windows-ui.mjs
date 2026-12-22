@@ -37,7 +37,7 @@ const portal = createPortal(dir, randomBytes(32), (d, k, db) =>
 );
 const password = "test-only password";
 const origin = "http://127.0.0.1";
-const server = web(portal, ".local/enterprise/public", origin);
+const server = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
 const ticket = randomBytes(32).toString("hex");
 const email = "worker@example.test";
 portal.bootstrap(email, digest(ticket));
