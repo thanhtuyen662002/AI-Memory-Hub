@@ -1,39 +1,30 @@
 // Settings that only a Hub on a PC has.
-import { useCallback, useEffect, useState } from "react";
-import {
-  Bot,
-  DatabaseBackup,
-  Ellipsis,
-  FileKey2,
-  FolderInput,
-  Laptop,
-  MessagesSquare,
-  Monitor,
-  PackagePlus,
-  RefreshCw,
-  Search,
-  UserRound,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppWindow, Bot, DatabaseBackup, Ellipsis, FolderInput, PackagePlus, Search } from "lucide-react";
 import { gauge } from "./account-words";
-import { download, type Me } from "./hub";
+import { Recovery } from "./accounts";
+import type { Me } from "./hub";
 import { Mark, title } from "./marks";
 import type { Room } from "./room-state";
 import type { Section } from "./settings";
 import { Group, Line, Lines } from "./settings-parts";
 import { Sources } from "./sources";
-import { account, hub, usePc, usePolled, useSync, type Pc } from "./this-pc";
+import { moment } from "./sync-words";
+import { hub, usePc, usePolled, type Pc } from "./this-pc";
 import { hosted } from "./transport";
-import { Button, Dialog, Fold, Input, Menu, Meter, Notice, Secret, Segmented, Switch, Waiting, ask, toast } from "./ui";
+import { Badge, Button, Dialog, Fold, Input, Menu, Meter, Notice, Secret, Switch, Waiting, ask, toast } from "./ui";
 import type { Limit } from "./vps";
 
-export const localSections = ({ room, me }: { room: Room; me?: Me }): Section[] =>
-  hosted
-    ? []
-    : [
-        { value: "sources", label: "Hội thoại trên máy này", icon: <MessagesSquare />, body: <Sources room={room} />, group: "Máy này" },
-        { value: "tools", label: "Công cụ AI trên máy", icon: <Bot />, body: <Tools room={room} />, group: "Máy này" },
-        { value: "pc", label: "Máy và sao lưu", icon: <Laptop />, body: <ThisPc room={room} me={me} />, group: "Máy này" },
-      ];
+export const localSections = ({ room, me }: { room: Room; me?: Me }): Section[] => {
+  if (hosted) return [];
+  const all = [
+    { value: "sources", label: "Hội thoại trên máy này", icon: <AppWindow />, body: <Sources room={room} />, group: "Máy này" },
+    { value: "tools", label: "Công cụ AI trên máy", icon: <Bot />, body: <Tools room={room} />, group: "Máy này" },
+    { value: "pc", label: "Sao lưu và khởi động", icon: <DatabaseBackup />, body: <ThisPc room={room} me={me} />, group: "Máy này" },
+  ];
+  // The Windows program starts by itself, and all it holds is on the VPS too.
+  return room.data?.companion ? all.slice(0, 2) : all;
+};
 
 /* AI programs on this PC */
 
@@ -47,28 +38,37 @@ function Tools({ room }: { room: Room }) {
     { data, busy, act, ask: call } = pc;
   const [tools, show] = useState<Tool[]>(),
     [left, count] = useState<Left[]>([]),
-    [checking, check] = useState(true),
     [error, fail] = useState(""),
     [keying, key] = useState(false);
+  const seen = useRef(0);
   const look = useCallback(
     async (force = false) => {
-      check(true);
+      seen.current = Date.now();
       fail("");
       await Promise.all([
         call("versions").then(show),
         call("quotas", { force }).then((v) => count(v.agents)),
       ]).catch((e) => fail(e.message));
-      check(false);
     },
     [call],
   );
   // Signing in ends in the browser. Its last word is the time to look again.
   const login = data?.loginStatus;
   useEffect(() => void look(), [look, login?.text]);
+  // The owner comes back from another window, where a program was installed or used.
+  useEffect(() => {
+    const back = () => {
+      if (Date.now() - seen.current > 60000) void look();
+    };
+    addEventListener("focus", back);
+    return () => removeEventListener("focus", back);
+  }, [look]);
   async function install(t: Tool) {
     const yes = await ask({
       title: (t.current ? "Cập nhật " : "Cài ") + title[t.id] + " " + t.latest + "?",
-      text: "Hub tải một bản riêng, kiểm tra rồi dùng cho các lượt sau. Bản bạn đã cài trên máy vẫn giữ nguyên.",
+      text:
+        "Hub tải một bản riêng, kiểm tra rồi dùng cho các lượt sau." +
+        (t.current && !t.managed ? " Bản bạn đã cài trên máy vẫn giữ nguyên." : ""),
       action: t.current ? "Cập nhật" : "Cài",
     });
     if (!yes) return;
@@ -78,16 +78,12 @@ function Tools({ room }: { room: Room }) {
   const working = !!busy || !!data?.installing;
   return (
     <>
-      <Group
-        title="Công cụ AI trên máy này"
-        hint="Dùng khi việc chạy ngay trên máy này, bằng tài khoản đã đăng nhập ở đây."
-        action={
-          <Button icon={<RefreshCw />} busy={checking && !!tools} disabled={working} onClick={() => void look(true)}>
-            Kiểm tra
-          </Button>
-        }
-      >
-        {error && <Notice tone="bad">{error}</Notice>}
+      <Group title="Công cụ AI trên máy này" hint="Dùng khi việc chạy ngay trên máy này, bằng tài khoản đã đăng nhập ở đây.">
+        {error && (
+          <Notice tone="bad" action={<Button size="s" onClick={() => void look(true)}>Thử lại</Button>}>
+            {error}
+          </Notice>
+        )}
         {!tools ? (
           !error && <Waiting label="Đang kiểm tra các công cụ…" lines={4} />
         ) : (
@@ -198,7 +194,7 @@ function GeminiKey({ pc, model, close }: { pc: Pc; model: string; close: () => v
           <Button onClick={close} disabled={busy}>
             Hủy
           </Button>
-          <Button kind="primary" busy={busy} disabled={!apiKey.trim()} onClick={() => void save()}>
+          <Button kind="primary" type="submit" form="gemini" busy={busy} disabled={!apiKey.trim()}>
             Lưu khóa
           </Button>
         </>
@@ -211,11 +207,20 @@ function GeminiKey({ pc, model, close }: { pc: Pc; model: string; close: () => v
         </a>
         . Khóa chỉ lưu trên máy này. Google tính phí theo lượt dùng.
       </p>
-      <Secret label="Khóa API" what="khóa" autoComplete="off" value={apiKey} onChange={type} />
-      <Fold title="Chọn model khác">
-        <Input label="Tên model" value={name} placeholder="gemini-3.5-flash" spellCheck={false} onChange={choose} />
-      </Fold>
-      {error && <Notice tone="bad">{error}</Notice>}
+      <form
+        id="gemini"
+        className="folderForm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Secret label="Khóa API" what="khóa" autoComplete="off" value={apiKey} onChange={type} data-focus />
+        <Fold title="Chọn model khác">
+          <Input label="Tên model" value={name} placeholder="gemini-3.5-flash" spellCheck={false} onChange={choose} />
+        </Fold>
+        {error && <Notice tone="bad">{error}</Notice>}
+      </form>
     </Dialog>
   );
 }
@@ -226,8 +231,14 @@ function Extras({ room, pc }: { room: Room; pc: Pc }) {
   const { data, busy, act, ask: call } = pc,
     { data: finder, load } = usePolled(findSaved, 3000);
   const { folder, capture, alias } = room.data!,
-    [naming, name] = useState(false);
-  const bind = (next: object) => hub("bind", { project: room.project, folder, capture, alias, ...next });
+    [joined, join] = useState("");
+  const linked = !!data!.linked || joined === room.project;
+  // Writes what the AI programs read when they are opened in this folder.
+  const link = async () => {
+    await call("setup");
+    join(room.project);
+  };
+  const next = "Mở lại dự án trong ứng dụng AI và cho phép kết nối.";
   const found: Record<Finder["state"], string> = {
     missing: "Tìm được tin cũ dù bạn dùng từ khác. Tải 135 MB, chạy ngay trên máy này.",
     downloading: "Đang tải, đã nhận " + Math.floor((finder?.downloaded || 0) / 1e6) + "/135 MB…",
@@ -257,6 +268,7 @@ function Extras({ room, pc }: { room: Room; pc: Pc }) {
         <Line
           icon={<FolderInput />}
           title={"AI mở trong thư mục của " + room.project}
+          badge={folder && linked && <Badge tone="good">Đã nối</Badge>}
           hint={
             folder
               ? "Codex và Claude Code đọc được ghi nhớ và giao việc cho nhau qua Hub."
@@ -268,24 +280,24 @@ function Extras({ room, pc }: { room: Room; pc: Pc }) {
                 checked={capture}
                 disabled={!!busy}
                 onChange={(on) =>
-                  void act("capture", () => bind({ capture: on }), on ? "Đang lưu hội thoại trong thư mục này." : "Đã dừng lưu trong thư mục này.")
+                  void act(
+                    "capture",
+                    async () => {
+                      await hub("bind", { project: room.project, folder, capture: on, alias });
+                      if (on) await link();
+                    },
+                    on ? "Đang lưu. " + next : "Đã dừng lưu trong thư mục này.",
+                  )
                 }
                 label="Lưu hội thoại ngay khi AI trả lời trong thư mục này"
-                hint="Chỉ với ứng dụng bạn đã chọn lưu cả lịch sử cũ. Bật xong hãy bấm Nối với Hub một lần nữa."
+                hint="Chỉ với ứng dụng bạn đã chọn lưu cả lịch sử cũ."
               />
             )
           }
         >
           {folder ? (
-            <Button
-              size="s"
-              busy={busy === "setup"}
-              disabled={!!busy}
-              onClick={() =>
-                void act("setup", () => call("setup"), "Đã nối. Mở lại dự án trong ứng dụng AI và cho phép kết nối.")
-              }
-            >
-              Nối với Hub
+            <Button size="s" busy={busy === "setup"} disabled={!!busy} onClick={() => void act("setup", link, "Đã nối. " + next)}>
+              {linked ? "Nối lại" : "Nối với Hub"}
             </Button>
           ) : (
             <Button size="s" onClick={() => (location.hash = "#settings/sync")}>
@@ -293,267 +305,48 @@ function Extras({ room, pc }: { room: Room; pc: Pc }) {
             </Button>
           )}
         </Line>
-        <Line
-          icon={<UserRound />}
-          title={"Tên tài khoản: " + alias}
-          hint={"Ghi cạnh hội thoại bạn nhập vào " + room.project + ", để phân biệt khi có nhiều tài khoản."}
-        >
-          <Button size="s" onClick={() => name(true)}>
-            Đổi tên
-          </Button>
-        </Line>
       </Lines>
-      {naming && (
-        <Rename
-          title="Tên tài khoản của dự án"
-          label="Tên tài khoản"
-          hint="Chỉ để phân loại hội thoại. AI vẫn dùng tài khoản đang đăng nhập."
-          max={50}
-          name={alias}
-          save={(alias) => bind({ alias })}
-          close={() => name(false)}
-        />
-      )}
     </Group>
   );
 }
 
-/* The PC itself */
+/* The personal Hub itself */
 
 function ThisPc({ room, me }: { room: Room; me?: Me }) {
-  const sync = useSync(room.project),
-    pc = usePc(room.project),
-    { data, error, act, call, busy } = sync;
-  const [naming, name] = useState(false),
-    [adding, add] = useState(false);
-  if (!data || !pc.data || !room.data) return error || pc.error ? <Notice tone="bad">{error || pc.error}</Notice> : <Waiting lines={4} />;
-  const { local } = data,
-    personal = !room.data.companion;
+  const { data, error, act, ask: call, busy } = usePc(room.project);
+  if (!data) return error ? <Notice tone="bad">{error}</Notice> : <Waiting lines={4} />;
   return (
     <>
-      <Group title="Máy này">
-        <Lines label="Máy này">
-          <Line icon={<Monitor />} title={local.name} hint="Tên hiện trên web và trên các máy khác của bạn.">
-            <Button size="s" onClick={() => name(true)}>
-              Đổi tên
-            </Button>
-          </Line>
-          <Line icon={<DatabaseBackup />} title="Bản sao lưu" hint="Hub tự sao lưu mỗi ngày trên máy này. Bản sao được mã hóa.">
+      <Group title="Sao lưu và khôi phục">
+        <Lines label="Sao lưu và khôi phục">
+          {!data.member && <Recovery signed={!!me?.email} />}
+          <Line
+            icon={<DatabaseBackup />}
+            title="Bản sao trên máy này"
+            hint={
+              "Hub tự sao lưu mỗi ngày" +
+              (data.backup ? ", lần gần nhất " + moment(data.backup) : "") +
+              "." +
+              (data.member ? "" : " Khi mất máy, bản này cũng mất, nên hãy bật Khôi phục qua VPS.")
+            }
+          >
             <Button size="s" busy={busy === "copy"} disabled={!!busy} onClick={() => void act("copy", () => hub("backup"), "Đã sao lưu trên máy này.")}>
               Sao lưu ngay
             </Button>
-            <Menu
-              size="s"
-              label="Tùy chọn · Bản sao lưu"
-              items={[{ label: "Mở thư mục sao lưu", run: () => void act("copies", () => pc.ask("folder", { id: "backups" })) }]}
-            >
-              <Ellipsis />
-            </Menu>
           </Line>
-          {personal && (
-            <li className="line">
-              <Switch
-                checked={pc.data.startup}
-                disabled={!!pc.busy}
-                onChange={(on) => void pc.act("startup", () => pc.ask("startup", { on }))}
-                label="Tự mở Hub khi đăng nhập Windows"
-              />
-            </li>
-          )}
-          {personal && (
-            <li className="line">
-              <Switch
-                checked={local.allow}
-                disabled={!!busy || (!local.folder && !local.allow)}
-                onChange={(allow) => void act("allow", () => call("configure", { allow, folder: local.folder }))}
-                label={"Nhận việc cho " + room.project + " từ các máy của bạn"}
-                hint={
-                  local.folder
-                    ? "Trước khi sửa tệp hoặc chạy kiểm thử, Hub vẫn hỏi bạn trên máy này."
-                    : "Chọn thư mục của dự án trong mục Đồng bộ trước."
-                }
-              />
-            </li>
-          )}
         </Lines>
       </Group>
-      {personal && (
-        <Group title="Thêm máy Windows khác" hint="Chỉ dành cho máy của chính bạn. Máy mới dùng chung cuộc trò chuyện, ghi nhớ và dự án với máy này.">
-          {local.member ? (
-            <Lines>
-              <Line icon={<FileKey2 />} title="Tệp kết nối" hint="Trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Dùng tệp kết nối rồi nhập mật khẩu bạn dùng để đăng nhập Hub này.">
-                <Button size="s" busy={busy === "file"} disabled={!!busy} onClick={() => void act("file", () => account("deviceFile").then(saveFile), "Đã tải tệp kết nối.")}>
-                  Tải tệp
-                </Button>
-              </Line>
-            </Lines>
-          ) : (
-            <div className="acts">
-              <Button icon={<Laptop />} onClick={() => add(true)}>
-                Thêm máy
-              </Button>
-            </div>
-          )}
-        </Group>
-      )}
-      {naming && (
-        <Rename
-          title="Đổi tên máy"
-          label="Tên máy"
-          max={48}
-          name={local.name}
-          save={(next) => call("configure", { name: next }).then(sync.load)}
-          close={() => name(false)}
-        />
-      )}
-      {adding && <AddPc pc={pc} signed={!!me?.email} close={() => add(false)} />}
+      <Lines label="Khởi động">
+        <li className="line">
+          <Switch
+            checked={data.startup}
+            disabled={!!busy}
+            onChange={(on) => void act("startup", () => call("startup", { on }))}
+            label="Tự mở Hub khi đăng nhập Windows"
+            hint="Đồng bộ và lưu hội thoại chạy ngay, không cần bạn mở Hub."
+          />
+        </li>
+      </Lines>
     </>
-  );
-}
-const saveFile = ({ file }: { file: string }) => download("Hub-may-ca-nhan.aimember", file);
-function Rename({ title, label, hint, max, name: old, save, close }: {
-  title: string;
-  label: string;
-  hint?: string;
-  max: number;
-  name: string;
-  save: (name: string) => Promise<unknown>;
-  close: () => void;
-}) {
-  const [name, type] = useState(old),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  async function done() {
-    wait(true);
-    fail("");
-    try {
-      await save(name.trim());
-      close();
-    } catch (e) {
-      fail((e as Error).message);
-      wait(false);
-    }
-  }
-  return (
-    <Dialog
-      title={title}
-      size="s"
-      close={close}
-      locked={busy}
-      foot={
-        <>
-          <Button onClick={close} disabled={busy}>
-            Hủy
-          </Button>
-          <Button kind="primary" type="submit" form="rename" busy={busy} disabled={!name.trim()}>
-            Lưu tên
-          </Button>
-        </>
-      }
-    >
-      <form
-        id="rename"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void done();
-        }}
-      >
-        <Input label={label} hint={hint} maxLength={max} value={name} error={error} onChange={type} data-focus />
-      </form>
-    </Dialog>
-  );
-}
-type Way = "vps" | "file" | "pack";
-// Three ways to let another PC of the same person in. Each has its own password.
-function AddPc({ pc, signed, close }: { pc: Pc; signed: boolean; close: () => void }) {
-  const [way, take] = useState<Way>(signed ? "vps" : "pack"),
-    [password, type] = useState(""),
-    [again, repeat] = useState(""),
-    [done, finish] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  async function start() {
-    if (password !== again) return fail("Hai mật khẩu chưa khớp.");
-    wait(true);
-    fail("");
-    try {
-      if (way === "pack") {
-        const { data } = await pc.ask("pair", { pass: password });
-        download("Memory-Hub.aimh", data);
-        finish("Trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Dùng tệp kết nối, chọn tệp Memory-Hub.aimh rồi nhập mật khẩu vừa đặt.");
-      } else {
-        const v = await account(way === "vps" ? "prepareDirect" : "companion", { password });
-        if (way === "file") saveFile(v);
-        finish(
-          way === "vps"
-            ? "Trong 24 giờ tới, trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Trực tiếp với VPS, bấm Kiểm tra VPS, chọn mã " +
-                v.device +
-                " rồi nhập mật khẩu vừa đặt. Mã chỉ dùng một lần."
-            : "Trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Dùng tệp kết nối, chọn tệp Hub-may-ca-nhan.aimember rồi nhập mật khẩu vừa đặt.",
-        );
-      }
-      type("");
-      repeat("");
-    } catch (e) {
-      fail((e as Error).message);
-    }
-    wait(false);
-  }
-  if (done)
-    return (
-      <Dialog title="Làm tiếp trên máy mới" close={close} foot={<Button kind="primary" onClick={close}>Xong</Button>}>
-        <p>{done}</p>
-        {way !== "vps" && (
-          <Notice tone="warn" quiet>
-            Giữ tệp và mật khẩu ở hai nơi khác nhau. Ai có cả hai sẽ đọc được dữ liệu của bạn.
-          </Notice>
-        )}
-      </Dialog>
-    );
-  return (
-    <Dialog
-      title="Thêm máy Windows"
-      close={close}
-      locked={busy}
-      foot={
-        <>
-          <Button onClick={close} disabled={busy}>
-            Hủy
-          </Button>
-          <Button kind="primary" type="submit" form="addPc" busy={busy} disabled={password.length < 10 || !again}>
-            {way === "vps" ? "Cho phép ghép" : "Tải tệp"}
-          </Button>
-        </>
-      }
-    >
-      <Segmented
-        cards
-        showLabel
-        label="Cách ghép"
-        value={way}
-        onChange={take}
-        options={[
-          { value: "vps", label: "Qua VPS", hint: "Máy mới đã có khóa quản trị VPS", disabled: !signed },
-          { value: "file", label: "Bằng tệp kết nối", hint: "Chép một tệp nhỏ sang máy mới", disabled: !signed },
-          { value: "pack", label: "Bằng gói đầy đủ", hint: "Có cả khóa giải mã. Máy mới cần khóa SSH" },
-        ]}
-      />
-      {!signed && (
-        <Notice action={<Button size="s" onClick={() => (location.hash = "#settings/people")}>Tạo tài khoản</Button>}>
-          Hai cách đầu cần có tài khoản quản trị trên Hub này.
-        </Notice>
-      )}
-      <form
-        id="addPc"
-        className="folderForm"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void start();
-        }}
-      >
-        <Secret label="Mật khẩu cho máy mới" hint="Từ 10 ký tự, khác mật khẩu của tài khoản." autoComplete="new-password" maxLength={256} value={password} onChange={type} />
-        <Secret label="Nhập lại mật khẩu" autoComplete="new-password" maxLength={256} value={again} error={error} onChange={repeat} />
-      </form>
-    </Dialog>
   );
 }

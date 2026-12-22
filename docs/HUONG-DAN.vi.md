@@ -28,7 +28,7 @@ Dùng khi muốn thư mục dự án trên PC, laptop và bản trên VPS luôn 
 
 - Mở **Đồng bộ tệp → So sánh tệp**. Xem nội dung, đánh dấu từng tệp, chọn **Đẩy lên VPS** rồi xác nhận. Tùy chọn tự đẩy chỉ áp dụng các đường dẫn đã chọn trước mỗi lượt VPS. Để dừng, chọn **Tắt tự đẩy**.
 - Sau khi AI sửa bản trên Oracle, so sánh lại và chọn **Áp dụng về máy**. Hub lưu bản sao cục bộ trước khi ghi. Nếu tệp thay đổi sau khi so sánh, hãy so sánh lại. **Gỡ khỏi VPS** giữ nguyên bản trên máy.
-- Tối đa 600 tệp văn bản được hỗ trợ, 400.000 byte mỗi tệp và 3.000.000 byte mỗi dự án. Tệp ẩn, liên kết và một số định dạng nhạy cảm bị chặn. Kiểm tra lại bí mật trong mã nguồn trước khi gửi. Với dự án lớn hoặc cần đủ môi trường build, chọn máy Windows có sẵn dự án.
+- Tối đa 600 tệp văn bản được hỗ trợ, 400.000 byte mỗi tệp và 3.000.000 byte mỗi dự án. Thư mục có tên bắt đầu bằng dấu chấm, liên kết và một số định dạng nhạy cảm bị chặn. Kiểm tra lại bí mật trong mã nguồn trước khi gửi. Với dự án lớn hoặc cần đủ môi trường build, chọn máy Windows có sẵn dự án.
 - Oracle giữ phiên CLI theo hồ sơ và lưu khóa API có mã hóa. Máy chủ có thể đọc dữ liệu dùng cho tác vụ. Cần tin cậy người quản trị VPS. Để ngừng dùng một hồ sơ, chọn **Gỡ khỏi VPS** và thu hồi quyền tại nhà cung cấp nếu cần.
 
 ### Hợp nhất kho laptop vào kho chính

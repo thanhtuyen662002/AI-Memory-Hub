@@ -2,9 +2,6 @@
 // checkbox, dialog, tooltip or confirm box.
 import {
   Component,
-  createContext,
-  useCallback,
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -66,14 +63,18 @@ export function Button({
   className,
   children,
   disabled,
+  onClick,
   ...rest
 }: ButtonProps) {
   return (
     <button
       type="button"
       className={cx("btn", kind, size === "s" && "small", wide && "wide", className)}
-      disabled={disabled || busy}
+      // A busy one keeps the focus. The browser takes it from a disabled one.
+      disabled={disabled && !busy}
+      aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
+      onClick={busy ? (e) => e.preventDefault() : onClick}
       {...rest}
     >
       {busy ? <Spinner /> : icon}
@@ -124,7 +125,7 @@ export function Popover({
   anchor: RefObject<HTMLElement | null>;
   close: (refocus: boolean) => void;
   place?: Place;
-  // Never narrower than the control that opened it.
+  // As wide as the control that opened it, or wider when that is too narrow to read.
   fit?: boolean;
   className?: string;
   children: ReactNode;
@@ -142,7 +143,8 @@ export function Popover({
       from = anchor.current;
     if (!from) return;
     el.showPopover();
-    // A small window of its own takes the keyboard. Menus do that themselves.
+    // A menu and a small window take the keyboard, and only what is shown can.
+    if (rest.role === "menu") el.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
     if (rest.role === "dialog") {
       const first = el.querySelector<HTMLElement>("input, button, textarea");
       (first && !(first.matches("input") && matchMedia("(pointer: coarse)").matches) ? first : el).focus({ preventScroll: true });
@@ -152,6 +154,7 @@ export function Popover({
         gap = 6,
         edge = 8;
       el.style.minWidth = fit ? Math.min(a.width, innerWidth - edge * 2) + "px" : "";
+      el.style.maxWidth = a.width > 260 ? el.style.minWidth : "";
       el.style.maxHeight = "";
       const { width, height } = el.getBoundingClientRect();
       const below = innerHeight - a.bottom - gap - edge,
@@ -169,9 +172,9 @@ export function Popover({
       const t = e.target as Node;
       if (!el.contains(t) && !from.contains(t)) shut.current(false);
     };
-    // Close this layer only, never the dialog underneath.
+    // Close this layer only, never the dialog underneath, and first the list that is open inside it.
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || el.querySelector(".popover")) return;
       e.preventDefault();
       e.stopPropagation();
       shut.current(true);
@@ -412,9 +415,6 @@ export function Menu({
     if (refocus) button.current?.focus();
   };
   const rows = items.filter((x): x is Action => !!x);
-  const first = useCallback((el: HTMLDivElement | null) => {
-    el?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
-  }, []);
   function key(e: KeyboardEvent<HTMLDivElement>) {
     const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled)")],
       i = all.indexOf(document.activeElement as HTMLElement);
@@ -452,7 +452,7 @@ export function Menu({
       </button>
       {open && (
         <Popover anchor={button} close={close} place={place} id={id} role="menu" aria-label={label} className="menu">
-          <div ref={first} role="presentation" onKeyDown={key}>
+          <div role="presentation" onKeyDown={key}>
             {rows.map((x) => (
               <button
                 key={x.label}
@@ -605,53 +605,6 @@ export function Segmented<T extends string>({
     </div>
   );
 }
-export function Tabs<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  panel,
-}: {
-  label: string;
-  value: T;
-  options: { value: T; label: string; count?: number }[];
-  onChange: (value: T) => void;
-  // The id of the region these tabs switch.
-  panel?: string;
-}) {
-  return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className="tabs"
-      onKeyDown={(e) => {
-        const n = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-        if (!n) return;
-        e.preventDefault();
-        const i = options.findIndex((o) => o.value === value),
-          next = options[(i + n + options.length) % options.length];
-        onChange(next.value);
-        e.currentTarget.querySelector<HTMLElement>(`[data-value="${CSS.escape(next.value)}"]`)?.focus();
-      }}
-    >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="tab"
-          data-value={o.value}
-          aria-selected={o.value === value}
-          aria-controls={panel}
-          tabIndex={o.value === value ? 0 : -1}
-          onClick={() => onChange(o.value)}
-        >
-          {o.label}
-          {!!o.count && <span className="count">{o.count}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /* Text entry */
 
@@ -682,7 +635,7 @@ export function Field({
         "aria-invalid": error ? true : undefined,
       })}
       {(error || hint) && (
-        <small id={id + "h"} className={error ? "fieldError" : "fieldHint"}>
+        <small key={error ? "e" : "h"} id={id + "h"} role={error ? "alert" : undefined} className={error ? "fieldError" : "fieldHint"}>
           {error || hint}
         </small>
       )}
@@ -852,7 +805,7 @@ export function FileDrop({
         e.preventDefault();
         hover(true);
       }}
-      onDragLeave={() => hover(false)}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && hover(false)}
       onDrop={(e) => {
         e.preventDefault();
         hover(false);
@@ -1047,8 +1000,8 @@ export function Waiting({ label = "Đang tải…", lines = 3 }: { label?: strin
 
 /* Dialogs */
 
-const Inside = createContext(false);
-export const useInDialog = () => useContext(Inside);
+// The open dialogs, the newest last. Their order in the page may be another one.
+const opened: HTMLDialogElement[] = [];
 export function Dialog({
   title,
   close,
@@ -1077,13 +1030,25 @@ export function Dialog({
     const el = box.current!;
     const back = document.activeElement as HTMLElement | null;
     if (!el.open) el.showModal();
+    opened.push(el);
     // The browser would pick the close button.
     el.querySelector<HTMLElement>("[data-focus]")?.focus();
     return () => {
+      opened.splice(opened.indexOf(el), 1);
       el.close();
       if (back?.isConnected) back.focus();
     };
   }, []);
+  // Pressed again and again, Escape closes a dialog without asking the page. A
+  // button that is working loses the keyboard, so the whole page has to listen.
+  useEffect(() => {
+    if (!locked) return;
+    const stay = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && opened.at(-1) === box.current) e.preventDefault();
+    };
+    document.addEventListener("keydown", stay, true);
+    return () => document.removeEventListener("keydown", stay, true);
+  }, [locked]);
   return (
     <dialog
       ref={box}
@@ -1095,29 +1060,33 @@ export function Dialog({
         e.preventDefault();
         if (!locked) close();
       }}
+      // The back gesture of a phone does not ask either.
+      onClose={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (locked) e.currentTarget.showModal();
+        else close();
+      }}
       onPointerDown={(e) => (pressed.current = e.target)}
       onClick={(e) => {
         // The click must also start on the backdrop, so selecting text is safe.
         if (e.target === e.currentTarget && pressed.current === e.currentTarget && !locked) close();
       }}
     >
-      <Inside value={true}>
-        <div className="dialogBox">
-          <div className="dialogHead">
-            {back && (
-              <IconButton className="dialogBack" label={back.label} onClick={back.run}>
-                <ArrowLeft />
-              </IconButton>
-            )}
-            <h2 id={id}>{title}</h2>
-            <IconButton label="Đóng" onClick={close}>
-              <X />
+      <div className="dialogBox">
+        <div className="dialogHead">
+          {back && (
+            <IconButton className="dialogBack" label={back.label} onClick={back.run}>
+              <ArrowLeft />
             </IconButton>
-          </div>
-          <div className="dialogBody">{children}</div>
-          {foot && <div className="dialogFoot">{foot}</div>}
+          )}
+          <h2 id={id}>{title}</h2>
+          <IconButton label="Đóng" onClick={close}>
+            <X />
+          </IconButton>
         </div>
-      </Inside>
+        <div className="dialogBody">{children}</div>
+        {foot && <div className="dialogFoot">{foot}</div>}
+      </div>
     </dialog>
   );
 }
@@ -1158,7 +1127,8 @@ export function Overlays() {
         return next;
       });
     announce = (m) => {
-      setNotes((all) => [...all.filter((x) => x.text !== m.text).slice(-2), m]);
+      // More than two would cover the page they speak about.
+      setNotes((all) => [...all.filter((x) => x.text !== m.text).slice(-1), m]);
       const long = m.action || m.tone === "warn" || m.tone === "bad";
       setTimeout(() => setNotes((all) => all.filter((x) => x.id !== m.id)), long ? 7000 : 3600);
     };

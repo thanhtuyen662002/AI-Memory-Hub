@@ -260,6 +260,8 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
     void dropped(e).then((x) => x.length && pick(x));
   };
   const shown = text.trim() ? files.filter((f) => finds(f.path, text)) : files;
+  // A PC brings the files here by itself. On a PC, only its own folder counts.
+  const synced = data.devices.some((d) => (hosted || d.id === data.local.device) && d.mirror?.some((m) => m.project === data.local.id));
   const row = { chosen, mark: hosted ? mark : undefined, open: hosted ? read : undefined };
   return (
     <>
@@ -277,7 +279,7 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
           hosted ? (
             !!files.length && (
               <Button icon={<Download />} busy={busy === "save"} onClick={() => save(files)}>
-                Tải cả dự án
+                Tải xuống tất cả
               </Button>
             )
           ) : (
@@ -341,11 +343,19 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
             <Empty icon={<FilesIcon />} title="Dự án này chưa có tệp trên VPS">
               {hosted ? (
                 <>
-                  <span>Kéo tệp hoặc thư mục vào đây. Máy có Hub Windows thì chỉ cần bật Đồng bộ.</span>
+                  <span>
+                    {synced
+                      ? "Kéo tệp vào đây, hoặc bỏ vào thư mục của dự án này trên máy. Hub tự đưa lên VPS."
+                      : "Kéo tệp hoặc thư mục vào đây. Máy có Hub Windows thì chỉ cần bật Đồng bộ."}
+                  </span>
                   <Add add={add} />
                 </>
               ) : (
-                <span>Bật Đồng bộ cho dự án này để đưa tệp lên VPS.</span>
+                <span>
+                  {synced
+                    ? "Bỏ tệp vào thư mục của dự án này trên máy, Hub tự đưa lên VPS."
+                    : "Bật Đồng bộ cho dự án này để đưa tệp lên VPS."}
+                </span>
               )}
             </Empty>
           )}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alive, decisions, lookedAgain, machine, moment, overall, placed } from "../src/sync-words.ts";
+import { alive, compared, decisions, large, lookedAgain, machine, moment, overall, placed, syncing } from "../src/sync-words.ts";
 
 const now = new Date(2026, 11, 22, 14, 30).getTime(),
   minute = 60000,
@@ -23,7 +23,7 @@ const off = place("Tắt", {}, null);
 test("times are said the way people say them", () => {
   assert.equal(moment(now - 10 * minute, now), "lúc 14:20");
   assert.equal(moment(now - 20 * hour, now), "hôm qua lúc 18:30");
-  assert.match(moment(now - 60 * hour, now), /^ngày 20[/-]12$/);
+  assert.equal(moment(now - 60 * hour, now), "ngày 20/12");
 });
 
 test("one sentence tells the state of this PC, the most urgent one first", () => {
@@ -44,11 +44,7 @@ test("one sentence tells the state of this PC, the most urgent one first", () =>
     place("D", {}, mirror({ held: 30 })),
     place("E", { missing: true }, mirror({ conflicts: [conflict] })),
   ];
-  assert.deepEqual(say(root(...waiting)), {
-    text: "Cần bạn quyết định",
-    hint: "2 tệp khác nhau ở hai bên · 30 tệp đổi cùng lúc · 1 dự án thiếu thư mục",
-    tone: "warn",
-  });
+  assert.deepEqual(say(root(...waiting)), { text: "Cần bạn quyết định", tone: "warn" });
   assert.equal(say(root(...waiting), true).text, "Đang ngoại tuyến");
   const gone = { ...root(...waiting), issue: "Không thấy thư mục đồng bộ. Kiểm tra ổ đĩa, hoặc chọn lại thư mục." };
   assert.deepEqual(say(gone, true), {
@@ -56,6 +52,63 @@ test("one sentence tells the state of this PC, the most urgent one first", () =>
     hint: "Kiểm tra ổ đĩa, hoặc chọn lại thư mục.",
     tone: "bad",
   });
+});
+
+test("a large change is told as what it is, and where nothing has happened yet", () => {
+  const files = (side, gone, n = 26) => Array.from({ length: n }, (_, i) => ({ path: i + ".txt", side, gone }));
+  const say = (heldList, held = heldList?.length ?? 26) => {
+    const { text, rest } = large(mirror({ held, heldList }));
+    return text + ". " + rest;
+  };
+  assert.equal(say(files("vps", true)), "26 tệp đã bị xóa trên máy này. Trên VPS và các máy khác vẫn còn.");
+  assert.equal(say(files("vps", false)), "26 tệp đã đổi trên máy này. Hub chưa gửi tệp nào đi.");
+  assert.equal(say(files("here", true)), "26 tệp đã bị xóa trên VPS. Trên máy này vẫn còn.");
+  assert.equal(say(files("here", false)), "26 tệp đã đổi trên VPS. Hub chưa ghi tệp nào vào máy này.");
+  // Both kinds, a list that names only some of them, and an older Hub without a list.
+  const mixed = "tệp đổi cùng lúc. Hub chưa ghi, xóa hay gửi tệp nào.";
+  assert.equal(say([...files("vps", true), ...files("vps", false, 1)]), "27 " + mixed);
+  assert.equal(say(files("vps", true, 200), 350), "350 " + mixed);
+  assert.equal(say(undefined), "26 " + mixed);
+  // A newer Hub counts all of them, so a list that was cut still tells what they are.
+  const none = { change: 0, gone: 0 };
+  const cut = (vps) => large(mirror({ held: 350, heldList: files("vps", true, 200), heldCount: { here: none, vps } })).text;
+  assert.equal(cut({ change: 0, gone: 350 }), "350 tệp đã bị xóa trên máy này");
+  assert.equal(cut({ change: 100, gone: 250 }), "350 tệp đổi cùng lúc");
+});
+
+test("two versions of a text mark only the lines that differ", () => {
+  const marks = (a, b) => {
+    const { local, cloud } = compared(a.join("\n"), b.join("\n"));
+    const say = (parts) => parts.map((p) => (p.hidden ? "~" + p.hidden : (p.changed ? "!" : "") + p.text.replaceAll("\n", "/"))).join(" ");
+    return [say(local), say(cloud)];
+  };
+  // One line at the start and one at the end: what lies between stays plain.
+  assert.deepEqual(marks(["a", "b", "c", "d"], ["A", "b", "c", "D"]), ["!a b/c !d", "!A b/c !D"]);
+  assert.deepEqual(marks(["a", "b"], ["a", "x", "b"]), ["a b", "a !x b"]);
+  assert.deepEqual(marks(["a", "b"], ["a", "b"]), ["a/b", "a/b"]);
+  // Long equal parts are counted, with three lines around every difference.
+  const long = Array.from({ length: 20 }, (_, i) => String(i));
+  assert.deepEqual(marks(long, long.map((l) => (l === "10" ? "x" : l))), [
+    "~7 7/8/9 !10 11/12/13 ~6",
+    "~7 7/8/9 !x 11/12/13 ~6",
+  ]);
+  // The other end of a line is not a difference.
+  assert.deepEqual(marks(["a\r", "b\r", ""], ["a", "b", ""]), ["a/b/", "a/b/"]);
+  // Nothing is lost, whatever the texts are.
+  const words = ["x", "y", "z", ""];
+  let seed = 7;
+  const some = () => Array.from({ length: (seed = (seed * 31 + 11) % 97) % 14 }, () => words[(seed = (seed * 17 + 5) % 89) % 4]).join("\n");
+  for (let i = 0; i < 300; i++) {
+    const a = some(),
+      b = some(),
+      { local, cloud } = compared(a, b);
+    const lines = (parts) => parts.reduce((n, p) => n + (p.hidden || p.text.split("\n").length), 0);
+    assert.equal(lines(local), a.split("\n").length);
+    assert.equal(lines(cloud), b.split("\n").length);
+    if (!local.some((p) => p.hidden)) assert.equal(local.map((p) => p.text).join("\n"), a);
+    const plain = (parts) => parts.filter((p) => !p.changed).map((p) => p.hidden || p.text);
+    assert.deepEqual(plain(local).join("\n"), plain(cloud).join("\n"));
+  }
 });
 
 test("a missing folder is one decision and hides what else waited there", () => {
@@ -77,7 +130,7 @@ test("a project that is off or outside says so", () => {
 });
 
 test("another machine tells what is wrong there, also when it is off", () => {
-  const files = (more) => ({ files: 21, waiting: 0, at: now - 10 * minute, ...more });
+  const files = (more) => ({ files: 21, waiting: 0, at: now - 10 * minute, state: "ok", ...more });
   const d = (more) => ({ id: "1", name: "PC-01", at: now, live: true, projects: [], mirror: [files(), files()], ...more });
   assert.deepEqual(machine(d(), now), { text: "Đã khớp 42 tệp lúc 14:20", tone: "good" });
   assert.equal(machine(d({ mirror: [files({ waiting: 2 }), files({ issue: "Hỏng" })] }), now).text, "2 tệp cần bạn chọn");
@@ -86,6 +139,8 @@ test("another machine tells what is wrong there, also when it is off", () => {
   assert.deepEqual(machine(d({ mirror: [files(), files({ state: "busy" })] }), now), { text: "Đang đồng bộ…", tone: "busy" });
   assert.equal(machine(d({ mirror: [files({ state: "ok" }), files({ state: "wait" })] }), now).tone, "info");
   assert.equal(machine(d({ mirror: [files({ state: "wait", waiting: 1 })] }), now).text, "1 tệp cần bạn chọn");
+  // The released Hub sends no state.
+  assert.equal(machine(d({ mirror: [files({ state: undefined })] }), now).text, "Cần cập nhật Hub Windows");
   assert.equal(machine(d({ mirror: undefined }), now).text, "Chưa có dự án nào đồng bộ");
   assert.equal(machine(d({ live: false, at: now - 20 * hour }), now).text, "Ngoại tuyến từ hôm qua");
   assert.equal(
@@ -107,4 +162,8 @@ test("the button waits until every machine that is on has looked again", () => {
   const moving = d("a", 2);
   moving.mirror[0].state = "busy";
   assert.equal(lookedAgain(before, [moving, d("b", 2)], now), false);
+  // Nothing is synced on this one, so there is no news to wait for.
+  const none = { ...d("b", 1), mirror: [] };
+  assert.equal(lookedAgain([d("a", 1), none], [d("a", 2), none], now), true);
+  assert.deepEqual([syncing([d("a", 1), none], now).length, syncing([none], now).length], [1, 1]);
 });

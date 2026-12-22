@@ -27,6 +27,8 @@ export async function account(op: string, values: Record<string, unknown> = {}) 
 // The same data on the website, where most of the work is done. `at` names a page there.
 export const openWeb = (at = "") => window.open("https://memory.finora.io.vn/" + at, "_blank", "noopener,noreferrer");
 
+// Every part of the page that shows something of this PC now.
+const parts = new Set<() => Promise<unknown>>();
 export function usePolled<T>(ask: () => Promise<T>, every = 6000) {
   const [data, set] = useState<T>(),
     [error, fail] = useState(""),
@@ -45,15 +47,22 @@ export function usePolled<T>(ask: () => Promise<T>, every = 6000) {
       if (mine === round.current) fail((e as Error).message);
     }
   }, [ask]);
+  // After a change. The page below an open dialog shows the same things.
+  const reload = useCallback(() => {
+    for (const other of parts) if (other !== load) void other();
+    return load();
+  }, [load]);
   useEffect(() => {
     const look = () => {
       if (!document.hidden) void load();
     };
     look();
+    parts.add(load);
     const t = setInterval(look, every);
     document.addEventListener("visibilitychange", look);
     return () => {
       round.current++;
+      parts.delete(load);
       clearInterval(t);
       document.removeEventListener("visibilitychange", look);
     };
@@ -64,17 +73,17 @@ export function usePolled<T>(ask: () => Promise<T>, every = 6000) {
     wait(what);
     try {
       await job();
-      const v = await load();
+      const v = await reload();
       if (done) toast(done);
       return v;
     } catch (e) {
       toast((e as Error).message, "bad");
-      void load();
+      void reload();
     } finally {
       wait("");
     }
   }
-  return { data, error, busy, load, act };
+  return { data, error, busy, load, reload, act };
 }
 
 export type SyncData = {
@@ -125,6 +134,14 @@ export type Source = {
 };
 export type PcData = {
   sources: Source[];
+  // Signed in as a guest of another Hub, or a further PC of its owner.
+  member: boolean;
+  // AI programs that can work on this PC. Newer Hubs only.
+  programs?: string[];
+  // The folder of the open project knows this Hub. Newer Hubs only.
+  linked?: boolean;
+  // When the last copy on this PC was made. Newer Hubs only.
+  backup?: number;
   aiInstalled: boolean;
   startup: boolean;
   // Where the browser extension lies.

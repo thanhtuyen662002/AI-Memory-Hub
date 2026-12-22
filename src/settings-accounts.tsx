@@ -1,30 +1,29 @@
 // The AI accounts on the VPS: who may work here, what is left, who steps in.
 import { useEffect, useState } from "react";
-import { CloudOff, Ellipsis, ExternalLink, KeyRound, LogIn, Pencil, Plus, Star, Trash2, UserRound } from "lucide-react";
-import { backups, condition, gauge, known, low, paid, providers, usable } from "./account-words";
+import { CloudOff, Ellipsis, ExternalLink, KeyRound, LogIn, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { condition, gauge, known, lineup, low, paid, providers, usable } from "./account-words";
 import { AgentName } from "./agent-tags";
 import { clock } from "./hub";
 import { Mark, title } from "./marks";
-import { ModelChoice, modelOptions } from "./models";
+import { modelOptions } from "./models";
 import type { Room } from "./room-state";
-import { Connect, NameDialog, tokenPage, type Start } from "./settings-connect";
+import { Connect, NameDialog, Offers, tokenPage, type Start } from "./settings-connect";
 import { Group, Line, Lines } from "./settings-parts";
 import { openWeb } from "./this-pc";
 import { hosted } from "./transport";
 import { Badge, Button, Empty, Menu, Meter, Notice, Select, Switch, Waiting, ask } from "./ui";
 import { useAct, type Profile, type VpsState } from "./vps";
 
-export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState; detail: string; go: (at: string) => void }) {
+export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
   const { data, error, load, ask: call } = vps;
   const { busy, error: failed, fail, act } = useAct(vps);
   const [connecting, connect] = useState<Start>(),
     [renaming, rename] = useState<Profile>(),
+    // Why an account has no numbers. Empty while the Hub looks.
     [notes, note] = useState<Record<string, string>>({});
-  // A link can open the guide.
-  useEffect(() => {
-    if (detail) connect({});
-  }, [detail]);
-  // The Hub asks the providers again when its numbers are older than a minute and a half.
+  // Somebody who just signed in has none yet, so the Hub looks at once.
+  const fresh = data?.profiles.filter((p) => p.state === "ready" && !paid(p) && !p.checked).map((p) => p.id).join() || "";
+  // It asks the providers again when its numbers are older than a minute and a half.
   useEffect(() => {
     let timer = 0,
       alive = true;
@@ -34,7 +33,7 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
         try {
           const v = await call("cloudQuotas");
           more = v.refreshing;
-          if (alive) note(Object.fromEntries(v.agents.map((a: { profileId: string; message: string }) => [a.profileId, a.message])));
+          if (alive) note(more ? {} : Object.fromEntries(v.agents.map((a: { profileId: string; message: string }) => [a.profileId, a.message])));
           if (alive) await load();
         } catch {}
       if (alive) timer = window.setTimeout(look, more ? 2500 : 60000);
@@ -44,22 +43,20 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
       alive = false;
       clearTimeout(timer);
     };
-  }, [call, load]);
+  }, [call, load, fresh]);
 
   if (!data) return error ? <Lost error={error} /> : <Waiting lines={6} />;
   if (data.offline) return <Lost />;
   const list = providers.flatMap((agent) => data.profiles.filter((p) => p.agent === agent));
-  const spare = backups(data);
-  const add = (
-    <Button kind="primary" icon={<Plus />} onClick={() => connect({})}>
-      Kết nối tài khoản
-    </Button>
-  );
+  const { main, spare, spares, several, fits, routes } = lineup(data);
+  const send = async (first: Profile, backup?: Profile) => {
+    for (const r of routes(first, backup)) await call("route", r);
+  };
   async function remove(p: Profile) {
     const yes = await ask({
       title: "Gỡ " + p.name + " khỏi VPS?",
       text: (
-        <>
+        <p>
           {p.method === "token" ? (
             <>
               Token trên VPS bị xóa. Muốn vô hiệu hóa hẳn, hãy thu hồi nó ở{" "}
@@ -72,7 +69,7 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
             ? "Khóa trên VPS bị xóa. Khóa vẫn dùng được ở nơi khác cho đến khi bạn xóa nó ở trang của nhà cung cấp."
             : "Phiên đăng nhập trên VPS bị xóa."}{" "}
           Mọi dự án thôi dùng tài khoản này. Cuộc trò chuyện và ghi nhớ vẫn còn.
-        </>
+        </p>
       ),
       action: "Gỡ tài khoản",
       danger: true,
@@ -91,11 +88,19 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
         hint={
           list.length ? (
             <>
-              Dùng chung cho mọi dự án. Công tắc và model bên dưới chỉ áp dụng cho <b>{room.project}</b>.
+              Dùng chung cho mọi dự án. Công tắc và model chỉ áp dụng cho <b>{room.project}</b>.
             </>
-          ) : undefined
+          ) : (
+            "Chưa có tài khoản nào. Chọn AI bạn muốn dùng để kết nối."
+          )
         }
-        action={!!list.length && add}
+        action={
+          !!list.length && (
+            <Button kind="primary" icon={<Plus />} onClick={() => connect({})}>
+              Kết nối tài khoản
+            </Button>
+          )
+        }
       >
         {failed && (
           <Notice tone="bad" close={() => fail("")}>
@@ -106,8 +111,6 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
           <Lines label="Tài khoản AI">
             {list.map((p) => {
               const now = condition(p);
-              const twins = list.filter((x) => x.agent === p.agent && usable(x));
-              const main = data.routes[p.agent]?.primary === p.id;
               return (
                 <Line
                   key={p.id}
@@ -115,7 +118,7 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
                   title={<AgentName name={p.name} />}
                   badge={
                     <>
-                      {twins.length > 1 && main && <Badge>Tài khoản chính</Badge>}
+                      {several && p === main && <Badge>Tài khoản chính</Badge>}
                       {!now.tone && low(p) && <Badge tone="warn">Sắp hết</Badge>}
                     </>
                   }
@@ -152,20 +155,16 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
                     disabled={busy === p.id}
                     items={[
                       { label: "Đổi tên", icon: <Pencil />, run: () => rename(p) },
-                      twins.length > 1 &&
-                        !main &&
-                        usable(p) && {
+                      p !== main &&
+                        usable(p) &&
+                        !paid(p) && {
                           label: "Đặt làm tài khoản chính",
-                          hint: "Được chọn trước khi bạn không gọi tên ai",
+                          hint:
+                            spare && !fits(p, spare)
+                              ? "Dự phòng " + spare.name + " sẽ tắt, vì " + title[spare.agent] + " không thay được cho " + title[p.agent]
+                              : "Phụ trách cuộc trò chuyện mới khi bạn không gọi tên ai",
                           icon: <Star />,
-                          run: () =>
-                            void act(p.id, () =>
-                              call("route", {
-                                agent: p.agent,
-                                primary: p.id,
-                                backup: spare.routesFor(spare.chosen).find((r) => r.agent === p.agent)?.backup || "",
-                              }),
-                            ),
+                          run: () => void act(p.id, () => send(p, spare)),
                         },
                       hosted &&
                         p.method === "token" &&
@@ -184,62 +183,42 @@ export function Accounts({ room, vps, detail, go }: { room: Room; vps: VpsState;
             })}
           </Lines>
         ) : (
-          <Empty icon={<UserRound />} title="Chưa có tài khoản AI nào">
-            <span>Kết nối tài khoản ChatGPT hoặc Google của bạn để AI làm việc trên VPS.</span>
-            {add}
-          </Empty>
+          <Offers pick={(agent) => connect({ agent })} />
         )}
       </Group>
 
-      {!!spare.list.length && (
+      {main && !!spares.length && (
         <Group
           title="Dự phòng khi hết hạn mức"
-          hint="Tính phí theo lượt. Chỉ dùng khi các tài khoản khác đã hết và bạn không gọi tên ai."
+          hint={
+            <>
+              Chỉ cho dự án <b>{room.project}</b>. Tính phí theo lượt, chỉ dùng khi các tài khoản khác đã hết và bạn không gọi tên ai.
+            </>
+          }
         >
           <Select
             label="Tài khoản dự phòng"
             hideLabel
-            value={spare.chosen}
+            value={spare?.id || ""}
             disabled={busy === "spare"}
             options={[
               { value: "", label: "Không dùng", hint: "Hub dừng lại và báo cho bạn" },
-              ...spare.list.map(({ p, agents }) => ({
+              ...spares.map((p) => ({
                 value: p.id,
                 label: p.name,
                 icon: <Mark id={p.agent} />,
-                hint:
-                  title[p.agent] +
-                  ", tính phí theo lượt" +
-                  (agents.length < spare.everyone ? ". Chỉ thay cho " + agents.map((a) => title[a]).join(", ") : ""),
+                disabled: !fits(main, p),
+                hint: fits(main, p)
+                  ? title[p.agent] + ", tính phí theo lượt"
+                  : title[p.agent] + " không thay được cho " + title[main.agent] + ". Đặt một tài khoản Codex làm chính trước.",
               })),
             ]}
-            onChange={(id) =>
-              void act("spare", async () => {
-                for (const r of spare.routesFor(id)) await call("route", r);
-              })
-            }
+            onChange={(id) => void act("spare", () => send(main, spares.find((p) => p.id === id)))}
           />
         </Group>
       )}
 
-      {!!list.length && (
-        <Group title="Model và mức suy luận" hint="Dùng khi tài khoản để “Model tự động”.">
-          <div className="modelBox">
-            <ModelChoice key={room.project} room={room} />
-          </div>
-        </Group>
-      )}
-
-      {connecting && (
-        <Connect
-          vps={vps}
-          start={connecting}
-          close={() => {
-            connect(undefined);
-            if (detail) go("accounts");
-          }}
-        />
-      )}
+      {connecting && <Connect vps={vps} start={connecting} close={() => connect(undefined)} />}
       {renaming && (
         <NameDialog title="Đổi tên tài khoản" action="Lưu tên" p={renaming} vps={vps} close={() => rename(undefined)} />
       )}
@@ -267,7 +246,7 @@ function Use({ p, note, project, change }: {
         </div>
       )}
       {on && !paid(p) && (!limits.length || Date.now() - (p.checked || 0) > 900000) && (
-        <small>{limits.length ? "Số liệu lúc " + clock(p.checked || 0) + "." : note || "Chưa có số liệu hạn mức"}</small>
+        <small>{limits.length ? "Số liệu lúc " + clock(p.checked || 0) + "." : note || "Đang xem hạn mức…"}</small>
       )}
       <div className="twoColumns">
         <Switch
@@ -280,7 +259,7 @@ function Use({ p, note, project, change }: {
             label={"Model của " + p.name + " trong " + project}
             hideLabel
             value={p.model || ""}
-            options={modelOptions(p.agent, "Model tự động", "Người phụ trách chọn, hoặc theo mặc định bên dưới")}
+            options={modelOptions(p.agent, "Model theo dự án", "Như lựa chọn ở nút model cạnh ô nhắn tin")}
             onChange={(model) => change(p, { model }, { actionType: "model", model })}
           />
         )}
@@ -292,7 +271,7 @@ function Use({ p, note, project, change }: {
 // useVps asks again by itself after a few seconds.
 export const Lost = ({ error }: { error?: string }) => (
   <Empty icon={<CloudOff />} title="Chưa kết nối được VPS">
-    <span>{error || "Trò chuyện và tệp trên máy này vẫn dùng được."}</span>
+    <span>{error || (hosted ? "Cuộc trò chuyện và ghi nhớ vẫn còn." : "Trò chuyện và tệp trên máy này vẫn dùng được.")}</span>
     <span>Hub tự thử lại sau vài giây.</span>
   </Empty>
 );

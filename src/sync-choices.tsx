@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { History, RotateCcw } from "lucide-react";
 import { day, problem } from "./hub";
 import { Group, Line, Lines } from "./settings-parts";
-import type { Conflict, Held, MirrorState } from "./sync-words";
+import { compared, type Conflict, type Held, type MirrorState, type Part } from "./sync-words";
 import { Button, Check, Dialog, Empty, Fold, Notice, Select, Waiting, ask, toast } from "./ui";
 
 export type FileCall = (action: string, args?: Record<string, unknown>) => Promise<any>;
@@ -32,29 +32,20 @@ const kinds: Record<Conflict["kind"], { why: string; local: string; cloud: strin
   },
 };
 
-// Split two texts into the shared start, the changed middle and the shared end.
-function changed(a = "", b = "") {
-  const x = a.split("\n"),
-    y = b.split("\n");
-  let head = 0,
-    tail = 0;
-  while (head < x.length && head < y.length && x[head] === y[head]) head++;
-  while (tail < x.length - head && tail < y.length - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
-  return { head, tail };
-}
-function Version({ label, text, head, tail }: { label: string; text?: string; head: number; tail: number }) {
+// Only lines that the other version does not have are marked.
+function Version({ label, text, parts }: { label: string; text?: string; parts?: Part[] }) {
   if (text === undefined) return <p className="versionText none">Không có tệp ở đây.</p>;
-  const lines = text.split("\n"),
-    end = lines.length - tail,
-    from = Math.max(0, head - 3),
-    to = Math.min(lines.length, end + 3);
   return (
     <pre className="versionText" tabIndex={0} aria-label={label}>
-      {from > 0 && <i>{"… " + from + " dòng giống nhau\n"}</i>}
-      {lines.slice(from, head).map((l) => l + "\n")}
-      {end > head && <mark>{lines.slice(head, end).join("\n") + "\n"}</mark>}
-      {lines.slice(end, to).map((l) => l + "\n")}
-      {to < lines.length && <i>{"… " + (lines.length - to) + " dòng giống nhau"}</i>}
+      {(parts || [{ text } as Part]).map((p, i) =>
+        p.hidden ? (
+          <i key={i}>{"… " + p.hidden + " dòng giống nhau\n"}</i>
+        ) : p.changed ? (
+          <mark key={i}>{p.text + "\n"}</mark>
+        ) : (
+          p.text + "\n"
+        ),
+      )}
     </pre>
   );
 }
@@ -110,7 +101,7 @@ export function Choose({
     wait("");
   }
   const kind = kinds[now.kind],
-    lines = seen && changed(seen.local, seen.cloud);
+    lines = seen?.local !== undefined && seen.cloud !== undefined ? compared(seen.local, seen.cloud) : undefined;
   return (
     <Dialog title="Chọn bản cần giữ" size="xl" close={close} locked={!!busy}>
       {conflicts.length > 1 ? (
@@ -130,8 +121,8 @@ export function Choose({
         {(["local", "cloud"] as const).map((side) => (
           <section key={side}>
             <h3>{side === "local" ? "Trên máy này" : "Trên VPS"}</h3>
-            {seen && lines ? (
-              <Version label={side === "local" ? "Bản trên máy này" : "Bản trên VPS"} text={seen[side]} {...lines} />
+            {seen ? (
+              <Version label={side === "local" ? "Bản trên máy này" : "Bản trên VPS"} text={seen[side]} parts={lines?.[side]} />
             ) : (
               <div className="versionText">{!error && <Waiting lines={4} />}</div>
             )}
@@ -178,26 +169,31 @@ export function HeldFiles({
   run: (what: string, action: string, args: Record<string, unknown>, done: string) => void;
 }) {
   const list = m.heldList || [],
-    gone = list.filter((f) => f.gone).length,
-    here = list.some((f) => f.side === "here"),
-    there = list.some((f) => f.side === "vps");
+    of = (side: Held["side"], remove: boolean) => list.filter((f) => f.side === side && !!f.gone === remove),
+    // The list can be cut, the numbers are of all files.
+    count = (side: Held["side"], remove: boolean) => m.heldCount?.[side][remove ? "gone" : "change"] ?? of(side, remove).length,
+    gone = count("here", true) + count("vps", true),
+    here = count("here", true) + count("here", false) > 0,
+    there = count("vps", true) + count("vps", false) > 0;
   return (
     <div className="held">
       {directions.map(([side, remove, words]) => {
-        const files = list.filter((f) => f.side === side && !!f.gone === remove);
+        const files = of(side, remove),
+          n = count(side, remove);
         return (
-          !!files.length && (
-            <Fold key={side + remove} title={words(files.length)} open={files.length < 9}>
+          !!n && (
+            <Fold key={side + remove} title={words(n)} open={n < 9}>
               <ul className="fileList">
                 {files.map((f) => (
                   <li key={f.path}>{f.path}</li>
                 ))}
               </ul>
+              {n > files.length && <p className="faint">Và {n - files.length} tệp khác.</p>}
             </Fold>
           )
         );
       })}
-      {m.held > list.length && !!list.length && <p className="faint">Và {m.held - list.length} tệp khác.</p>}
+      {!m.heldCount && m.held > list.length && !!list.length && <p className="faint">Và {m.held - list.length} tệp khác.</p>}
       <div className="acts">
         <Button
           kind={gone ? "danger" : "plain"}
@@ -205,17 +201,19 @@ export function HeldFiles({
           disabled={disabled}
           onClick={() =>
             m.heldList
-              ? run("apply", "mirrorHeld", { choice: "apply", confirm: true }, "Đã đồng bộ các tệp này.")
+              ? run("apply", "mirrorHeld", { choice: "apply", confirm: true, seen: m.heldId }, "Đã đồng bộ các tệp này.")
               : run("apply", "mirrorNow", { confirm: true }, "Đã đồng bộ các tệp này.")
           }
         >
-          {gone && gone === m.held ? "Xóa " + gone + " tệp" : "Đồng bộ " + m.held + " tệp" + (gone ? ", xóa " + gone : "")}
+          {gone && gone === m.held
+            ? "Xóa " + gone + " tệp" + (here && there ? "" : here ? " trên máy này" : " trên VPS")
+            : "Đồng bộ " + m.held + " tệp" + (gone ? ", xóa " + gone : "")}
         </Button>
         {m.heldList && (
           <Button
             busy={busy === "back"}
             disabled={disabled}
-            onClick={() => run("back", "mirrorHeld", { choice: "back", confirm: true }, "Đã giữ lại các tệp như trước.")}
+            onClick={() => run("back", "mirrorHeld", { choice: "back", confirm: true, seen: m.heldId }, "Đã giữ lại các tệp như trước.")}
           >
             {here && there ? "Bỏ các thay đổi này" : here ? "Giữ bản trên máy này" : "Lấy lại bản từ VPS"}
           </Button>
@@ -267,6 +265,32 @@ export function Copies({ name, call, close }: { name: string; call: FileCall; cl
       {text}
     </Button>
   );
+  const line = (c: Copy) =>
+    c.paths.length === 1 ? (
+      <Line key={c.id} title={c.paths[0]} hint={day(c.at) + " · " + c.reason}>
+        {back(c, c.paths, c.id, "Khôi phục")}
+      </Line>
+    ) : (
+      <Line
+        key={c.id}
+        title={c.reason}
+        hint={day(c.at)}
+        below={
+          <Fold title={c.paths.length + " tệp"}>
+            <ul className="fileList">
+              {c.paths.map((path) => (
+                <li key={path}>
+                  <span>{path}</span>
+                  {back(c, [path], c.id + path, "Khôi phục")}
+                </li>
+              ))}
+            </ul>
+          </Fold>
+        }
+      >
+        {back(c, c.paths, c.id, "Khôi phục cả " + c.paths.length + " tệp")}
+      </Line>
+    );
   return (
     <Dialog title={"Bản đã lưu · " + name} close={close} locked={!!busy}>
       <p>Hub giữ một bản trên máy này mỗi khi sắp thay hoặc xóa tệp.</p>
@@ -275,35 +299,12 @@ export function Copies({ name, call, close }: { name: string; call: FileCall; cl
         !error && <Waiting />
       ) : items.length ? (
         <Group>
-          <Lines label="Bản đã lưu">
-            {items.map((c) =>
-              c.paths.length === 1 ? (
-                <Line key={c.id} title={c.paths[0]} hint={day(c.at) + " · " + c.reason}>
-                  {back(c, c.paths, c.id, "Khôi phục")}
-                </Line>
-              ) : (
-                <Line
-                  key={c.id}
-                  title={c.reason}
-                  hint={day(c.at)}
-                  below={
-                    <Fold title={c.paths.length + " tệp"}>
-                      <ul className="fileList">
-                        {c.paths.map((path) => (
-                          <li key={path}>
-                            <span>{path}</span>
-                            {back(c, [path], c.id + path, "Khôi phục")}
-                          </li>
-                        ))}
-                      </ul>
-                    </Fold>
-                  }
-                >
-                  {back(c, c.paths, c.id, "Khôi phục cả " + c.paths.length + " tệp")}
-                </Line>
-              ),
-            )}
-          </Lines>
+          <Lines label="Bản đã lưu">{items.slice(0, 20).map(line)}</Lines>
+          {items.length > 20 && (
+            <Fold title={"Xem thêm " + (items.length - 20) + " bản cũ hơn"}>
+              <Lines label="Bản cũ hơn">{items.slice(20).map(line)}</Lines>
+            </Fold>
+          )}
         </Group>
       ) : (
         <Empty icon={<History />} title="Chưa có bản nào">

@@ -25,6 +25,7 @@ function nameIssue(name: string, file: boolean) {
     return "Tên thường dùng cho nơi cất khóa";
   return "";
 }
+const foreign = "Không phải tệp mã hoặc văn bản";
 // `at` is the file, or the folder that keeps everything inside it out.
 export function pathIssue(path: string): { at: string; why: string } | null {
   const parts = path.split("/");
@@ -38,7 +39,7 @@ export function pathIssue(path: string): { at: string; why: string } | null {
       ? "Đường dẫn quá dài"
       : readable.test(path)
         ? ""
-        : "Không phải tệp mã hoặc văn bản";
+        : foreign;
   return why ? { at: path, why } : null;
 }
 
@@ -72,9 +73,9 @@ export async function sort(picks: Pick[]) {
       files.push({ path, text });
     }
   }
-  // Files first. A folder like node_modules surprises nobody.
-  const folder = (l: Left) => Number(l.path.endsWith("/"));
-  return { files, left: [...left.values()].sort((a, b) => folder(a) - folder(b)) };
+  // A picture or a folder like node_modules surprises nobody, so problems come first.
+  const usual = (l: Left) => (l.path.endsWith("/") ? 2 : Number(l.why === foreign));
+  return { files, left: [...left.values()].sort((a, b) => usual(a) - usual(b)) };
 }
 async function read(file: Blob) {
   const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await file.arrayBuffer());

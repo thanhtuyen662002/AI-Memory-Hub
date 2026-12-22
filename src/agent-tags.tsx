@@ -10,7 +10,7 @@ function parts(text:string, profiles:TagLabel[], draft=false) {
   let pos=0;
   for(const {start,end,display} of scanTags(text,profiles).found) {
     if(start>pos) list.push({text:text.slice(pos,start),marked:false});
-    list.push({text:draft ? text.slice(start,end) : "@"+display,marked:true});
+    list.push({text:draft ? text.slice(start,end) : "@"+display.replaceAll("_"," "),marked:true});
     pos=end;
   }
   if(pos<text.length) list.push({text:text.slice(pos),marked:false});

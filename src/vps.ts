@@ -35,7 +35,8 @@ export type Vps = {
   revision: string;
   withheld?: { path: string; why: string }[];
   cli: { id: string; current: string; latest?: string; message?: string }[];
-  devices: { id: string; name: string; at: number; live?: boolean; projects: string[] }[];
+  // `projects` may be worked on there. `mirror` has those whose files it syncs.
+  devices: { id: string; name: string; at: number; live?: boolean; projects: string[]; mirror?: { project: string }[] }[];
   local: { id: string; name: string; device: string; target: string };
 };
 // How the engine names the state of an update.

@@ -108,8 +108,11 @@ export function Live({
   pick?: (tag: string) => void;
 }) {
   const crew = running.crew,
-    team = !!crew && crew.members.length > 1;
+    team = !!crew && crew.members.length > 1,
+    left = crew ? crew.limit - crew.used : 9;
   const text = running.live?.text ?? running.partial;
+  // In a team the last text stays on screen after its writer has finished.
+  const writes = !team || crew.members.some((m) => m.tag === running.live?.tag && m.state === "working");
   const who = running.live || {
     name: running.speaker || title[running.source] || running.source,
     agent: running.source,
@@ -120,11 +123,7 @@ export function Live({
         <Spinner />
         <b>{running.stage || (running.step ? running.step + "…" : "Đang làm…")}</b>
         <Elapsed since={running.since} />
-        {team && (
-          <span className="turns">
-            Lượt {crew.used}/{crew.limit}
-          </span>
-        )}
+        {team && left < 3 && <span className="turns">{left > 0 ? "Còn " + left + " lượt AI" : "Lượt AI cuối"}</span>}
       </p>
       {team && (
         <ul className="mates" aria-label="Các AI đang làm việc">
@@ -134,14 +133,14 @@ export function Live({
         </ul>
       )}
       {text && (
-        <article className="answer writing">
+        <article className={cx("answer", writes && "writing")}>
           <Mark id={who.agent} />
           <div>
             <div className="by">
               <b>
                 <AgentName name={who.name} />
               </b>
-              <span>đang viết</span>
+              {writes && <span>đang viết</span>}
             </div>
             <div className="prose">
               <Prose text={text} labels={accounts} />
@@ -172,12 +171,14 @@ function Paths({ paths, added }: { paths: string[]; added?: string[] }) {
 // One card for every question that needs a yes before files change.
 export function Approve({
   approval: a,
+  project,
   busy,
   grant,
   decline,
   replan,
 }: {
   approval: Approval;
+  project: string;
   busy: boolean;
   grant: () => void;
   decline: () => void;
@@ -196,7 +197,7 @@ export function Approve({
       <header>
         <ShieldCheck aria-hidden="true" />
         <div>
-          <h2>{files.length ? "Cho phép sửa " + files.length + " tệp?" : "Cần bạn duyệt"}</h2>
+          <h2>{files.length ? "Cho phép sửa " + files.length + " tệp trong " + project + "?" : "Cần bạn duyệt"}</h2>
           {a.summary && <p>{a.summary}</p>}
         </div>
       </header>
@@ -254,7 +255,7 @@ export function Approve({
         )}
       </div>
       <footer>
-        <span className="faint">Muốn khác đi thì nhắn ở ô bên dưới.</span>
+        <span className="faint">Muốn khác đi thì nhắn ở ô bên dưới, kế hoạch này sẽ được thay.</span>
         <Button disabled={busy} onClick={decline}>
           Không làm
         </Button>

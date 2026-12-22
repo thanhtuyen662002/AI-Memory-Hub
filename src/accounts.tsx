@@ -37,7 +37,8 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
     if (!token || moved) return;
     let alive = true,
       first = true,
-      misses = 0;
+      misses = 0,
+      again: ReturnType<typeof setTimeout>;
     const look = async () => {
       try {
         const next: State = await account("state");
@@ -53,9 +54,10 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
       } catch (e) {
         if (!alive) return;
         fail((e as Error).message);
-        // One lost answer is normal. A refusal is not.
+        // One lost answer is normal, so it is asked once more. A refusal is not.
         if (++misses > 1 || (e as { status?: number }).status === 403)
           set((old) => (old?.companion ? { ...old, locked: true } : old));
+        else again = setTimeout(look, 1500);
       }
     };
     void look();
@@ -64,6 +66,7 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
     return () => {
       alive = false;
       clearInterval(t);
+      clearTimeout(again);
       removeEventListener("focus", look);
     };
   }, [moved, change]);
@@ -77,7 +80,7 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
         companion
           ? {
               title: "Ngắt kết nối máy này?",
-              text: "Máy ngừng đồng bộ và không nhận việc từ web nữa. Tệp trên máy vẫn còn. Muốn dùng lại, mở Finora-Windows.cmd rồi cho phép máy này trên web.",
+              text: "Máy ngừng đồng bộ và không nhận việc từ web nữa. Tệp trên máy vẫn còn. Muốn dùng lại, mở Hub Windows trong menu Start rồi cho phép máy này trên web.",
               action: "Ngắt kết nối",
               danger: true,
             }
@@ -100,11 +103,7 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
     }
     return {
       email: pc ? "Máy " + pc : email,
-      out: companion
-        ? { label: "Ngắt kết nối máy này", run: () => void out() }
-        : email
-          ? { label: "Đăng xuất", run: () => void out() }
-          : { label: "Tạo tài khoản quản trị", run: () => (location.hash = "#settings/people") },
+      out: { label: companion ? "Ngắt kết nối máy này" : "Đăng xuất", run: () => void out() },
       parts: companion
         ? []
         : [
@@ -121,7 +120,10 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
   if (!token)
     return (
       <Page title="Mở Hub từ máy này">
-        <p>Trang này chỉ mở được từ chương trình Hub trên máy. Mở lại chương trình để tiếp tục.</p>
+        <p>
+          Địa chỉ này không tự mở được Hub. Mở <b>Hub Windows</b> trong menu Start, hoặc tệp <b>Open-Hub.vbs</b> nếu bạn vẫn
+          dùng tệp đó.
+        </p>
       </Page>
     );
   if (moved)
@@ -132,7 +134,7 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
     );
   if (!state)
     return (
-      <Page title="Đang mở Hub">
+      <Page title={error ? "Chưa mở được Hub" : "Đang mở Hub"}>
         {error ? (
           <Notice tone="bad" action={<Button size="s" onClick={() => location.reload()}>Thử lại</Button>}>
             {error}
@@ -146,7 +148,8 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
     return (
       <Page title="Hub Windows đã đóng">
         <p>
-          Mở lại <b>Finora-Windows.cmd</b> trên máy này để tiếp tục. Tệp và cuộc trò chuyện vẫn còn.
+          Nếu trình duyệt vừa mở một trang mới, hãy dùng trang đó. Nếu không, mở <b>Hub Windows</b> trong menu Start. Tệp và
+          cuộc trò chuyện vẫn còn.
         </p>
         <Button wide icon={<ExternalLink />} onClick={() => openWeb()}>
           Mở Finora trên web
@@ -162,7 +165,14 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
     <main className="gate">
       <div className="gateCard">
         <p className="gateBrand">
-          <img src="/hub.svg" alt="" />
+          {/* Drawn here, because a program that has closed cannot send a picture. */}
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="12" fill="var(--accent)" />
+            <g fill="none" stroke="var(--on-accent)" strokeWidth="2.5" strokeLinejoin="round">
+              <path d="M7 25.5 20 33l13-7.5M7 19.5 20 27l13-7.5" />
+              <path d="M6 13.5 20 6l14 7.5L20 21z" fill="var(--on-accent)" stroke="none" />
+            </g>
+          </svg>
           Memory Hub
         </p>
         <h1>{title}</h1>
@@ -237,12 +247,7 @@ function People({ state, change, leave }: { state: State; change: Change; leave:
         </Lines>
       </Group>
       {(state.switchTo || state.merge) && <Laptop state={state} leave={leave} />}
-      {!state.member && (
-        <>
-          <Members />
-          <Recovery />
-        </>
-      )}
+      {!state.member && <Members />}
     </>
   );
 }
@@ -301,6 +306,7 @@ function Members() {
               title: pc ? "Hủy mã ghép " + pc + "?" : "Hủy lời mời cho " + p.email + "?",
               text: pc ? "Máy mới không ghép được bằng mã này nữa." : "Tệp mời đã gửi sẽ không dùng được nữa.",
               action: pc ? "Hủy mã ghép" : "Hủy lời mời",
+              cancel: "Giữ lại",
               danger: true,
             }
           : {
@@ -389,8 +395,9 @@ function Invite({ load, close }: { load: () => Promise<unknown>; close: () => vo
       await load();
     });
   if (sent)
+    // The key makes it a new button, which takes the keyboard.
     return (
-      <Dialog title="Đã tạo tệp mời" close={close} foot={<Button kind="primary" onClick={close}>Xong</Button>}>
+      <Dialog title="Đã tạo tệp mời" close={close} foot={<Button key="done" kind="primary" autoFocus onClick={close}>Xong</Button>}>
         <p>
           Gửi riêng tệp vừa tải cho <b>{sent}</b> trong 24 giờ. Người đó mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn
           Dùng tệp kết nối rồi đặt mật khẩu của mình.
@@ -422,31 +429,68 @@ function Invite({ load, close }: { load: () => Promise<unknown>; close: () => vo
 }
 
 type RecoveryState = { enabled: boolean; revision: string };
-// A copy of the key on the VPS, sealed with a password of its own.
-function Recovery() {
-  const [open, show] = useState(false);
+// A copy of the key on the VPS, sealed with a password of its own. The row asks
+// for the state itself, because it matters before the owner opens anything.
+export function Recovery({ signed }: { signed: boolean }) {
+  const [state, set] = useState<RecoveryState>(),
+    [open, show] = useState(false),
+    { busy, error, send } = useSend();
+  const load = () => send(async () => set(await account("recoveryStatus")));
+  useEffect(() => {
+    if (signed) void load();
+  }, [signed]);
+  const on = !!state?.enabled;
   return (
-    <Group title="Khi mất máy này">
-      <Lines>
-        <Line icon={<FileKey2 />} title="Khôi phục qua VPS" hint="Lấy lại toàn bộ dữ liệu trên một máy mới, bằng khóa quản trị VPS và một mật khẩu riêng.">
-          <Button size="s" onClick={() => show(true)}>
-            Thiết lập
-          </Button>
-        </Line>
-      </Lines>
-      {open && <RecoveryDialog close={() => show(false)} />}
-    </Group>
+    <Line
+      icon={<FileKey2 />}
+      title="Khôi phục qua VPS"
+      badge={on ? <Badge tone="good">Đang bật</Badge> : state && <Badge tone="warn">Chưa bật</Badge>}
+      hint={
+        signed
+          ? "Lấy lại toàn bộ dữ liệu trên một máy mới, bằng khóa VPS và một mật khẩu riêng."
+          : "Lấy lại toàn bộ dữ liệu trên một máy mới. Cần có tài khoản quản trị."
+      }
+    >
+      {signed ? (
+        <Button size="s" onClick={() => show(true)}>
+          {on ? "Thay đổi" : "Thiết lập"}
+        </Button>
+      ) : (
+        <Button size="s" onClick={() => (location.hash = "#settings/people")}>
+          Tạo tài khoản
+        </Button>
+      )}
+      {open && (
+        <RecoveryDialog
+          state={state}
+          set={set}
+          close={() => show(false)}
+          waiting={
+            error ? (
+              <Notice tone="bad" action={<Button size="s" busy={busy} onClick={() => void load()}>Thử lại</Button>}>
+                {error}
+              </Notice>
+            ) : (
+              <Waiting label="Đang hỏi VPS…" />
+            )
+          }
+        />
+      )}
+    </Line>
   );
 }
-function RecoveryDialog({ close }: { close: () => void }) {
-  const [state, set] = useState<RecoveryState>(),
-    [mode, go] = useState<"" | "save" | "remove">(""),
+function RecoveryDialog({ state, set, waiting, close }: {
+  state?: RecoveryState;
+  set: (next: RecoveryState) => void;
+  // Until the VPS has answered.
+  waiting: ReactNode;
+  close: () => void;
+}) {
+  const [mode, go] = useState<"" | "save" | "remove">(""),
     [mine, own] = useState(""),
     [password, type] = useState(""),
     [again, repeat] = useState(""),
     { busy, error, fail, send } = useSend();
-  const load = () => send(async () => set(await account("recoveryStatus")));
-  useEffect(() => void load(), []);
   function save(revision: string) {
     if (mode !== "remove") {
       if (password.trim().length < 10) return fail("Mật khẩu khôi phục cần từ 10 ký tự.");
@@ -459,7 +503,7 @@ function RecoveryDialog({ close }: { close: () => void }) {
           ? account("recoveryRemove", { revision, adminPassword: mine, confirm: "remove" })
           : account("recoverySave", { revision, adminPassword: mine, password, repeat: again })),
       );
-      toast(mode === "remove" ? "Đã tắt khôi phục qua VPS." : "Đã bật khôi phục qua VPS.");
+      toast({ "": "Đã bật khôi phục qua VPS.", save: "Đã đổi mật khẩu khôi phục.", remove: "Đã tắt khôi phục qua VPS." }[mode]);
       go("");
       own("");
       type("");
@@ -471,7 +515,7 @@ function RecoveryDialog({ close }: { close: () => void }) {
     <Dialog
       title="Khôi phục qua VPS"
       close={close}
-      locked={busy && !!state}
+      locked={busy}
       foot={
         form && (
           <>
@@ -492,13 +536,7 @@ function RecoveryDialog({ close }: { close: () => void }) {
       }
     >
       {!state ? (
-        error ? (
-          <Notice tone="bad" action={<Button size="s" busy={busy} onClick={() => void load()}>Thử lại</Button>}>
-            {error}
-          </Notice>
-        ) : (
-          <Waiting label="Đang hỏi VPS…" />
-        )
+        waiting
       ) : form ? (
         <form id="recovery" className="folderForm" onSubmit={submitted(() => save(state.revision))}>
           <p>
@@ -506,7 +544,7 @@ function RecoveryDialog({ close }: { close: () => void }) {
               ? "Bản khóa trên VPS bị xóa, nên không lấy lại được dữ liệu trên máy mới nữa. Các máy đã ghép vẫn đồng bộ."
               : "Hub mã hóa khóa dữ liệu ngay trên máy này rồi mới gửi lên VPS. Quên mật khẩu khôi phục thì không ai mở được."}
           </p>
-          <Secret label="Mật khẩu quản trị" autoComplete="current-password" maxLength={256} value={mine} onChange={own} />
+          <Secret label="Mật khẩu quản trị" autoComplete="current-password" maxLength={256} value={mine} onChange={own} data-focus autoFocus />
           {mode !== "remove" && (
             <>
               <Secret
@@ -524,13 +562,14 @@ function RecoveryDialog({ close }: { close: () => void }) {
         </form>
       ) : (
         <>
-          <Notice tone="good">Đang bật.</Notice>
           <p>
-            Khi cần: trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Trực tiếp với VPS, bấm Kiểm tra VPS rồi
-            chọn khôi phục.
+            Khi cần: trên máy mới, mở Open-Hub.vbs trong thư mục ops của gói Windows, chọn Dùng khóa VPS, bấm Kiểm tra VPS rồi chọn
+            Khôi phục dữ liệu chung.
           </p>
           <div className="acts">
-            <Button onClick={() => go("save")}>Đổi mật khẩu khôi phục</Button>
+            <Button autoFocus onClick={() => go("save")}>
+              Đổi mật khẩu khôi phục
+            </Button>
             <Button onClick={() => go("remove")}>Tắt khôi phục</Button>
           </div>
         </>
@@ -736,7 +775,7 @@ function Merge({ pending, close }: { pending: boolean; close: () => void }) {
           onSubmit={submitted(() => run("mergePreview", { laptopPassword: mine, primaryPassword: shared }))}
         >
           <p>Nhập hai mật khẩu máy để xem trước. Hub sao lưu cả hai phần trước khi ghi.</p>
-          <Secret label="Mật khẩu của dữ liệu riêng trên laptop" autoComplete="off" maxLength={256} value={mine} onChange={own} />
+          <Secret label="Mật khẩu của dữ liệu riêng trên laptop" autoComplete="off" maxLength={256} value={mine} onChange={own} data-focus />
           <Secret label="Mật khẩu máy khi ghép dữ liệu chung" autoComplete="off" maxLength={256} value={shared} onChange={other} />
         </form>
       )}
@@ -757,7 +796,7 @@ function Merge({ pending, close }: { pending: boolean; close: () => void }) {
           </dl>
           {!!found!.warnings.length && (
             <Fold title={"Xem " + found!.warnings.length + " cuộc trò chuyện khác nhau"}>
-              <ul className="fileList">
+              <ul className="fileList titles">
                 {found!.warnings.map((w, i) => (
                   <li key={i}>
                     <span>{w.title}</span>
@@ -775,7 +814,7 @@ function Merge({ pending, close }: { pending: boolean; close: () => void }) {
           )}
         </>
       )}
-      {step === "sending" && <Notice>Đã lưu trên máy này. Hub tự gửi lên VPS khi có mạng và chưa xác nhận đủ.</Notice>}
+      {step === "sending" && <Notice>Đã lưu trên máy này. Hub tự gửi lên VPS khi có mạng.</Notice>}
       {step === "done" && <Notice tone="good">Đã gộp và VPS đã xác nhận. Dữ liệu riêng của laptop vẫn còn.</Notice>}
       {error && <Notice tone="bad">{error}</Notice>}
     </Dialog>

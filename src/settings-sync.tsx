@@ -1,5 +1,5 @@
 // File sync: is everything equal, what needs the owner, and which machines take part.
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   CircleAlert,
@@ -7,6 +7,8 @@ import {
   CloudUpload,
   Download,
   Ellipsis,
+  FilePlus2,
+  FileQuestionMark,
   Files,
   Folder,
   FolderOpen,
@@ -20,16 +22,19 @@ import {
   WifiOff,
 } from "lucide-react";
 import { problem } from "./hub";
+import { AddPc, Rename } from "./local-dialogs";
 import type { Room } from "./room-state";
 import { Group, Line, Lines } from "./settings-parts";
 import { Choose, Copies, HeldFiles } from "./sync-choices";
 import {
   alive,
   decisions,
+  large,
   lookedAgain,
   machine,
   overall,
   placed,
+  syncing,
   undecided,
   type Device,
   type MirrorState,
@@ -70,7 +75,7 @@ const looks: Record<Say["tone"], ReactNode> = {
   off: <WifiOff />,
 };
 // The one sentence that answers "is everything all right?".
-export const State = ({ say, children }: { say: Say; children: ReactNode }) => (
+const State = ({ say, children }: { say: Say; children: ReactNode }) => (
   <div className={cx("syncState", say.tone)}>
     <span className="syncIcon">{looks[say.tone]}</span>
     <div className="lineMain">
@@ -101,8 +106,7 @@ export function SyncSection({ room }: { room: Room }) {
   if (hosted) return <Web sync={sync} data={data} />;
   return (
     <>
-      {/* The owner has to do something about it, so it does not hide in a tip. */}
-      {room.data?.issue && (room.data.full || room.data.online) && <Notice tone="warn">{room.data.issue}</Notice>}
+      <Problem room={room} />
       {data.local.root ? (
         <OneFolder sync={sync} data={data} root={data.local.root} project={room.project} />
       ) : (
@@ -112,8 +116,15 @@ export function SyncSection({ room }: { room: Room }) {
   );
 }
 
+// No room left on the web, or no copy on this PC. The owner has to do something
+// about it, so it does not hide in a tip.
+export const Problem = ({ room: { data } }: { room: Room }) =>
+  data?.issue && (data.full || data.online) ? <Notice tone="warn">{data.issue}</Notice> : null;
+
 /* Machines */
 
+// A name of a machine stays in one piece, also with a dash in it.
+const named = (name: string) => <span className="machineName">{name}</span>;
 function MachineLine({ d, sync }: { d: Device; sync: Sync }) {
   const say = machine(d),
     on = alive(d);
@@ -129,32 +140,29 @@ function MachineLine({ d, sync }: { d: Device; sync: Sync }) {
   return (
     <Line
       icon={<Monitor />}
-      title={d.name}
+      title={named(d.name)}
       badge={on && <Badge tone="good">Trực tuyến</Badge>}
       tone={tint(say.tone)}
       hint={say.text + (say.hint ? ". " + say.hint : "")}
     >
-      <Menu
-        size="s"
-        label={"Tùy chọn · " + d.name}
-        disabled={!!sync.busy}
-        items={[
-          hosted && {
-            label: "Đăng xuất máy",
-            hint: "Chọn máy trong mục Bảo mật",
-            run: () => (location.hash = "#settings/security"),
-          },
-          {
-            label: "Gỡ khỏi danh sách",
-            hint: on ? "Máy đang bật nên sẽ tự hiện lại" : undefined,
-            danger: true,
-            disabled: on,
-            run: () => void forget(),
-          },
-        ]}
-      >
-        <Ellipsis />
-      </Menu>
+      {/* A machine that is on would come back to the list by itself. */}
+      {(hosted || !on) && (
+        <Menu
+          size="s"
+          label={"Tùy chọn · " + d.name}
+          disabled={!!sync.busy}
+          items={[
+            hosted && {
+              label: "Đăng xuất máy",
+              hint: "Chọn máy trong mục Bảo mật",
+              run: () => (location.hash = "#settings/security"),
+            },
+            !on && { label: "Gỡ khỏi danh sách", danger: true, run: () => void forget() },
+          ]}
+        >
+          <Ellipsis />
+        </Menu>
+      )}
     </Line>
   );
 }
@@ -163,22 +171,51 @@ const lostPeers = (
     Chưa tải được danh sách máy. Hub đang thử lại.
   </Notice>
 );
-function Others({ sync, data }: { sync: Sync; data: SyncData }) {
-  const others = data.devices.filter((d) => d.id !== data.local.device),
-    add = data.local.root
-      ? "Trên máy muốn thêm, mở Finora trên web rồi vào Cài đặt, mục Đồng bộ."
-      : "Thêm máy trong mục Máy và sao lưu.";
+// This PC and the others of the same owner, as the website lists them.
+function Machines({ sync, data }: { sync: Sync; data: SyncData }) {
+  const [naming, name] = useState(false),
+    [adding, add] = useState(false);
+  const { local, devices, noPeers, offline } = data,
+    others = noPeers ? [] : devices.filter((d) => d.id !== local.device);
   return (
-    <Group title="Các máy khác" hint={others.length || data.noPeers ? undefined : "Chưa có máy nào khác. " + add}>
-      {data.noPeers
-        ? !data.offline && lostPeers
-        : !!others.length && (
-            <Lines label="Các máy khác">
-              {others.map((d) => (
-                <MachineLine key={d.id} d={d} sync={sync} />
-              ))}
-            </Lines>
-          )}
+    <Group
+      title="Các máy của bạn"
+      hint={
+        local.root && !others.length && !noPeers
+          ? "Muốn thêm máy: trên máy đó, mở Finora trên web rồi vào Cài đặt, mục Đồng bộ."
+          : undefined
+      }
+    >
+      {noPeers && !offline && lostPeers}
+      <Lines label="Các máy của bạn">
+        <Line icon={<Monitor />} title={named(local.name)} badge={<Badge>Máy này</Badge>}>
+          <Button size="s" onClick={() => name(true)}>
+            Đổi tên
+          </Button>
+        </Line>
+        {others.map((d) => (
+          <MachineLine key={d.id} d={d} sync={sync} />
+        ))}
+      </Lines>
+      {!local.root && (
+        <div className="acts">
+          <Button icon={<Plus />} onClick={() => add(true)}>
+            Thêm máy
+          </Button>
+        </div>
+      )}
+      {naming && (
+        <Rename
+          title="Đổi tên máy"
+          label="Tên máy"
+          hint="Tên này hiện trên web và trên các máy khác của bạn."
+          max={48}
+          name={local.name}
+          save={(next) => sync.call("configure", { name: next }).then(sync.reload)}
+          close={() => name(false)}
+        />
+      )}
+      {adding && <AddPc member={local.member} close={() => add(false)} />}
     </Group>
   );
 }
@@ -200,8 +237,9 @@ function Web({ sync, data }: { sync: Sync; data: SyncData }) {
     } while (Date.now() < until && !(after && lookedAgain(before, after.devices)));
     check(false);
     if (!after) return;
-    const said = after.devices.filter((d) => alive(d)).map((d) => ({ d, say: machine(d) })),
-      odd = said.find((x) => x.say.tone !== "good");
+    const said = syncing(after.devices).map((d) => ({ d, say: machine(d) })),
+      // What waits for the owner goes first.
+      odd = said.find((x) => x.say.tone === "warn") || said.find((x) => x.say.tone !== "good");
     if (!said.length) toast("Các máy vừa ngoại tuyến. Hub đồng bộ khi máy có mạng lại.", "info");
     else if (odd) report({ ...odd.say, text: odd.d.name + ": " + odd.say.text });
     else toast(said.length > 1 ? said.length + " máy đã khớp." : said[0].d.name + " đã khớp.");
@@ -305,8 +343,9 @@ function Rules({ title = "Tệp nào được đồng bộ?", children }: { titl
       <div className="rules">
         {children}
         <p>
-          Hub đồng bộ mã nguồn và tệp văn bản, mỗi tệp đến 400 KB, mỗi dự án đến 600 tệp và 3 MB. Ảnh, PDF, tệp Office, tệp ẩn
-          và tệp có thể chứa mật khẩu ở lại trên máy. AI bạn chọn đọc được các tệp đã đồng bộ.
+          Hub đồng bộ mã nguồn và tệp văn bản, mỗi tệp đến 400 KB, mỗi dự án đến 600 tệp và 3 MB. Ảnh, PDF, tệp Office, thư
+          mục có tên bắt đầu bằng dấu chấm và tệp có thể chứa mật khẩu ở lại trên máy. AI bạn chọn đọc được các tệp đã đồng
+          bộ.
         </p>
       </div>
     </Fold>
@@ -315,15 +354,18 @@ function Rules({ title = "Tệp nào được đồng bộ?", children }: { titl
 
 /* This PC, with one folder for every project */
 
-// A path typed or chosen in the Windows box. A refusal stays next to it.
-export function FolderForm({
+// A path typed or chosen in the Windows box. A refusal stays next to it. The
+// first folder is asked for on the page, another one in a small window.
+function FolderForm({
   label,
   hint,
   start,
   action,
   sync,
   submit,
-  cancel,
+  title = "",
+  about,
+  close,
 }: {
   label: string;
   hint: string;
@@ -331,8 +373,12 @@ export function FolderForm({
   action: string;
   sync: Sync;
   submit: (folder: string) => Promise<unknown>;
-  cancel?: () => void;
+  // Of the window, and what to know before a folder is changed.
+  title?: string;
+  about?: ReactNode;
+  close?: () => void;
 }) {
+  const id = useId();
   const [folder, type] = useState(start),
     [error, fail] = useState(""),
     [picking, pick] = useState(false),
@@ -356,21 +402,30 @@ export function FolderForm({
     fail("");
     try {
       await submit(folder.trim());
-      await sync.load();
+      await sync.reload();
+      close?.();
     } catch (e) {
       fail(problem(e));
     }
     wait(false);
   }
-  return (
+  const send = folder.trim() && (
+    <Button type="submit" form={id} kind="primary" busy={busy}>
+      {action}
+    </Button>
+  );
+  const form = (
     <form
+      id={id}
       className="folderForm"
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
+      {about}
       <Input
+        data-focus={!!close || undefined}
         label={label}
         hint={hint}
         error={error}
@@ -389,36 +444,52 @@ export function FolderForm({
         <Notice>Hộp chọn thư mục đang mở trên Windows. Nếu không thấy, bấm Mở lại hộp chọn hoặc dán đường dẫn vào ô trên.</Notice>
       )}
       <div className="acts">
-        {folder.trim() && (
-          <Button type="submit" kind="primary" busy={busy}>
-            {action}
-          </Button>
-        )}
+        {!close && send}
         <Button kind={folder.trim() ? "plain" : "primary"} icon={<FolderOpen />} disabled={busy} onClick={() => void choose()}>
           {picking ? "Mở lại hộp chọn" : "Chọn thư mục"}
         </Button>
-        {cancel && (
-          <Button kind="quiet" disabled={busy} onClick={cancel}>
-            Hủy
-          </Button>
-        )}
       </div>
     </form>
   );
+  if (!close) return form;
+  return (
+    <Dialog
+      title={title}
+      close={close}
+      locked={busy}
+      foot={
+        <>
+          <Button disabled={busy} onClick={close}>
+            Hủy
+          </Button>
+          {send}
+        </>
+      }
+    >
+      {form}
+    </Dialog>
+  );
 }
-export const FirstFolder = ({ sync, root, done }: { sync: Sync; root: RootState; done?: () => void }) => (
+// Any folder that was synced before goes on where it stopped, also after it got
+// a new name or place. Only a folder with files of its own is refused.
+export const SyncFolder = ({ sync, root, about, close }: { sync: Sync; root: RootState; about?: ReactNode; close?: () => void }) => (
   <FolderForm
+    title={root.issue ? "Chọn lại thư mục đồng bộ" : "Đổi thư mục đồng bộ"}
+    about={about}
     label="Thư mục đồng bộ"
-    hint="Chọn một thư mục trống. Mỗi dự án là một thư mục con, giống nhau trên mọi máy."
+    hint={
+      root.folder && root.issue
+        ? "Vừa đổi tên hoặc chuyển thư mục? Chọn đúng thư mục đó, tệp giữ nguyên. Nếu không còn, chọn một thư mục trống."
+        : "Chọn một thư mục trống, hoặc thư mục đã đồng bộ trước đây. Mỗi dự án là một thư mục con, giống nhau trên mọi máy."
+    }
     start={root.folder || root.suggestion}
     action="Đồng bộ"
     sync={sync}
     submit={async (folder) => {
       await sync.call("rootSet", { folder });
       toast("Đang đồng bộ thư mục này.");
-      done?.();
     }}
-    cancel={done}
+    close={close}
   />
 );
 // Runs a round now, then says what it found. The Hub tells when it is not done
@@ -430,26 +501,176 @@ async function round(sync: Sync, action: "rootNow" | "mirrorNow", look: (v: Sync
   const say = look(v);
   report(answer.done === false && say.tone === "good" ? { ...say, tone: "info" } : say, answer.text);
 }
-export const syncNow = (sync: Sync) => round(sync, "rootNow", (v) => overall(v.local.root!, v.offline));
+const syncNow = (sync: Sync) => round(sync, "rootNow", (v) => overall(v.local.root!, v.offline));
+const ofProject = (sync: Sync, name: string) => (action: string, args?: Record<string, unknown>) =>
+  sync.call(action, { ...args, project: name });
+// What stops when the folder of this PC changes or goes.
+const leaves = (root: RootState) => (undecided(root) ? undecided(root) + " tệp chưa đồng bộ xong sẽ ở lại như bây giờ. " : "");
+const working = ({ local, devices }: SyncData) =>
+  local.allow || !!devices.find((d) => d.id === local.device)?.projects.length;
+// This PC in one card: its state, what only the owner can decide, its folder.
+// The first page and the settings show the same one, so a question is answered
+// where it is read.
+export function FolderCard({ sync, data, root, main, children }: {
+  sync: Sync;
+  data: SyncData;
+  root: RootState;
+  // Which of its buttons may be the main one of the page.
+  main: "now" | "choice" | "none";
+  // Next to the folder. Gets what asks for another one.
+  children?: (change: () => void) => ReactNode;
+}) {
+  const [choosing, choose] = useState(""),
+    [changing, change] = useState(false);
+  const { act, call, busy } = sync,
+    offline = !!data.offline,
+    still = offline || !!busy;
+  const { choose: differ, held, missing } = decisions(root),
+    calm = !differ.length && !held.length && !missing.length,
+    some = root.projects.some((p) => p.mirror);
+  const chosen = root.projects.find((p) => p.name === choosing)?.mirror;
+  return (
+    <>
+      <Lines label="Đồng bộ máy này">
+        <li className="line">
+          <State say={overall(root, offline)}>
+            {root.issue ? (
+              <Button kind={main === "none" ? "plain" : "primary"} disabled={!!busy} onClick={() => change(true)}>
+                Chọn lại thư mục
+              </Button>
+            ) : !some ? (
+              // In the settings the projects stand right below.
+              main !== "now" && (
+                <Button kind={main === "none" ? "plain" : "primary"} onClick={() => (location.hash = "#settings/sync")}>
+                  Chọn dự án
+                </Button>
+              )
+            ) : (
+              <Button
+                kind={main === "now" && calm && !offline ? "primary" : "plain"}
+                icon={<RefreshCw />}
+                busy={busy === "now"}
+                disabled={still}
+                onClick={() => void syncNow(sync)}
+              >
+                Đồng bộ ngay
+              </Button>
+            )}
+          </State>
+        </li>
+        {!root.issue && (
+          <>
+            {differ.map((p, i) => (
+              <Line key={p.name} icon={<ArrowLeftRight />} title={p.name} hint={placed(p).text} tone="warn">
+                <Button kind={i || main === "none" ? "plain" : "primary"} disabled={still} onClick={() => choose(p.name)}>
+                  Xem và chọn
+                </Button>
+              </Line>
+            ))}
+            {held.map((p) => {
+              const { text, rest } = large(p.mirror!);
+              return (
+                <Line
+                  key={p.name + "/held"}
+                  icon={<Files />}
+                  title={p.name}
+                  hint={text + ". " + rest}
+                  tone="warn"
+                  below={
+                    <HeldFiles
+                      mirror={p.mirror!}
+                      busy={busy.endsWith(":" + p.name) ? busy.split(":")[0] : ""}
+                      disabled={still}
+                      run={(what, action, args, done) => void act(what + ":" + p.name, () => ofProject(sync, p.name)(action, args), done)}
+                    />
+                  }
+                />
+              );
+            })}
+            {missing.map((p, i) => (
+              <Line
+                key={p.name + "/lost"}
+                icon={<FolderX />}
+                title={p.name}
+                hint={p.inside ? "Không thấy thư mục của dự án này" : "Không thấy thư mục " + p.folder}
+                tone="warn"
+                below={
+                  !i && (
+                    <p className="faint">
+                      Vừa đổi tên thư mục? Đặt lại tên cũ thì dự án chạy tiếp, vì tên mới được tính là dự án mới.
+                    </p>
+                  )
+                }
+              >
+                <Button
+                  busy={busy === "join:" + p.name}
+                  disabled={still}
+                  onClick={() => void act("join:" + p.name, () => ofProject(sync, p.name)("rootJoin"), "Đang lấy lại tệp của " + p.name + ".")}
+                >
+                  Tạo lại và lấy tệp về
+                </Button>
+                <Button
+                  busy={busy === "off:" + p.name}
+                  disabled={!!busy}
+                  onClick={() =>
+                    void act("off:" + p.name, () => ofProject(sync, p.name)("mirrorOff"), p.name + " không còn trên máy này. Tệp trên VPS vẫn giữ nguyên.")
+                  }
+                >
+                  Bỏ khỏi máy này
+                </Button>
+              </Line>
+            ))}
+            {root.loose > 0 && (
+              <Line
+                icon={<FileQuestionMark />}
+                title={root.loose + " tệp chưa thuộc dự án nào"}
+                hint="Chuyển vào một thư mục con, ví dụ Cá nhân, để được đồng bộ."
+                tone="warn"
+              />
+            )}
+          </>
+        )}
+        <Line icon={<FolderSync />} title="Thư mục đồng bộ" hint={<span className="filePath">{root.folder}</span>}>
+          {!root.issue && (
+            <Button size="s" icon={<FolderOpen />} disabled={!!busy} onClick={() => void act("open", () => call("rootOpen"))}>
+              Mở
+            </Button>
+          )}
+          {children?.(() => change(true))}
+        </Line>
+      </Lines>
+      {chosen && <Choose mirror={chosen} call={ofProject(sync, choosing)} reload={sync.reload} close={() => choose("")} />}
+      {changing && (
+        <SyncFolder
+          sync={sync}
+          root={root}
+          about={
+            !root.issue && (
+              <Notice tone={leaves(root) ? "warn" : "info"} quiet>
+                {leaves(root)}Thư mục cũ giữ nguyên tệp nhưng không đồng bộ nữa.
+                {working(data) && " Sau khi đổi, bật lại nhận việc từ web nếu cần."}
+              </Notice>
+            )
+          }
+          close={() => change(false)}
+        />
+      )}
+    </>
+  );
+}
 function OneFolder({ sync, data, root, project }: { sync: Sync; data: SyncData; root: RootState; project: string }) {
-  const [changing, change] = useState(false),
-    [choosing, choose] = useState(""),
-    [looking, look] = useState("");
+  const [looking, look] = useState("");
   const { act, call, busy } = sync,
     offline = !!data.offline;
-  const need = decisions(root),
-    urgent = need.missing.length + need.choose.length + need.held.length,
-    open = undecided(root);
-  const left = open ? open + " tệp chưa đồng bộ xong sẽ ở lại như bây giờ. " : "";
-  const within = (name: string) => (action: string, args?: Record<string, unknown>) => call(action, { ...args, project: name });
-  const join = (p: Place, done: string) => void act("join:" + p.name, () => within(p.name)("rootJoin"), done);
-  const drop = (p: Place, done: string) => void act("off:" + p.name, () => within(p.name)("mirrorOff"), done);
-  const chosen = root.projects.find((p) => p.name === choosing)?.mirror;
+  const join = (p: Place) => void act("join:" + p.name, () => ofProject(sync, p.name)("rootJoin"), "Đang đồng bộ " + p.name + ".");
 
   async function stop() {
     const yes = await ask({
       title: "Dừng đồng bộ trên máy này?",
-      text: left + "Tệp trên máy này, trên VPS và các máy khác đều giữ nguyên. Máy này cũng ngừng nhận việc từ web.",
+      text:
+        leaves(root) +
+        "Tệp trên máy này, trên VPS và các máy khác đều giữ nguyên." +
+        (working(data) ? " Máy này cũng ngừng nhận việc từ web." : ""),
       action: "Dừng đồng bộ",
       danger: true,
     });
@@ -461,7 +682,7 @@ function OneFolder({ sync, data, root, project }: { sync: Sync; data: SyncData; 
       text: "Chỉ tắt trên máy này. Tệp ở mọi nơi giữ nguyên. Khi bật lại, tệp đã đổi ở cả hai bên sẽ chờ bạn chọn.",
       action: "Tắt trên máy này",
     });
-    if (yes) drop(p, "Đã tắt " + p.name + " trên máy này.");
+    if (yes) void act("off:" + p.name, () => ofProject(sync, p.name)("mirrorOff"), "Đã tắt " + p.name + " trên máy này.");
   }
   async function bring(p: Place) {
     const yes = await ask({
@@ -473,113 +694,35 @@ function OneFolder({ sync, data, root, project }: { sync: Sync; data: SyncData; 
         (p.mirror ? "" : " Tệp nào chưa có trên VPS, bạn chép từ đó sang."),
       action: "Đưa vào",
     });
-    if (yes) join(p, "Đang đồng bộ " + p.name + ".");
+    if (yes) join(p);
   }
 
-  if (!root.folder || changing)
+  if (!root.folder)
     return (
-      <Group title={changing ? "Đổi thư mục đồng bộ" : "Đồng bộ máy này"}>
-        {!changing && root.issue && <Notice tone="warn">{root.issue}</Notice>}
-        {changing && (
-          <Notice tone={open ? "warn" : "info"} quiet>
-            {left}Thư mục cũ giữ nguyên tệp nhưng không đồng bộ nữa. Sau khi đổi, bật lại nhận việc từ web nếu cần.
-          </Notice>
-        )}
-        <FirstFolder sync={sync} root={root} done={changing ? () => change(false) : undefined} />
+      <Group title="Đồng bộ máy này">
+        {root.issue && <Notice tone="warn">{root.issue}</Notice>}
+        <SyncFolder sync={sync} root={root} />
         <Rules />
       </Group>
     );
   return (
     <>
       <Group>
-        <Lines label="Đồng bộ máy này">
-          <li className="line">
-            <State say={overall(root, offline)}>
-              <Button
-                kind={urgent || root.issue || offline ? "plain" : "primary"}
-                icon={<RefreshCw />}
-                busy={busy === "now"}
-                disabled={offline || !!busy}
-                onClick={() => void syncNow(sync)}
-              >
-                Đồng bộ ngay
-              </Button>
-            </State>
-          </li>
-          {!root.issue && (
-            <>
-              {need.choose.map((p, i) => (
-                <Line key={p.name} icon={<ArrowLeftRight />} title={p.name} hint={placed(p).text} tone="warn">
-                  <Button kind={i ? "plain" : "primary"} disabled={offline || !!busy} onClick={() => choose(p.name)}>
-                    Xem và chọn
-                  </Button>
-                </Line>
-              ))}
-              {need.held.map((p) => (
-                <Line
-                  key={p.name + "/held"}
-                  icon={<Files />}
-                  title={p.name}
-                  hint={p.mirror!.held + " tệp đổi hoặc bị xóa cùng lúc. Hub chưa ghi, xóa hay gửi tệp nào."}
-                  tone="warn"
-                  below={
-                    <HeldFiles
-                      mirror={p.mirror!}
-                      busy={busy.endsWith(":" + p.name) ? busy.split(":")[0] : ""}
-                      disabled={offline || !!busy}
-                      run={(what, action, args, done) => void act(what + ":" + p.name, () => within(p.name)(action, args), done)}
-                    />
-                  }
-                />
-              ))}
-              {need.missing.map((p) => (
-                <Line key={p.name + "/lost"} icon={<FolderX />} title={p.name} hint={"Không thấy thư mục " + p.folder} tone="warn">
-                  <Button busy={busy === "join:" + p.name} disabled={offline || !!busy} onClick={() => join(p, "Đang lấy lại tệp của " + p.name + ".")}>
-                    Tạo lại và lấy tệp về
-                  </Button>
-                  <Button
-                    busy={busy === "off:" + p.name}
-                    disabled={!!busy}
-                    onClick={() => drop(p, p.name + " không còn trên máy này. Tệp trên VPS vẫn giữ nguyên.")}
-                  >
-                    Bỏ khỏi máy này
-                  </Button>
-                </Line>
-              ))}
-            </>
-          )}
-          <Line
-            icon={<FolderSync />}
-            title="Thư mục đồng bộ"
-            hint={<span className="filePath">{root.folder}</span>}
-          >
-            {root.issue ? (
-              <Button kind="primary" size="s" onClick={() => change(true)}>
-                Chọn lại
-              </Button>
-            ) : (
-              <Button size="s" icon={<FolderOpen />} disabled={!!busy} onClick={() => void act("open", () => call("rootOpen"))}>
-                Mở
-              </Button>
-            )}
+        <FolderCard sync={sync} data={data} root={root} main="now">
+          {(change) => (
             <Menu
               size="s"
               label="Tùy chọn của thư mục đồng bộ"
               disabled={!!busy}
               items={[
-                { label: "Đổi thư mục", run: () => change(true) },
+                !root.issue && { label: "Đổi thư mục", run: change },
                 { label: "Dừng đồng bộ trên máy này", danger: true, run: () => void stop() },
               ]}
             >
               <Ellipsis />
             </Menu>
-          </Line>
-        </Lines>
-        {root.loose > 0 && !root.issue && (
-          <Notice tone="warn" quiet>
-            {root.loose} tệp nằm ngoài các thư mục dự án nên chưa được đồng bộ. Chuyển chúng vào một thư mục con, ví dụ Cá nhân.
-          </Notice>
-        )}
+          )}
+        </FolderCard>
       </Group>
       {!root.issue && (
         <Group
@@ -608,7 +751,7 @@ function OneFolder({ sync, data, root, project }: { sync: Sync; data: SyncData; 
                       aria-label={"Bật " + p.name}
                       busy={busy === "join:" + p.name}
                       disabled={offline || !!busy}
-                      onClick={() => join(p, "Đang đồng bộ " + p.name + ".")}
+                      onClick={() => join(p)}
                     >
                       Bật
                     </Button>
@@ -634,9 +777,8 @@ function OneFolder({ sync, data, root, project }: { sync: Sync; data: SyncData; 
           <LeftOut root={root} />
         </Group>
       )}
-      <Others sync={sync} data={data} />
-      {chosen && <Choose mirror={chosen} call={within(choosing)} reload={sync.load} close={() => choose("")} />}
-      {looking && <Copies name={looking} call={within(looking)} close={() => look("")} />}
+      <Machines sync={sync} data={data} />
+      {looking && <Copies name={looking} call={ofProject(sync, looking)} close={() => look("")} />}
     </>
   );
 }
@@ -711,11 +853,35 @@ function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Ro
     if (yes) void act("unlink", () => bind(""), "Đã bỏ liên kết thư mục.");
   }
   const setup = () => act("compare", async () => compare(await call("compare")));
+  const list = { label: "Đổi danh sách tệp", disabled: offline, run: () => void setup() };
+  const work = (
+    <li className="line">
+      <Switch
+        checked={local.allow}
+        disabled={!!busy}
+        onChange={(allow) => void act("allow", () => call("configure", { allow, folder: local.folder }))}
+        label="Nhận việc từ các máy khác của bạn"
+        hint="Trước khi sửa tệp hoặc chạy kiểm thử, Hub hỏi bạn trên máy này."
+      />
+    </li>
+  );
+  const folderForm = (close?: () => void) => (
+    <FolderForm
+      title={"Đổi thư mục của " + room.project}
+      label="Thư mục trên máy này"
+      hint="Chỉ chọn thư mục mã nguồn bạn tin cậy."
+      start={local.folder}
+      action="Dùng thư mục này"
+      sync={sync}
+      submit={bind}
+      close={close}
+    />
+  );
   return (
     <>
       <Group title={"Thư mục của " + room.project}>
-        {local.folder && !editing ? (
-          <Lines>
+        {local.folder ? (
+          <Lines label={"Thư mục của " + room.project}>
             <Line icon={<Folder />} title={<span className="filePath">{local.folder}</span>} hint="AI trên máy này làm việc trong thư mục này khi bạn cho phép.">
               <Menu
                 size="s"
@@ -729,23 +895,15 @@ function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Ro
                 <Ellipsis />
               </Menu>
             </Line>
+            {work}
           </Lines>
         ) : (
-          <FolderForm
-            label="Thư mục trên máy này"
-            hint="Chỉ chọn thư mục mã nguồn bạn tin cậy."
-            start={local.folder}
-            action="Dùng thư mục này"
-            sync={sync}
-            submit={async (folder) => {
-              await bind(folder);
-              edit(false);
-            }}
-            cancel={editing ? () => edit(false) : undefined}
-          />
+          folderForm()
         )}
+        {/* Allowed before the folder was taken away. It has to stay possible to end that. */}
+        {!local.folder && local.allow && <Lines>{work}</Lines>}
       </Group>
-      {local.folder && !editing && (
+      {local.folder && (
         <Group
           title="Đồng bộ với VPS và các máy khác"
           hint={m ? undefined : "Khi chỉ một bên đổi, Hub chép sang bên kia. Khi cả hai bên cùng đổi, Hub chờ bạn chọn."}
@@ -768,7 +926,7 @@ function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Ro
                       label="Tùy chọn đồng bộ"
                       disabled={!!busy}
                       items={[
-                        { label: "Đổi danh sách tệp", disabled: offline, run: () => void setup() },
+                        m.fresh && list,
                         { label: "Bản đã lưu", hint: "Khôi phục tệp đã bị thay", run: () => look(true) },
                         {
                           label: "Tắt đồng bộ dự án này",
@@ -790,8 +948,8 @@ function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Ro
                 {m.held > 0 && (
                   <Line
                     icon={<Files />}
-                    title={m.held + " tệp đổi cùng lúc"}
-                    hint="Hub chưa ghi, xóa hay gửi các tệp này."
+                    title={large(m).text}
+                    hint={large(m).rest}
                     below={
                       <HeldFiles
                         mirror={m}
@@ -801,6 +959,17 @@ function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Ro
                       />
                     }
                   />
+                )}
+                {!m.fresh && (
+                  <Line
+                    icon={<FilePlus2 />}
+                    title="Tệp mới không tự đồng bộ"
+                    hint="Hub chỉ đồng bộ các tệp bạn đã chọn. Tệp tạo sau đó ở lại trên máy cho đến khi bạn thêm vào."
+                  >
+                    <Button size="s" busy={busy === "compare"} disabled={list.disabled || !!busy} onClick={list.run}>
+                      {list.label}
+                    </Button>
+                  </Line>
                 )}
               </Lines>
               {!!leftOut(m).length && (
@@ -820,9 +989,10 @@ function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Ro
           <Auto sync={sync} data={data} project={room.project} />
         </Group>
       )}
-      <Others sync={sync} data={data} />
+      <Machines sync={sync} data={data} />
+      {editing && folderForm(() => edit(false))}
       {files && <PickFiles files={files} mirror={m} sync={sync} close={() => compare(undefined)} />}
-      {choosing && m && <Choose mirror={m} call={call} reload={sync.load} close={() => choose(false)} />}
+      {choosing && m && <Choose mirror={m} call={call} reload={sync.reload} close={() => choose(false)} />}
       {looking && <Copies name={room.project} call={call} close={() => look(false)} />}
     </>
   );
@@ -853,7 +1023,8 @@ function Auto({ sync, data, project }: { sync: Sync; data: SyncData; project: st
 const sides = { same: "Giống nhau", diff: "Khác nhau", local: "Chỉ trên máy", cloud: "Chỉ trên VPS" };
 function PickFiles({ files, mirror, sync, close }: { files: Compared; mirror: MirrorState | null; sync: Sync; close: () => void }) {
   const [chosen, choose] = useState(() => new Set(files.rows.filter((f) => !mirror || f.shared).map((f) => f.path))),
-    [fresh, include] = useState(!!mirror?.fresh),
+    // A folder is expected to be the same everywhere, with what comes later as well.
+    [fresh, include] = useState(!mirror || mirror.fresh),
     [query, search] = useState(""),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
@@ -875,7 +1046,7 @@ function PickFiles({ files, mirror, sync, close }: { files: Compared; mirror: Mi
     fail("");
     try {
       await sync.call("mirrorOn", { paths: [...chosen], ticket: files.ticket, confirm: true, fresh });
-      await sync.load();
+      await sync.reload();
       toast("Đang đồng bộ " + chosen.size + " tệp.");
       close();
     } catch (e) {
@@ -933,7 +1104,7 @@ function PickFiles({ files, mirror, sync, close }: { files: Compared; mirror: Mi
             ))}
           </div>
           {chosen.size > 600 && <p className="fieldError">Chọn tối đa 600 tệp.</p>}
-          <Switch checked={fresh} onChange={include} label="Gồm cả tệp mới tạo sau này" hint="Trên máy này hoặc trên VPS" />
+          <Switch checked={fresh} onChange={include} label="Gồm cả tệp mới tạo sau này" hint="Nếu tắt, tệp mới chỉ được đồng bộ khi bạn thêm vào danh sách này." />
         </>
       ) : (
         <Empty icon={<Folder />} title="Chưa có tệp nào">

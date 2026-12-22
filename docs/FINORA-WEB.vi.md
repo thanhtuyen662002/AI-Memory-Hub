@@ -35,7 +35,7 @@ Trong thư mục đồng bộ, mỗi dự án có một thư mục con. Hub kh�
 - Xóa một tệp trên một máy sẽ xóa ở các máy khác. Trước đó Hub lưu một bản, lấy lại trong **Chi tiết → Bản đã lưu**. Nếu cả thư mục bị xóa trống hoặc hơn 25 tệp đổi cùng lúc, Hub dừng lại để bạn xác nhận.
 - Khi hai máy cùng sửa một tệp, Hub giữ cả hai bản và chờ bạn chọn.
 - Nếu đổi tên hoặc mất thư mục, Hub báo lỗi và không xóa gì ở nơi khác. Chọn **Tạo lại** để lấy tệp từ VPS.
-- Chỉ đồng bộ mã nguồn và tệp văn bản, tối đa 400 KB mỗi tệp, 600 tệp và 3 MB mỗi dự án. Ảnh, tệp Office, tệp ẩn và tệp có thể chứa khóa bí mật không được gửi.
+- Chỉ đồng bộ mã nguồn và tệp văn bản, tối đa 400 KB mỗi tệp, 600 tệp và 3 MB mỗi dự án. Ảnh, tệp Office, thư mục có tên bắt đầu bằng dấu chấm và tệp có thể chứa khóa bí mật không được gửi.
 - Thư mục đã gắn riêng cho một dự án từ trước được giữ nguyên và không tự gửi đi. Chọn **Đưa vào thư mục đồng bộ** để chuyển dự án đó vào thư mục chung.
 
 Trang web hiển thị các máy, số tệp và số tệp cần chọn, không hiển thị đường dẫn. Xem [cách xử lý khi hai bên cùng sửa](HUONG-DAN.vi.md).

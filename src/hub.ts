@@ -57,7 +57,10 @@ export type Row = {
   conclusion?: boolean;
   cut?: boolean;
   remembered?: { id: string; text: string }[];
-  // On the end of a run.
+  // The programs of a run on a PC, in order.
+  flow?: string[];
+  // On the end of a run. Files the approved plan does not have.
+  need?: string[];
   took?: number;
   turns?: number;
   saved?: string[];
@@ -76,6 +79,8 @@ export type Thread = {
   version: number;
   imported?: boolean;
   machine?: string;
+  // The work itself is on the VPS, only the machine that ordered it is silent.
+  vps?: boolean;
   needsApproval?: boolean;
   remoteStep?: string;
   remoteAgent?: string;
@@ -206,7 +211,7 @@ export type Me = {
   out: { label: string; run: () => void };
   parts: { value: string; label: string; icon: ReactNode; body: ReactNode; group?: string }[];
 };
-export type Call = (op: string, values?: Record<string, unknown>) => Promise<any>;
+export type Call = (op: string, values?: Record<string, unknown>, signal?: AbortSignal) => Promise<any>;
 
 // Addresses that carry something to act on once: a saved draft, or the key
 // that the Windows launcher hands to this browser.
@@ -224,12 +229,15 @@ if (!hosted && unlock) {
 }
 export const token = hosted ? "web" : localStorage.getItem("hub-session") || "";
 
-export const rpc: Call = async (op, args = {}) => {
+// `signal` ends a wait for news that nobody needs any more. A browser keeps only
+// six lines to the program on this PC.
+export const rpc: Call = async (op, args = {}, signal) => {
   if (hosted) return remote(op, args);
   const r = await fetch("/hub/action", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Hub-Session": token },
     body: JSON.stringify({ ...args, op }),
+    signal,
   });
   if (r.status === 403) throw Error("LOCKED");
   const v = await r.json();
@@ -263,8 +271,11 @@ export function finds(text: string, query: string) {
 }
 export const clock = (at: number) =>
   new Date(at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-export const day = (at: number) =>
-  new Date(at).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+export const day = (at: number) => {
+  const d = new Date(at),
+    date = [d.getDate(), d.getMonth() + 1].map((n) => String(n).padStart(2, "0"));
+  return clock(at) + " " + [...date, ...(d.getFullYear() === new Date().getFullYear() ? [] : [d.getFullYear()])].join("/");
+};
 export function relative(at: number) {
   const ms = Date.now() - at;
   return ms < 60000

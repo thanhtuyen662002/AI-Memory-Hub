@@ -47,6 +47,9 @@ export function LocalTools({ plan, change }: { plan: Plan; change: (p: Plan) => 
               { value: "do", label: "Làm tiếp" },
             ]}
           />
+          <p className="faint">
+            {plan.after === "review" ? "AI đi sau xem lại câu trả lời của AI trước." : "AI đi sau làm thêm từ câu trả lời của AI trước."}
+          </p>
           <Check checked={plan.write} onChange={(write) => set({ write })} label="Cho Codex sửa tệp trong thư mục" />
           <Check checked={plan.test} onChange={(test) => set({ test })} label="Chạy kiểm thử ở bước cuối" />
           {plan.write && plan.test && (
@@ -87,6 +90,8 @@ export async function localRun(m: Outgoing, plan: Plan, data: View, id: string) 
     text: m.text,
     flow,
     modes,
+    // Nobody was named, so the Hub leaves out programs this PC does not have.
+    ...(!tagged && !m.people.length && { auto: true }),
     profileIds: flow.map(() => null),
     exchange: "auto",
     tagged,

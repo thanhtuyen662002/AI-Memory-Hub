@@ -11,10 +11,11 @@ import { said, type Profile, type VpsState } from "./vps";
 import { downloadWindows, helperHash } from "./windows";
 
 export const tokenPage = "https://chatgpt.com/admin/access-tokens";
-const google = "https://aistudio.google.com/apikey";
-const keyPages: Record<string, string> = {
-  codex: "https://platform.openai.com/api-keys",
-  claudecode: "https://platform.claude.com/settings/keys",
+const google = ["Google", "https://aistudio.google.com/apikey"];
+// Who gives out the keys, and where.
+const makers: Record<string, string[]> = {
+  codex: ["OpenAI", "https://platform.openai.com/api-keys"],
+  claudecode: ["Anthropic", "https://platform.claude.com/settings/keys"],
   antigravity: google,
   gemini: google,
 };
@@ -31,15 +32,23 @@ const Out = ({ href, children }: { href: string; children: ReactNode }) => (
   </a>
 );
 
-// Empty for a new account. Otherwise sign in again, or replace the token.
-export type Start = { id?: string; token?: boolean };
+// Empty for a new account, or its AI. Otherwise sign in again, or replace the token.
+export type Start = { agent?: string; id?: string; token?: boolean };
 type Way = "" | "code" | "browser" | "token" | "key";
+const shortest = (agent: string): Way => (agent === "codex" || agent === "antigravity" ? "code" : agent && "key");
+export const Offers = ({ pick, first }: { pick: (agent: string) => void; first?: boolean }) => (
+  <div className="ways two">
+    {providers.map((id, i) => (
+      <Way key={id} icon={<Mark id={id} />} label={title[id]} hint={offers[id]} run={() => pick(id)} first={first && !i} />
+    ))}
+  </div>
+);
 
 export function Connect({ vps, start, close }: { vps: VpsState; start: Start; close: () => void }) {
   const profiles = vps.data?.profiles || [];
   const [old, keep] = useState(() => profiles.find((p) => p.id === start.id)),
-    [agent, choose] = useState(old?.agent || ""),
-    [way, take] = useState<Way>(start.token ? "token" : ""),
+    [agent, choose] = useState(old?.agent || start.agent || ""),
+    [way, take] = useState<Way>(start.token ? "token" : shortest(agent)),
     [id, hold] = useState(""),
     [joined, finish] = useState<Profile>(),
     [error, fail] = useState(""),
@@ -104,9 +113,9 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
       if (mine === turn.current) wait(false);
     }
   }
-  const pick = (agent: string) => to(agent, agent === "codex" || agent === "antigravity" ? "code" : "key");
+  const pick = (agent: string) => to(agent, shortest(agent));
   useEffect(() => {
-    if (old && !start.token) void to(agent, "code", old);
+    if (way === "code") void to(agent, way, old);
     return () => {
       turn.current++;
       login.current?.stop();
@@ -123,7 +132,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
       // The key was refused after all. Clear the card and let the owner try again.
       void forget();
       hold("");
-      fail("Nhà cung cấp không nhận khóa này.");
+      fail(makers[agent][0] + " không nhận khóa này. Sao chép lại đủ khóa rồi dán vào đây, hoặc tạo khóa mới.");
     }
   }, [p?.state]);
 
@@ -204,13 +213,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
   // Codex checks a key once more on the VPS.
   const working = busy || (way === "key" && p?.state === "pending");
   const body = {
-    "": (
-      <div className="ways two">
-        {providers.map((id, i) => (
-          <Way key={id} icon={<Mark id={id} />} label={title[id]} hint={offers[id]} run={() => pick(id)} first={!i} />
-        ))}
-      </div>
-    ),
+    "": <Offers pick={pick} first />,
     code: (
       <>
         {error ? (
@@ -324,8 +327,8 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     key: (
       <>
         <p>
-          <Out href={keyPages[agent]}>Tạo khóa ở trang của nhà cung cấp</Out>, rồi dán vào đây. Mỗi lượt chạy được tính phí vào
-          tài khoản đó. Hub chỉ dùng khi bạn gọi tên hoặc chọn làm dự phòng.
+          <Out href={makers[agent]?.[1]}>Tạo khóa ở trang của {makers[agent]?.[0]}</Out>, rồi dán vào đây. Mỗi lượt chạy được tính
+          phí vào tài khoản đó. Hub chỉ dùng khi bạn gọi tên hoặc chọn làm dự phòng.
         </p>
         <Secret
           label="Khóa API"

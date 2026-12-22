@@ -6,7 +6,7 @@ import { rpc } from "./hub";
 import { Mark, title } from "./marks";
 import type { Room } from "./room-state";
 import { Group, Line, Lines } from "./settings-parts";
-import { Button, FileDrop, Fold, Meter, Notice, Select, Spinner, toast } from "./ui";
+import { ask, Button, FileDrop, Fold, Meter, Notice, Select, Spinner, toast } from "./ui";
 import { said } from "./vps";
 import { exported, unpack } from "./zip";
 
@@ -72,12 +72,13 @@ export function ImportBox({ room }: { room: Room }) {
     [adding, add] = useState(false),
     [at, move] = useState(0),
     [paused, pause] = useState(false),
-    [done, finish] = useState(""),
+    [done, finish] = useState<{ text: string; project: string; tasks: string[] }>(),
+    [undoing, undo] = useState(false),
     [error, fail] = useState(""),
     [tries, retry] = useState(0);
   // What the Hub has read and holds for five minutes, at most three at a time.
   const tickets = useRef(new Map<Piece, string>()),
-    stored = useRef(0),
+    stored = useRef({ count: 0, tasks: [] as string[] }),
     here = useRef(true);
   useEffect(() => {
     here.current = true;
@@ -86,7 +87,7 @@ export function ImportBox({ room }: { room: Room }) {
 
   async function take(files: File[]) {
     open(files.length > 1 ? files.length + " tệp" : files[0].name);
-    finish("");
+    finish(undefined);
     fail("");
     const all: Chat[] = [],
       left: string[] = [];
@@ -95,7 +96,8 @@ export function ImportBox({ room }: { room: Room }) {
       try {
         all.push(...(await read(f, left)));
       } catch (e) {
-        first ||= said(e);
+        // The browser has its own English words for a folder and for a file that is gone.
+        first ||= e instanceof DOMException ? "Không đọc được “" + f.name + "”. Nếu đó là thư mục, hãy thả các tệp bên trong." : said(e);
         if (files.length > 1) left.push(f.name);
       }
     open("");
@@ -108,7 +110,7 @@ export function ImportBox({ room }: { room: Room }) {
     if (!found) return;
     const held = tickets.current;
     let on = true;
-    stored.current = 0;
+    stored.current = { count: 0, tasks: [] };
     learn(undefined);
     fail("");
     void (async () => {
@@ -150,7 +152,9 @@ export function ImportBox({ room }: { room: Room }) {
           if (!key && !here.current) throw Error("Bạn đã rời trang này.");
           key ||= (await preview({ project, alias, ...parts[i] }, () => here.current, pause)).key;
           try {
-            stored.current += (await rpc("import", { project, key })).count;
+            const v = await rpc("import", { project, key }),
+              sum = stored.current;
+            stored.current = { count: sum.count + v.count, tasks: [...sum.tasks, ...(v.tasks || [])] };
             break;
           } catch (e) {
             // The preview may have run out while the person was reading.
@@ -158,8 +162,8 @@ export function ImportBox({ room }: { room: Room }) {
           }
         }
       }
-      const text = known!.fresh === known!.total ? count(found!.chats) + " cuộc trò chuyện" : count(stored.current) + " tin mới";
-      if (here.current) finish("Đã thêm " + text + " vào " + project + ".");
+      const text = known!.fresh === known!.total ? count(found!.chats) + " cuộc trò chuyện" : count(stored.current.count) + " tin mới";
+      if (here.current) finish({ text: "Đã thêm " + text + " vào " + project + ".", project, tasks: stored.current.tasks });
       else toast("Đã thêm " + text + " vào " + project + ".");
       keep(undefined);
     } catch (e) {
@@ -169,6 +173,31 @@ export function ImportBox({ room }: { room: Room }) {
       else toast(text + " Chọn lại tệp để thêm nốt, không tin nào bị lặp.", "warn");
     }
     add(false);
+  }
+
+  // A wrong project is seen only after the import.
+  async function takeBack({ project, tasks }: { project: string; tasks: string[] }) {
+    const n = count(tasks.length) + " cuộc trò chuyện";
+    const yes = await ask({
+      title: "Bỏ " + n + " vừa nhập?",
+      text: <p>Chúng bị xóa khỏi {project} và dự án này không nhận lại chúng nữa. Nhập vào dự án khác thì vẫn được.</p>,
+      action: "Bỏ " + count(tasks.length) + " cuộc",
+      danger: true,
+    });
+    if (!yes) return;
+    undo(true);
+    fail("");
+    try {
+      for (let left = tasks; left.length; left = left.slice(500)) {
+        await rpc("delete", { project, tasks: left.slice(0, 500) });
+        finish((d) => d && { ...d, tasks: left.slice(500) });
+      }
+      finish(undefined);
+      toast("Đã bỏ " + n + " khỏi " + project + ".");
+    } catch (e) {
+      fail(said(e));
+    }
+    undo(false);
   }
 
   const projects = [...new Set([...(room.data?.projects || []), project])];
@@ -193,8 +222,11 @@ export function ImportBox({ room }: { room: Room }) {
       <>
         {into}
         {done && (
-          <Notice tone="good">
-            {done} Bạn thấy chúng trong nhóm “Từ ứng dụng khác” của danh sách cuộc trò chuyện.
+          <Notice
+            tone="good"
+            action={!!done.tasks.length && <Button busy={undoing} onClick={() => void takeBack(done)}>Hoàn tác</Button>}
+          >
+            {done.text} Bạn thấy chúng trong nhóm “Từ ứng dụng khác” của danh sách cuộc trò chuyện.
           </Notice>
         )}
         {error && <Notice tone="bad">{error}</Notice>}

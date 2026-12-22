@@ -10,7 +10,7 @@ import { hosted, remote } from "./transport";
 import { Button, Meter, Notice, Waiting } from "./ui";
 import { installed, installing, said, useAct, weight, type Vps, type VpsState } from "./vps";
 
-type State = { cpu: number; ram: number; available: number; disk: number; free: number; uptime: number };
+type State = { ram: number; available: number; disk: number; free: number; uptime: number };
 async function state(): Promise<State> {
   const v = hosted
     ? await remote("infra").catch((e) => {
@@ -59,7 +59,7 @@ function Health({ s }: { s: State }) {
       <Line
         icon={<ServerIcon />}
         title={text}
-        hint={advice || "Chạy liên tục " + running(s.uptime) + ", " + s.cpu + " CPU"}
+        hint={advice || "Chạy liên tục " + running(s.uptime)}
         tone={advice ? "warn" : undefined}
         below={
           <div className="twoColumns">

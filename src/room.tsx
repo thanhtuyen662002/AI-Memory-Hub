@@ -4,21 +4,18 @@ import {
   ArrowDown,
   Bookmark,
   Ellipsis,
-  Monitor,
   PanelLeft,
   SquarePen,
-  UserRoundPlus,
-  WifiOff,
+  Upload,
   X,
 } from "lucide-react";
-import { Composer, type Outgoing } from "./composer";
-import { Turn, exchanges, requestOf, type Acts } from "./feed";
+import { Composer, readdress, seat, sending, type Outgoing } from "./composer";
+import { Turn, exchanges, nobody, noteText, requestOf, type Acts, type Hit } from "./feed";
 import { bytesOf, textOf, type Me, type Row } from "./hub";
 import { Approve, Live } from "./live";
-import { decoratedTag } from "./mentions.mjs";
 import { Memory } from "./panel";
 import { Divider, toggle, usePanes, type Side } from "./panes";
-import { useRoster } from "./people";
+import { standing, useRoster } from "./people";
 import { Changes, FileView } from "./room-dialogs";
 import { LocalTools, localRun, noPlan } from "./room-local";
 import type { Room as State, Sent } from "./room-state";
@@ -27,6 +24,7 @@ import { hosted } from "./transport";
 import { Button, IconButton, Menu, Notice, Waiting, ask, cx, toast } from "./ui";
 
 type Props = { room: State; me?: Me; go: (hash: string) => void; memory?: boolean };
+const box = () => document.querySelector<HTMLTextAreaElement>(".composer textarea");
 
 export function Room({ room, me, go, memory }: Props) {
   const { data, task, project, call, act, pick, change, write } = room;
@@ -34,8 +32,11 @@ export function Room({ room, me, go, memory }: Props) {
   const [side, cover] = useState<Side | "">(memory && panes.right.over ? "right" : ""),
     [naming, name] = useState(false),
     [viewing, view] = useState<Row>(),
-    [comparing, compare] = useState<Row>(),
+    [comparing, compare] = useState<{ e: Row; undone?: boolean }>(),
     [plan, setPlan] = useState(noPlan),
+    [hit, aim] = useState<Hit>(),
+    // The project that turned out to have no files.
+    [bare, strip] = useState(""),
     [away, leave] = useState(false);
   const feed = useRef<HTMLDivElement>(null),
     follow = useRef(true),
@@ -43,6 +44,8 @@ export function Room({ room, me, go, memory }: Props) {
     target = useRef(""),
     stay = useRef("");
 
+  // Who is here decides whether the text of the last page comes back.
+  useEffect(() => room.recall(me?.email || ""), [me?.email]);
   useEffect(() => {
     if (memory && !panes.right.over) toggle("right", true);
   }, []);
@@ -75,7 +78,13 @@ export function Room({ room, me, go, memory }: Props) {
   const thread = data?.tasks.find((t) => t.id === task);
   const cloud = !data || (data.target || "cloud") === "cloud",
     // The other computer that answers for this project, by its name.
-    elsewhere = !cloud && data?.target !== "local" ? data?.targetName || "Máy khác" : "";
+    elsewhere = !cloud && data?.target !== "local" ? data?.targetName || "Máy khác" : "",
+    asleep = data?.machines?.find((m) => m.id === data.target)?.live === false,
+    none = cloud ? nobody(data?.accounts, project) : undefined;
+  const notes = useMemo(
+    () => new Map(data?.notes.filter((n) => !n.wait).flatMap((n) => [[n.id, n.id], [n.text, n.id]] as const)),
+    [data?.notes],
+  );
   const list = useMemo(() => exchanges(data?.rows || []), [data?.rows]);
   // Where the AIs are at work. A draft that goes on does so in its own, older turn.
   const last = list.at(-1),
@@ -86,7 +95,8 @@ export function Room({ room, me, go, memory }: Props) {
     // Only the person in charge. They call the others when the work needs it.
     const tag = Array.isArray(last?.people) && last.people[0];
     const lead = tag && roster.find((p) => p.tag === tag);
-    return lead ? [lead.id] : [];
+    // Who cannot answer now would only refuse. The button shows who does instead.
+    return lead && standing(lead).tone !== "bad" ? [lead.id] : [];
   }, [data?.rows, roster]);
 
   const open = useCallback(
@@ -95,10 +105,13 @@ export function Room({ room, me, go, memory }: Props) {
       name(false);
       follow.current = !row;
       target.current = row;
+      aim(row ? { id: row, at: Date.now() } : undefined);
       stay.current = "";
       leave(false);
       if (from === project) pick(id);
       else change(from, id);
+      // Also when it is open already. On a phone this would call the keyboard.
+      if (!row && matchMedia("(pointer: fine)").matches) box()?.focus();
     },
     [project, pick, change],
   );
@@ -120,10 +133,11 @@ export function Room({ room, me, go, memory }: Props) {
   };
   useLayoutEffect(() => {
     if (target.current) {
-      const el = document.getElementById("ev-" + target.current);
+      // Some hits have no line of their own, only the request they belong to.
+      const id = target.current,
+        el = document.getElementById("ev-" + id) || document.getElementById("turn-" + list.find((x) => x.rows.has(id))?.id);
       if (!el && data?.loading) return;
       target.current = "";
-      // Some hits have no line of their own in the conversation.
       if (!el) return void (follow.current = true, bottom());
       el.scrollIntoView({ block: "start" });
       el.focus({ preventScroll: true });
@@ -140,8 +154,8 @@ export function Room({ room, me, go, memory }: Props) {
   }, []);
 
   // Everything one can do with a finished row. Stable, so old turns stay as they are.
-  const now = useRef({ room, go, plan, roster, older });
-  now.current = { room, go, plan, roster, older };
+  const now = useRef({ room, go, plan, roster, older, sticky });
+  now.current = { room, go, plan, roster, older, sticky };
   const deliver = useCallback(async (m: Sent, say?: string | true) => {
     const { room } = now.current;
     const file = m.file && { name: m.file.name, text: m.file.text };
@@ -201,10 +215,10 @@ export function Room({ room, me, go, memory }: Props) {
     return {
       save: async (e) => {
         let id = "";
-        const yes = await act(async () => (id = (await call("note", { text: e.text.trim().slice(0, 6000), ref: e.id })).id));
+        const yes = await act(async () => (id = (await call("note", { text: noteText(e), ref: e.id })).id));
         if (yes) toast("Đã ghi nhớ", "good", { label: "Hoàn tác", run: () => void act(() => call("note", { id, remove: true })) });
       },
-      forget: (id) => void act(() => call("note", { id, remove: true })),
+      forget: (id) => void forget(now.current.room, id),
       open: view,
       retry: async (e, f) => {
         let file: Outgoing["file"];
@@ -216,7 +230,7 @@ export function Room({ room, me, go, memory }: Props) {
         if (!f || (await act(load))) void post({ text: e.text, file, people: idsOf(e, now.current.roster) });
       },
       accounts: () => settings("accounts"),
-      changes: compare,
+      changes: (e, undone) => compare({ e, undone }),
       undo: async (e) => {
         const yes = await ask({
           title: "Hoàn tác " + (e.saved?.length || "") + " tệp?",
@@ -226,6 +240,11 @@ export function Room({ room, me, go, memory }: Props) {
         });
         if (yes) await act(() => call("undo", { id: e.id, confirmed: true }));
       },
+      replan: (e) =>
+        void post({
+          text: "Lập lại kế hoạch, thêm " + e.need!.join(", ") + ".",
+          people: now.current.sticky,
+        }),
       resume: (e) => void act(() => call("resume", { id: e.id, confirmed: true })),
       drop: async (e) => {
         const yes = await ask({ title: "Bỏ bản nháp này?", text: "Phần các AI đã viết sẽ mất.", action: "Bỏ bản nháp", danger: true });
@@ -243,28 +262,50 @@ export function Room({ room, me, go, memory }: Props) {
         : running && !running.canSay && !running.approval
           ? "Đợi lượt này xong"
           : room.sent.some((m) => !m.problem)
-            ? "Đang gửi"
+            ? sending
             : undefined;
   const address = (tag: string) => {
-    const m = running?.crew?.members.find((x) => x.tag === tag);
-    if (!m) return;
-    const text = room.draft.text.replace(/^@\S+(?:\s\p{Extended_Pictographic}\uFE0F?)?\s*/u, "");
-    write({ text: "@" + (m.role === "helper" ? m.tag : decoratedTag(m)) + " " + text });
-    document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus();
+    const all = running?.crew?.members.map(seat) || [],
+      to = all.find((x) => x.tag === tag);
+    if (!to) return;
+    write({ text: readdress(room.draft.text, all, to) });
+    box()?.focus();
   };
   const blank = !task && !room.sent.length;
+  // A new project has nothing the AIs could read or change. Asked again when settings close.
+  const fresh =
+    hosted && cloud && blank && !!data && !data.loading && !data.tasks.length && project !== "Cá nhân" && !location.hash.startsWith("#settings");
+  useEffect(() => {
+    if (!fresh) return;
+    let current = true;
+    call("hybrid", { action: "state" }).then(
+      (v) => current && strip(!v.offline && !v.files.length ? project : ""),
+      () => {}, // Only a hint. Every real problem shows elsewhere.
+    );
+    return () => void (current = false);
+  }, [fresh, call]);
   const title = thread?.title || room.sent.at(-1)?.text.slice(0, 80) || "Cuộc trò chuyện mới";
   useTabTitle(blank ? "Memory Hub" : title, !!running, !!data?.approval);
   const back = (
-    <Button size="s" disabled={room.busy} onClick={() => void act(() => call("stop"))}>
-      Rút lại
-    </Button>
+    <div className="outcomeActs">
+      <Button size="s" disabled={room.busy} onClick={() => void act(() => call("stop"))}>
+        Rút lại
+      </Button>
+    </div>
   );
   const live = running && (
     <Live running={running} accounts={roster} pick={running.canSay ? address : undefined} />
   );
   const sent = room.sent.map((m) => (
-    <Pending key={m.id} m={m} room={room} elsewhere={!!elsewhere} again={(s) => void room.send(s, (x) => deliver(x))} />
+    <Pending
+      key={m.id}
+      m={m}
+      room={room}
+      elsewhere={!!elsewhere}
+      away={roster.find((p) => p.state === "login" && m.people.includes(p.id))?.name}
+      connect={() => settings("accounts")}
+      again={(s) => void room.send(s, (x) => deliver(x))}
+    />
   ));
   return (
     <div
@@ -291,7 +332,11 @@ export function Room({ room, me, go, memory }: Props) {
           {naming && thread ? (
             <Rename t={thread} room={room} done={() => name(false)} />
           ) : (
-            <h1>{title}</h1>
+            <div className="headText">
+              <h1>{title}</h1>
+              {/* With the list closed, nothing else names the project. */}
+              {!panes.left.open && <p>{project}</p>}
+            </div>
           )}
           {thread && !naming && (
             <Menu label="Tùy chọn cuộc trò chuyện" place="bottom-start" items={threadActions(thread, room, () => name(true))}>
@@ -299,11 +344,6 @@ export function Room({ room, me, go, memory }: Props) {
             </Menu>
           )}
           <span className="space" />
-          {elsewhere && (
-            <Button size="s" kind="quiet" icon={<Monitor />} aria-label={"Nơi AI làm việc: " + elsewhere} onClick={() => settings("files")}>
-              {elsewhere}
-            </Button>
-          )}
           <IconButton
             className="rightToggle"
             label={shown("right") ? "Đóng Ghi nhớ" : "Mở Ghi nhớ"}
@@ -333,13 +373,22 @@ export function Room({ room, me, go, memory }: Props) {
         >
           <div className="column">
             {blank ? (
-              <Welcome ready={!cloud || !data || !data.accounts || roster.length > 0} connect={() => settings("accounts")} />
+              <Welcome none={none} bare={bare === project && !data?.tasks.length} go={settings} />
             ) : data?.loading ? (
               <Waiting lines={6} />
             ) : (
               <>
                 {list.map((x) => (
-                  <Turn key={x.id} x={x} last={x === last} live={x === at} accounts={roster} acts={acts}>
+                  <Turn
+                    key={x.id}
+                    {...{ x, acts, notes }}
+                    last={x === last}
+                    live={x === at}
+                    // Only what it uses, so the other turns are not drawn again.
+                    none={x === last ? none : undefined}
+                    hit={hit && x.rows.has(hit.id) ? hit : undefined}
+                    accounts={roster}
+                  >
                     {/* One child only, so finished turns are not drawn again. */}
                     {x === at && (older || !sent.length) && (
                       <>
@@ -352,27 +401,50 @@ export function Room({ room, me, go, memory }: Props) {
                 {!older && sent}
                 {!older && (!last || !!sent.length) && live}
                 {thread?.state === "remote" && (
-                  <Notice tone="info" action={back}>
+                  <Notice>
                     {thread.needsApproval
                       ? "Chờ duyệt trên " + (thread.machine || "máy đích") + ". Mở Hub Windows trên máy đó để duyệt."
-                      : (thread.machine || "Máy khác") + " đang làm" + (thread.remoteStep ? " · " + thread.remoteStep : "") + ". Kết quả tự hiện ở đây."}
+                      : (thread.machine || "Máy khác") + " đang làm. Kết quả tự hiện ở đây."}
+                    {back}
                   </Notice>
                 )}
                 {thread?.state === "waiting" && (
-                  <Notice tone="warn" action={back}>
-                    Chưa thấy tín hiệu từ {thread.machine || "máy đích"}. Hub tự kiểm tra lại và giữ nguyên lượt này.
+                  <Notice tone="warn">
+                    {!thread.vps
+                      ? "Chưa thấy tín hiệu từ " + (thread.machine || "máy đích") + ". Hub tự kiểm tra lại và giữ nguyên lượt này."
+                      : thread.machine === "máy này"
+                        ? "Máy này đang mất mạng. Các AI trên VPS vẫn làm tiếp, kết quả tự hiện khi có mạng lại."
+                        : "VPS vẫn giữ việc này. Máy đã gửi tin đang tắt hoặc mất mạng, kết quả tự hiện ở đây."}
+                    {!thread.vps && back}
+                  </Notice>
+                )}
+                {thread?.state === "pending" && last?.ask && (
+                  <Notice>
+                    Một ứng dụng khác giao việc này. AI chỉ bắt đầu khi bạn gửi.
+                    <div className="outcomeActs">
+                      <Button size="s" disabled={room.busy} onClick={() => void act(() => call("reject"))}>
+                        Từ chối
+                      </Button>
+                      <Button
+                        size="s"
+                        onClick={() => {
+                          write({ text: last.ask!.text });
+                          box()?.focus();
+                        }}
+                      >
+                        Xem trước khi gửi
+                      </Button>
+                    </div>
                   </Notice>
                 )}
                 {thread?.state === "review" && (
-                  <Notice
-                    tone="warn"
-                    action={
+                  <Notice tone="warn">
+                    Lượt trước bị ngắt giữa chừng trên {thread.machine || "máy khác"}. Kiểm tra tệp trên máy đó trước khi gửi tiếp.
+                    <div className="outcomeActs">
                       <Button size="s" disabled={room.busy} onClick={() => void act(() => call("release"))}>
                         Đã kiểm tra, làm tiếp
                       </Button>
-                    }
-                  >
-                    Lượt trước bị ngắt giữa chừng trên {thread.machine || "máy khác"}. Kiểm tra tệp trên máy đó trước khi gửi tiếp.
+                    </div>
                   </Notice>
                 )}
               </>
@@ -410,13 +482,7 @@ export function Room({ room, me, go, memory }: Props) {
                   Có việc từ máy khác cần duyệt · {r.project}
                 </Notice>
               ))}
-            {room.lost && (
-              <Notice tone="warn">
-                <span className="lostLine">
-                  <WifiOff aria-hidden="true" /> Mất kết nối. Hub đang thử lại, nội dung đang viết vẫn còn.
-                </span>
-              </Notice>
-            )}
+            {room.lost && <Notice tone="warn">Mất kết nối. Hub đang thử lại, nội dung đang viết vẫn còn.</Notice>}
             {room.error && (
               <Notice tone="bad" close={() => room.fail("")}>
                 {room.error}
@@ -424,9 +490,16 @@ export function Room({ room, me, go, memory }: Props) {
             )}
             {approval && task && (
               <Approve
-                approval={approval}
+                {...{ approval, project }}
                 busy={room.busy}
-                grant={() => void act(() => call("grant", { id: approval.id, confirmed: true }))}
+                grant={() =>
+                  void act(() =>
+                    call("grant", { id: approval.id, confirmed: true }).catch((e) => {
+                      // The card itself says that the files changed, and offers a new plan.
+                      if (!/^Tệp đã đổi sau khi lập kế hoạch/.test((e as Error).message)) throw e;
+                    }),
+                  )
+                }
                 decline={() => void act(() => (data?.approval ? call("decline", { id: approval.id }) : call("stop")))}
                 replan={() => void post({ text: "Các tệp đã đổi. Lập lại kế hoạch trên bản mới nhất.", people: sticky })}
               />
@@ -440,10 +513,35 @@ export function Room({ room, me, go, memory }: Props) {
               blocked={held}
               pc={
                 elsewhere
-                  ? { ordered: "Codex trả lời.", note: elsewhere + " chỉ trả lời câu hỏi, không sửa tệp." }
+                  ? {
+                      ordered: "Codex trả lời.",
+                      note: asleep ? (
+                        <>
+                          <span>{elsewhere} đang ngoại tuyến.</span>
+                          <Button
+                            size="s"
+                            kind="quiet"
+                            busy={room.busy}
+                            onClick={async () => {
+                              if (await act(() => call("hybrid", { action: "configure", target: "cloud" })))
+                                toast("VPS trả lời trong " + project);
+                            }}
+                          >
+                            Để VPS trả lời
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <span>{elsewhere} chỉ trả lời câu hỏi, không sửa tệp.</span>
+                          <Button size="s" kind="quiet" aria-label="Đổi nơi AI làm việc" onClick={() => settings("files")}>
+                            Đổi
+                          </Button>
+                        </>
+                      ),
+                    }
                   : cloud
                     ? undefined
-                    : { ordered: "Codex làm, Antigravity phản biện.", tools: <LocalTools plan={plan} change={setPlan} /> }
+                    : { ordered: "Codex làm, Antigravity phản biện nếu máy này có.", tools: <LocalTools plan={plan} change={setPlan} /> }
               }
             />
           </div>
@@ -454,20 +552,25 @@ export function Room({ room, me, go, memory }: Props) {
           <header className="panelHead">
             <div>
               <h2>Ghi nhớ</h2>
-              <p>Những điều các AI luôn biết khi làm việc trong {project}.</p>
+              <p>Các AI dùng những điều này khi làm việc trong {project}.</p>
             </div>
             <IconButton size="s" className="rightToggle" label="Đóng Ghi nhớ" onClick={() => flip("right", false)}>
               <X />
             </IconButton>
           </header>
-          <Memory room={room} open={open} />
+          <Memory room={room} open={open} forget={(id) => void forget(room, id)} />
           {panes.right.open && <Divider side="right" pane={panes.right} close={() => flip("right", false)} />}
         </aside>
       )}
       {viewing && <FileView e={viewing} call={call} close={() => view(undefined)} />}
-      {comparing && <Changes e={comparing} call={call} close={() => compare(undefined)} />}
+      {comparing && <Changes {...comparing} call={call} close={() => compare(undefined)} />}
     </div>
   );
+}
+// A note leaves at once, and comes back as easily.
+async function forget({ act, call }: State, id: string) {
+  const change = (remove: boolean) => act(() => call("note", { id, remove }));
+  if (await change(true)) toast("Đã bỏ ghi nhớ", "good", { label: "Hoàn tác", run: () => void change(false) });
 }
 // The browser tab says what happened while the person was elsewhere.
 function useTabTitle(title: string, running: boolean, waits: boolean) {
@@ -489,18 +592,35 @@ function useTabTitle(title: string, running: boolean, waits: boolean) {
   }, [sign, title]);
 }
 const idsOf = (e: Row, roster: { id: string; tag: string }[]) =>
-  (Array.isArray(e.people) ? e.people : [])
-    .map((t) => roster.find((p) => p.tag === t)?.id)
-    .filter((id): id is string => !!id);
+  (Array.isArray(e.people)
+    ? e.people.map((t) => roster.find((p) => p.tag === t)?.id)
+    : // A run on this PC names its programs.
+      (e.flow || []).filter((id) => roster.some((p) => p.id === id))
+  ).filter((id): id is string => !!id);
 
 // A message the Hub has not confirmed yet. On its way to another computer it
 // can still be taken back, as long as that one has not begun.
-function Pending({ m, room, elsewhere, again }: { m: Sent; room: State; elsewhere: boolean; again: (m: Sent) => void }) {
+function Pending({
+  m,
+  room,
+  elsewhere,
+  away,
+  connect,
+  again,
+}: {
+  m: Sent;
+  room: State;
+  elsewhere: boolean;
+  // Who it is for, when that one has to sign in first. Sending again changes nothing then.
+  away?: string;
+  connect: () => void;
+  again: (m: Sent) => void;
+}) {
   const [backing, back] = useState(false);
   const problem = !backing && m.problem;
   function edit() {
     room.unsend(m);
-    document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus();
+    box()?.focus();
   }
   async function takeBack() {
     back(true);
@@ -526,39 +646,49 @@ function Pending({ m, room, elsewhere, again }: { m: Sent; room: State; elsewher
         )}
       </div>
       {problem && (
-        <Notice
-          tone="bad"
-          action={
-            <>
-              <Button size="s" onClick={edit}>
-                Sửa lại
+        <Notice tone="bad">
+          Chưa gửi được. {problem}
+          <div className="outcomeActs">
+            <Button size="s" onClick={edit}>
+              Sửa lại
+            </Button>
+            {away ? (
+              <Button size="s" onClick={connect}>
+                Đăng nhập lại {away}
               </Button>
+            ) : (
               <Button size="s" onClick={() => again(m)}>
                 Gửi lại
               </Button>
-            </>
-          }
-        >
-          Chưa gửi được. {problem}
+            )}
+          </div>
         </Notice>
       )}
     </section>
   );
 }
-function Welcome({ ready, connect }: { ready: boolean; connect: () => void }) {
+// `bare`: the project has no files yet.
+function Welcome({ none, bare, go }: { none?: ReturnType<typeof nobody>; bare: boolean; go: (at: string) => void }) {
   return (
     <div className="welcome">
       <img src="/hub.svg" alt="" />
       <h2>Hôm nay mình làm gì?</h2>
-      {ready ? (
-        <p>Nhắn việc cần làm, Hub tự chọn người phụ trách. Gõ @ để gọi đúng AI bạn muốn.</p>
-      ) : (
+      {none ? (
         <>
-          <p>Kết nối một tài khoản AI để bắt đầu.</p>
-          <Button kind="primary" icon={<UserRoundPlus />} onClick={connect}>
-            Kết nối tài khoản AI
+          <p>{none.text} để bắt đầu.</p>
+          <Button kind="primary" onClick={() => go("accounts")}>
+            {none.button}
           </Button>
         </>
+      ) : bare ? (
+        <>
+          <p>Dự án này chưa có tệp. Tải tệp lên để AI đọc và sửa được.</p>
+          <Button icon={<Upload />} onClick={() => go("files")}>
+            Tải tệp lên
+          </Button>
+        </>
+      ) : (
+        <p>Hub tự chọn AI phụ trách. Muốn tự chọn thì gõ @ rồi tên AI.</p>
       )}
     </div>
   );

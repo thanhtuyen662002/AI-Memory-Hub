@@ -16,20 +16,26 @@
     }
     nav {
       display: flex;
+      flex-wrap: wrap;
       gap: 2px;
       padding: 3px;
       border-radius: var(--radius);
       background: var(--hover);
     }
     nav button {
-      flex: 1;
-      min-height: calc(var(--h) - 6px);
-      padding: 3px 8px;
+      flex: 1 1 130px;
+      min-width: 0;
+      padding: 6px 8px;
       border-color: transparent;
       border-radius: 8px;
       background: none;
       color: var(--muted);
       font-size: 13px;
+    }
+    nav small {
+      color: inherit;
+      font-size: 12px;
+      font-weight: 400;
     }
     nav button[aria-pressed="true"],
     nav button[aria-pressed="true"]:hover {
@@ -88,10 +94,12 @@
     [type="radio"] {
       border-radius: 50%;
     }
-    [type="radio"]:checked {
+    [type="radio"]:checked,
+    [type="radio"]:checked:hover {
       border: 5px solid var(--accent);
     }
-    [type="checkbox"]:checked {
+    [type="checkbox"]:checked,
+    [type="checkbox"]:checked:hover {
       border-color: var(--accent);
       background: var(--accent);
     }
@@ -148,14 +156,19 @@
   <main>
     <h1>Kết nối máy này</h1>
     <nav aria-label="Cách kết nối">
-      <button id="fileTab" aria-pressed="true">Dùng tệp kết nối</button>
-      <button id="vpsTab" aria-pressed="false">Trực tiếp với VPS</button>
+      <button id="fileTab" aria-pressed="true">
+        Dùng tệp kết nối
+        <small>Thêm máy, được mời</small>
+      </button>
+      <button id="vpsTab" aria-pressed="false">
+        Dùng khóa VPS
+        <small>Máy đầu tiên, khôi phục</small>
+      </button>
     </nav>
     <section id="legacy">
       <p>
-        Trên máy đang dùng Hub, mở
-        <b>Cài đặt → Máy và sao lưu → Thêm máy</b> để tải tệp kết nối, rồi chọn
-        tệp đó ở đây. Tệp mời và gói .aimh cũng dùng được.
+        Trên máy đang dùng Hub, mở <b>Cài đặt → Đồng bộ → Thêm máy</b> để tải
+        tệp kết nối, rồi chọn tệp đó ở đây. Tệp mời và gói .aimh cũng dùng được.
       </p>
       <form id="pair">
         <div class="pick">
@@ -292,7 +305,7 @@
               autocomplete="off"
             />
           </div>
-          <div class="field">
+          <div class="field" id="deviceCheck">
             <label for="deviceRepeat">Nhập lại mật khẩu máy</label>
             <input
               id="deviceRepeat"
@@ -502,7 +515,7 @@
           ? "VPS có bản khóa khôi phục, nên bạn ghép được cả khi PC đang tắt."
           : state.pending.length
             ? "Chọn đúng mã máy bạn vừa tạo trên PC trong 24 giờ qua."
-            : "Muốn dùng chung dữ liệu với PC: trên PC, mở Cài đặt → Tài khoản và thành viên → Khôi phục qua VPS, bật lên rồi kiểm tra lại ở đây.";
+            : "Nếu đây là máy đầu tiên, chọn mục bên dưới. Nếu PC của bạn đã có dữ liệu: trên PC, mở Cài đặt → Sao lưu và khởi động, bật Khôi phục qua VPS rồi kiểm tra lại ở đây.";
         el("scope").querySelectorAll("label").forEach((x) => x.remove());
         const shared = [
           state.recovery && option("recover", "Khôi phục dữ liệu chung", "Cần mật khẩu khôi phục đã đặt trên PC"),
@@ -531,6 +544,9 @@
       el("recoveryPassword").required = restore;
       el("privateVault").hidden = !separate;
       el("newLink").hidden = !value;
+      // Only a new password is typed twice, not the one made on the PC.
+      el("deviceCheck").hidden = !restore && !separate;
+      el("deviceRepeat").required = restore || separate;
       for (const id of ["owner", "adminPassword", "consent"]) el(id).required = separate;
       el("adminCheck").hidden = reg;
       el("adminRepeat").required = separate && !reg;
@@ -559,7 +575,7 @@
         id: value,
         registered: state.registered,
         password: el("devicePassword").value,
-        repeat: el("deviceRepeat").value,
+        repeat: el(value === "recover" || separate ? "deviceRepeat" : "devicePassword").value,
       };
       if (value === "recover") body.recoveryPassword = el("recoveryPassword").value;
       if (separate)

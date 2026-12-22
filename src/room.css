@@ -326,6 +326,9 @@ button.railRow:hover,
 .dot.warn {
   background: var(--warn);
 }
+.dot.bad {
+  background: var(--bad);
+}
 
 /* Middle */
 .chat {
@@ -343,16 +346,28 @@ button.railRow:hover,
   padding: 5px 10px;
   border-bottom: 1px solid var(--line);
 }
-.chatHead h1 {
+.headText {
   min-width: 0;
   padding-left: 8px;
+}
+.headText > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.headText h1 {
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.4;
 }
+.headText p {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+/* Wide enough for a name first. What is left keeps the last button at the edge. */
 .chatHead .rename {
+  flex: 1000;
   max-width: 420px;
 }
 .chatHead .space {
@@ -411,6 +426,9 @@ button.railRow:hover,
 .turn + .turn {
   margin-top: 30px;
 }
+.turn + .notice {
+  margin-top: 14px;
+}
 .turn > * {
   min-width: 0;
   /* Room for the round button that leads to the end. */
@@ -465,8 +483,12 @@ button.attached:hover,
 .made:hover {
   background: var(--hover);
 }
-.made {
-  justify-self: start;
+/* In line with the text of the answer above. */
+.madeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 36px;
 }
 .askFoot,
 .answerFoot {
@@ -482,6 +504,12 @@ button.attached:hover,
   width: 28px;
   height: 28px;
   color: var(--faint);
+}
+.answerFoot .iconBtn:is(.kept, .on) {
+  color: var(--link);
+}
+.kept svg {
+  fill: currentColor;
 }
 .answer {
   display: flex;
@@ -499,6 +527,11 @@ button.attached:hover,
 /* A black sign would sink into a dark page. */
 :root[data-theme="dark"] .agentLogo.ink {
   filter: invert(1);
+}
+/* This one brings a white tile, which turns black and then lets the page through. */
+:root[data-theme="dark"] .agentLogo[src*="codex" i] {
+  filter: invert(1) hue-rotate(180deg);
+  mix-blend-mode: screen;
 }
 .answer > .agentLogo {
   width: 24px;
@@ -521,6 +554,7 @@ button.attached:hover,
   color: inherit;
 }
 .answerFoot {
+  gap: 2px 4px;
   margin: 8px 0 0 -6px;
 }
 .remembered {
@@ -625,27 +659,32 @@ button.attached:hover,
 .plainText {
   white-space: pre-wrap;
 }
+.codeBox,
+.report,
+.fileText {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
 .codeBox {
-  position: relative;
+  display: flex;
+  align-items: flex-start;
+}
+/* The button has a place of its own and never covers the code. */
+.codeBox .iconBtn {
+  margin: 5px 5px 0 0;
 }
 .codeBox pre,
 .report,
 .fileText {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   padding: 13px 15px;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--sunken);
   font-size: 13px;
   line-height: 1.6;
   tab-size: 2;
-}
-.codeBox .iconBtn {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  background: var(--sunken);
 }
 .tableBox {
   overflow-x: auto;
@@ -738,6 +777,7 @@ button.attached:hover,
 }
 .workRow.said {
   align-items: center;
+  min-height: calc(var(--fold) + 10px);
   color: var(--muted);
   font-size: 13px;
 }
@@ -830,6 +870,9 @@ p.paths {
 }
 .outcomeActs:not(:empty) {
   margin-top: 10px;
+}
+.outcomeActs > .btn {
+  margin: 0;
 }
 .missing {
   padding-left: 18px;
@@ -939,11 +982,13 @@ p.paths {
 }
 .dock > .column {
   position: relative;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  max-height: calc(100dvh - 70px);
 }
 .dock > .column > * {
-  min-width: 0;
+  flex: none;
 }
 .toEnd {
   position: absolute;
@@ -954,9 +999,12 @@ p.paths {
   background: var(--raised);
   box-shadow: var(--shadow-2);
 }
-.lostLine {
-  display: inline-flex;
-  gap: 8px;
+/* It gives way to the message box, and its plan scrolls. */
+.dock > .column > .approve {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 .approve {
   border: 1px solid var(--ring);
@@ -984,7 +1032,8 @@ p.paths {
 .approveBody {
   display: grid;
   gap: 11px;
-  max-height: clamp(56px, 100dvh - 330px, min(38vh, 360px));
+  min-height: 56px;
+  max-height: min(38vh, 360px);
   padding: 11px 16px 13px;
   overflow-y: auto;
 }
@@ -1051,17 +1100,29 @@ ul.paths code {
   border: 1px dashed var(--ring);
   background: var(--soft);
 }
-.placeNote {
+/* What to know before writing, or what went wrong while writing. */
+.boxNote {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px 0;
+  padding: 5px 4px 0 10px;
   color: var(--muted);
   font-size: 13px;
 }
-.placeNote svg {
+.boxNote.warn {
+  color: var(--warn);
+}
+.boxNote > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.boxNote > svg {
   width: 15px;
   height: 15px;
+}
+.boxNote .btn {
+  margin-block: -3px;
 }
 .chip {
   display: flex;
@@ -1086,7 +1147,9 @@ ul.paths code {
   color: var(--muted);
 }
 .chip small {
-  color: var(--faint);
+  flex: none;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 .editor {
   position: relative;
@@ -1317,6 +1380,7 @@ ul.paths code {
 }
 .notes {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .note {
@@ -1326,15 +1390,30 @@ ul.paths code {
   background: var(--raised);
 }
 .note p {
-  flex: 1;
-  min-width: 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.note p:not(.prose p) {
+  white-space: pre-wrap;
+}
+.brief {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.note .brief + .btn,
+.note .prose + .btn,
+.note p + .btn {
+  margin: 2px 0 0 -10px;
 }
 .noteText {
   display: flex;
   align-items: flex-start;
   gap: 6px;
+}
+.noteText > div {
+  flex: 1;
+  min-width: 0;
 }
 .noteText .iconBtn {
   width: 28px;
@@ -1374,7 +1453,13 @@ ul.paths code {
   padding-left: 0;
 }
 
-/* What a run changed */
+/* What a run changed. Long lines scroll in their own box, not the whole window. */
+.changed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
 .fileText {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1422,9 +1507,32 @@ ul.paths code {
   font-size: 12.5px;
 }
 
+/* A finger needs more room than the icon shows. The lines stay as close as before. */
+@media (pointer: coarse), (max-width: 780px) {
+  :is(.askFoot, .answerFoot, .noteText, .thread) > .iconBtn {
+    width: 40px;
+    height: 40px;
+  }
+  :is(.askFoot, .answerFoot) > .iconBtn {
+    margin-block: -6px;
+  }
+  .answerFoot {
+    gap: 8px 0;
+    margin-left: -12px;
+  }
+  .answerFoot > span {
+    padding-left: 12px;
+  }
+  .noteText > .iconBtn {
+    margin: -8px -10px -8px 0;
+  }
+}
 @media (max-width: 780px) {
   .column {
     padding-inline: 14px;
+  }
+  .madeRow {
+    padding-left: 33px;
   }
   .dock > .column {
     padding-inline: 8px;
@@ -1464,7 +1572,6 @@ ul.paths code {
     flex-basis: 100%;
   }
   .modelTool span,
-  .chatHead .btn span,
   .toolNote:not([role]) {
     display: none;
   }

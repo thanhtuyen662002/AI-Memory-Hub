@@ -2,7 +2,8 @@
 import { useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Sparkles, UserRoundPlus } from "lucide-react";
 import { AgentName } from "./agent-tags";
-import { clock, type Account, type View } from "./hub";
+import { when } from "./feed";
+import type { Account, View } from "./hub";
 import { Mark, title } from "./marks";
 import { handles } from "./mentions.mjs";
 import { Popover, cx } from "./ui";
@@ -21,7 +22,7 @@ export const useRoster = (data?: View) =>
 export function standing(p: Account): { text: string; tone: "" | "warn" | "bad" } {
   if (p.state === "login") return { text: "Cần đăng nhập lại", tone: "bad" };
   if (p.state === "blocked" || p.left === 0)
-    return { text: "Hết hạn mức" + (p.reset && p.reset > Date.now() ? " đến " + clock(p.reset) : ""), tone: "bad" };
+    return { text: "Hết hạn mức" + (p.reset && p.reset > Date.now() ? " đến " + when(p.reset) : ""), tone: "bad" };
   if (p.method === "api") return { text: "Tính phí theo lượt", tone: "" };
   if (p.left === undefined) return { text: "", tone: "" };
   return p.left <= 20 ? { text: "Sắp hết · còn " + p.left + "%", tone: "warn" } : { text: "Còn " + p.left + "%", tone: "" };
@@ -104,7 +105,8 @@ export function PeoplePicker({
                 className="option"
                 role="checkbox"
                 aria-checked={at >= 0}
-                disabled={at < 0 && names.length >= 4}
+                // Who has to sign in first refuses every message.
+                disabled={at < 0 && (names.length >= 4 || p.state === "login")}
                 onClick={() => toggle(p.id)}
               >
                 <Mark id={p.agent} />

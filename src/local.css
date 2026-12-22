@@ -39,6 +39,11 @@
 li:has(> .syncState) ~ .line .lineIcon {
   width: 40px;
 }
+@media (min-width: 380px) {
+  li:has(> .syncState) ~ .line > .lineRow + * {
+    margin-left: 52px;
+  }
+}
 .good > .syncIcon {
   background: var(--good-soft);
   color: var(--good);
@@ -106,6 +111,10 @@ li:has(> .syncState) ~ .line .lineIcon {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+/* Names of conversations, not of files. */
+.fileList.titles li {
+  font-family: inherit;
+}
 .fileList li > span {
   flex: 1 1 180px;
   min-width: 0;
@@ -115,6 +124,11 @@ li:has(> .syncState) ~ .line .lineIcon {
   font-size: 12.5px;
   color: var(--muted);
 }
+@media (max-width: 640px) {
+  .fileList li > small {
+    flex-basis: 100%;
+  }
+}
 .held {
   display: grid;
   gap: 10px;
@@ -122,6 +136,9 @@ li:has(> .syncState) ~ .line .lineIcon {
 .folderForm {
   display: grid;
   gap: 12px;
+}
+.folderForm > p {
+  color: var(--muted);
 }
 .pickList {
   display: grid;
@@ -185,6 +202,22 @@ li:has(> .syncState) ~ .line .lineIcon {
   }
 }
 
+/* A name of a machine stays in one piece. Only a very long one is cut. */
+b:has(> .machineName) {
+  min-width: 0;
+}
+@media (min-width: 380px) {
+  li:has(.machineName):not(:has(small)) > .lineRow {
+    align-items: center;
+  }
+}
+.machineName {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Rows with more than one control, and forms that should not get too wide. */
 .more {
   display: grid;
@@ -211,6 +244,17 @@ li:has(> .syncState) ~ .line .lineIcon {
 .steps .field {
   margin-top: 6px;
 }
+.stepDone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--good);
+  font-weight: 550;
+}
+.stepDone svg {
+  width: 17px;
+  height: 17px;
+}
 
 /* Signing in, and a Hub that has closed. */
 .gate {
@@ -233,6 +277,11 @@ li:has(> .syncState) ~ .line .lineIcon {
 .gateCard > p {
   color: var(--muted);
 }
+/* The name of a file to open stays in one piece. */
+.gateCard > p b,
+.steps b {
+  white-space: nowrap;
+}
 .gateCard h1 {
   font-size: 21px;
 }
@@ -243,7 +292,7 @@ li:has(> .syncState) ~ .line .lineIcon {
   color: var(--text);
   font-weight: 620;
 }
-.gateBrand img {
+.gateBrand svg {
   width: 24px;
   height: 24px;
 }

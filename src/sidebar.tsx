@@ -37,6 +37,8 @@ type Props = {
 
 export function Sidebar({ room, me, go, open, hide }: Props) {
   const { data, task, project } = room;
+  // The button that approves or connects an account is the one that counts then.
+  const plain = !task || !!data?.approval || !!data?.running?.approval;
   const [query, search] = useState(""),
     [all, widen] = useState(false),
     [hits, found] = useState<Hit[]>(),
@@ -87,7 +89,7 @@ export function Sidebar({ room, me, go, open, hide }: Props) {
         </IconButton>
       </div>
       <Projects room={room} />
-      <Button wide kind="primary" icon={<SquarePen />} onClick={() => open("")}>
+      <Button wide kind={plain ? "plain" : "primary"} icon={<SquarePen />} onClick={() => open("")}>
         Cuộc trò chuyện mới
       </Button>
       <SearchBox
@@ -172,7 +174,7 @@ const DAY = 86400000;
 function arrange(tasks: Thread[]): [string, Thread[]][] {
   const today = new Date().setHours(0, 0, 0, 0);
   const place = (t: Thread) =>
-    t.state === "approval" || t.needsApproval || t.state === "review"
+    t.state === "approval" || t.needsApproval || ["review", "pending"].includes(t.state)
       ? 0
       : ["working", "remote", "waiting"].includes(t.state)
         ? 1
@@ -196,9 +198,11 @@ const marks: Record<string, [ReactNode, string]> = {
   remote: [<Monitor className="wait" />, "Đang chạy trên máy khác"],
   waiting: [<Monitor className="wait" />, "Chờ máy khác"],
   approval: [<ShieldCheck className="warn" />, "Cần bạn duyệt"],
+  pending: [<ShieldCheck className="warn" />, "Cần bạn duyệt"],
   review: [<TriangleAlert className="warn" />, "Cần bạn kiểm tra"],
   failed: [<CircleAlert className="bad" />, "Chưa xong"],
   partial: [<TriangleAlert className="warn" />, "Còn phần chưa xong"],
+  unverified: [<TriangleAlert className="warn" />, "Chưa đạt kiểm tra"],
 };
 export const threadActions = (t: Thread, room: Room, rename: () => void) => [
   { label: "Đổi tên", run: rename },
@@ -210,7 +214,7 @@ export const threadActions = (t: Thread, room: Room, rename: () => void) => [
       const yes = await ask({
         title: "Xóa cuộc trò chuyện này?",
         text: "“" + t.title + "” sẽ mất trên mọi máy. Những điều đã ghi nhớ vẫn còn.",
-        action: "Xóa cuộc trò chuyện",
+        action: "Xóa",
         danger: true,
       });
       if (!yes) return;
@@ -234,7 +238,7 @@ export function Threads({ list, room, open }: { list: Thread[]; room: Room; open
       {rest > 0 && (
         <button type="button" className="railRow" onClick={() => raise(most + 200)}>
           <ChevronDown />
-          <span>Xem thêm {Math.min(rest, 200)} cuộc trò chuyện</span>
+          <span>Xem thêm {Math.min(rest, 200)} cuộc</span>
         </button>
       )}
     </>
@@ -251,7 +255,7 @@ function ThreadRow({ t, room, open, on }: { t: Thread; room: Room; open: Props["
     );
   return (
     <li className={cx("thread", on && "on")}>
-      <button type="button" aria-current={on ? "page" : undefined} onClick={() => open(t.id)} onDoubleClick={() => name(true)}>
+      <button type="button" aria-current={on ? "page" : undefined} onClick={() => open(t.id)}>
         <span className="threadTitle">{t.title}</span>
         {mark && (
           <span className="threadMark" data-tip={mark[1]}>
@@ -389,16 +393,19 @@ function Projects({ room }: { room: Room }) {
   );
 }
 
-// One line that says whether files are safe on every machine.
+// One line that says whether files are safe on every machine. The state comes
+// first, because a long name is cut at its end.
 export function syncState(machines: Machine[] = []): { text: string; tone?: Tone } {
   if (!machines.length) return { text: "Đồng bộ với máy tính" };
   const sick = machines.find((m) => m.live && m.issue),
     waiting = machines.reduce((n, m) => n + m.waiting, 0),
-    live = machines.filter((m) => m.live);
-  if (sick) return { text: sick.name + " cần kiểm tra", tone: "warn" };
+    live = machines.filter((m) => m.live),
+    synced = live.filter((m) => m.files);
+  const of = (list: Machine[]) => " · " + (list.length === 1 ? list[0].name : list.length + " máy");
+  if (sick) return { text: "Cần kiểm tra · " + sick.name, tone: "warn" };
   if (waiting) return { text: waiting + " tệp cần bạn chọn", tone: "warn" };
-  if (!live.length) return { text: machines.length > 1 ? "Các máy đang ngoại tuyến" : machines[0].name + " đang ngoại tuyến" };
-  return { text: live.length === 1 ? live[0].name + " đang đồng bộ" : live.length + " máy đang đồng bộ", tone: "good" };
+  if (synced.length) return { text: "Đang đồng bộ" + of(synced), tone: "good" };
+  return { text: (live.length ? "Chưa đồng bộ" : "Ngoại tuyến") + of(live.length ? live : machines) };
 }
 export function SyncLine({ data, go }: { data?: View; go: Props["go"] }) {
   if (!data) return null;
@@ -410,7 +417,7 @@ export function SyncLine({ data, go }: { data?: View; go: Props["go"] }) {
         ? { text: online ? "Chưa sao lưu được" : "Đang nối lại máy chủ", tone: "warn" as Tone }
         : syncState(data.machines);
   return (
-    <button type="button" className="railRow" onClick={() => go("#settings/sync")} data-tip={told ? issue : "Mở đồng bộ"}>
+    <button type="button" className="railRow" onClick={() => go("#settings/sync")} data-tip={told ? issue : undefined}>
       <FolderSync />
       <span>{now.text}</span>
       <i className={cx("dot", now.tone)} />

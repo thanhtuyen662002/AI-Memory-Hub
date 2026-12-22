@@ -13,6 +13,7 @@ import { SyncSection } from "./settings-sync";
 import { Dialog, Guard } from "./ui";
 import { useVps } from "./vps";
 
+import { hosted } from "./transport";
 export type Section = {
   value: string;
   label: string;
@@ -22,7 +23,7 @@ export type Section = {
   group?: string;
 };
 export type SettingsProps = {
-  // "<section>[/<detail>]" from the address, or "" for the first section.
+  // The section from the address, or "" for the first one.
   at: string;
   go: (at: string) => void;
   close: () => void;
@@ -31,7 +32,7 @@ export type SettingsProps = {
 };
 
 export function Settings({ at, go, close, room, me }: SettingsProps) {
-  const [name, detail = ""] = at.split("/");
+  const [name] = at.split("/");
   const parts = me?.parts || [],
     local = localSections({ room, me });
   // These sections do not show anything that the VPS has to tell.
@@ -41,14 +42,17 @@ export function Settings({ at, go, close, room, me }: SettingsProps) {
       value: "accounts",
       label: "Tài khoản AI",
       icon: <UsersRound />,
-      body: <Accounts room={room} vps={vps} detail={detail} go={go} />,
+      body: <Accounts room={room} vps={vps} />,
     },
     { value: "files", label: "Dự án & tệp", icon: <FolderOpen />, body: <Files room={room} vps={vps} go={go} /> },
     { value: "sync", label: "Đồng bộ", icon: <FolderSync />, body: <SyncSection room={room} /> },
     { value: "import", label: "Nhập hội thoại", icon: <MessagesSquare />, body: <Import room={room} /> },
     { value: "look", label: "Giao diện", icon: <SunMoon />, body: <Look /> },
     ...parts,
-    { value: "server", label: "Máy chủ", icon: <ServerIcon />, body: <Server vps={vps} me={me} go={go} /> },
+    // On the website only the administrator can do something there, in Hub Windows nobody.
+    ...(room.data?.companion || (hosted && !parts.some((s) => s.value === "members"))
+      ? []
+      : [{ value: "server", label: "Máy chủ", icon: <ServerIcon />, body: <Server vps={vps} me={me} go={go} /> }]),
     ...local,
   ];
   const page = useRef<HTMLDivElement>(null);

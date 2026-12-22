@@ -1,10 +1,12 @@
 // The open project and conversation, kept in step with the Hub.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { currentProject, rememberProject } from "./transport";
+import { currentProject, hosted, rememberProject } from "./transport";
 import { draft as handed, problem, rpc, token, type Call, type Row, type View } from "./hub";
 
 type File = { name: string; text: string; size: number };
 export type Draft = { text: string; file?: File; people?: string[] };
+// A note that is still being written.
+export type Jot = { text: string; always: boolean };
 // A message on its way. It stays on screen until the Hub has stored it.
 export type Sent = {
   id: string;
@@ -17,16 +19,37 @@ export type Sent = {
   fresh: boolean;
   problem?: string;
 };
+// Drafts by project and conversation. Notes by project and note, a new one without.
+type Kept = { drafts: Record<string, Draft>; jots: Record<string, Jot | undefined>; outbox: Sent[] };
 const blank: Draft = { text: "" };
-// Kept outside the page, so a lock or a reload of the room loses no text.
-let kept: Record<string, Draft> = {},
-  unsent: Sent[] = [];
+const nothing = (): Kept => ({ drafts: {}, jots: {}, outbox: [] });
+// Kept outside the page, so a lock loses no text.
+let kept = nothing(),
+  // Whose it is. Not known before the room is open.
+  owner: string | undefined;
+// A reload loses none either. That copy lives in this tab only, and only on a
+// remembered device: there transport keeps the open project beside it.
+const slot = "finora-drafts";
+const lasting = () => !hosted || sessionStorage.getItem("finora-project") !== null;
+function store() {
+  if (owner === undefined) return;
+  const { drafts, jots, outbox } = kept,
+    some = outbox.length || Object.values(jots).some((j) => j?.text) || Object.values(drafts).some((d) => d.text || d.file);
+  try {
+    if (some && lasting()) sessionStorage.setItem(slot, JSON.stringify({ owner, ...kept }));
+    else sessionStorage.removeItem(slot);
+  } catch {} // Blocked or full. Then the text lives as long as the page.
+}
 export function forgetDrafts() {
-  kept = {};
-  unsent = [];
+  kept = nothing();
+  owner = undefined;
+  try {
+    // The first sign-in after a reload comes here too, and `recall` looks whose text it is.
+    if (!hosted || !lasting()) sessionStorage.removeItem(slot);
+  } catch {}
 }
 // A message that did arrive leaves again as soon as its row is here.
-const again = (): Sent[] => unsent.map((m) => ({ ...m, problem: m.problem || "Trang đã khóa trước khi gửi xong." }));
+const again = (list: Sent[]): Sent[] => list.map((m) => ({ ...m, problem: m.problem || "Trang bị ngắt trước khi gửi xong." }));
 const inHash = () => {
   const m = location.hash.match(/^#work\/([a-f0-9-]{36})(?:\/(.+))?$/);
   let project = "";
@@ -44,10 +67,12 @@ export function useRoom() {
     [lost, lose] = useState(false),
     [locked, lock] = useState(!token),
     [busy, wait] = useState(false),
-    [outbox, post] = useState(again),
+    [outbox, post] = useState(() => again(kept.outbox)),
     [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
-      handed ? { ...kept, [project + "/" + task]: { text: handed } } : kept,
-    );
+      handed ? { ...kept.drafts, [project + "/" + task]: { text: handed } } : kept.drafts,
+    ),
+    [jots, setJots] = useState(kept.jots),
+    [line, redial] = useState(0);
   // What this screen already has, so the Hub only sends what changed.
   const here = useRef("");
   here.current = project + "/" + task;
@@ -59,13 +84,26 @@ export function useRoom() {
     else fail(problem(e));
   }, []);
 
+  // Each conversation is a place of its own, so the back button returns to the last one.
+  const pick = useCallback((id: string, replace = false) => {
+    setTask((old) => {
+      if (id !== old)
+        setData((d) =>
+          d
+            ? { ...d, rows: rows.current.get(id) || [], running: null, approval: null, loading: !!id && !rows.current.has(id) }
+            : d,
+        );
+      return id;
+    });
+    fail("");
+    const hash = "#work" + (id ? "/" + id : "");
+    if (replace) history.replaceState(null, "", hash);
+    else if (hash !== location.hash) history.pushState(null, "", hash);
+  }, []);
+
   const take = useCallback((d: View, from: { project: string; task: string }) => {
-    if (d.found) {
-      // The address names a conversation of another project.
-      rememberProject(d.found);
-      setProject(d.found);
-      return;
-    }
+    // The address names a conversation of another project.
+    if (d.found) return setProject(d.found);
     seen.current = d.seen || {};
     setData((old) => {
       const next = { ...old, ...d } as View;
@@ -75,16 +113,24 @@ export function useRoom() {
       return next;
     });
     if (d.rows) post((all) => (all.length ? all.filter((m) => !d.rows.some((r) => r.id === m.id)) : all));
+    // A new conversation that is in the list did arrive. Only the answer was lost.
+    const there = kept.outbox.find((m) => m.problem && m.fresh && d.tasks?.some((t) => t.id === m.task));
+    if (there) {
+      post((all) => all.filter((m) => m.id !== there.id));
+      if (here.current === there.project + "/") pick(there.task, true);
+    }
     if (from.task && d.gone) {
       setTask("");
       history.replaceState(null, "", "#work");
       fail("Cuộc trò chuyện này không còn nữa.");
     }
-  }, []);
+  }, [pick]);
+  useEffect(() => rememberProject(project), [project]);
 
   useEffect(() => {
     if (!token) return;
-    const mine = ++round.current;
+    const mine = ++round.current,
+      stop = new AbortController();
     const from = { project, task };
     let timer: ReturnType<typeof setTimeout> | undefined,
       wake: (() => void) | undefined;
@@ -105,7 +151,7 @@ export function useRoom() {
         if (!alive()) return;
         try {
           // The Hub answers at once when something changed, or after a while.
-          const d: View = await rpc("view", { ...from, seen: seen.current });
+          const d: View = await rpc("view", { ...from, seen: misses ? {} : seen.current }, stop.signal);
           if (!alive()) return;
           misses = 0;
           lose(false);
@@ -120,16 +166,25 @@ export function useRoom() {
         }
       }
     })();
+    // The program on this PC needs no network. The website does, and a request
+    // that hangs on the old line would only notice much later.
+    const cut = () => hosted && lose(true),
+      back = () => redial((n) => n + 1);
     addEventListener("focus", shown);
+    addEventListener("offline", cut);
+    addEventListener("online", back);
     document.addEventListener("visibilitychange", shown);
     return () => {
       round.current++;
+      stop.abort();
       clearTimeout(timer);
       wake?.();
       removeEventListener("focus", shown);
+      removeEventListener("offline", cut);
+      removeEventListener("online", back);
       document.removeEventListener("visibilitychange", shown);
     };
-  }, [project, task, take]);
+  }, [project, task, take, line]);
 
   // A link or the back button can name another conversation.
   useEffect(() => {
@@ -143,26 +198,19 @@ export function useRoom() {
     return () => removeEventListener("hashchange", change);
   }, []);
 
-  // Each conversation is a place of its own, so the back button returns to the last one.
-  const pick = useCallback((id: string, replace = false) => {
-    setTask((old) => {
-      if (id !== old)
-        setData((d) =>
-          d
-            ? { ...d, rows: rows.current.get(id) || [], running: null, approval: null, loading: !!id && !rows.current.has(id) }
-            : d,
-        );
-      return id;
-    });
-    fail("");
-    const hash = "#work" + (id ? "/" + id : "");
-    if (replace) history.replaceState(null, "", hash);
-    else if (hash !== location.hash) history.pushState(null, "", hash);
-  }, []);
   const change = useCallback(
     (name: string, id = "") => {
+      // A new message that is half written goes along, unless another one waits there.
+      const from = here.current,
+        to = name + "/";
+      if (from === to + id) return;
+      if (!id && from.endsWith("/"))
+        setDrafts((all) => {
+          const { text, file } = all[from] || blank,
+            there = all[to] || blank;
+          return (text || file) && !there.text && !there.file ? { ...all, [from]: blank, [to]: all[from] } : all;
+        });
       setProject(name);
-      rememberProject(name);
       pick(id);
       setData((d) => (d ? { ...d, tasks: [], notes: [], dropped: [], rows: [], running: null, approval: null, loading: true } : d));
     },
@@ -189,12 +237,14 @@ export function useRoom() {
 
   // The message shows at once. `deliver` stores it and names its conversation.
   const send = useCallback(
-    async (m: Sent, deliver: (m: Sent) => Promise<{ task?: string } | void>) => {
+    async (m: Sent, deliver: (m: Sent) => Promise<{ id?: string; task?: string } | void>) => {
       post((all) => [...all.filter((x) => x.id !== m.id), { ...m, problem: undefined }]);
       fail("");
       try {
         const v = await deliver(m);
         const to = v?.task || m.task;
+        // An older Hub Windows had refused the first name, so its row has another.
+        if (v?.id && v.id !== m.id) post((all) => all.filter((x) => x.id !== m.id));
         // Hold the message in place while the new conversation opens.
         if (!rows.current.has(to)) rows.current.set(to, []);
         // Unless the person went on to something else meanwhile.
@@ -217,17 +267,42 @@ export function useRoom() {
     });
   }, []);
 
-  kept = drafts;
-  unsent = outbox;
+  // What the last page left behind, once it is known who is here now.
+  const recall = useCallback((email: string) => {
+    if (owner !== undefined) return;
+    owner = email;
+    try {
+      const old: (Kept & { owner: string }) | null = JSON.parse(sessionStorage.getItem(slot) || "null");
+      if (old?.owner !== email) return sessionStorage.removeItem(slot);
+      setDrafts((all) => ({ ...old.drafts, ...all }));
+      setJots((all) => ({ ...old.jots, ...all }));
+      post((all) => [...again(old.outbox), ...all]);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    const hide = () => document.hidden && store();
+    addEventListener("pagehide", store);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      removeEventListener("pagehide", store);
+      document.removeEventListener("visibilitychange", hide);
+      store();
+    };
+  }, []);
+
+  // Nobody's text is kept again after `forgetDrafts`.
+  if (owner !== undefined) kept = { drafts, jots, outbox };
   const key = project + "/" + task;
   const draft = drafts[key] || blank;
   const write = useCallback(
     (next: Partial<Draft>, at = key) => setDrafts((all) => ({ ...all, [at]: { ...(all[at] || blank), ...next } })),
     [key],
   );
+  const jotDown = useCallback((id: string, next?: Jot) => setJots((all) => ({ ...all, [project + "/" + id]: next })), [project]);
   return {
     project, task, data, error, fail, lost, locked, busy, act, call, pick, change,
-    draft, write, key, send, unsend,
+    draft, write, key, send, unsend, recall, jotDown,
+    jots: (id = "") => jots[project + "/" + id],
     // Only what belongs to the conversation on screen.
     sent: outbox.filter((m) => m.project === project && (m.task === task || (m.fresh && !task))),
   };

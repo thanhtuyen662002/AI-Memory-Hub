@@ -61,25 +61,42 @@ export function freeName(agent: string, profiles: Pick<Profile, "name" | "tag">[
   }
 }
 
-// Paid accounts that may answer when every other account has run out, and the
-// AIs each of them can stand in for. The engine has the same rule.
+// Who leads when the owner names nobody, and the paid account that steps in when
+// all the others have run out. The engine keeps both for each provider and looks
+// at Codex first (server/room.mjs), so moving one of them can take several steps.
+export type Route = { agent: string; primary: string; backup: string };
 const google = (agent: string) => agent === "antigravity" || agent === "gemini";
 const covers = (p: Profile, agent: string) => p.agent !== agent && !(google(p.agent) && google(agent));
-export function backups({ profiles, routes }: Pick<Vps, "profiles" | "routes">) {
-  const mains = providers.flatMap((agent) => {
-    const own = profiles.filter((p) => p.agent === agent && usable(p) && !paid(p));
-    return own.length ? [{ agent, primary: (own.find((p) => p.id === routes[agent]?.primary) || own[0]).id }] : [];
-  });
-  const list = profiles
-    .filter((p) => usable(p) && paid(p))
-    .map((p) => ({ p, agents: mains.map((m) => m.agent).filter((agent) => covers(p, agent)) }))
-    .filter((x) => x.agents.length);
+export function lineup({ profiles, routes }: Pick<Vps, "profiles" | "routes">) {
+  const own = profiles.filter((p) => usable(p) && !paid(p)),
+    payers = profiles.filter((p) => usable(p) && paid(p)),
+    kept = [routes.codex, ...Object.values(routes)].filter(Boolean);
+  const main = kept.map((r) => own.find((p) => p.id === r.primary)).find(Boolean) || own[0],
+    spare = kept.map((r) => payers.find((p) => p.id === r.backup)).find(Boolean);
+  // The account whose provider can hold this backup while `first` leads.
+  const holder = (first: Profile, backup: Profile) => {
+    const fit = own.filter((p) => covers(backup, p.agent) && (p.agent !== "codex" || first.agent === "codex"));
+    return fit.includes(first) ? first : fit.find((p) => routes[p.agent]?.primary === p.id) || fit[0];
+  };
   return {
-    list,
-    everyone: mains.length,
-    chosen: list.find((x) => mains.some((m) => routes[m.agent]?.backup === x.p.id))?.p.id || "",
-    // One route for each AI that has an account of its own.
-    routesFor: (id: string) =>
-      mains.map((m) => ({ ...m, backup: list.find((x) => x.p.id === id)?.agents.includes(m.agent) ? id : "" })),
+    main,
+    spare,
+    // Without a choice nobody needs to be told who is first.
+    several: own.length > 1,
+    spares: payers.filter((s) => own.some((p) => covers(s, p.agent))),
+    fits: (first: Profile, backup: Profile) => !!holder(first, backup),
+    // What has to be sent, so that `first` leads and `backup` steps in.
+    routes(first: Profile, backup?: Profile): Route[] {
+      const next: Record<string, Omit<Route, "agent">> = {};
+      for (const [agent, r] of Object.entries(routes))
+        if (profiles.some((p) => p.id === r.primary && p.enabled !== false && p.state === "ready")) next[agent] = { primary: r.primary, backup: "" };
+      if (first.agent !== "codex") delete next.codex;
+      next[first.agent] = { primary: first.id, backup: "" };
+      const by = backup && holder(first, backup);
+      if (by) next[by.agent] = { primary: by.id, backup: backup.id };
+      return [...new Set([...Object.keys(next), ...Object.keys(routes)])]
+        .map((agent) => ({ agent, ...(next[agent] || { primary: "", backup: "" }) }))
+        .filter(({ agent, primary, backup }) => routes[agent]?.primary !== primary || (routes[agent]?.backup || "") !== backup);
+    },
   };
 }

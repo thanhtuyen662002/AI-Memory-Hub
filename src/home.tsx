@@ -1,13 +1,13 @@
 // The first page of the Windows program: is this PC in sync, and what waits here.
 import { useCallback, useState } from "react";
-import { ExternalLink, FolderOpen, FolderSync, MessagesSquare, RefreshCw, Settings2, ShieldCheck, Unplug } from "lucide-react";
+import { ExternalLink, MessagesSquare, Settings2, ShieldCheck, Unplug } from "lucide-react";
 import { clock, type Approval, type Me, type View } from "./hub";
 import { title } from "./marks";
 import type { Room } from "./room-state";
-import { Line, Lines } from "./settings-parts";
-import { FirstFolder, State, syncNow } from "./settings-sync";
+import { Line } from "./settings-parts";
+import { FolderCard, Problem, SyncFolder } from "./settings-sync";
 import { pause, programs, resume } from "./sources";
-import { decisions, overall } from "./sync-words";
+import { decisions } from "./sync-words";
 import { hub, openWeb, usePc, usePolled, useSync, type Pc, type Sync } from "./this-pc";
 import { Button, IconButton, Notice, Switch, Waiting, toast } from "./ui";
 import "./local.css";
@@ -15,13 +15,13 @@ import "./local.css";
 export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string) => void }) {
   const sync = useSync(room.project),
     pc = usePc(room.project),
-    { data, error, busy, act, call, load } = sync;
+    { data, error, load } = sync;
   const root = data?.local.root,
-    offline = !!data?.offline,
     asked = room.data?.remoteRequests || [];
+  // Only one thing on this page is the next thing to do.
   const need = root && decisions(root),
-    urgent = !!need && need.missing.length + need.choose.length + need.held.length > 0,
-    stuck = !!root?.folder && !offline && (urgent || !!root.issue);
+    calm =
+      !!root?.folder && !root.issue && !need!.missing.length && !need!.choose.length && !need!.held.length && root.projects.some((p) => p.mirror);
   return (
     <main className="home">
       <div>
@@ -39,6 +39,7 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
         {asked.map((r) => (
           <Request key={r.id} r={r} from={data?.devices.find((d) => d.id === r.from)?.name} />
         ))}
+        <Problem room={room} />
         {!data ? (
           error ? (
             <Notice tone="bad" action={<Button size="s" onClick={() => void load()}>Thử lại</Button>}>
@@ -47,44 +48,21 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
           ) : (
             <Waiting lines={4} />
           )
-        ) : !root?.folder ? (
-          root && (
-            <section className="homeCard">
-              {root.issue && <Notice tone="warn">{root.issue}</Notice>}
-              <FirstFolder sync={sync} root={root} />
-            </section>
-          )
+        ) : !root ? null : !root.folder ? (
+          <section className="homeCard">
+            {root.issue && <Notice tone="warn">{root.issue}</Notice>}
+            <SyncFolder sync={sync} root={root} />
+          </section>
         ) : (
-          <Lines label="Đồng bộ máy này">
-            <li className="line">
-              <State say={overall(root, offline)}>
-                {stuck ? (
-                  <Button kind="primary" onClick={() => go("#settings/sync")}>
-                    {root.issue ? "Chọn lại thư mục" : "Xem và chọn"}
-                  </Button>
-                ) : (
-                  <Button icon={<RefreshCw />} busy={busy === "now"} disabled={offline || !!busy} onClick={() => void syncNow(sync)}>
-                    Đồng bộ ngay
-                  </Button>
-                )}
-              </State>
-            </li>
-            <Line icon={<FolderSync />} title="Thư mục đồng bộ" hint={<span className="filePath">{root.folder}</span>}>
-              {!root.issue && (
-                <Button size="s" icon={<FolderOpen />} disabled={!!busy} onClick={() => void act("open", () => call("rootOpen"))}>
-                  Mở
-                </Button>
-              )}
-            </Line>
-          </Lines>
+          <FolderCard sync={sync} data={data} root={root} main={asked.length ? "none" : "choice"} />
         )}
-        <Button wide kind={root?.folder && !stuck && !asked.length ? "primary" : "plain"} icon={<ExternalLink />} onClick={() => openWeb()}>
+        <Button wide kind={calm && !asked.length ? "primary" : "plain"} icon={<ExternalLink />} onClick={() => openWeb()}>
           Mở Finora trên web
         </Button>
         {data && root && (
           <ul className="lines" aria-label="Trên máy này">
             <Talks pc={pc} go={go} />
-            <Work sync={sync} />
+            <Work sync={sync} pc={pc} go={go} />
           </ul>
         )}
         <footer className="acts">
@@ -141,13 +119,33 @@ function Talks({ pc, go }: { pc: Pc; go: (hash: string) => void }) {
   );
 }
 // Off until the owner says yes here. The website cannot turn it on.
-function Work({ sync }: { sync: Sync }) {
+function Work({ sync, pc, go }: { sync: Sync; pc: Pc; go: (hash: string) => void }) {
   const { data, busy, act, call } = sync,
-    { local, devices } = data!;
-  const here = local.root!.projects.filter((p) => p.folder),
+    { local, devices } = data!,
+    root = local.root!;
+  const here = root.projects.filter((p) => p.folder),
     count = devices.find((d) => d.id === local.device)?.projects.length || 0,
     // The open project may be new and not allowed yet while others are.
-    on = (!!local.folder && local.allow) || count > 0;
+    on = (!!local.folder && local.allow) || count > 0,
+    // Without a project folder there is nothing an AI could read.
+    ready = !root.issue && !!here.length,
+    // Nobody here could answer.
+    nobody = ready && pc.data?.programs?.length === 0,
+    why = nobody
+      ? "Máy này chưa có AI nào. Cài một AI trước."
+      : ready
+        ? ""
+        : root.issue
+          ? "Chọn lại thư mục đồng bộ trước."
+          : root.folder
+            ? "Chưa có dự án nào trên máy này."
+            : "Chọn thư mục đồng bộ trước.",
+    some = !why && count > 0 && count < here.length;
+  const tools = nobody && (
+    <Button size="s" onClick={() => go("#settings/tools")}>
+      Mở Công cụ AI
+    </Button>
+  );
   const turn = (allow: boolean) =>
     void act(
       "work",
@@ -156,24 +154,35 @@ function Work({ sync }: { sync: Sync }) {
       },
       allow ? "Máy này nhận việc từ web." : "Máy này không nhận việc từ web nữa.",
     );
+  // A switch that cannot be used helps nobody. The row says what is missing instead.
+  if (why && !on)
+    return (
+      <Line title="Nhận việc từ web" hint={why}>
+        {tools}
+      </Line>
+    );
   return (
     <li className="line">
       <Switch
         checked={on}
-        disabled={!!busy || !here.length}
+        disabled={!!busy}
         onChange={turn}
         label="Nhận việc từ web"
         hint={
-          here.length
-            ? "Từ web, bạn giao được việc cho AI trên máy này. Trước khi sửa tệp hoặc chạy kiểm thử, Hub hỏi bạn ở trang này."
-            : "Chọn thư mục đồng bộ trước."
+          why ||
+          (some
+            ? "Đang nhận cho " + count + " trong " + here.length + " dự án."
+            : on
+              ? "Trên web, mở Cài đặt, mục Dự án & tệp, rồi chọn máy này ở phần Nơi AI làm việc."
+              : "AI trên máy này đọc thư mục dự án để trả lời câu hỏi bạn gửi từ web. AI không sửa tệp.")
         }
       />
-      {on && count > 0 && count < here.length && (
-        <Button size="s" busy={busy === "work"} disabled={!!busy} onClick={() => turn(true)}>
-          Đang nhận cho {count} dự án, bật cả {here.length}
-        </Button>
-      )}
+      {tools ||
+        (some && (
+          <Button size="s" busy={busy === "work"} disabled={!!busy} onClick={() => turn(true)}>
+            Bật cho cả {here.length} dự án
+          </Button>
+        ))}
     </li>
   );
 }

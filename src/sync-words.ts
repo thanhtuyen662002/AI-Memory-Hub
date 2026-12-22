@@ -23,6 +23,9 @@ export type MirrorState = {
   // Newer Hubs only.
   state?: "ok" | "busy" | "held" | "choose" | "missing" | "wait" | "error";
   heldList?: Held[];
+  // The list has at most 200 names. These are about all held files.
+  heldCount?: Record<Held["side"], { change: number; gone: number }>;
+  heldId?: string;
   skippedList?: { path: string; why: string }[];
 };
 export type Place = {
@@ -56,7 +59,9 @@ export type Say = { text: string; hint?: string; tone: Tone | "busy" | "off" };
 
 const day = 86400000;
 const hour = (at: number) => new Date(at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-const date = (at: number) => new Date(at).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+const two = (n: number) => String(n).padStart(2, "0");
+// Written here, because the language data of Windows puts a dash between them.
+const date = (at: number) => two(new Date(at).getDate()) + "/" + two(new Date(at).getMonth() + 1);
 const today = (now: number) => new Date(now).setHours(0, 0, 0, 0);
 export const moment = (at: number, now = Date.now()) =>
   at >= today(now) ? "lúc " + hour(at) : at >= today(now) - day ? "hôm qua lúc " + hour(at) : "ngày " + date(at);
@@ -95,6 +100,24 @@ export function decisions(root: RootState) {
 }
 export const undecided = (root: RootState) =>
   total(root.projects, (p) => (p.mirror ? p.mirror.conflicts.length + p.mirror.held : 0));
+// What a large change did, and what it means that nothing has moved yet. The
+// side tells where the change would go, so it was made on the other one.
+export function large({ held, heldList: files = [], heldCount: n }: MirrorState) {
+  const [first] = files;
+  // A long list names only the first files. The others may tell something else.
+  const all = n ? Math.max(n.here.change, n.here.gone, n.vps.change, n.vps.gone) : files.length;
+  const alike = !!first && all === held && files.every((f) => f.side === first.side && !!f.gone === !!first.gone);
+  const [what, rest] = !alike
+    ? ["đổi cùng lúc", "Hub chưa ghi, xóa hay gửi tệp nào."]
+    : first.side === "vps"
+      ? first.gone
+        ? ["đã bị xóa trên máy này", "Trên VPS và các máy khác vẫn còn."]
+        : ["đã đổi trên máy này", "Hub chưa gửi tệp nào đi."]
+      : first.gone
+        ? ["đã bị xóa trên VPS", "Trên máy này vẫn còn."]
+        : ["đã đổi trên VPS", "Hub chưa ghi tệp nào vào máy này."];
+  return { text: held + " tệp " + what, rest };
+}
 // The whole PC in one sentence. The most urgent state wins.
 export function overall(root: RootState, offline = false, now = Date.now()): Say {
   if (root.issue) {
@@ -108,20 +131,10 @@ export function overall(root: RootState, offline = false, now = Date.now()): Say
       tone: "off",
     };
   const { missing, choose, held } = decisions(root);
-  if (missing.length + choose.length + held.length)
-    return {
-      text: "Cần bạn quyết định",
-      hint: [
-        choose.length && total(choose, (p) => p.mirror!.conflicts.length) + " tệp khác nhau ở hai bên",
-        held.length && total(held, (p) => p.mirror!.held) + " tệp đổi cùng lúc",
-        missing.length && missing.length + " dự án thiếu thư mục",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      tone: "warn",
-    };
+  // What it is stands right below, one line for each.
+  if (missing.length + choose.length + held.length) return { text: "Cần bạn quyết định", tone: "warn" };
   const on = root.projects.filter((p) => p.mirror).map((p) => ({ p, say: placed(p, false, now) }));
-  if (!on.length) return { text: "Chưa có dự án nào đồng bộ", hint: "Bật dự án bạn cần trong danh sách.", tone: "off" };
+  if (!on.length) return { text: "Chưa có dự án nào đồng bộ", hint: "Bật ít nhất một dự án để Hub đồng bộ tệp.", tone: "off" };
   const bad = on.filter((x) => x.say.tone === "bad");
   if (bad.length)
     return {
@@ -160,6 +173,13 @@ export function machine(d: Device, now = Date.now()): Say {
       text: "Ngoại tuyến " + since(d.at, now) + (waiting ? ", còn " + waiting + " tệp cần bạn chọn" : ""),
       tone: "off",
     };
+  // A Hub from before says no more than how many files it has.
+  if (list.length && !list.some((m) => m.state))
+    return {
+      text: "Cần cập nhật Hub Windows",
+      hint: "Trên máy đó, mở Finora trên web, bấm Thêm máy rồi tải và mở bản mới.",
+      tone: "info",
+    };
   if (!list.length)
     return { text: "Chưa có dự án nào đồng bộ", hint: "Mở Hub Windows trên máy đó để bật.", tone: "off" };
   if (waiting)
@@ -170,13 +190,83 @@ export function machine(d: Device, now = Date.now()): Say {
   if (list.some((m) => m.state === "wait")) return { text: "Đang có việc. Máy đó đồng bộ tiếp khi xong.", tone: "info" };
   return { text: matched(total(list, (m) => m.files), Math.min(...list.map((m) => m.at)), now), tone: "good" };
 }
+// The machines a press of the button is about. One that syncs nothing has no news.
+export const syncing = (list: Device[], now = Date.now()) => {
+  const on = list.filter((d) => alive(d, now)),
+    some = on.filter((d) => d.mirror?.length);
+  return some.length ? some : on;
+};
 // True once every machine that is on has looked at its files again and moves
 // none. Only changes are compared, because the clocks of two machines may differ.
 export const lookedAgain = (before: Device[], after: Device[], now = Date.now()) =>
-  after
-    .filter((d) => alive(d, now))
-    .every(
-      (d) =>
-        !d.mirror?.some((m) => m.state === "busy") &&
-        JSON.stringify(d.mirror) !== JSON.stringify(before.find((x) => x.id === d.id)?.mirror),
-    );
+  syncing(after, now).every(
+    (d) =>
+      !d.mirror?.some((m) => m.state === "busy") &&
+      JSON.stringify(d.mirror) !== JSON.stringify(before.find((x) => x.id === d.id)?.mirror),
+  );
+
+/* Two versions of one text */
+
+// Lines that belong together. Of a long equal part only the number is told.
+export type Part = { text: string; changed?: true; hidden?: number };
+type Run = { same: string[]; local: string[]; cloud: string[] };
+const near = 3;
+export function compared(a: string, b: string): { local: Part[]; cloud: Part[] } {
+  // How a line ends differs between Windows and the VPS and says nothing here.
+  const x = a.split(/\r?\n/),
+    y = b.split(/\r?\n/),
+    short = Math.min(x.length, y.length);
+  let head = 0,
+    tail = 0;
+  while (head < short && x[head] === y[head]) head++;
+  while (tail < short - head && x[x.length - 1 - tail] === y[y.length - 1 - tail]) tail++;
+  const p = x.slice(head, x.length - tail),
+    q = y.slice(head, y.length - tail),
+    n = p.length,
+    m = q.length,
+    wide = m + 1;
+  // Equal lines, then what differs until the next equal one.
+  let run: Run = { same: x.slice(0, head), local: [], cloud: [] };
+  const runs = [run];
+  const equal = (line: string) => {
+    if (run.local.length || run.cloud.length) runs.push((run = { same: [], local: [], cloud: [] }));
+    run.same.push(line);
+  };
+  // Two very large texts are not searched for equal lines in between.
+  if (n * m > 4e6) [run.local, run.cloud] = [p, q];
+  else {
+    // How many lines can still be equal from a pair of lines to the end.
+    const left = new Uint16Array((n + 1) * wide);
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = m - 1; j >= 0; j--)
+        left[i * wide + j] =
+          p[i] === q[j] ? left[(i + 1) * wide + j + 1] + 1 : Math.max(left[(i + 1) * wide + j], left[i * wide + j + 1]);
+    for (let i = 0, j = 0; i < n || j < m; )
+      if (i < n && j < m && p[i] === q[j]) {
+        equal(p[i++]);
+        j++;
+      } else if (j >= m || (i < n && left[(i + 1) * wide + j] >= left[i * wide + j + 1])) run.local.push(p[i++]);
+      else run.cloud.push(q[j++]);
+  }
+  for (const line of x.slice(x.length - tail)) equal(line);
+  const none = !runs.some((r) => r.local.length || r.cloud.length);
+  const parts = (side: "local" | "cloud") => {
+    const out: Part[] = [];
+    const add = (lines: string[], changed?: true) => {
+      if (lines.length) out.push({ text: lines.join("\n"), ...(changed && { changed }) });
+    };
+    for (const [i, r] of runs.entries()) {
+      const before = i ? near : 0,
+        after = r.local.length || r.cloud.length ? near : 0,
+        hidden = r.same.length - before - after;
+      if (hidden > 1 && !none) {
+        add(r.same.slice(0, before));
+        out.push({ text: "", hidden });
+        add(r.same.slice(r.same.length - after));
+      } else add(r.same);
+      add(r[side], true);
+    }
+    return out;
+  };
+  return { local: parts("local"), cloud: parts("cloud") };
+}

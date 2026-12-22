@@ -13,6 +13,7 @@ import {
   FileCheck2,
   FileDiff,
   FileText,
+  Info,
   ListChecks,
   Play,
   RotateCcw,
@@ -48,14 +49,35 @@ export type Acts = {
   open: (e: Row) => void;
   retry: (e: Row, file?: Row) => void;
   accounts: () => void;
-  changes: (e: Row) => void;
+  changes: (e: Row, undone?: boolean) => void;
   undo: (e: Row) => void;
   resume: (e: Row) => void;
+  replan: (e: Row) => void;
   drop: (e: Row) => void;
 };
 // The file the owner sent along.
 const given = (f: Row) => !!f.text?.startsWith("Tệp đầu vào");
 const mine = (e: Row) => e.type === "user" || (e.type === "import" && ["human", "user"].includes(e.role || ""));
+// Today the hour says enough. Any other day is named.
+export function when(at: number) {
+  const day = new Date(at),
+    now = new Date(),
+    days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+  const near = ({ "-1": " hôm qua", 0: "", 1: " ngày mai" } as Record<string, string>)[days];
+  if (near !== undefined) return clock(at) + near;
+  const date = [day.getDate(), day.getMonth() + 1].map((n) => String(n).padStart(2, "0"));
+  return clock(at) + " " + [...date, ...(day.getFullYear() === now.getFullYear() ? [] : [day.getFullYear()])].join("/");
+}
+// Why nobody here can answer, and the button that leads out of it.
+export function nobody(all: Account[] | undefined, project: string) {
+  const here = all?.filter((p) => p.enabled !== false);
+  if (!all || here?.some((p) => p.state !== "login")) return;
+  return !all.length
+    ? { text: "Chưa có tài khoản AI nào. Kết nối một tài khoản", button: "Kết nối tài khoản AI" }
+    : !here?.length
+      ? { text: "Mọi tài khoản AI đang tắt trong " + project + ". Bật một tài khoản", button: "Mở Tài khoản AI" }
+      : { text: "Các tài khoản AI đều cần đăng nhập lại. Đăng nhập một tài khoản", button: "Đăng nhập lại" };
+}
 const silent = ["start", "step", "review", "note", "progress", "rename", "share", "branch", "feedback", "project", "conflict"];
 
 // A run is named after the row the person acted on: a message, a plan, or the end
@@ -74,6 +96,11 @@ export function exchanges(rows: Row[]): Exchange[] {
   const concluded = new Set(rows.filter((e) => e.conclusion).map((e) => e.run));
   for (const e of rows) {
     if (mine(e) && !e.live) {
+      fresh(e.id, e);
+      continue;
+    }
+    // What another app asks for. Nothing starts before the owner sends it.
+    if (e.type === "request") {
       fresh(e.id, e);
       continue;
     }
@@ -102,7 +129,14 @@ export function exchanges(rows: Row[]): Exchange[] {
     const built = x.work.some((w) => w.type === "test");
     if (last >= 0 && !built) x.answers.push(...x.work.splice(last, 1));
   }
-  return list;
+  // A request that came to nothing and was sent again is told by its newest try.
+  const words = (x: Exchange) => [x.ask?.text, ...x.files.filter(given).map((f) => f.name)].join("\n");
+  return list.filter((x, i) => {
+    const next = x.ask && x.end && !x.answers.length && !x.work.length && list.slice(i + 1).find((y) => words(y) === words(x));
+    // A search may still lead to the older row.
+    if (next) for (const id of x.rows) next.rows.add(id);
+    return !next;
+  });
 }
 
 function CopyButton({ text, label = "Sao chép" }: { text: () => string; label?: string }) {
@@ -181,7 +215,11 @@ export function facts(e: Row, took?: number) {
     .filter(Boolean)
     .join(" · ");
 }
-type Shared = { accounts: Account[]; acts: Acts };
+// `notes`: what is kept, found by its id and by its text.
+type Shared = { accounts: Account[]; acts: Acts; notes: Map<string, string> };
+// A row the search leads to. Every press is a new one, so what was closed opens again.
+export type Hit = { id: string; at: number };
+export const noteText = (e: Row) => e.text.trim().slice(0, 6000).trim();
 const labelsOf = (e: Row, accounts: Account[]) => (e.mentionLabels?.length ? e.mentionLabels : accounts);
 // A conversation from another app was with ChatGPT or Claude, whatever the name
 // of the account here.
@@ -190,8 +228,12 @@ const speaker = (e: Row) =>
     ? [title[e.source] || e.source, e.alias !== "Chính" && e.alias].filter(Boolean).join(" · ")
     : e.helper?.name || e.alias || title[e.source] || e.source;
 
-const Answer = memo(function Answer({ e, took, accounts, acts }: Shared & { e: Row; took?: number }) {
-  const line = facts(e, took);
+const Answer = memo(function Answer({ e, took, accounts, acts, notes }: Shared & { e: Row; took?: number }) {
+  const line = facts(e, took),
+    note = notes.get(noteText(e)),
+    asked = e.tuning?.model;
+  // Another model than the one asked for is news.
+  const [more, tell] = useState(!!asked && !!e.reported && !e.reported.includes(asked));
   return (
     <article className="answer" id={"ev-" + e.id} tabIndex={-1}>
       <Mark id={e.source} />
@@ -200,14 +242,14 @@ const Answer = memo(function Answer({ e, took, accounts, acts }: Shared & { e: R
           <b>
             <AgentName name={speaker(e)} />
           </b>
-          <time>{e.time || clock(e.at)}</time>
+          <time>{e.time || when(e.at)}</time>
         </div>
         <div className="prose">
           {e.type === "import" ? <div className="plainText">{e.text}</div> : <Prose text={e.text} labels={labelsOf(e, accounts)} />}
         </div>
         {typeof e.missing === "number" && e.missing > 0 && <p className="faint">Thiếu {e.missing} tệp trong bản xuất.</p>}
         {e.cut && <p className="faint">Dừng giữa chừng, câu trả lời chưa trọn.</p>}
-        {e.remembered?.map((n) => (
+        {e.remembered?.filter((n) => notes.has(n.id)).map((n) => (
           <p className="remembered" key={n.id}>
             <Bookmark aria-hidden="true" />
             <span>Đã ghi nhớ: {n.text}</span>
@@ -218,10 +260,20 @@ const Answer = memo(function Answer({ e, took, accounts, acts }: Shared & { e: R
         ))}
         <div className="answerFoot">
           <CopyButton text={() => e.text} />
-          <IconButton size="s" label="Ghi nhớ" onClick={() => acts.save(e)}>
+          <IconButton
+            size="s"
+            className={cx(note && "kept")}
+            label={note ? "Đã ghi nhớ, bấm để bỏ" : "Ghi nhớ"}
+            onClick={() => (note ? acts.forget(note) : acts.save(e))}
+          >
             <Bookmark />
           </IconButton>
-          {line && <span>{line}</span>}
+          {line && (
+            <IconButton size="s" label="Chi tiết" on={more} aria-expanded={more} onClick={() => tell(!more)}>
+              <Info />
+            </IconButton>
+          )}
+          {more && <span>{line}</span>}
         </div>
       </div>
     </article>
@@ -271,7 +323,7 @@ function TestRow({ e }: { e: Row }) {
     </li>
   );
 }
-function TalkRow({ e, accounts }: { e: Row; accounts: Account[] }) {
+function TalkRow({ e, accounts, open }: { e: Row; accounts: Account[]; open: boolean }) {
   const to = e.to?.map((x) => x.name).join(", ");
   const first = e.text.replace(/[#*`>_]/g, "").trim().split("\n")[0].slice(0, 160);
   return (
@@ -279,6 +331,7 @@ function TalkRow({ e, accounts }: { e: Row; accounts: Account[] }) {
       {e.helper ? <CornerDownRight aria-hidden="true" /> : null}
       <Mark id={e.source} />
       <Fold
+        open={open}
         title={
           <>
             <b>
@@ -311,7 +364,7 @@ function Said({ e, accounts, children }: { e: Row; accounts: Account[]; children
   const labels = useMemo(() => labelsOf(e, accounts), [e, accounts]);
   // Named in a picker, so the text itself does not say it.
   const named = e.sentTo ? [e.sentTo] : Array.isArray(e.people) ? e.people : [];
-  const to = scanTags(e.text, labels).found.length ? [] : named;
+  const to = scanTags(e.text, labels).found.length ? [] : named.filter((t) => !e.text.includes("@" + t));
   return (
     <div className="ask" id={"ev-" + e.id} tabIndex={-1}>
       <div className="bubble">
@@ -320,7 +373,7 @@ function Said({ e, accounts, children }: { e: Row; accounts: Account[]; children
       {children}
       <div className="askFoot">
         {!!to.length && <span>Gửi {to.map((t) => "@" + t).join(", ")}</span>}
-        <time>{e.time || clock(e.at)}</time>
+        <time>{e.time || when(e.at)}</time>
         <CopyButton text={() => e.text} label="Sao chép yêu cầu" />
       </div>
     </div>
@@ -331,10 +384,11 @@ const decisions: Record<string, string> = {
   declined: "Bạn chọn không làm",
   superseded: "Kế hoạch được thay bằng tin nhắn mới",
 };
-function Work({ x, live, accounts }: { x: Exchange; live: boolean; accounts: Account[] }) {
+function Work({ x, live, accounts, hit }: { x: Exchange; live: boolean; accounts: Account[]; hit?: Hit }) {
   // Its own place once the work is done.
   const list = live ? x.work : x.work.filter((e) => e.type !== "user");
   if (!list.length) return null;
+  const inside = list.some((e) => e.id === hit?.id) ? hit : undefined;
   const people = new Set(x.work.filter((e) => e.type === "answer").map((e) => e.helper?.tag || e.alias || e.source));
   const agents = [...new Set(x.work.filter((e) => e.type === "answer" || e.type === "plan").map((e) => e.source))];
   const took = x.end?.took || (x.end && x.start ? x.end.at - x.start.at : 0);
@@ -355,7 +409,7 @@ function Work({ x, live, accounts }: { x: Exchange; live: boolean; accounts: Acc
             <span>{decisions[e.state || ""]}</span>
           </li>
         ) : (
-          <TalkRow key={e.id} e={e} accounts={accounts} />
+          <TalkRow key={e.id === inside?.id ? e.id + inside.at : e.id} open={e.id === inside?.id} e={e} accounts={accounts} />
         ),
       )}
     </ul>
@@ -365,6 +419,8 @@ function Work({ x, live, accounts }: { x: Exchange; live: boolean; accounts: Acc
   return (
     <div className="workSum">
       <Fold
+        key={inside?.at}
+        open={!!inside}
         title={
           <>
             <span className="faces" aria-hidden="true">
@@ -381,16 +437,21 @@ function Work({ x, live, accounts }: { x: Exchange; live: boolean; accounts: Acc
     </div>
   );
 }
-// How a run ended, when that is more than an answer.
-function Outcome({ x, last, acts }: { x: Exchange; last: boolean; acts: Acts }) {
+// How a run ended, when that is more than an answer. The way out of a problem
+// is offered once, at the newest request.
+function Outcome({ x, last, none, accounts, acts }: Omit<Shared, "notes"> & { x: Exchange; last: boolean; none?: ReturnType<typeof nobody> }) {
   const e = x.end;
-  if (!e || e.state === "approval") return null;
+  if (!e) return null;
   // Older runs only wrote the names into their closing sentence.
   const [text, listed] = e.text.split("Đã lưu trên VPS · ");
   const saved = e.saved || listed?.split(", "),
     more = text.replace(/^Đã lưu \d+ tệp, /, "");
   const missing = Array.isArray(e.missing) ? e.missing : [];
-  if (e.state === "done") {
+  // The card of the plan stands below. Only who did not answer is said here.
+  if (e.state === "approval") return missing.length ? <Notice quiet tone="warn">{missing.join(". ")}</Notice> : null;
+  // An approved edit that found nothing to change.
+  const same = !!e.ref && !saved?.length && !e.draft && !missing.length && !e.need?.length && ["done", "partial"].includes(e.state || "");
+  if (e.state === "done" && !same) {
     if (!saved?.length) return /lượt, còn phần/.test(e.text) ? <Notice tone="warn">{e.text}</Notice> : null;
     return (
       <div className={cx("outcome", x.undone && "undone")}>
@@ -408,7 +469,7 @@ function Outcome({ x, last, acts }: { x: Exchange; last: boolean; acts: Acts }) 
           </p>
           {e.save && (
             <div className="outcomeActs">
-              <Button size="s" icon={<FileDiff />} onClick={() => acts.changes(e)}>
+              <Button size="s" icon={<FileDiff />} onClick={() => acts.changes(e, x.undone)}>
                 Xem thay đổi
               </Button>
               {!x.undone && (
@@ -422,11 +483,25 @@ function Outcome({ x, last, acts }: { x: Exchange; last: boolean; acts: Acts }) 
       </div>
     );
   }
-  const login = e.error === "login" || (!e.error && e.state === "failed" && /đăng nhập/i.test(e.text)),
-    quota = e.error === "quota" || (!e.error && e.state === "failed" && /hạn mức|QUOTA/i.test(e.text));
+  const login = last && (e.error === "login" || (!e.error && e.state === "failed" && /đăng nhập/i.test(e.text))),
+    quota = last && (e.error === "quota" || (!e.error && e.state === "failed" && /hạn mức|QUOTA/i.test(e.text)));
+  // The first of the free accounts that is back.
+  const [next] = quota
+    ? accounts
+        .filter((p) => p.method !== "api" && (p.state === "blocked" || p.left === 0) && p.reset! > Date.now())
+        .sort((a, b) => a.reset! - b.reset!)
+    : [];
+  const refused = e.state === "declined" && x.work.some((w) => w.type === "plan" && w.id === e.ref);
   return (
-    <Notice quiet tone={e.state === "failed" ? "bad" : ["partial", "unverified"].includes(e.state || "") ? "warn" : "info"}>
-      <p>{e.text}</p>
+    <Notice quiet tone={e.state === "failed" ? "bad" : !same && ["partial", "unverified"].includes(e.state || "") ? "warn" : "info"}>
+      <p>
+        {login && none
+          ? none.text + " rồi bấm Gửi lại."
+          : login && e.account
+            ? "Tài khoản " + e.account + " cần đăng nhập lại. Đăng nhập rồi bấm Gửi lại."
+            : (refused ? "Bạn chọn không làm. " : "") + e.text}
+        {next && " Sớm nhất là " + next.name + ", dùng lại được lúc " + when(next.reset!) + "."}
+      </p>
       {!!missing.length && (
         <ul className="missing">
           {missing.map((m) => (
@@ -435,27 +510,34 @@ function Outcome({ x, last, acts }: { x: Exchange; last: boolean; acts: Acts }) 
         </ul>
       )}
       <div className="outcomeActs">
+        {last && !!e.need?.length && (
+          <Button size="s" icon={<RotateCcw />} onClick={() => acts.replan(e)}>
+            Lập lại kế hoạch
+          </Button>
+        )}
         {e.draft && (
           <>
-            <Button size="s" icon={<Play />} onClick={() => acts.resume(e)}>
-              Làm tiếp
-            </Button>
+            {!e.need?.length && (
+              <Button size="s" icon={<Play />} onClick={() => acts.resume(e)}>
+                Làm tiếp
+              </Button>
+            )}
             <Button size="s" icon={<FileDiff />} onClick={() => acts.changes(e)}>
               Xem bản nháp
             </Button>
-            <Button size="s" kind="quiet" onClick={() => acts.drop(e)}>
-              Bỏ bản nháp
+            <Button size="s" aria-label="Bỏ bản nháp" onClick={() => acts.drop(e)}>
+              Bỏ
             </Button>
           </>
         )}
         {(login || quota) && (
           <Button size="s" icon={<Users />} onClick={acts.accounts}>
-            {login ? "Đăng nhập lại" : "Xem hạn mức"}
+            {login ? none?.button || "Đăng nhập lại" : "Xem hạn mức"}
           </Button>
         )}
-        {last && x.ask && !e.draft && e.state !== "partial" && (
+        {last && x.ask && !e.draft && !same && e.state !== "partial" && (
           <Button size="s" icon={<RotateCcw />} onClick={() => acts.retry(x.ask!, x.files.find(given))}>
-            Gửi lại
+            {refused ? "Lập lại kế hoạch" : "Gửi lại"}
           </Button>
         )}
       </div>
@@ -467,13 +549,18 @@ export const Turn = memo(function Turn({
   x,
   last,
   live,
+  none,
+  hit,
   accounts,
   acts,
+  notes,
   children,
 }: Shared & {
   x: Exchange;
   last: boolean;
   live: boolean;
+  none?: ReturnType<typeof nobody>;
+  hit?: Hit;
   // What is happening right now, below the finished part.
   children?: ReactNode;
 }) {
@@ -493,18 +580,22 @@ export const Turn = memo(function Turn({
         </Said>
       )}
       {!live && x.work.filter((e) => e.type === "user").map((e) => <Said key={e.id} e={e} accounts={accounts} />)}
-      <Work x={x} live={live} accounts={accounts} />
+      <Work {...{ x, live, accounts, hit }} />
       {x.answers.map((e) => (
-        <Answer key={e.id} {...{ e, accounts, acts }} took={took} />
+        <Answer key={e.id} {...{ e, accounts, acts, notes }} took={took} />
       ))}
-      {made.map((f) => (
-        <button type="button" className="made" key={f.id} onClick={() => acts.open(f)}>
-          <ArrowDownToLine aria-hidden="true" />
-          {f.name}
-        </button>
-      ))}
+      {!!made.length && (
+        <div className="madeRow">
+          {made.map((f) => (
+            <button type="button" className="made" key={f.id} onClick={() => acts.open(f)}>
+              <ArrowDownToLine aria-hidden="true" />
+              {f.name}
+            </button>
+          ))}
+        </div>
+      )}
       {children}
-      {!live && <Outcome {...{ x, last, acts }} />}
+      {!live && <Outcome {...{ x, last, none, accounts, acts }} />}
     </section>
   );
 });

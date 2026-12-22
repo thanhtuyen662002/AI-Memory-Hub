@@ -11,22 +11,14 @@ export type Models = Record<string, Tuning>;
 const names = { codex: "Codex", antigravity: "Antigravity", claudecode: "Claude Code", gemini: "Gemini API" };
 type Id = keyof typeof names;
 const levels: Record<string, string> = { low: "Thấp", medium: "Vừa", high: "Cao", xhigh: "Rất cao", max: "Tối đa" };
-export function describe(id: string, p: Tuning = {}) {
-  return [
-    p.model || "Model mặc định",
-    p.effort && "Suy luận " + levels[p.effort],
-    id === "codex" && (p.speed === "fast" ? "Fast" : p.speed === "standard" ? "Tiêu chuẩn" : "Tốc độ mặc định"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
+export const describe = (_: string, p: Tuning = {}) =>
+  [p.model || "Model mặc định", p.effort && "Suy luận " + levels[p.effort]].filter(Boolean).join(" · ");
 export const modelOptions = (agent: string, first: string, hint: string) => [
   { value: "", label: first, hint },
-  ...(choices[agent as Id] || []).map((m) => ({
-    value: m,
-    label: m,
-    hint: (strengths as Record<string, string | undefined>)[m],
-  })),
+  ...(choices[agent as Id] || []).map((m) => {
+    const good = (strengths as Record<string, string | undefined>)[m];
+    return { value: m, label: m, hint: good && good[0].toUpperCase() + good.slice(1) };
+  }),
 ];
 
 // For one project. Every change is saved at once and shows before the Hub answers.
@@ -72,17 +64,15 @@ export function ModelChoice({ room, agent: first }: { room: Room; agent?: string
   const steps = efforts(agent, value.model || "");
   // Antigravity names the thinking level together with the model.
   const named = agent === "antigravity" && !!value.model;
+  // A model chosen on the card of an account goes first.
+  const own = data?.accounts?.filter((p) => p.agent === agent && p.model) || [];
   return (
     <>
       <Switch
         checked={now.auto}
         onChange={(auto) => save({ auto })}
         label="Người phụ trách tự chọn model"
-        hint={
-          now.auto
-            ? "Việc dễ dùng model nhanh, việc khó dùng model mạnh. Người phụ trách chạy với lựa chọn dưới đây."
-            : "Mọi AI chạy đúng lựa chọn dưới đây."
-        }
+        hint="Việc dễ dùng model nhanh, việc khó dùng model mạnh"
       />
       {error && <Notice tone="bad">{error}</Notice>}
       <div className="modelFields">
@@ -95,7 +85,8 @@ export function ModelChoice({ room, agent: first }: { room: Room; agent?: string
           />
         )}
         <Select
-          label="Model"
+          label={"Model " + (now.auto ? "khi " + title[agent] + " phụ trách" : "của " + title[agent])}
+          hint={!!own.length && own.map((p) => p.name + " luôn dùng " + p.model).join(", ") + ", đặt trong Cài đặt."}
           value={value.model || ""}
           options={modelOptions(agent, "Mặc định", "Do nhà cung cấp chọn")}
           onChange={(model) => {

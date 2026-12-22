@@ -2,13 +2,18 @@
 // has the last word: server/files.mjs, server/engine.mjs and agent/memory.mjs.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { crc32, deflateRawSync } from "node:zlib";
 import { extract } from "../agent/ingest.mjs";
+import { lastCopy, linked } from "../agent/settings.mjs";
 import { parseExport } from "../agent/memory.mjs";
 import { chooseProfiles } from "../server/engine.mjs";
 import { checkFiles, pathIssue as onVps } from "../server/files.mjs";
-import { backups, condition, freeName, gauge, low, when } from "../src/account-words.ts";
+import { roomPool } from "../server/room.mjs";
+import { condition, freeName, gauge, lineup, low, when } from "../src/account-words.ts";
 import { chats, pieces } from "../src/export-files.ts";
 import { compare, pathIssue, refused, sort, tree } from "../src/file-rules.ts";
 import { entries, exported, pack, unpack } from "../src/zip.ts";
@@ -28,6 +33,22 @@ test("the page and the VPS agree on every file name", () => {
   assert.deepEqual(pathIssue("shop/node_modules/react/index.js"), { at: "shop/node_modules/", why: "Thư mục tạo tự động" });
 });
 
+test("the page learns whether a folder knows this Hub and when the last copy was made", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "hub-state-")), mcp = join(import.meta.dirname, "../agent/mcp.mjs");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (args) => writeFileSync(join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { "memory-hub": { command: "node", args } } }));
+  assert.deepEqual([linked("", "Web"), linked(dir, "Web"), lastCopy(dir), lastCopy(join(dir, "none"))], [false, false, undefined, undefined]);
+  write([mcp, "Web"]);
+  assert.deepEqual([linked(dir, "Web"), linked(dir, "Khác")], [true, false]);
+  // The Hub was unpacked somewhere else since then.
+  write(["C:/Hub cũ/agent/mcp.mjs", "Web"]);
+  assert.equal(linked(dir, "Web"), false);
+  writeFileSync(join(dir, "2026-12-21.sqlite"), "");
+  writeFileSync(join(dir, "2026-12-22.sqlite"), "");
+  utimesSync(join(dir, "2026-12-22.sqlite"), 1000, 1000);
+  assert.equal(lastCopy(dir), 1000000);
+});
+
 test("unsuitable files are named with the reason and never stop the others", async () => {
   const file = (path, data = "x") => ({ path, file: new Blob([data]) });
   const picks = [
@@ -42,8 +63,8 @@ test("unsuitable files are named with the reason and never stop the others", asy
     { path: "SRC/A.js", why: "Trùng tên với tệp khác, chỉ khác chữ hoa" },
     { path: "src/latin.txt", why: "Không phải văn bản UTF-8" },
     { path: "big.txt", why: "Lớn hơn 400 KB" },
-    { path: "logo.png", why: "Không phải tệp mã hoặc văn bản" },
     { path: "gone.md", why: "Máy không mở được tệp này" },
+    { path: "logo.png", why: "Không phải tệp mã hoặc văn bản" },
     { path: "node_modules/", why: "Thư mục tạo tự động" },
     { path: "vendor/", why: "Thư mục tạo tự động" },
   ]);
@@ -58,6 +79,8 @@ test("unsuitable files are named with the reason and never stop the others", asy
   assert.equal(refused("Dự án đang chạy.", files), undefined);
   assert.equal(checkFiles(files.slice(0, 1)).length, 1);
 
+  const first = await sort([...Array.from({ length: 3 }, (_, i) => file(i + ".png")), file("nm/node_modules/a.js"), file("big.txt", "a".repeat(400001))]);
+  assert.deepEqual(first.left.map((f) => f.path), ["big.txt", "0.png", "1.png", "2.png", "nm/node_modules/"]);
   const many = await sort(Array.from({ length: 602 }, (_, i) => file(i + ".txt")));
   assert.deepEqual([many.files.length, many.left.length, many.left[0].why], [600, 2, "Quá 600 tệp cho một dự án"]);
   const heavy = await sort(Array.from({ length: 9 }, (_, i) => file(i + ".txt", "a".repeat(390000))));
@@ -288,20 +311,60 @@ test("a new account gets a free name that is not the name of an AI", () => {
   assert.equal(freeName("claudecode", [{ name: "claude 1" }, { name: "Bơ", tag: "claude_2" }]), "Claude 3");
 });
 
-test("the backup on the screen is one the engine accepts", () => {
-  const profiles = [
-    account({ name: "Mây" }), account({ name: "Bơ" }), account({ name: "Mochi", agent: "antigravity" }),
-    account({ name: "Quế", agent: "claudecode", method: "api" }), account({ name: "Sen", agent: "gemini", method: "api" }), account({ name: "Tắt", agent: "gemini", method: "api", enabled: false }),
-  ];
-  const routes = { codex: { primary: "Bơ", backup: "" }, antigravity: { primary: "Mochi", backup: "Quế" } };
-  const spare = backups({ profiles, routes });
-  assert.equal(spare.chosen, "Quế");
-  // Both belong to Google, so Sen only stands in for Codex.
-  assert.deepEqual(spare.list.map((x) => [x.p.name, x.agents]), [["Quế", ["codex", "antigravity"]], ["Sen", ["codex"]]]);
-  for (const id of ["Quế", "Sen", ""])
-    for (const { agent, primary, backup } of spare.routesFor(id)) {
-      const chosen = chooseProfiles(profiles, agent, { primary, backup }).map((p) => p.id);
-      assert.deepEqual(chosen, [primary, ...(backup ? [backup] : [])]);
+test("the main account and the backup on the screen are the ones the engine uses", () => {
+  const all = [
+    account({ name: "Mochi", agent: "antigravity" }), account({ name: "Mây" }), account({ name: "Nho", agent: "antigravity" }), account({ name: "Bơ" }),
+    account({ name: "Quế", agent: "claudecode", method: "api" }), account({ name: "Sen", agent: "gemini", method: "api" }), account({ name: "Cam", method: "api" }),
+    account({ name: "Tắt", agent: "gemini", method: "api", enabled: false }),
+  ].map((p) => ({ enabled: true, ...p }));
+  // What the engine does with each step, see "route" in server/engine.mjs.
+  const send = (profiles, routes, steps) => {
+    const next = { ...routes };
+    for (const { agent, primary, backup } of steps) {
+      if (!primary) delete next[agent];
+      else {
+        assert.deepEqual(chooseProfiles(profiles, agent, { primary, backup }).map((p) => p.id), [primary, ...(backup ? [backup] : [])]);
+        next[agent] = { primary, backup };
+      }
     }
-  assert.deepEqual(spare.routesFor("Sen"), [{ agent: "codex", primary: "Bơ", backup: "Sen" }, { agent: "antigravity", primary: "Mochi", backup: "" }]);
+    return next;
+  };
+  const used = (profiles, routes) => {
+    const { members, spare } = roomPool(profiles, routes, []);
+    return [members[0], spare?.id];
+  };
+  const names = (list) => ["", ...list];
+  let tried = 0;
+  for (let turn = 0; turn < 4; turn++)
+    for (const without of ["", "Bơ", "Mây", "Nho"]) {
+      const profiles = [...all.slice(turn), ...all.slice(0, turn)].filter((p) => p.name !== without);
+      const of = (agent) => profiles.filter((p) => p.agent === agent && p.method !== "api").map((p) => p.id);
+      for (const codex of names(of("codex")))
+        for (const google of names(of("antigravity")))
+          for (const backup of ["", "Quế", "Sen"]) {
+            const routes = { ...(google && { antigravity: { primary: google, backup: backup === "Quế" ? backup : "" } }), ...(codex && { codex: { primary: codex, backup } }) };
+            const { main, spare, spares, fits, routes: steps } = lineup({ profiles, routes });
+            assert.deepEqual([main.id, spare?.id], used(profiles, routes));
+            // Choosing a backup, or none, never changes who leads.
+            for (const s of [undefined, ...spares.filter((s) => fits(main, s))]) {
+              assert.deepEqual(used(profiles, send(profiles, routes, steps(main, s))), [main.id, s?.id]);
+              tried++;
+            }
+            // Another main account keeps the backup when its provider allows that.
+            for (const first of profiles.filter((p) => p.method !== "api"))
+              assert.deepEqual(used(profiles, send(profiles, routes, steps(first, spare))), [first.id, spare && fits(first, spare) ? spare.id : undefined]);
+          }
+    }
+  assert.ok(tried > 300, String(tried));
+  const shown = lineup({ profiles: all, routes: {} });
+  // Nothing was chosen, so the first account leads and nothing has to be sent for it.
+  assert.deepEqual([shown.main.id, shown.spare, shown.several], ["Mochi", undefined, true]);
+  assert.deepEqual(shown.spares.map((p) => p.id), ["Quế", "Sen", "Cam"]);
+  assert.deepEqual(shown.routes(shown.main, all[4]), [{ agent: "antigravity", primary: "Mochi", backup: "Quế" }]);
+  // Both belong to Google, so Sen has to wait until an account of Codex leads.
+  assert.deepEqual([shown.fits(shown.main, all[5]), shown.fits(all[1], all[5])], [false, true]);
+  // An older Hub kept one backup for each provider. One is left when a new one is chosen.
+  const old = { codex: { primary: "Bơ", backup: "Quế" }, antigravity: { primary: "Nho", backup: "Quế" } };
+  assert.deepEqual(lineup({ profiles: all, routes: old }).routes(all[3], all[5]), [{ agent: "codex", primary: "Bơ", backup: "Sen" }, { agent: "antigravity", primary: "Nho", backup: "" }]);
+  assert.equal(lineup({ profiles: all.slice(4), routes: {} }).main, undefined);
 });

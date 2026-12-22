@@ -138,7 +138,7 @@
   height: 20px;
 }
 .lineText {
-  flex: 1 1 200px;
+  flex: 1 1 180px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -208,28 +208,32 @@
   .setPage {
     padding: 16px 16px 28px;
   }
-}
-@media (max-width: 780px) {
   .settings > .dialogBox > .dialogHead > .dialogBack {
     display: inline-flex;
     margin-left: -8px;
   }
+  /* The button stays beside the title and the explanation gets a line of its own. */
+  .group > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+  }
+  .group > header > div {
+    display: contents;
+  }
+  .group > header p {
+    grid-area: 2 / 1 / auto / -1;
+  }
 }
 
-/* Model, thinking level and speed, also inside the message box. */
+/* Model, thinking level and speed, in a small window at the message box. */
 .modelFields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 12px;
 }
 
 /* Accounts */
-.group > header {
-  flex-wrap: wrap;
-}
-.group > header > div {
-  flex-basis: 220px;
-}
 .twoColumns {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
@@ -244,14 +248,6 @@
 .accountMore > small {
   color: var(--muted);
 }
-.modelBox {
-  display: grid;
-  gap: 14px;
-  padding: 10px 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--raised);
-}
 
 /* The guide that connects an account */
 .ways {
@@ -259,7 +255,7 @@
   gap: 8px;
 }
 .ways.two {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(220px, 40%)), 1fr));
 }
 .ways + small {
   display: block;

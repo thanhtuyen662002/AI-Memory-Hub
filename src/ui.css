@@ -20,6 +20,7 @@
   color: var(--text);
   font-weight: 550;
   line-height: 1.35;
+  text-align: center;
   max-width: 100%;
 }
 .btn > span {
@@ -73,11 +74,23 @@
 .btn:disabled,
 .iconBtn:disabled,
 .select:disabled,
-.choice:disabled {
+/* The words under a switch say why it is locked, so they stay readable. */
+.choice:disabled > .switch,
+.choice:disabled > .check,
+.choice:disabled .choiceText > :first-child,
+.input:disabled,
+.input:has(> input:disabled),
+.fileDrop:disabled,
+.segmented button:disabled,
+.cards button:disabled {
   opacity: 0.5;
+}
+.input > .iconBtn:disabled {
+  opacity: 1;
 }
 .btn[aria-busy="true"] {
   opacity: 0.8;
+  cursor: default;
 }
 .iconBtn {
   width: var(--h);
@@ -293,7 +306,7 @@
 .dialog .select {
   background: var(--raised);
 }
-.input:hover:not(:disabled),
+.input:hover:not(:disabled, [aria-invalid="true"], :has(> [aria-invalid="true"])),
 .select:hover:not(:disabled) {
   border-color: var(--faint);
 }
@@ -305,7 +318,8 @@
   border-color: var(--ring);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 24%, transparent);
 }
-.input[aria-invalid="true"] {
+.input[aria-invalid="true"],
+.input:has(> [aria-invalid="true"]) {
   border-color: var(--bad);
 }
 .input:read-only:not(.area) {
@@ -416,6 +430,7 @@
 }
 .fileDrop small {
   display: block;
+  font-size: 12.5px;
   color: var(--muted);
 }
 .fileDrop:hover:not(:disabled),
@@ -431,6 +446,8 @@
   gap: 11px;
   width: 100%;
   padding: 7px 0;
+  border-radius: var(--radius-s);
+  outline-offset: 4px;
   text-align: left;
 }
 .choiceText {
@@ -499,6 +516,18 @@
   background: var(--accent);
   color: var(--on-accent);
 }
+/* After a tap a phone keeps the look of a mouse that points there. */
+@media (hover: hover) {
+  .choice:hover:not(:disabled) > .switch {
+    background: var(--faint);
+  }
+  .choice[aria-checked="true"]:hover:not(:disabled) > .switch {
+    background: var(--accent-hover);
+  }
+  .choice:hover:not(:disabled) > .check {
+    border-color: var(--accent);
+  }
+}
 .segmented {
   display: flex;
   gap: 2px;
@@ -525,8 +554,11 @@
   width: 16px;
   height: 16px;
 }
+.segmented button:hover:not(:disabled) {
+  color: var(--text);
+}
 .segmented button[aria-checked="true"] {
-  background: var(--raised);
+  background: var(--chosen);
   color: var(--text);
   box-shadow: var(--shadow-1);
 }
@@ -556,7 +588,7 @@
   font-size: 12.5px;
   font-weight: 400;
 }
-.cards button:hover:not(:disabled) {
+.cards button[aria-checked="false"]:hover:not(:disabled) {
   background: var(--hover);
 }
 .cards button[aria-checked="true"] {
@@ -576,38 +608,6 @@
 }
 [aria-checked="true"] > .radio {
   border: 5px solid var(--accent);
-}
-.tabs {
-  display: flex;
-  gap: 4px;
-  min-width: 0;
-}
-.tabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--h-s);
-  padding: 4px 11px;
-  border-radius: var(--radius-s);
-  color: var(--muted);
-  font-weight: 550;
-  white-space: nowrap;
-}
-.tabs button:hover {
-  background: var(--hover);
-}
-.tabs button[aria-selected="true"] {
-  background: var(--hover);
-  color: var(--text);
-}
-.count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--soft);
-  color: var(--link);
-  font-size: 12px;
-  text-align: center;
 }
 
 /* Showing things */
@@ -859,6 +859,7 @@
 }
 .dialogBody {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 16px;
   min-height: 0;

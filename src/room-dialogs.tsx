@@ -117,7 +117,7 @@ function Diff({ f }: { f: Change }) {
     </div>
   );
 }
-export function Changes({ e, call, close }: { e: Row; call: Call; close: () => void }) {
+export function Changes({ e, undone, call, close }: { e: Row; undone?: boolean; call: Call; close: () => void }) {
   const [v, take] = useState<{ files: Change[]; problems?: string[] }>(),
     [error, fail] = useState("");
   useEffect(() => {
@@ -129,7 +129,7 @@ export function Changes({ e, call, close }: { e: Row; call: Call; close: () => v
     return () => void (current = false);
   }, [e.id, call]);
   return (
-    <Dialog title={e.draft ? "Bản nháp chưa lưu" : "Những gì đã thay đổi"} size="xl" close={close}>
+    <Dialog title={e.draft ? "Bản nháp chưa lưu" : undone ? "Thay đổi đã hoàn tác" : "Những gì đã thay đổi"} size="xl" close={close}>
       {error && <Notice tone="bad">{error}</Notice>}
       {!v && !error && <Waiting lines={6} />}
       {!!v?.problems?.length && (
@@ -141,16 +141,18 @@ export function Changes({ e, call, close }: { e: Row; call: Call; close: () => v
           </ul>
         </Notice>
       )}
-      {v?.files.map((f, i) => (
-        <Fold
-          key={f.path}
-          open={i < 3}
-          title={<code dir="ltr">{f.path}</code>}
-          side={f.before === null ? <Badge tone="good">Tạo mới</Badge> : f.after === null ? <Badge tone="bad">Đã xóa</Badge> : undefined}
-        >
-          <Diff f={f} />
-        </Fold>
-      ))}
+      <div className="changed">
+        {v?.files.map((f, i) => (
+          <Fold
+            key={f.path}
+            open={i < 3}
+            title={<code dir="ltr">{f.path}</code>}
+            side={f.before === null ? <Badge tone="good">Tạo mới</Badge> : f.after === null ? <Badge tone="bad">Đã xóa</Badge> : undefined}
+          >
+            <Diff f={f} />
+          </Fold>
+        ))}
+      </div>
       {v && !v.files.length && <p>Không có thay đổi nào.</p>}
     </Dialog>
   );

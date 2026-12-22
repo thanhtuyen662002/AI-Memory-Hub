@@ -1,14 +1,15 @@
 // The message box: text with highlighted names, one file, and who it goes to.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowUp, FileText, Monitor, Paperclip, SlidersHorizontal, Square, X } from "lucide-react";
-import { AgentName, MentionText } from "./agent-tags";
-import { textOf, type Account, type View } from "./hub";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowUp, CircleAlert, FileText, Monitor, Paperclip, SlidersHorizontal, Square, X } from "lucide-react";
+import { AgentName } from "./agent-tags";
+import { fold, textOf, type Account, type View } from "./hub";
+import type { Member } from "./live";
 import { Mark, title } from "./marks";
-import { decoratedTag, scanTags } from "./mentions.mjs";
+import { decoratedTag, nameIcon, scanTags } from "./mentions.mjs";
 import { ModelChoice, describe } from "./models";
 import { PeoplePicker, standing } from "./people";
 import type { Room } from "./room-state";
-import { IconButton, Popover, cx, toast } from "./ui";
+import { IconButton, Popover, cx } from "./ui";
 
 export type Outgoing = {
   text: string;
@@ -18,11 +19,73 @@ export type Outgoing = {
   to?: string;
 };
 const most = 24000;
+// Said beside the message itself, so the box only waits.
+export const sending = "Đang gửi";
 
+type Named = { tag: string; name: string };
+const low = (s: string) => s.toLowerCase().normalize("NFC");
+// The name as it stands on the card, when the Hub finds the account by it.
+function card(p: Named) {
+  const name = p.name.replace(nameIcon, "").trim();
+  return low(name).replaceAll(" ", "_") === low(p.tag) ? name : p.tag;
+}
+const written = (p: Named) => decoratedTag(p).replace(p.tag, () => card(p));
+// Typed with tone marks, they count. Typed without, they do not.
+const same = (typed: string, name: string) => typed === low(name) || (typed === fold(typed) && typed === fold(name));
+const after = /^(?:$|[\s:,.!?？;→-]|\p{Extended_Pictographic}|\p{Regional_Indicator})/u;
+// The AIs are called by tag: "@Codex_2" for the card "Codex 2". A name typed as
+// it is written gives way to its tag. Both are equally long, so every place in
+// the text stays where it was.
+export function named(text: string, people: Named[]) {
+  for (const m of text.matchAll(/(?:^|[\s,;→])@/gu)) {
+    const from = m.index + m[0].length,
+      typed = (p: Named) => low(text.slice(from, from + p.tag.length)),
+      exact = (p: Named) => Number([card(p), p.tag].some((n) => typed(p) === low(n)));
+    // The longest name wins, then the one with the same tone marks.
+    const [p, other] = people
+      .filter((p) => after.test(text.slice(from + p.tag.length)) && [card(p), p.tag].some((n) => same(typed(p), n)))
+      .sort((a, b) => b.tag.length - a.tag.length || exact(b) - exact(a));
+    if (!p || (other?.tag.length === p.tag.length && exact(other) === exact(p))) continue;
+    text = text.slice(0, from) + p.tag + text.slice(from + p.tag.length);
+  }
+  return text;
+}
+// "@Codex" also finds the accounts of Codex, whatever they are called.
+export const suggested = <T extends Named & { agent: string }>(typed: string, people: T[]) => {
+  const q = low(typed);
+  return people.filter((p) =>
+    [card(p), p.tag, title[p.agent] || ""].some((n) => low(n).startsWith(q) || (q === fold(q) && fold(n).startsWith(q))),
+  );
+};
+export const seat = (m: Member): Account => ({ id: m.tag, tag: m.tag, name: m.role === "helper" ? m.tag : m.name, agent: m.agent });
+// The same message, now for this one.
+export function readdress(text: string, all: Account[], to: Account) {
+  const [first] = scanTags(named(text, all), all).found,
+    rest = first && !text.slice(0, first.start).trim() ? text.slice(first.end) : text;
+  return "@" + written(to) + " " + rest.trimStart();
+}
+
+const places = "tải lên trong Cài đặt → Dự án & tệp.",
+  onlyOne = "Mỗi tin nhắn chỉ kèm một tệp. Nhiều tệp thì " + places;
+// Excel and older programs write their text in other ways than the web does.
+export function decode(bytes: Uint8Array<ArrayBuffer>) {
+  const wide = { "255,254": "utf-16le", "254,255": "utf-16be" }[bytes.slice(0, 2).join()],
+    text = wide ? new TextDecoder(wide).decode(bytes) : (textOf(bytes) ?? new TextDecoder("windows-1258").decode(bytes).normalize("NFC"));
+  // Pictures, PDF and Word are full of signs that no text has.
+  return /[\0-\x08\x0e-\x1a\x1c-\x1f]/.test(text) ? undefined : text;
+}
 async function read(f: File) {
-  if (f.size > 60000) throw Error("Tệp đính kèm tối đa 60 KB. Tệp lớn hơn thì thêm vào dự án.");
-  const text = textOf(await f.arrayBuffer());
-  if (text === undefined) throw Error("Chỉ đính kèm được tệp văn bản lưu dạng UTF-8.");
+  const part = async (end = f.size) => decode(new Uint8Array(await f.slice(0, end).arrayBuffer()));
+  const start = await part(4000).catch(() => undefined);
+  if (start !== undefined && f.size > 60000) throw Error("Tệp đính kèm tối đa 60 KB. Tệp lớn hơn thì " + places);
+  const text = start === undefined ? start : await part();
+  if (text === undefined)
+    throw Error(
+      /\.xlsx?$/i.test(f.name)
+        ? "Chưa đọc được tệp Excel. Trong Excel, lưu thành “CSV UTF-8” rồi đính kèm lại."
+        : "Chưa đọc được tệp này. Đính kèm được tệp chữ như .txt, .md, .csv.",
+    );
+  if (!text.trim()) throw Error("Tệp này trống.");
   return { name: f.name, text, size: f.size };
 }
 
@@ -49,21 +112,25 @@ export function Composer({
   blocked?: string;
   // Set when the programs on a computer do the work: this one, or another one
   // that only answers questions.
-  pc?: { ordered: string; tools?: React.ReactNode; note?: string };
+  pc?: { ordered: string; tools?: ReactNode; note?: ReactNode };
 }) {
   const { draft, write } = room;
   const text = draft.text;
   const running = data?.running;
   const crowd = running?.canSay ? running.crew?.members || [] : null;
-  const seats = useMemo<Account[]>(
-    () =>
-      (crowd || []).map((m) => ({ id: m.tag, tag: m.tag, name: m.role === "helper" ? m.tag : m.name, agent: m.agent })),
-    [crowd],
-  );
+  const seats = useMemo(() => (crowd || []).map(seat), [crowd]);
   const names = crowd ? seats : roster;
-  const found = scanTags(text, names).found.filter((f) => f.profile);
+  // An account that is off in this project is known too, only nobody can call it.
+  const all = crowd || pc ? names : data?.accounts,
+    plain = named(text, names),
+    { found: calls, problem } = scanTags(plain, all || []);
+  const found = calls.filter((f) => f.profile && f.profile.enabled !== false),
+    // The name of a program is not enough where accounts answer.
+    stray = !pc && calls.find((f) => !f.profile);
+  const unknown = all && (problem || (stray && "Không tìm thấy @" + stray.tag + ". Gõ @ để chọn lại tài khoản."));
+  const marked = pc ? calls : found;
   const tagged = [...new Set(found.map((f) => f.profile!.id))].slice(0, 4);
-  const target = crowd && found[0] && !text.slice(0, found[0].start).trim() ? found[0] : undefined;
+  const target = crowd && found[0] && !plain.slice(0, found[0].start).trim() ? found[0] : undefined;
   // Somebody picked earlier may have left the project since.
   const chosen = tagged.length ? tagged : (draft.people ?? sticky).filter((id) => roster.some((p) => p.id === id));
 
@@ -74,18 +141,22 @@ export function Composer({
   const [mention, look] = useState<{ pos: number; q: string } | null>(null),
     [at, move] = useState(0),
     [over, hover] = useState(false),
+    // What went wrong with a file. It stays until the next one, or the next message.
+    [trouble, warn] = useState(""),
     [models, showModels] = useState(false);
-  const options = mention ? names.filter((p) => decoratedTag(p).toLowerCase().startsWith(mention.q.normalize("NFC"))) : [];
+  const options = mention ? suggested(mention.q, names) : [];
+  const hint = trouble || (!options.length && unknown);
 
   // Coming back to a conversation puts the cursor where one writes.
   useEffect(() => {
+    warn("");
     if (matchMedia("(pointer: fine)").matches) area.current?.focus({ preventScroll: true });
   }, [room.key]);
 
   function lookup(el: HTMLTextAreaElement) {
     const pos = el.selectionStart,
-      match = el.value.slice(0, pos).match(/(?:^|[\s,;→])@([\p{L}\p{M}\p{N}_]*)$/u);
-    look(match ? { q: match[1].toLowerCase(), pos } : null);
+      match = el.value.slice(0, pos).match(/(?:^|[\s,;→])@([\p{L}\p{M}\p{N}_ ]*)$/u);
+    look(match ? { q: match[1], pos } : null);
     move(0);
   }
   // Set in the same step as the text, so the next key lands in the right place.
@@ -104,7 +175,7 @@ export function Composer({
   function insert(p: Account) {
     if (!mention) return;
     const start = mention.pos - mention.q.length,
-      name = decoratedTag(p),
+      name = written(p),
       tail = text.slice(mention.pos).replace(/^[\p{L}\p{M}\p{N}_]*\s*/u, "");
     place(text.slice(0, start) + name + " " + tail, start + name.length + 1);
   }
@@ -119,7 +190,7 @@ export function Composer({
     } else {
       const end = found.at(-1)!.end,
         p = roster.find((x) => x.id === id)!;
-      write({ text: text.slice(0, end) + " @" + decoratedTag(p) + text.slice(end) });
+      write({ text: text.slice(0, end) + " @" + written(p) + text.slice(end) });
     }
   }
   function auto() {
@@ -128,21 +199,50 @@ export function Composer({
     write({ text: next, people: [] });
   }
   const attach = useCallback(
-    async (f?: File) => {
+    async (files?: FileList | null) => {
+      const [f, more] = files || [];
       if (!f) return;
+      if (draft.file) return warn(onlyOne);
+      warn(more ? onlyOne : "");
       try {
         write({ file: await read(f) });
         area.current?.focus();
       } catch (e) {
-        toast((e as Error).message, "warn");
+        warn((e as Error).message);
       }
     },
-    [write],
+    [write, draft.file],
   );
-  const words = (target ? text.slice(target.end) : text).trim();
+  // A file may be dropped anywhere in the room. The browser would open it instead.
+  useEffect(() => {
+    const box = area.current!.closest<HTMLElement>(".room");
+    if (!box) return;
+    const drag = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      hover(true);
+    };
+    const leave = (e: DragEvent) => box.contains(e.relatedTarget as Node | null) || hover(false);
+    const drop = (e: DragEvent) => {
+      hover(false);
+      if (!e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      void attach(e.dataTransfer.files);
+    };
+    box.addEventListener("dragover", drag);
+    box.addEventListener("dragleave", leave);
+    box.addEventListener("drop", drop);
+    return () => {
+      box.removeEventListener("dragover", drag);
+      box.removeEventListener("dragleave", leave);
+      box.removeEventListener("drop", drop);
+    };
+  }, [attach]);
+  const words = (target ? plain.slice(target.end) : plain).trim();
   const ready = !!words && !!data && !blocked;
   function submit() {
     if (!ready) return;
+    warn("");
     send({ text: words, file: draft.file, people: crowd ? [] : chosen, to: target?.profile?.tag });
   }
   function key(e: KeyboardEvent) {
@@ -171,7 +271,9 @@ export function Composer({
   }
   const lead = roster.find((p) => p.id === chosen[0]) || roster.find((p) => p.primary) || roster[0];
   const setup = lead && data?.models?.[lead.agent];
-  const modelText = data?.autoModel ? "Model tự động" : setup?.model ? describe("", setup) : "Model mặc định";
+  // An account may have a model of its own. That one wins over the project's.
+  const own = !!chosen.length && lead?.model;
+  const modelText = own || (data?.autoModel ? "Model tự động" : setup?.model ? describe("", setup) : "Model mặc định");
   return (
     <form
       className={cx("composer", over && "over")}
@@ -179,23 +281,17 @@ export function Composer({
         e.preventDefault();
         submit();
       }}
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
-        e.preventDefault();
-        hover(true);
-      }}
-      onDragLeave={() => hover(false)}
-      onDrop={(e) => {
-        hover(false);
-        if (!e.dataTransfer.files.length) return;
-        e.preventDefault();
-        void attach(e.dataTransfer.files[0]);
-      }}
     >
       {pc?.note && (
-        <p className="placeNote">
+        <div className="boxNote">
           <Monitor aria-hidden="true" />
           {pc.note}
+        </div>
+      )}
+      {hint && (
+        <p className="boxNote warn" role="status">
+          <CircleAlert aria-hidden="true" />
+          <span>{hint}</span>
         </p>
       )}
       {draft.file && (
@@ -203,7 +299,15 @@ export function Composer({
           <FileText aria-hidden="true" />
           <span>{draft.file.name}</span>
           <small>{Math.max(1, Math.round(draft.file.size / 1024))} KB</small>
-          <IconButton size="s" label="Bỏ tệp đính kèm" onClick={() => write({ file: undefined })}>
+          <IconButton
+            size="s"
+            label="Bỏ tệp đính kèm"
+            onClick={() => {
+              write({ file: undefined });
+              warn("");
+              area.current?.focus();
+            }}
+          >
             <X />
           </IconButton>
         </div>
@@ -228,24 +332,40 @@ export function Composer({
               <Mark id={p.agent} />
               <span>
                 <span>
-                  @<AgentName name={decoratedTag(p)} />
+                  @<AgentName name={written(p)} />
                 </span>
               </span>
-              <small>{crowd ? title[p.agent] : [title[p.agent], standing(p).text].filter(Boolean).join(" · ")}</small>
+              <small>
+                {crowd
+                  ? crowd.find((m) => m.tag === p.tag && m.role === "helper")?.name || title[p.agent]
+                  : [title[p.agent], standing(p).text].filter(Boolean).join(" · ")}
+              </small>
             </div>
           ))}
         </div>
       )}
       <div className="editor">
         <div className="shade" ref={shade} aria-hidden="true">
-          <MentionText text={text} profiles={names} draft />
+          {marked.map((f, i) => (
+            <Fragment key={f.start}>
+              {text.slice(marked[i - 1]?.end || 0, f.start)}
+              <mark className="agentTag">{text.slice(f.start, f.end)}</mark>
+            </Fragment>
+          ))}
+          {text.slice(marked.at(-1)?.end || 0)}
           {text.endsWith("\n") ? "\u200b" : ""}
         </div>
         <textarea
           ref={area}
           aria-label="Tin nhắn"
           placeholder={
-            crowd ? "Nhắn thêm cho các AI đang làm" : room.task ? "Nhắn tiếp" : "Nhắn việc cần làm, gõ @ để gọi đúng AI"
+            draft.file
+              ? "Viết điều bạn cần với tệp này"
+              : crowd
+                ? "Nhắn thêm cho các AI đang làm"
+                : room.task
+                  ? "Nhắn tiếp"
+                  : "Nhắn việc cần làm"
           }
           value={text}
           rows={1}
@@ -266,7 +386,7 @@ export function Composer({
             // Text copied from Word or Excel also carries a picture of itself.
             if (!e.clipboardData.files.length || e.clipboardData.getData("text/plain")) return;
             e.preventDefault();
-            void attach(e.clipboardData.files[0]);
+            void attach(e.clipboardData.files);
           }}
           onKeyDown={key}
         />
@@ -281,7 +401,7 @@ export function Composer({
           hidden
           tabIndex={-1}
           onChange={(e) => {
-            void attach(e.target.files?.[0]);
+            void attach(e.target.files);
             e.target.value = "";
           }}
         />
@@ -298,7 +418,7 @@ export function Composer({
                 className={cx("tool modelTool", models && "on")}
                 aria-haspopup="dialog"
                 aria-expanded={models}
-                aria-label={"Model: " + (data.autoModel ? "tự động" : modelText)}
+                aria-label={"Model: " + modelText.replace(/^Model /, "")}
                 data-tip={models ? undefined : "Model và mức suy luận"}
                 onClick={() => showModels(!models)}
               >
@@ -322,10 +442,15 @@ export function Composer({
             }}
           >
             <ModelChoice room={room} agent={lead?.agent} />
+            {own && (
+              <p className="faint">
+                {lead.name} dùng riêng {own}. Đổi trong Cài đặt → Tài khoản AI.
+              </p>
+            )}
           </Popover>
         )}
-        <span className="toolNote" role={blocked ? "status" : undefined}>
-          {blocked || (target ? "Gửi riêng " + target.profile!.name : crowd ? "Gửi người phụ trách" : "")}
+        <span className="toolNote" role={blocked && blocked !== sending ? "status" : undefined}>
+          {(blocked !== sending && blocked) || (target ? "Gửi riêng " + target.profile!.name : crowd ? "Gửi người phụ trách" : "")}
         </span>
         <span className="sendArea">
           {running && (
