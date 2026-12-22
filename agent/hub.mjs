@@ -1130,7 +1130,7 @@ export class Hub {
         // Another machine works with its own programs, one after another.
         if (a.members) {
           const flow = members.length ? members : ["codex"];
-          a = { ...a, flow, modes: flow.map((_, i) => (i ? "review" : "do")), tagged: false, write: false, approved: false, base: sameVersion };
+          a = { ...a, flow, modes: flow.map((_, i) => (i ? "review" : "do")), auto: !members.length, tagged: false, write: false, approved: false, base: sameVersion };
         }
         const tagged = a.tagged === true ? mentions(text) : null;
         if (tagged) {

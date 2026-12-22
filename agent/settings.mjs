@@ -9,12 +9,14 @@ import {
   mkdirSync,
   writeFileSync,
   unlinkSync,
+  readdirSync,
+  statSync,
 } from "node:fs";
 import { installCli, versions, quotas, loginCli } from "./quota.mjs";
-import { claudePath, locate } from "./runner.mjs";
+import { claudePath, installed, locate } from "./runner.mjs";
 import { webSources } from "./ingest.mjs";
 import { pack } from "./transfer.mjs";
-import { seal, open } from "./log.mjs";
+import { seal, open, stable } from "./log.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const extension = join(root, "extension");
 const pub = JSON.parse(
@@ -63,6 +65,28 @@ export function loadGemini(hub) {
     process.env.HUB_GEMINI_MODEL = v.model;
   }
 }
+// Looking for them can take a second, and it blocks the Hub.
+let found;
+function programs() {
+  if (!found || Date.now() - found.at > 600000)
+    found = { at: Date.now(), list: ["codex", "antigravity", "claudecode"].filter(installed) };
+  return [...found.list, ...(process.env.GEMINI_API_KEY ? ["gemini"] : [])];
+}
+// The AI programs opened in this folder know this Hub, by what "setup" wrote there.
+export function linked(folder, project) {
+  try {
+    const { args } = JSON.parse(readFileSync(join(folder, ".mcp.json"), "utf8")).mcpServers["memory-hub"];
+    return args[0] === join(root, "agent", "mcp.mjs") && args[1] === project;
+  } catch {
+    return false;
+  }
+}
+export function lastCopy(dir) {
+  try {
+    const name = readdirSync(dir).filter((n) => /^\d{4}-\d\d-\d\d\.sqlite$/.test(n)).sort().at(-1);
+    return name && statSync(join(dir, name)).mtimeMs;
+  } catch {}
+}
 export async function settings(hub, project, a) {
   const dir = hub.dir;
   switch (a.action) {
@@ -71,11 +95,15 @@ export async function settings(hub, project, a) {
     case "versions":
       return versions();
     case "installCli":
+      found = undefined;
       return installCli(hub, a.id, a.version);
     case "loginCli":
       return loginCli(hub, a.id);
     case "state":
       return {
+        programs: programs(),
+        linked: linked(hub.bindings[stable("workspace:" + project)]?.folder || "", project),
+        backup: lastCopy(join(dir, "backups")),
         sources: hub.inbox.status(),
         member: !!hub.member,
         aiInstalled:
@@ -250,7 +278,7 @@ export async function settings(hub, project, a) {
       const model = String(a.model || "gemini-3.5-flash").trim();
       const apiKey = String(a.apiKey || "").trim();
       if (!/^[a-z0-9.-]{3,90}$/.test(model) || !/^[\w-]{15,300}$/.test(apiKey))
-        throw Error("Kiểm tra lại khóa API và tên mô hình.");
+        throw Error("Kiểm tra lại khóa API và tên model.");
       const x = { id: "gemini", kind: "local-settings" };
       writeFileSync(
         p,

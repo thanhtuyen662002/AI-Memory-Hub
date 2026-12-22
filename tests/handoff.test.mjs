@@ -335,7 +335,7 @@ test("a message for another machine keeps its id, goes once and can be taken bac
   const [{ task, id }, again] = await Promise.all(sent);
   assert.deepEqual([id, again.task, (await a.dispatch(first)).task], [first.id, task, task]);
   // Without a name the machine uses its default, and it only reads.
-  assert.deepEqual(seen.map((v) => [v.flow, v.modes, v.write, v.approved]), [[["codex"], ["do"], false, false]]);
+  assert.deepEqual(seen.map((v) => [v.flow, v.modes, v.auto, v.write, v.approved]), [[["codex"], ["do"], true, false, false]]);
 
   for (const next of [ask(), ask({ task, new: undefined, members: ["antigravity", "codex"] })]) {
     const pending = assert.rejects(a.dispatch(next), { kind: "withdrawn", message: /Đã rút lại/ });
@@ -361,6 +361,20 @@ test("a message for another machine keeps its id, goes once and can be taken bac
   await b.connector.pulse();
   assert.equal((await second).id, late.id);
   assert.deepEqual(seen.map((v) => v.text), ["Xem giúp mình", "Lần nữa"]);
+});
+
+test("a machine asks the program it has when nobody was named, and only the named one otherwise", async (t) => {
+  const { a, b, queue } = await pair(t), did = [];
+  b.installed = (id) => id === "claudecode";
+  b.program = async ({ id }) => (did.push(id), { text: "Xong." });
+  for (const members of [[], ["codex"]]) {
+    const sent = a.dispatch({ op: "run", project, task: randomUUID(), id: randomUUID(), new: true, text: "Xem giúp mình", members });
+    await until(() => [...queue.values()].some((x) => !x.result));
+    await b.connector.pulse();
+    await sent;
+    await until(() => !b.runs.size);
+  }
+  assert.deepEqual(did, ["claudecode", "codex"]);
 });
 
 test("a message that was taken back never runs, and one that began is never called taken back", async (t) => {

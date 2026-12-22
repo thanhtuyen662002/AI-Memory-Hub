@@ -441,7 +441,7 @@ export function suggest(log, project, task, entry) {
     else found.push([w.always ? always : sometimes, w.text]);
   for (const line of entry.text.split(/\r?\n/).slice(-150).map(plain)) {
     const m = line.match(labelled);
-    if (m && own && /^quy/i.test(m[1])) continue;
+    if (m && own && /^quy tắc/iu.test(m[1])) continue;
     if (m)
       found.push([
         /tránh/i.test(m[1]) ? "Cần tránh" : /quyết|decision/i.test(m[1]) ? "Quyết định" : /quy tắc/i.test(m[1]) ? always : sometimes,
