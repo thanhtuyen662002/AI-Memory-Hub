@@ -43,7 +43,7 @@ Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và
 - Cấu hình model, mức suy luận và Fast tùy tài khoản, dự án và nhà cung cấp. Phân biệt cấu hình yêu cầu với model thực tế được báo về. Gần đây → … cho phép đổi tên, xóa chat. Khi bị gián đoạn, kiểm tra Hoạt động VPS trước khi đối soát. Không chạy lại bước ghi chỉ vì mất phản hồi.
 - Trình duyệt tự cập nhật hội thoại và ghi chú. Trên trình duyệt, tệp dự án VPS cần so sánh và xác nhận trong Trung tâm Hybrid → Đồng bộ tệp. Hub Windows có thêm đồng bộ thư mục hai chiều do người dùng bật theo từng dự án và từng máy, xem mục bên dưới. Bản sao chia sẻ cũng không tự cập nhật theo bản gốc.
 
-## Đồng bộ thư mục hai chiều (22/12/2026, chưa triển khai lên VPS)
+## Đồng bộ thư mục hai chiều (22/12/2026, đã triển khai lên VPS)
 
 - Mã ở `agent/mirror.mjs`, giao diện ở `src/mirror.tsx`. Trạng thái lưu trong `mirror.json` của hồ sơ Windows. Mỗi tệp giữ mã băm của lần gần nhất hai bên giống nhau. Chỉ chép khi đúng một bên đổi.
 - Hai bên cùng đổi, tệp bị xóa, lần đầu khác nội dung hoặc hơn 25 tệp đã đồng bộ cùng đổi thì chờ người dùng. Không tự lan truyền việc xóa và không xóa tệp trên đĩa. Luôn lưu bản mã hóa trước khi ghi. Bản tự lưu chỉ bị dọn khi vừa nằm ngoài 200 bản mới nhất vừa quá 30 ngày.
@@ -101,7 +101,7 @@ npm.cmd run test:web
 - Đã phối hợp Gemini qua Antigravity. Lần thử đầu Mây chỉ mô tả bản sửa vì công cụ ghi lỗi. Đã chuyển sang cho Hub áp dụng thay đổi có cấu trúc. Lần sau hai bài kiểm thử đạt nhưng Mochi không trả kết luận đầy đủ nên Hub không lưu. Đã tách phiên Antigravity bằng `--no-server` và tắt mở rộng slash command trong bước phản biện nhóm. Chưa đủ dữ liệu để khẳng định nguyên nhân gốc của lỗi gián đoạn.
 - Lượt thật cuối dùng hai tài khoản Mây (Codex) và Mochi (Antigravity) qua bộ máy xử lý trên VPS, trong dự án QA riêng. Mochi lập kế hoạch, Mây đổi `a - b` thành `a + b` trong `sum.mjs`. Hai bài kiểm thử số dương và âm đạt, Mochi đồng ý. Đã đọc lại tệp lưu trên VPS, đối chiếu mã phiên bản khớp bản kiểm thử và xác nhận `sum.test.mjs` không đổi. Đã dọn cả hai tệp mẫu. Phê duyệt này đã sử dụng xong.
 - Phân biệt bài thử giao diện mô phỏng với lượt chạy thật. Lượt thật dùng dịch vụ xử lý nội bộ và phiên Hub QA tách riêng, chưa phải một lượt bấm xuyên suốt bằng tài khoản sản xuất trên trình duyệt của người dùng. Chưa xác minh hai máy vật lý cùng lúc.
-- Phiên bản web đã xác minh tại thời điểm chuyển máy là `/opt/finora-web/releases/20261222015527`. Ba dịch vụ `finora-web`, `finora-engine`, `finora-https` hoạt động. `app.js` và `app.css` qua HTTPS trả 200 và khớp bản dựng. Không suy đoán phiên bản này vẫn là mới nhất khi tiếp tục.
+- Phiên bản web đang chạy từ 22/12/2026 là `/opt/finora-web/releases/20261222025503`, dựng từ commit `222750f`. Bản ngay trước đó là `20261222015527`. Ba dịch vụ `finora-web`, `finora-engine`, `finora-https` hoạt động. `app.js` và `app.css` qua HTTPS trả 200 và khớp bản dựng. Không suy đoán phiên bản này vẫn là mới nhất khi tiếp tục.
 
 - Khi gọi Gemini phản biện trên PC, model mặc định của `agy` nhiều lần dừng im lặng sau khi đọc tệp dù còn hạn mức. Cách đã chạy được: thêm `--no-server --disable-slash-commands --model gemini-4-hydrogen-medium` và đưa mã nguồn vào thẳng yêu cầu. Mã thoát 0 không có nghĩa là đã có câu trả lời.
 - Kiểm tra trên PC ngày 22/12/2026 được ghi ở đầu `docs/NGHIEM-THU.vi.md`.
