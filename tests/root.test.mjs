@@ -667,10 +667,10 @@ test("a file with a problem is named before many pictures", async (t) => {
   const { machine, engine, actor } = await world(t), pc = machine("pc");
   await start(pc);
   for (let i = 0; i < 120; i++) pc.put("Cá nhân/" + i + ".png", "png");
-  pc.put("Cá nhân/x.md", 'password: "Hunter2!"\n');
+  for (let i = 0; i < 8; i++) pc.put("Cá nhân/" + i + ".md", "x".repeat(390000));
   await pc.go(2);
   const { withheld } = await engine.handle(actor, { op: "info", project: "Cá nhân" });
-  assert.deepEqual([withheld.length, withheld[0].path], [100, "x.md"]);
+  assert.deepEqual([withheld.length, /^\d\.md$/.test(withheld[0].path)], [100, true], withheld[0].path);
 });
 test("too many requests in one minute are not told as a lost connection", async (t) => {
   const { machine, cloud } = await world(t), pc = machine("pc");
