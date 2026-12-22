@@ -24,7 +24,7 @@ function caller() {
   try {
     name = decodeURIComponent(label).replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 48);
   } catch {}
-  return { port, back, challenge, name: name || "này" };
+  return { port, back, challenge, name };
 }
 // Nothing secret stays in the address bar.
 if (!/^#(work|settings|tree|knowledge|sources|hybrid|overview|simulate|server)(\/|$)/.test(location.hash))
@@ -109,6 +109,7 @@ function lock(text, tone) {
   // A second reason to lock may arrive while the page is locked already.
   if (me) {
     const { email, remember } = me;
+    if (document.querySelector(".editor textarea")?.value.trim()) text += " Tin nhắn đang gõ vẫn còn.";
     place = { email, remember, hash: location.hash, project: currentProject() };
     leave();
   }
@@ -159,14 +160,14 @@ addEventListener("pagehide", () => {
   if (me && !me.remember) goodbye();
 });
 
-function goTo(section) {
-  history.replaceState(history.state, "", "#settings/" + section);
-  dispatchEvent(new Event("hashchange"));
-}
 function Home({ user }) {
   const [mfa, setMfa] = useState(user.mfa),
     // A new recovery code. It is above the settings, so closing those cannot lose it.
     [code, showCode] = useState("");
+  const turnedOn = (rescue) => {
+    setMfa(true);
+    showCode(rescue);
+  };
   return (
     <>
       <App
@@ -182,7 +183,7 @@ function Home({ user }) {
               body: (
                 <Security
                   me={user}
-                  {...{ mfa, setMfa, showCode }}
+                  {...{ mfa, setMfa, turnedOn, showCode }}
                   changed={() => lock("Đã đổi mật khẩu. Đăng nhập bằng mật khẩu mới.", "good")}
                 />
               ),
@@ -193,7 +194,7 @@ function Home({ user }) {
                     value: "members",
                     label: "Thành viên",
                     icon: <Users />,
-                    body: <Members me={user} mfa={mfa} goSecurity={() => goTo("security")} />,
+                    body: <Members me={user} mfa={mfa} turnedOn={turnedOn} />,
                   },
                 ]
               : []),
@@ -211,7 +212,7 @@ function NewRelease() {
     [hidden, hide] = useState(false);
   async function reload() {
     const lost = me
-      ? [!me.remember && "Bạn sẽ phải đăng nhập lại.", typed() && "Nội dung đang gõ sẽ mất."].filter(Boolean)
+      ? [!me.remember && "Bạn sẽ phải đăng nhập lại.", !me.remember && typed() && "Nội dung đang gõ sẽ mất."].filter(Boolean)
       : [];
     if (!lost.length || (await ask({ title: "Tải lại trang?", text: lost.join(" "), action: "Tải lại" })))
       location.reload();

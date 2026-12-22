@@ -2,9 +2,10 @@
    controls. Colours and sizes come from src/theme.css. */
 .auth {
   display: grid;
-  place-items: safe center;
+  place-items: start center;
   min-height: 100dvh;
-  padding: 24px 16px;
+  /* The top edge stays where it is when a step or an error changes the height. */
+  padding: max(24px, 50dvh - 270px) 16px 24px;
 }
 .late {
   animation: arrive 0.01s 0.3s backwards;
@@ -44,25 +45,28 @@
   letter-spacing: -0.4px;
   text-wrap: balance;
 }
-.authCard h2 {
-  font-size: 14px;
-  font-weight: 600;
-}
 .authCard > p:not(.authBrand),
-.authCard section p {
+.authHelp {
   color: var(--muted);
+  text-wrap: pretty;
 }
-.authCard > p b {
+.authCard > p b,
+.authHelp b {
   color: var(--text);
+}
+.authHelp {
+  display: grid;
+  gap: 8px;
 }
 .authFields {
   display: grid;
   gap: 14px;
 }
+/* The words, not the buttons, are level with the fields. */
 .authLinks {
-  display: grid;
-  justify-items: center;
-  text-align: center;
+  display: flex;
+  justify-content: space-between;
+  margin: 0 -15px -8px;
 }
 .authPair {
   display: grid;
@@ -105,12 +109,23 @@
     margin-top: 0;
   }
 }
+.newLink {
+  display: grid;
+  gap: 12px;
+}
 .events {
   display: grid;
-  gap: 10px;
+  gap: 8px;
+}
+/* One line for each. On a phone the second half goes below. */
+.events li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 16px;
 }
 .events small {
-  display: block;
   color: var(--muted);
   font-size: 12.5px;
 }

@@ -1,6 +1,7 @@
-// Every request this website makes, and the one box that asks for the password.
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import { derive } from "./crypto.mjs";
+// Every request this website makes, the one box that asks for the password, and
+// what its forms share.
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { derive, unlock } from "./crypto.mjs";
 import { Button, Dialog, Input, Notice, Secret } from "../src/ui";
 
 // The session stays in here. No other script can read its id.
@@ -11,7 +12,7 @@ export function attach(session, end) {
   ended = end;
 }
 
-export const offline = "Chưa kết nối được máy chủ. Hãy kiểm tra mạng và thử lại.";
+const offline = "Chưa kết nối được máy chủ. Hãy kiểm tra mạng và thử lại.";
 // For a reply without a text of ours, as during a restart.
 const refusal = (status) =>
   status === 413
@@ -85,29 +86,33 @@ export function PasswordBox({ me }) {
 }
 function AskPassword({ me, want, close }) {
   const [text, type] = useState(""),
-    [code, digits] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  const form = useId();
+    [code, digits] = useState("");
+  const id = useId(),
+    { form, busy, fail, field, problem, run } = useForm();
   // Closed without an answer, in whatever way: the waiting request fails.
   useEffect(() => () => want.stop(Error("Chưa xác nhận mật khẩu nên chưa thực hiện.")), []);
-  async function submit(code) {
-    if (busy) return;
-    if (!text) return fail("Hãy nhập mật khẩu.");
-    if (want.needCode && code.length < 6) return fail("Hãy nhập đủ 6 chữ số.");
-    wait(true);
-    fail("");
-    try {
-      const { proof } = await derive(text, me.salt, me.email);
-      await api("confirm", { proof, code });
-      want.done();
-      close();
-    } catch (e) {
-      fail(e.message);
-      // Every code works once.
-      digits("");
-      wait(false);
-    }
+  function submit(code) {
+    if (!text) return fail("Hãy nhập mật khẩu.", "password");
+    if (want.needCode && code.length < 6) return fail("Hãy nhập đủ 6 chữ số.", "code");
+    let keys;
+    run(
+      async () => {
+        keys = await derive(text, me.salt, me.email);
+        await api("confirm", { proof: keys.proof, code });
+        want.done();
+        close();
+      },
+      (e) => {
+        // A refused code never works again. After a lost connection it still may.
+        if (e.status) digits("");
+        // One of the two was wrong. The right password opens the data of the account.
+        if (e.status === 403)
+          return unlock(keys.wrap, me).then(
+            () => "code",
+            () => "password",
+          );
+      },
+    );
   }
   return (
     <Dialog
@@ -117,15 +122,18 @@ function AskPassword({ me, want, close }) {
       foot={
         <>
           <Button onClick={close}>Hủy</Button>
-          <Button type="submit" form={form} kind="primary" busy={busy}>
+          <Button type="submit" form={id} kind="primary" busy={busy}>
             Xác nhận
           </Button>
         </>
       }
     >
-      <p>Việc này cần mật khẩu của {me.email}. Bạn vẫn đang đăng nhập.</p>
+      <p>
+        Để an toàn, hãy nhập lại mật khẩu của <b>{me.email}</b>.
+      </p>
       <form
-        id={form}
+        id={id}
+        ref={form}
         className="authFields"
         noValidate
         onSubmit={(e) => {
@@ -134,19 +142,68 @@ function AskPassword({ me, want, close }) {
         }}
       >
         <input hidden readOnly autoComplete="username" value={me.email} />
-        <Secret data-focus label="Mật khẩu" autoComplete="current-password" value={text} onChange={type} />
-        {want.needCode && <Code value={code} onChange={digits} full={submit} />}
-        {error && <Notice tone="bad">{error}</Notice>}
+        <Secret
+          data-focus
+          label="Mật khẩu"
+          autoComplete="current-password"
+          maxLength={256}
+          value={text}
+          {...field("password", type)}
+        />
+        {want.needCode && <Code value={code} full={submit} {...field("code", digits)} />}
+        {problem}
       </form>
     </Dialog>
   );
+}
+
+/* Forms */
+
+// What is wrong stands at the field it is about, with the cursor there, until
+// the person types again. Anything else stands above the button.
+export function useForm() {
+  const form = useRef(null),
+    [wrong, set] = useState(null),
+    [busy, wait] = useState(false);
+  useEffect(() => {
+    const input = wrong?.at && form.current?.elements[wrong.at];
+    input?.focus();
+    input?.select();
+  }, [wrong]);
+  const fail = (text, at) => set(text ? { text, at: form.current?.elements[at] && at } : null);
+  return {
+    form,
+    busy,
+    fail,
+    field: (name, change) => ({
+      name,
+      error: wrong?.at === name && wrong.text,
+      onChange(value) {
+        set(null);
+        change(value);
+      },
+    }),
+    problem: wrong && !wrong.at && <Notice tone="bad">{wrong.text}</Notice>,
+    // `about` names the field of an error, if it is about one.
+    async run(job, about) {
+      if (busy) return;
+      wait(true);
+      set(null);
+      try {
+        await job();
+      } catch (e) {
+        fail(e.message, await about?.(e));
+      } finally {
+        wait(false);
+      }
+    },
+  };
 }
 // The six digits of the authenticator app. `full` runs with the last one.
 export function Code({ value, onChange, full, ...rest }) {
   return (
     <Input
       label="Mã 6 chữ số"
-      name="code"
       inputMode="numeric"
       autoComplete="one-time-code"
       value={value}

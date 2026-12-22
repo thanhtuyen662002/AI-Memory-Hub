@@ -2,8 +2,8 @@
 // remembered browser, and letting a PC in.
 import { useEffect, useRef, useState } from "react";
 import { derive, createVault, unlock, keepOnDevice, openOnDevice } from "./crypto.mjs";
-import { api, Code, offline } from "./api";
-import { Area, Button, Check, Input, Notice, Secret } from "../src/ui";
+import { api, Code, useForm } from "./api";
+import { Area, Button, Check, Fold, Input, Notice, Secret } from "../src/ui";
 
 // Only a sealed copy lives here. The server holds the key that opens it.
 const slot = "finora-device";
@@ -25,7 +25,7 @@ export function forget(sid) {
 async function accept({ salt, wrap }, result) {
   await unlock(wrap, result).catch(async () => {
     await api("logout", {}, result.sid);
-    throw Error("Không mở được dữ liệu của tài khoản này. Hãy liên hệ người quản lý máy chủ.");
+    throw Error("Không mở được dữ liệu của tài khoản này. Hãy liên hệ người quản trị Hub.");
   });
   const { device, ...user } = result;
   let kept = false;
@@ -56,7 +56,6 @@ function Card({ title, late, children }) {
     </main>
   );
 }
-const Wrong = ({ children }) => children && <Notice tone="bad">{children}</Notice>;
 const Remember = ({ on, set }) => (
   <Check
     label="Ghi nhớ đăng nhập trên máy này"
@@ -65,34 +64,22 @@ const Remember = ({ on, set }) => (
     onChange={set}
   />
 );
+// The name comes from the PC and may be missing.
+const pc = ({ name }) => (name ? <b>{name}</b> : "này");
 
 export function Login({ email: known = "", remember: before = false, note, machine, enter }) {
   const [step, go] = useState("password"),
     [email, name] = useState(known),
     [text, type] = useState(""),
     [code, digits] = useState(""),
-    [remember, keep] = useState(before),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
+    [remember, keep] = useState(before);
+  const { form, busy, fail, field, problem, run } = useForm();
   // What the password was turned into, for the second step.
   const keys = useRef(null);
   function show(next) {
-    fail("");
+    fail();
     digits("");
     go(next);
-  }
-  async function sign(job) {
-    wait(true);
-    fail("");
-    try {
-      await job();
-    } catch (e) {
-      fail(e.message);
-      // A refused code never works again. After a lost connection it still may.
-      if (step === "code" && e.status) digits("");
-    } finally {
-      wait(false);
-    }
   }
   async function login(given) {
     const { who, proof } = keys.current;
@@ -108,33 +95,26 @@ export function Login({ email: known = "", remember: before = false, note, machi
       password = data.get("password");
     name(data.get("email"));
     type(password);
-    if (!who) return fail("Hãy nhập email.");
-    if (!password) return fail("Hãy nhập mật khẩu.");
-    sign(async () => {
-      const { salt } = await api("salt", { email: who });
-      keys.current = { who, salt, ...(await derive(password, salt, who)) };
-      await login();
-    });
+    if (!who) return fail("Hãy nhập email.", "email");
+    if (!password) return fail("Hãy nhập mật khẩu.", "password");
+    run(
+      async () => {
+        const { salt } = await api("salt", { email: who });
+        keys.current = { who, salt, ...(await derive(password, salt, who)) };
+        await login();
+      },
+      (e) => ({ 400: "email", 403: "password" })[e.status],
+    );
   }
-  const second = (given) => sign(() => login(given));
-  if (step === "help")
-    return (
-      <Card title="Không đăng nhập được?">
-        <section>
-          <h2>Lần đầu sử dụng</h2>
-          <p>Mở liên kết kích hoạt được gửi riêng cho bạn. Liên kết dùng một lần, trong 24 giờ.</p>
-        </section>
-        <section>
-          <h2>Quên mật khẩu</h2>
-          <p>
-            Trang này không đặt lại được mật khẩu. Cuộc trò chuyện, dự án và tài khoản AI của bạn vẫn còn trên máy
-            chủ. Hãy liên hệ người quản lý máy chủ.
-          </p>
-        </section>
-        <Button autoFocus wide onClick={() => show("password")}>
-          Quay lại
-        </Button>
-      </Card>
+  // The field has the name of its step.
+  const second = (given) =>
+    run(
+      () => login(given),
+      (e) => {
+        // A refused code never works again. After a lost connection it still may.
+        if (step === "code" && e.status) digits("");
+        return e.status === 403 && step;
+      },
     );
   if (step === "code")
     return (
@@ -143,26 +123,27 @@ export function Login({ email: known = "", remember: before = false, note, machi
           Mở ứng dụng xác thực trên điện thoại, lấy mã của <b>{keys.current.who}</b>.
         </p>
         <form
+          ref={form}
           className="authFields"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (code.length < 6) fail("Hãy nhập đủ 6 chữ số.");
+            if (code.length < 6) fail("Hãy nhập đủ 6 chữ số.", "code");
             else second(code);
           }}
         >
-          <Code autoFocus value={code} onChange={digits} full={second} readOnly={busy} />
-          <Wrong>{error}</Wrong>
+          <Code autoFocus value={code} full={second} readOnly={busy} {...field("code", digits)} />
+          {problem}
           <Button type="submit" kind="primary" wide busy={busy}>
             Xác nhận
           </Button>
         </form>
         <div className="authLinks">
-          <Button kind="quiet" onClick={() => show("rescue")}>
-            Mất điện thoại? Dùng mã khôi phục
-          </Button>
           <Button kind="quiet" onClick={() => show("password")}>
             Quay lại
+          </Button>
+          <Button kind="quiet" onClick={() => show("rescue")}>
+            Mất điện thoại?
           </Button>
         </div>
       </Card>
@@ -174,12 +155,14 @@ export function Login({ email: known = "", remember: before = false, note, machi
           Mã này tắt xác minh hai bước và đăng xuất mọi nơi khác, kể cả các máy đang đồng bộ.
         </Notice>
         <form
+          ref={form}
           className="authFields"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             const given = code.toLowerCase().replace(/[^a-z0-9]/g, "");
-            if (!/^[a-f0-9]{32}$/.test(given)) fail("Mã khôi phục có 32 ký tự, gồm số và chữ từ a đến f.");
+            if (!/^[a-f0-9]{32}$/.test(given))
+              fail("Mã khôi phục có 32 ký tự, gồm số và chữ từ a đến f.", "rescue");
             else second(given);
           }}
         >
@@ -191,14 +174,14 @@ export function Login({ email: known = "", remember: before = false, note, machi
             autoCapitalize="none"
             spellCheck={false}
             value={code}
-            onChange={digits}
+            {...field("rescue", digits)}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
               e.preventDefault();
               e.currentTarget.form.requestSubmit();
             }}
           />
-          <Wrong>{error}</Wrong>
+          {problem}
           <Button type="submit" kind="primary" wide busy={busy}>
             Dùng mã và đăng nhập
           </Button>
@@ -213,99 +196,106 @@ export function Login({ email: known = "", remember: before = false, note, machi
   return (
     <Card title="Đăng nhập">
       {note && <Notice tone={note.tone}>{note.text}</Notice>}
-      {machine && <Notice>Máy {machine.name} đang chờ kết nối. Đăng nhập để cho phép.</Notice>}
-      <form className="authFields" onSubmit={first} noValidate>
+      {machine && <Notice>Máy {pc(machine)} đang chờ kết nối. Đăng nhập để cho phép.</Notice>}
+      <form ref={form} className="authFields" onSubmit={first} noValidate>
         <Input
           autoFocus={!known}
           label="Email"
           type="email"
-          name="email"
           autoComplete="username"
           maxLength={160}
           value={email}
-          onChange={name}
+          {...field("email", name)}
         />
         <Secret
           autoFocus={!!known}
           label="Mật khẩu"
-          name="password"
           autoComplete="current-password"
           maxLength={256}
           value={text}
-          onChange={type}
+          {...field("password", type)}
         />
         <Remember on={remember} set={keep} />
-        <Wrong>{error}</Wrong>
+        {problem}
         <Button type="submit" kind="primary" wide busy={busy}>
           Đăng nhập
         </Button>
       </form>
-      <div className="authLinks">
-        <Button kind="quiet" onClick={() => show("help")}>
-          Không đăng nhập được?
-        </Button>
-      </div>
+      <Fold title="Không đăng nhập được?">
+        <div className="authHelp">
+          <p>
+            <b>Lần đầu sử dụng:</b> mở liên kết kích hoạt được gửi riêng cho bạn. Liên kết dùng một lần, trong 24 giờ.
+          </p>
+          <p>
+            <b>Quên mật khẩu:</b> trang này không đặt lại được. Hãy liên hệ người quản trị Hub. Cuộc trò chuyện, dự án
+            và tài khoản AI của bạn vẫn còn.
+          </p>
+        </div>
+      </Fold>
     </Card>
   );
 }
 
 export function Activate({ ticket, enter, leave }) {
   const [info, set] = useState(),
-    [text, type] = useState(""),
-    [again, repeat] = useState(""),
-    [remember, keep] = useState(false),
-    [error, fail] = useState(),
-    [busy, wait] = useState(true);
-  async function run(job) {
-    wait(true);
-    fail();
+    [error, refuse] = useState();
+  async function load() {
+    refuse();
     try {
-      await job();
+      set(await api("invitation", { ticket }));
     } catch (e) {
-      fail(e);
-    } finally {
-      wait(false);
+      refuse(e);
     }
   }
-  const load = () => run(async () => set(await api("invitation", { ticket })));
   useEffect(() => void load(), []);
+  if (info && !error) return <FirstPassword {...{ ticket, info, enter, refuse }} />;
+  // A refused link stays refused. Anything else is worth another try.
+  const over = error?.status === 403;
+  return (
+    <Card title="Kích hoạt tài khoản" late={!error}>
+      {error ? <Notice tone="bad">{error.message}</Notice> : <p role="status">Đang kiểm tra liên kết…</p>}
+      {error && !over && (
+        <Button kind="primary" wide onClick={load}>
+          Thử lại
+        </Button>
+      )}
+      {error && (
+        <Button kind={over ? "primary" : "plain"} wide onClick={() => leave(info?.email)}>
+          Về trang đăng nhập
+        </Button>
+      )}
+    </Card>
+  );
+}
+function FirstPassword({ ticket, info: { email, salt }, enter, refuse }) {
+  const [text, type] = useState(""),
+    [again, repeat] = useState(""),
+    [remember, keep] = useState(false);
+  const { form, busy, fail, field, problem, run } = useForm();
   function submit(e) {
     e.preventDefault();
-    if (text.length < 10) return fail(Error("Mật khẩu cần từ 10 ký tự."));
-    if (text !== again) return fail(Error("Hai mật khẩu chưa khớp."));
+    if (text.length < 10) return fail("Mật khẩu cần từ 10 ký tự.", "password");
+    if (text !== again) return fail("Hai mật khẩu chưa khớp.", "again");
     run(async () => {
-      const { email, salt } = info,
-        keys = { salt, ...(await derive(text, salt, email)) };
+      const keys = { salt, ...(await derive(text, salt, email)) };
       const vault = await createVault(keys.wrap, email);
-      const result = await api("activate", { ticket, email, proof: keys.proof, remember, ...vault });
-      enter(await accept(keys, result));
+      try {
+        const result = await api("activate", { ticket, email, proof: keys.proof, remember, ...vault });
+        enter(await accept(keys, result));
+      } catch (e) {
+        // Used or cancelled meanwhile. No password helps then.
+        if (e.status === 403) refuse(e);
+        throw e;
+      }
     });
   }
-  const back = (
-    <Button wide onClick={() => leave(info?.email)}>
-      Về trang đăng nhập
-    </Button>
-  );
-  if (!info)
-    return (
-      <Card title="Kích hoạt tài khoản" late>
-        {busy ? <p role="status">Đang kiểm tra liên kết…</p> : <Wrong>{error.message}</Wrong>}
-        {/* A refused link stays refused. Only a lost connection is worth another try. */}
-        {!busy && !error.status && (
-          <Button kind="primary" wide onClick={load}>
-            Thử lại
-          </Button>
-        )}
-        {!busy && back}
-      </Card>
-    );
   return (
-    <Card key="form" title="Kích hoạt tài khoản">
+    <Card title="Kích hoạt tài khoản">
       <p>
-        Đặt mật khẩu cho <b>{info.email}</b> và cất ở nơi an toàn. Trang này không đặt lại được mật khẩu đã quên.
+        Đặt mật khẩu cho <b>{email}</b> và cất ở nơi an toàn. Trang này không đặt lại được mật khẩu đã quên.
       </p>
-      <form className="authFields" onSubmit={submit} noValidate>
-        <input hidden readOnly autoComplete="username" value={info.email} />
+      <form ref={form} className="authFields" onSubmit={submit} noValidate>
+        <input hidden readOnly autoComplete="username" value={email} />
         <Secret
           autoFocus
           label="Mật khẩu"
@@ -313,29 +303,28 @@ export function Activate({ ticket, enter, leave }) {
           autoComplete="new-password"
           maxLength={256}
           value={text}
-          onChange={type}
+          {...field("password", type)}
         />
         <Secret
           label="Nhập lại mật khẩu"
           autoComplete="new-password"
           maxLength={256}
           value={again}
-          onChange={repeat}
+          {...field("again", repeat)}
         />
         <Remember on={remember} set={keep} />
-        <Wrong>{error?.message}</Wrong>
+        {problem}
         <Button type="submit" kind="primary" wide busy={busy}>
           Kích hoạt tài khoản
         </Button>
       </form>
-      {error?.status && back}
     </Card>
   );
 }
 
 // Reopen a remembered browser. Keep trying while the server restarts.
 export function Resume({ saved, enter, login }) {
-  const [lost, lose] = useState(false);
+  const [lost, lose] = useState();
   useEffect(() => {
     let timer,
       over = false;
@@ -349,7 +338,7 @@ export function Resume({ saved, enter, login }) {
           forget(saved.sid);
           return login(e.message);
         }
-        lose(true);
+        lose(e);
         timer = setTimeout(attempt, 3000);
         return;
       }
@@ -371,9 +360,10 @@ export function Resume({ saved, enter, login }) {
     };
   }, []);
   return (
-    <Card title={lost ? "Đang kết nối lại" : "Đang mở"} late>
-      <p role="status">{lost ? offline.split(".")[0] + ". Đang thử lại…" : "Đang mở phòng làm việc…"}</p>
-      {lost && (
+    <Card title={lost ? "Đang kết nối lại" : "Đang mở phòng làm việc…"} late>
+      {lost && <p role="status">Chưa kết nối được máy chủ. Trang này tự thử lại.</p>}
+      {/* It answers, so the password may work where the kept session does not. */}
+      {lost?.status && (
         <Button wide onClick={() => login()}>
           Đăng nhập bằng mật khẩu
         </Button>
@@ -384,28 +374,23 @@ export function Resume({ saved, enter, login }) {
 
 // The Hub on a PC asks to be let in. The answer goes back to that PC only.
 export function Connect({ me, machine, leave }) {
-  const [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  async function allow() {
-    wait(true);
-    fail("");
-    try {
+  const { busy, problem, run } = useForm();
+  const allow = () =>
+    run(async () => {
       const { code } = await api("hub", { data: { op: "pairWindows", challenge: machine.challenge } });
       location.replace("http://127.0.0.1:" + machine.port + "/#connected=" + code + "." + machine.back);
-    } catch (e) {
-      fail(e.message);
-      wait(false);
-    }
-  }
+      // Busy until this page is gone.
+      await new Promise(() => {});
+    });
   return (
-    <Card title={"Cho phép máy " + machine.name + " đồng bộ?"}>
+    <Card title="Cho phép máy này đồng bộ?">
       <p>
-        Máy này sẽ nhận và gửi tệp, cuộc trò chuyện của tài khoản <b>{me.email}</b>.
+        Máy {pc(machine)} sẽ nhận và gửi tệp, cuộc trò chuyện của tài khoản <b>{me.email}</b>.
       </p>
       <Notice tone="warn" quiet>
         Chỉ cho phép nếu bạn vừa bấm Đồng bộ trong Hub Windows trên máy này.
       </Notice>
-      <Wrong>{error}</Wrong>
+      {problem}
       <Button kind="primary" wide busy={busy} onClick={allow}>
         Cho phép
       </Button>

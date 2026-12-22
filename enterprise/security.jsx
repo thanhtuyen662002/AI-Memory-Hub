@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import QRCode from "qrcode";
 import { Copy, Download, Globe, KeyRound, LifeBuoy, Monitor, ShieldCheck, Smartphone } from "lucide-react";
 import { changePassword } from "./crypto.mjs";
-import { api, Code } from "./api";
+import { api, Code, useForm } from "./api";
 import { ask, Badge, Button, CopyBox, Dialog, Fold, Notice, Secret, toast, Waiting } from "../src/ui";
 import { Group, Line, Lines } from "../src/settings-parts";
 import { download, relative } from "../src/hub";
@@ -30,25 +30,25 @@ function nameOf({ device = "", name }) {
   ]);
   return (browser || "Trình duyệt") + (system ? " trên " + system : "");
 }
-const names = (list) => new Intl.ListFormat("vi").format(new Set(list.map(nameOf)));
-// What a change of the password or of the second step does everywhere else.
-function signsOut(when, others) {
-  const web = others?.filter((x) => !isPC(x)),
-    pcs = others?.filter(isPC);
-  const effects = [
-    web?.length !== 0 && (web ? names(web) : "các trình duyệt khác") + " bị đăng xuất",
-    pcs?.length !== 0 && (pcs ? "máy " + names(pcs) : "các máy") + " ngừng đồng bộ cho đến khi được kết nối lại",
-  ].filter(Boolean);
-  return effects.length ? when + " " + effects.join(", ") + "." : "";
+// A new password or second step ends every other session, those of the PCs too.
+function stops(others) {
+  const pcs = others?.filter(isPC);
+  if (pcs?.length === 0) return "";
+  const which = pcs ? "Máy " + new Intl.ListFormat("vi").format(new Set(pcs.map(nameOf))) : "Các máy";
+  return which + " ngừng đồng bộ cho đến khi được kết nối lại.";
 }
 
-export function Security({ me, mfa, setMfa, showCode, changed }) {
+export function Security({ me, mfa, setMfa, turnedOn, showCode, changed }) {
   const [list, set] = useState(),
     [error, fail] = useState(""),
     [busy, wait] = useState(""),
-    [setup, begin] = useState(),
     [changing, change] = useState(false);
-  const others = list?.filter((x) => x.id !== me.sid);
+  const others = list?.filter((x) => x.id !== me.sid),
+    second = useSecondStep(others, (rescue) => {
+      turnedOn(rescue);
+      void load();
+    }),
+    still = !!busy || second.busy;
   async function load() {
     fail("");
     try {
@@ -67,22 +67,21 @@ export function Security({ me, mfa, setMfa, showCode, changed }) {
       await job();
     } catch (e) {
       toast(e.message, "bad");
+      // This page is older than what the server knows.
+      if (e.status) await load();
     } finally {
       wait("");
     }
   }
-  const enable = () =>
-    run("on", async () => {
-      const v = await api("setup");
-      begin({ ...v, image: await QRCode.toDataURL(v.uri, { width: 400, margin: 3 }) });
-    });
   async function disable() {
     if (
       !(await ask({
         title: "Tắt xác minh hai bước?",
         text:
           "Sau đó chỉ cần mật khẩu là vào được Hub, và mã khôi phục đã lưu không còn dùng được." +
-          (me.role === "admin" ? " Bạn cũng không quản lý được thành viên cho đến khi bật lại." : ""),
+          (me.role === "admin"
+            ? " Bạn cũng không quản lý được thành viên và phần mềm AI trên máy chủ cho đến khi bật lại."
+            : ""),
         action: "Tắt xác minh hai bước",
         danger: true,
       }))
@@ -108,11 +107,11 @@ export function Security({ me, mfa, setMfa, showCode, changed }) {
     const name = nameOf(x);
     if (
       !(await ask({
-        title: isPC(x) ? "Gỡ máy " + name + "?" : "Đăng xuất " + name + "?",
+        title: "Đăng xuất " + name + "?",
         text: isPC(x)
-          ? "Máy này ngừng đồng bộ và không nhận việc nữa. Tệp đã có trên máy vẫn còn. Muốn dùng lại, bấm Đồng bộ trong Hub Windows trên máy đó."
+          ? "Máy này ngừng đồng bộ và không nhận việc nữa. Tệp trên máy vẫn còn. Muốn dùng lại, bấm Đồng bộ trong Hub Windows trên máy này."
           : "Nơi đó phải đăng nhập lại mới vào được Hub.",
-        action: isPC(x) ? "Gỡ máy" : "Đăng xuất",
+        action: "Đăng xuất",
         danger: true,
       }))
     )
@@ -120,7 +119,7 @@ export function Security({ me, mfa, setMfa, showCode, changed }) {
     await run(x.id, async () => {
       await api("revoke", { id: x.id });
       await load();
-      toast(isPC(x) ? "Đã gỡ máy " + name + "." : "Đã đăng xuất " + name + ".");
+      toast("Đã đăng xuất " + name + ".");
     });
   }
   return (
@@ -134,7 +133,7 @@ export function Security({ me, mfa, setMfa, showCode, changed }) {
       <Group title="Cách đăng nhập">
         <Lines>
           <Line icon={<KeyRound />} title="Mật khẩu" hint="Đổi mật khẩu sẽ đăng xuất mọi nơi.">
-            <Button aria-label="Đổi mật khẩu" disabled={!!busy} onClick={() => change(true)}>
+            <Button size="s" aria-label="Đổi mật khẩu" disabled={still} onClick={() => change(true)}>
               Đổi
             </Button>
           </Line>
@@ -145,25 +144,25 @@ export function Security({ me, mfa, setMfa, showCode, changed }) {
             hint="Khi đăng nhập, cần thêm mã 6 chữ số trên điện thoại."
           >
             {mfa ? (
-              <Button disabled={!!busy} busy={busy === "off"} onClick={disable}>
+              <Button size="s" disabled={still} busy={busy === "off"} onClick={disable}>
                 Tắt
               </Button>
             ) : (
-              <Button kind="primary" disabled={!!busy} busy={busy === "on"} onClick={enable}>
+              <Button size="s" kind="primary" disabled={still} busy={second.busy} onClick={second.start}>
                 Bật
               </Button>
             )}
           </Line>
           {mfa && (
             <Line icon={<LifeBuoy />} title="Mã khôi phục" hint="Dùng một lần để vào khi mất điện thoại.">
-              <Button disabled={!!busy} busy={busy === "rescue"} onClick={renew}>
+              <Button size="s" disabled={still} busy={busy === "rescue"} onClick={renew}>
                 Tạo mã mới
               </Button>
             </Line>
           )}
         </Lines>
       </Group>
-      <Group title="Nơi đang đăng nhập" hint="Thấy nơi lạ thì đăng xuất nơi đó, rồi đổi mật khẩu.">
+      <Group title="Nơi đang đăng nhập" hint="Thấy nơi lạ thì đổi mật khẩu ngay.">
         {error && (
           <Notice
             tone="bad"
@@ -197,8 +196,8 @@ export function Security({ me, mfa, setMfa, showCode, changed }) {
                   }
                 >
                   {!here && (
-                    <Button disabled={!!busy} busy={busy === x.id} onClick={() => remove(x)}>
-                      {isPC(x) ? "Gỡ máy" : "Đăng xuất"}
+                    <Button size="s" disabled={still} busy={busy === x.id} onClick={() => remove(x)}>
+                      Đăng xuất
                     </Button>
                   )}
                 </Line>
@@ -212,19 +211,7 @@ export function Security({ me, mfa, setMfa, showCode, changed }) {
       {changing && (
         <NewPassword me={me} mfa={mfa} others={others} close={() => change(false)} done={changed} />
       )}
-      {setup && (
-        <SecondStep
-          setup={setup}
-          others={others}
-          close={() => begin()}
-          done={(rescue) => {
-            begin();
-            setMfa(true);
-            showCode(rescue);
-            void load();
-          }}
-        />
-      )}
+      {second.dialog}
     </>
   );
 }
@@ -233,29 +220,30 @@ function NewPassword({ me, mfa, others, close, done }) {
   const [old, setOld] = useState(""),
     [next, setNext] = useState(""),
     [again, repeat] = useState(""),
-    [code, digits] = useState(""),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  const form = useId();
-  async function submit(e) {
+    [code, digits] = useState("");
+  const id = useId(),
+    { form, busy, fail, field, problem, run } = useForm();
+  function submit(e) {
     e.preventDefault();
-    if (busy) return;
-    if (!old) return fail("Hãy nhập mật khẩu hiện tại.");
-    if (next.length < 10) return fail("Mật khẩu mới cần từ 10 ký tự.");
-    if (next === old) return fail("Mật khẩu mới phải khác mật khẩu hiện tại.");
-    if (next !== again) return fail("Hai mật khẩu mới chưa khớp.");
-    if (mfa && code.length < 6) return fail("Hãy nhập đủ 6 chữ số.");
-    wait(true);
-    fail("");
-    try {
-      const update = await changePassword(old, next, me, me.salt);
-      await api("password", { ...update, code });
-      done();
-    } catch (e) {
-      fail(e.message);
-      if (e.status) digits("");
-      wait(false);
-    }
+    if (!old) return fail("Hãy nhập mật khẩu hiện tại.", "old");
+    if (next.length < 10) return fail("Mật khẩu mới cần từ 10 ký tự.", "next");
+    if (next === old) return fail("Mật khẩu mới phải khác mật khẩu hiện tại.", "next");
+    if (next !== again) return fail("Hai mật khẩu mới chưa khớp.", "again");
+    if (mfa && code.length < 6) return fail("Hãy nhập đủ 6 chữ số.", "code");
+    let update;
+    run(
+      async () => {
+        // Only the current password opens the data of the account.
+        update = await changePassword(old, next, me, me.salt);
+        await api("password", { ...update, code });
+        done();
+      },
+      (e) => {
+        if (!update) return "old";
+        if (e.status) digits("");
+        return e.status === 403 && "code";
+      },
+    );
   }
   return (
     <Dialog
@@ -266,16 +254,16 @@ function NewPassword({ me, mfa, others, close, done }) {
       foot={
         <>
           <Button onClick={close}>Hủy</Button>
-          <Button type="submit" form={form} kind="primary" busy={busy}>
+          <Button type="submit" form={id} kind="primary" busy={busy}>
             Đổi mật khẩu
           </Button>
         </>
       }
     >
       <Notice tone="warn" quiet>
-        Đổi xong, bạn đăng nhập lại ở đây bằng mật khẩu mới. {signsOut("Đồng thời", others)}
+        Đổi xong, mọi nơi phải đăng nhập lại bằng mật khẩu mới, kể cả ở đây. {stops(others)}
       </Notice>
-      <form id={form} className="authFields" onSubmit={submit} noValidate>
+      <form id={id} ref={form} className="authFields" onSubmit={submit} noValidate>
         <input hidden readOnly autoComplete="username" value={me.email} />
         <Secret
           data-focus
@@ -283,7 +271,7 @@ function NewPassword({ me, mfa, others, close, done }) {
           autoComplete="current-password"
           maxLength={256}
           value={old}
-          onChange={setOld}
+          {...field("old", setOld)}
         />
         <Secret
           label="Mật khẩu mới"
@@ -291,44 +279,76 @@ function NewPassword({ me, mfa, others, close, done }) {
           autoComplete="new-password"
           maxLength={256}
           value={next}
-          onChange={setNext}
+          {...field("next", setNext)}
         />
         <Secret
           label="Nhập lại mật khẩu mới"
           autoComplete="new-password"
           maxLength={256}
           value={again}
-          onChange={repeat}
+          {...field("again", repeat)}
         />
-        {mfa && <Code value={code} onChange={digits} />}
-        {error && <Notice tone="bad">{error}</Notice>}
+        {mfa && <Code value={code} {...field("code", digits)} />}
+        {problem}
       </form>
     </Dialog>
   );
 }
 
-function SecondStep({ setup, others, close, done }) {
-  const [code, digits] = useState(""),
-    [error, fail] = useState(""),
+// Turning the second step on, for every page that offers it. `done` gets the
+// recovery code.
+export function useSecondStep(others, done) {
+  const [setup, begin] = useState(),
     [busy, wait] = useState(false);
-  const form = useId(),
-    effect = signsOut("Bật xong,", others);
-  async function submit(e) {
-    e.preventDefault();
-    if (busy) return;
-    if (code.length < 6) return fail("Hãy nhập đủ 6 chữ số.");
-    const field = e.currentTarget.elements.code;
+  async function start() {
     wait(true);
-    fail("");
     try {
-      done((await api("confirm", { code })).rescue);
+      const v = await api("setup");
+      begin({ ...v, image: await QRCode.toDataURL(v.uri, { width: 400, margin: 3 }) });
     } catch (e) {
-      fail(e.message);
-      if (e.status) digits("");
+      // Turned on in another tab meanwhile.
+      const on = e.status === 409;
+      if (on) done();
+      toast(e.message, on ? "good" : "bad");
+    } finally {
       wait(false);
-      field.focus();
     }
   }
+  return {
+    busy,
+    start,
+    dialog: setup && (
+      <SecondStep
+        setup={setup}
+        others={others}
+        close={() => begin()}
+        done={(rescue) => {
+          begin();
+          done(rescue);
+        }}
+      />
+    ),
+  };
+}
+// A phone cannot scan its own screen.
+const onPhone = matchMedia("(pointer: coarse)").matches;
+function SecondStep({ setup, others, close, done }) {
+  const [code, digits] = useState("");
+  const id = useId(),
+    { form, busy, fail, field, problem, run } = useForm();
+  function submit(e) {
+    e.preventDefault();
+    if (code.length < 6) return fail("Hãy nhập đủ 6 chữ số.", "code");
+    run(
+      async () => done((await api("confirm", { code })).rescue),
+      (e) => {
+        if (e.status) digits("");
+        return e.status === 400 && "code";
+      },
+    );
+  }
+  const picture = <img className="qr" src={setup.image} alt="Mã QR cho ứng dụng xác thực" />,
+    secret = <CopyBox label="Nhập khóa này vào ứng dụng" value={setup.secret} />;
   return (
     <Dialog
       title="Bật xác minh hai bước"
@@ -337,25 +357,33 @@ function SecondStep({ setup, others, close, done }) {
       foot={
         <>
           <Button onClick={close}>Hủy</Button>
-          <Button type="submit" form={form} kind="primary" busy={busy}>
+          <Button type="submit" form={id} kind="primary" busy={busy}>
             Bật xác minh
           </Button>
         </>
       }
     >
-      {effect && (
+      {others?.length !== 0 && (
         <Notice tone="warn" quiet>
-          {effect}
+          Bật xong, mọi nơi khác phải đăng nhập lại. {stops(others)}
         </Notice>
       )}
-      <p>Quét mã này bằng ứng dụng xác thực trên điện thoại, như Google Authenticator.</p>
-      <img className="qr" src={setup.image} alt="Mã QR cho ứng dụng xác thực" />
-      <Fold title="Không quét được?">
-        <CopyBox label="Nhập khóa này vào ứng dụng" value={setup.secret} />
-      </Fold>
-      <form id={form} className="authFields" onSubmit={submit} noValidate>
-        <Code data-focus label="Mã 6 chữ số ứng dụng đang hiện" value={code} onChange={digits} />
-        {error && <Notice tone="bad">{error}</Notice>}
+      {onPhone ? (
+        <>
+          <p>Bạn cần một ứng dụng xác thực trên điện thoại, như Google Authenticator.</p>
+          {secret}
+          <Fold title="Quét mã QR">{picture}</Fold>
+        </>
+      ) : (
+        <>
+          <p>Quét mã này bằng ứng dụng xác thực trên điện thoại, như Google Authenticator.</p>
+          {picture}
+          <Fold title="Không quét được?">{secret}</Fold>
+        </>
+      )}
+      <form id={id} ref={form} className="authFields" onSubmit={submit} noValidate>
+        <Code data-focus label="Mã 6 chữ số ứng dụng đang hiện" value={code} {...field("code", digits)} />
+        {problem}
       </form>
     </Dialog>
   );
@@ -413,7 +441,7 @@ export function RescueCode({ code, email, close }) {
       <p>Nếu mất điện thoại, dùng mã này cùng mật khẩu để vào Hub. Mã chỉ hiện lần này và dùng được một lần.</p>
       <pre className="rescueCode">{lines.join("\n")}</pre>
       <div className="authPair">
-        <Button wide icon={<Copy />} onClick={copy}>
+        <Button data-focus wide icon={<Copy />} onClick={copy}>
           Sao chép
         </Button>
         <Button wide icon={<Download />} onClick={save}>
