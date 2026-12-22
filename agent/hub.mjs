@@ -478,7 +478,15 @@ export class Hub {
         return { project };
       case "bind": {
         check(!this.runs.size, "Đợi các lượt đang chạy kết thúc.");
-        const folder = a.folder ? realpathSync(field(a.folder, 600)) : "";
+        // Windows copies a path with quotes around it.
+        const typed = a.folder
+          ? field(a.folder, 600).replace(/^"(.*)"$/, "$1").trim()
+          : "";
+        check(
+          !typed || existsSync(typed),
+          "Thư mục này chưa có trên máy. Tạo thư mục trước, hoặc bấm Chọn thư mục rồi tạo mới trong hộp chọn.",
+        );
+        const folder = typed ? realpathSync(typed) : "";
         if (folder)
           check(
             statSync(folder).isDirectory() &&

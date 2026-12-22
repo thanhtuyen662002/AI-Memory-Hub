@@ -1,13 +1,15 @@
 // Optional Windows worker. No persistent network credentials or personal Hub profile.
 import { createServer } from "node:http";
+import { connect, createServer as listen } from "node:net";
 import { request } from "node:https";
 import { Resolver } from "node:dns/promises";
 import { lookup } from "node:dns";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { prepare } from "./first.mjs";
 import { Hub } from "./hub.mjs";
 import { Semantic } from "./semantic.mjs";
@@ -83,6 +85,33 @@ async function post(payload, session) {
     req.end(body);
   });
 }
+// One worker per Windows account. Opening the app again only shows its page,
+// so nothing secret crosses this pipe. It answers "1" while there is a page.
+const pipe =
+  "\\\\.\\pipe\\finora-" +
+  createHash("sha256")
+    .update(process.env.LOCALAPPDATA.toLowerCase())
+    .digest("hex")
+    .slice(0, 32);
+let current;
+const claim = () =>
+  new Promise((ok) => {
+    const only = listen((c) => {
+      c.on("error", () => {});
+      c.end(current ? "1" : "");
+      if (current) openPage(current);
+    });
+    only.once("error", () => ok(false));
+    only.listen(pipe, () => ok(only.unref()));
+  });
+const wake = () =>
+  new Promise((ok) => {
+    let shown = false;
+    const c = connect(pipe);
+    c.on("data", () => (shown = true));
+    c.on("error", () => ok(false));
+    c.on("close", () => ok(shown));
+  });
 async function start(s) {
   const dir = join(process.env.LOCALAPPDATA, "AI-Memory-Hub", "finora", s.id);
   prepare(dir);
@@ -92,6 +121,7 @@ async function start(s) {
     if (closed) return;
     closed = true;
     hub.suspended = true;
+    current = undefined;
     for (const run of hub.runs.values()) run.controller.abort();
     for (const peer of hub.peers) peer.end();
     setTimeout(() => process.exit(0), 800);
@@ -177,7 +207,8 @@ async function start(s) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   hub.origin = "http://127.0.0.1:" + server.address().port;
-  openPage(hub.origin + "/#unlock/" + hub.token);
+  current = hub.origin + "/#unlock/" + hub.token;
+  openPage(current);
   setInterval(() => {
     if (hub.canReceive()) hub.connector.pulse(true).catch(() => {});
   }, 6000);
@@ -252,8 +283,21 @@ const page = createServer(async (req, res) => {
     pairing = false;
   }
 });
+// A worker that is closing still owns the pipe for a moment.
+for (let i = 0; !(await claim()); i++) {
+  if (await wake()) process.exit(0);
+  if (i > 20) throw Error("Finora is still closing.");
+  await delay(150);
+}
 page.listen(0, "127.0.0.1");
 await once(page, "listening");
 origin = "http://127.0.0.1:" + page.address().port;
-openPage(origin + "/#" + token);
+current = origin + "/#" + token;
+openPage(current);
+// The launcher waits for this before it closes its window.
+if (process.argv.includes("--hidden")) process.disconnect?.();
+const waiting = current;
+page.once("close", () => {
+  if (current === waiting) current = undefined;
+});
 setTimeout(() => page.close(), 600000).unref();

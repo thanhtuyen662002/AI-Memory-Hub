@@ -17,6 +17,8 @@
 
 Chỉ cần ghép máy nếu muốn dùng CLI, thư mục hoặc nguồn thu nhận cục bộ. Máy Windows cần Node.js 24. Trong 15 phút đầu sau khi đăng nhập, chọn **Trung tâm Hybrid → Thiết bị → Tải gói Windows**, giải nén, mở **Finora-Windows.cmd**. Chọn **Tạo mã ghép Windows** trên web, nhập email và mã vào trang ghép cục bộ. Mã có hiệu lực 2 phút, dùng một lần. Máy nhận khóa riêng của kho làm việc Finora để đồng bộ, phiên tối đa 12 giờ. Chỉ ghép máy tin cậy. Vào **Bảo mật → Phiên đăng nhập** để thu hồi máy.
 
+Hub Windows chạy ngầm. Cửa sổ lệnh chỉ hiện trong lúc mở rồi tự đóng. Lỡ đóng thẻ trình duyệt thì mở lại **Finora-Windows.cmd** để quay về đúng Hub đang chạy, không cần mã mới. Để tắt hẳn, chọn **Tài khoản và thành viên → Đăng xuất** trong Hub Windows. Khi thay bằng gói mới, đăng xuất Hub cũ trước rồi mới mở gói mới.
+
 Hồ sơ Windows Finora lưu riêng trong thư mục người dùng. Nếu muốn nhận việc từ web, gắn thư mục và cấp quyền trong **Trung tâm Hybrid → Thiết bị** trên máy đích. Sau đó mở **Dự án** trên web để chọn máy đó. Máy phải đang chạy. Kiểm thử và ghi tệp cần duyệt ở máy đích. Thu hồi phiên ngắt quyền truy cập tiếp theo, không xóa dữ liệu đã được sao chép. Các thiết lập tích hợp hệ thống như tự chạy khi đăng nhập và cài tiện ích cho hồ sơ Windows độc lập vẫn thuộc ứng dụng Windows cũ.
 
 ### Đồng bộ thư mục giữa các máy

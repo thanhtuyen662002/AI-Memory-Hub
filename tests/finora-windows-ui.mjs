@@ -1,7 +1,14 @@
 // Exercise the packaged companion against a disposable portal. Only the transport
 // and the Windows URL launcher are substituted. No personal profile is opened.
 import { chromium } from "playwright-core";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync, spawn } from "node:child_process";
@@ -98,6 +105,60 @@ try {
   await p.goto(await next);
   await p.getByLabel("Tin nhắn").waitFor();
   await p.getByText("Ghi chú qua Finora", { exact: true }).first().waitFor();
+  // Opening the app again shows the page that is already running.
+  const open = (extra = []) =>
+    spawn(process.execPath, [join("agent", "finora-open.mjs"), ...extra], {
+      cwd: dir,
+      windowsHide: true,
+      env: { ...process.env, LOCALAPPDATA: dir, USERPROFILE: dir, APPDATA: dir },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+  const again = opened(),
+    second = open();
+  const [[left], shown] = await Promise.all([once(second, "exit"), again]);
+  assert.equal(left, 0);
+  assert.equal(new URL(shown).origin, new URL(p.url()).origin);
+  assert.equal(child.exitCode, null);
+  // A damaged package must say so instead of closing in silence.
+  const part = join(dir, "agent", "semantic.mjs");
+  renameSync(part, part + ".off");
+  const broken = open();
+  let said = "";
+  broken.stderr.setEncoding("utf8").on("data", (t) => (said += t));
+  assert.equal((await once(broken, "close"))[0], 1);
+  assert.match(said, /Chưa mở được Hub Windows/);
+  renameSync(part + ".off", part);
+  // A path copied from Windows has quotes. A missing folder is named as such.
+  await p.getByRole("button", { name: "Cài đặt dự án" }).first().click();
+  const box = p.getByLabel("Thư mục dự án trên máy này");
+  await box.fill(join(dir, "missing"));
+  await p.getByRole("button", { name: "Lưu", exact: true }).click();
+  await p.getByText(/Thư mục này chưa có trên máy/).waitFor();
+  // The form stays usable while the Windows dialog is open.
+  let finish;
+  const held = new Promise((ok) => (finish = ok));
+  await p.route("**/hub/action", async (r) => {
+    if (r.request().postDataJSON()?.action !== "chooseFolder")
+      return r.continue();
+    await held;
+    await r.fulfill({ json: { folder: "C:\\late" } });
+  });
+  await p.getByRole("button", { name: "Chọn thư mục", exact: true }).click();
+  await p.getByRole("button", { name: "Mở lại hộp chọn" }).waitFor();
+  const work = join(dir, "work");
+  mkdirSync(work);
+  await box.fill('"' + work + '"');
+  finish();
+  await p.waitForTimeout(400);
+  assert.equal(await box.inputValue(), '"' + work + '"');
+  await p.getByRole("button", { name: "Lưu", exact: true }).click();
+  await box.waitFor({ state: "detached" });
+  await p.getByRole("button", { name: "Cài đặt dự án" }).first().click();
+  assert.equal(
+    (await box.inputValue()).toLowerCase(),
+    realpathSync(work).toLowerCase(),
+  );
+  await p.keyboard.press("Escape");
   const { items } = await act("sessions");
   const device = items.find((x) => x.device === "Finora Windows");
   assert.ok(device);
@@ -105,7 +166,7 @@ try {
   await act("revoke", { id: device.id });
   await p.getByText(/Phiên Windows đã đóng/).waitFor({ timeout: 21000 });
   console.log(
-    "PASS Windows ZIP paired, browser note synchronized, worker revoked and locked",
+    "PASS Windows ZIP paired, reopened once, folder bound, note synchronized, worker revoked and locked",
   );
 } finally {
   if (child?.exitCode === null) child.kill();

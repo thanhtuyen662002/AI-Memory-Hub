@@ -339,6 +339,7 @@ export function Work({
     [repair, autoRepair] = useState(false),
     [modes, setModes] = useState<string[]>([]),
     [folder, path] = useState(""),
+    [picking, waitPick] = useState(false),
     [capture, allow] = useState(false),
     [alias, identify] = useState(""),
     [source, provider] = useState("openai"),
@@ -576,7 +577,7 @@ export function Work({
     setContent(value);
     link(pointer);
     base(selected?.version || 0);
-    path(data?.folder || "");
+    setFolder(data?.folder || "");
     allow(!!data?.capture);
     identify(data?.alias || "Chính");
     setModal(key);
@@ -594,6 +595,27 @@ export function Work({
     edit(false);
     close();
     requestAnimationFrame(()=>area.current?.focus());
+  }
+  // The Windows dialog may sit open for minutes, so the form stays usable.
+  // Only the latest request may fill the box, and only while nothing changed.
+  const pickRound = useRef(0);
+  function setFolder(value: string) {
+    pickRound.current++;
+    waitPick(false);
+    path(value);
+  }
+  async function pickFolder() {
+    const round = ++pickRound.current;
+    waitPick(true);
+    fail("");
+    try {
+      const r = await rpc("hybrid", { action: "chooseFolder", project });
+      if (round === pickRound.current && r.folder) path(r.folder);
+    } catch (e) {
+      if (round === pickRound.current) tell(e);
+    } finally {
+      if (round === pickRound.current) waitPick(false);
+    }
   }
   async function act(fn: () => Promise<void>) {
     if (busy) return;
@@ -2354,7 +2376,7 @@ export function Work({
                 <input
                   placeholder="D:\Projects\MyProject"
                   value={folder}
-                  onChange={(e) => path(e.target.value)}
+                  onChange={(e) => setFolder(e.target.value)}
                 />
               </label>
               <div className="pickFolderActions">
@@ -2362,24 +2384,16 @@ export function Work({
                   type="button"
                   className="btn"
                   disabled={busy}
-                  onClick={() =>
-                    act(async () => {
-                      const r = await rpc("hybrid", {
-                        action: "chooseFolder",
-                        project,
-                      });
-                      if (r.folder) path(r.folder);
-                    })
-                  }
+                  onClick={() => void pickFolder()}
                 >
                   <FolderOpen />
-                  Chọn thư mục
+                  {picking ? "Mở lại hộp chọn" : "Chọn thư mục"}
                 </button>
                 {folder && (
                   <button
                     className="btn"
                     onClick={() => {
-                      path("");
+                      setFolder("");
                       allow(false);
                     }}
                   >
@@ -2387,6 +2401,12 @@ export function Work({
                   </button>
                 )}
               </div>
+              {picking && (
+                <p role="status">
+                  Hộp chọn thư mục đang mở trên Windows. Bạn cũng có thể dán
+                  đường dẫn vào ô phía trên.
+                </p>
+              )}
               <p>
                 Chỉ chọn mã nguồn tin cậy. Để trống để làm việc trong thư mục
                 riêng. Bí danh dùng để phân loại, không chuyển tài khoản AI.
