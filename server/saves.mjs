@@ -22,18 +22,20 @@ export function saveEdit(s, project, id, next) {
 export function undo(s, project, id) {
   const list = saves(s, project), save = list.find((x) => x.id === id);
   guard(save, "Không còn bản trước của lần lưu này. Hub giữ 5 lần lưu gần nhất.");
-  // The answer to the first press may have been lost on its way.
-  if (save.undone) return { revision: revision(s.load(project, [])) };
-  const files = new Map(s.load(project, []).map((f) => [f.path, f.text]));
-  const stale = save.files.filter((f) => (files.get(f.path) ?? null) !== f.after).map((f) => f.path);
+  const old = s.load(project, []), files = new Map(old.map((f) => [f.path, f.text]));
+  const not = (side) => save.files.filter((f) => (files.get(f.path) ?? null) !== f[side]).map((f) => f.path);
+  // The answer to the first press may have been lost on its way, or its second write failed.
+  if (save.undone || !not("before").length) return { revision: revision(old) };
+  const stale = not("after");
   if (stale.length) throw Object.assign(Error("Chưa hoàn tác. Tệp đã đổi sau lần lưu đó: " + stale.join(", ")), { stale });
   for (const f of save.files)
     if (f.before === null) files.delete(f.path);
     else files.set(f.path, f.before);
   const all = checkSize([...files].map(([path, text]) => ({ path, text })));
+  // Marked only when it is true. The other way round a full disk would make the next press say "done".
+  s.save(project, all);
   save.undone = true;
   s.save(at("saves", project), list);
-  s.save(project, all);
   return { revision: revision(all) };
 }
 

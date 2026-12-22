@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import {
+import fs, {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,6 +12,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
@@ -207,6 +208,22 @@ test("Edits on both machines never overwrite each other", async (t) => {
   assert.equal(pc.get("a.js"), "laptop again");
 });
 
+test("An older copy stays on offer after many newer ones", async (t) => {
+  const pc = world(t).machine("pc"),
+    ask = (action, a) => pc.connector.act(project, { action, ...a });
+  pc.mirror.backup(project, [{ path: "old.js", text: "old" }], "Trước khi xóa theo máy khác");
+  for (let i = 0; i < 40; i++) pc.mirror.backup(project, [{ path: "a.js", text: "a" + i }], "Trước khi nhận bản mới từ VPS");
+  const { items } = await ask("mirrorHistory"),
+    { id } = items.find((x) => x.paths.includes("old.js")) || {};
+  assert.equal(items.length, 41);
+  // The next look opens none of them again.
+  t.mock.method(pc.mirror, "load", () => assert.fail(), { times: 1 });
+  assert.deepEqual((await ask("mirrorHistory")).items, items);
+  t.mock.restoreAll();
+  await ask("mirrorRestore", { id, path: "old.js", confirm: true });
+  assert.equal(pc.get("old.js"), "old");
+});
+
 test("First use never guesses between two different files", async (t) => {
   const w = world(t),
     pc = w.machine("pc");
@@ -217,6 +234,22 @@ test("First use never guesses between two different files", async (t) => {
   assert.equal(await w.cloud("a.js"), "vps");
   await pc.pick("cloud");
   assert.equal(pc.get("a.js"), "vps");
+});
+
+test("What was saved a moment before a message reaches the AIs, and an old state waits for nothing", async (t) => {
+  const w = world(t),
+    pc = w.machine("pc");
+  pc.put("a.js", "1");
+  pc.mirror.adopt(project, pc.root);
+  await pc.sync();
+  writeFileSync(join(pc.root, "a.js"), "2");
+  const at = Date.now() / 1000 - 1.7;
+  utimesSync(join(pc.root, "a.js"), at, at);
+  await pc.connector.prepare(project);
+  assert.equal(await w.cloud("a.js"), "2");
+  w.net.calls.length = 0;
+  await pc.connector.prepare(project);
+  assert.deepEqual(w.net.calls, ["pc:info", "pc:info"]);
 });
 
 test("Deleting a file asks first and never deletes from a disk", async (t) => {
@@ -315,6 +348,65 @@ test("New files, secrets, half-saved files and mass changes wait for consent", a
   await pc.connector.act(project, { action: "mirrorNow", confirm: true });
   assert.equal(await w.cloud("m0.js"), "2");
   assert.equal(pc.state().held, 0);
+});
+
+// A PC with one folder for all projects, and changes of many files on the VPS.
+async function pile(t, count) {
+  const w = world(t),
+    pc = w.machine("pc"),
+    names = Array.from({ length: count }, (_, i) => "m" + i + ".js");
+  for (const n of names) pc.put(n, "1");
+  pc.mirror.adopt(project, pc.root);
+  await pc.sync();
+  const change = async (paths, remove = []) => {
+    const files = paths.map((path) => ({ path, text: "2" }));
+    await w.vps("upload", { base: (await w.vps("info")).revision, files, remove });
+    await pc.sync();
+    return pc.state();
+  };
+  return { ...w, pc, names, change };
+}
+test("A question about many files names the deletions first and counts all of them", async (t) => {
+  const { names, change } = await pile(t, 222);
+  const { held, heldList, heldCount } = await change(names.slice(0, 210), names.slice(210));
+  assert.deepEqual([held, heldList.length, heldList.filter((f) => f.gone).length], [222, 200, 12]);
+  assert.deepEqual(heldCount, { here: { change: 210, gone: 12 }, vps: { change: 0, gone: 0 } });
+});
+test("An answer about many files is only for the list on the screen", async (t) => {
+  const { pc, names, change } = await pile(t, 40);
+  const apply = (seen) => pc.connector.act(project, { action: "mirrorHeld", choice: "apply", confirm: true, seen });
+  const seen = await change(names.slice(0, 30));
+  // Other files are deleted while the page still asks about the first ones.
+  const now = await change([], names.slice(30));
+  assert.deepEqual([seen.held, now.held], [30, 40]);
+  await assert.rejects(apply(seen.heldId), /^Error: Danh sách vừa thay đổi\. Xem lại rồi chọn\.$/);
+  assert.deepEqual([pc.get("m0.js"), pc.get("m39.js")], ["1", "1"]);
+  await apply(now.heldId);
+  assert.deepEqual([pc.get("m0.js"), pc.get("m39.js"), pc.state().held], ["2", null, 0]);
+});
+
+test("A folder with too many files to look at is not called equal", async (t) => {
+  const { pc, cloud } = await pile(t, 1),
+    real = fs.readdirSync,
+    says = "Thư mục có quá nhiều tệp nên Hub chưa xem hết. Chuyển bớt tệp không cần đồng bộ, như ảnh, ra ngoài thư mục này.";
+  // To make that many files on the disk takes too long.
+  const some = Array(12001).fill({ name: ".x", isFile: () => true, isDirectory() {}, isSymbolicLink() {} });
+  const { mock } = t.mock.method(fs, "readdirSync", (dir, o) => (dir === join(pc.root, "anh") ? some : real(dir, o)));
+  const back = () => (mock.restore(), syncBuiltinESMExports());
+  t.after(back);
+  syncBuiltinESMExports();
+  mkdirSync(join(pc.root, "anh"));
+  pc.put("note.js", "new");
+  await pc.sync();
+  assert.deepEqual([pc.state().state, pc.state().issue, await cloud("note.js")], ["error", says, null]);
+  // The other machines read it too, in at most 120 signs.
+  assert.deepEqual([pc.mirror.report()[0].issue, says.length < 121], [says, true]);
+  back();
+  // More than a project may hold is something else. The list of files says it.
+  for (let i = 0; i < 8; i++) pc.put("big" + i + ".txt", "x".repeat(399000));
+  await pc.sync();
+  const { state, issue, skippedList } = pc.state();
+  assert.deepEqual([state, issue, skippedList.map((f) => f.why), await cloud("note.js")], ["ok", "", ["Dự án đã đủ 3 MB"], "new"]);
 });
 
 test("Sync stops for a changed folder, a locked session and a local run", async (t) => {

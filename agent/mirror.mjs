@@ -12,6 +12,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  rmdirSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -46,7 +47,9 @@ const stale = "Tệp vừa thay đổi. Xem lại hai bản trước khi chọn.
 const readOnly = "Đang để chế độ chỉ đọc";
 const inUse = "Đang mở trong chương trình khác";
 const full = "Ổ đĩa đã đầy";
+const sameName = "Trùng tên với một tệp hoặc thư mục khác";
 const advice = {
+  [sameName]: "Đổi tên tệp hoặc thư mục đang trùng tên",
   [readOnly]: "Bỏ dấu Chỉ đọc (Read-only) của tệp",
   [inUse]: "Đóng tệp nếu đang mở",
   [full]: "Dọn bớt ổ đĩa",
@@ -54,6 +57,15 @@ const advice = {
 
 // Windows takes a.js and A.js for one file, and the VPS keeps only one of them.
 const low = (path) => path.toLowerCase();
+const folders = (path) => [...path.matchAll(/\//g)].map((m) => path.slice(0, m.index));
+// The name of a new file on the VPS: in the folder that is there, as it is spelled there.
+const naming = (files) => {
+  const there = new Map(files.flatMap((f) => folders(f.path)).map((dir) => [low(dir), dir]));
+  return (path) => {
+    const dir = folders(path).findLast((x) => there.has(low(x)));
+    return dir ? there.get(low(dir)) + path.slice(dir.length) : path;
+  };
+};
 const tag = (f) => f.side + (f.gone ? "-" : "");
 // The VPS changed between two questions. Comparing again settles it.
 const race = () =>
@@ -69,6 +81,13 @@ const trouble = (e) =>
     : unreachable(e)
       ? { issue: e.crowded ? crowded : offline }
       : { issue: e.message, short: "Chưa gửi hoặc nhận được tệp." };
+// A folder in the place of the file, or a file in the place of a folder above it.
+// Then the file is gone. Behind a link nobody knows.
+const displaced = (root, path) => {
+  const at = (p) => lstatSync(join(root, p), { throwIfNoEntry: false });
+  const way = ["", ...folders(path)].find((p) => !at(p)?.isDirectory());
+  return !!(way === undefined ? at(path)?.isDirectory() : at(way)?.isFile());
+};
 // Windows would let a program delete such a file. The owner set that mark.
 const fixed = (file) => {
   try {
@@ -77,6 +96,23 @@ const fixed = (file) => {
     return false;
   }
 };
+
+// The small files with what this Hub knows. A damaged one is set aside under a new
+// name, and the Hub starts without it. Root then asks the owner.
+export function readState(hub, name) {
+  const file = join(hub.dir, name);
+  if (!existsSync(file)) return {};
+  try {
+    const v = JSON.parse(readFileSync(file, "utf8"));
+    if (v?.constructor === Object) return v;
+  } catch (e) {
+    // Another program holds it. The file itself may be fine.
+    if (e.code) throw e;
+  }
+  renameSync(file, file + ".damaged-" + Date.now());
+  (hub.damaged ??= []).push(name);
+  return {};
+}
 
 // local, base and cloud are content hashes. null means the file is absent.
 export function decide(local, base, cloud) {
@@ -102,13 +138,15 @@ export class Mirror {
     this.busy = new Map();
     this.moving = new Set();
     this.saved = new Map();
-    const load = (name) => {
-      const file = join(this.hub.dir, name);
-      return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-    };
-    this.cfg = load("mirror.json");
+    this.labels = new Map();
+    this.cfg = readState(this.hub, "mirror.json");
     // What both sides agreed on in folders whose sync is off now.
-    this.past = load("mirror-off.json");
+    this.past = readState(this.hub, "mirror-off.json");
+    // Without the first file nobody knows what was agreed on later.
+    if (this.hub.damaged?.includes("mirror.json"))
+      try {
+        this.save("mirror-off.json", (this.past = {}));
+      } catch {} // A full disk keeps no Hub from opening.
   }
   save(name = "mirror.json", data = this.cfg) {
     try {
@@ -134,7 +172,13 @@ export class Mirror {
       c = this.cfg[k];
     if (!c) return null;
     const live = this.live.get(k) || {},
-      { conflicts = [], held = [], blocked = [], left = [], issue = "" } = live;
+      { conflicts = [], blocked = [], left = [], issue = "" } = live,
+      { held = [] } = c;
+    const count = (side) => {
+      const list = held.filter((f) => f.side === side),
+        gone = list.filter((f) => f.gone).length;
+      return { change: list.length - gone, gone };
+    };
     return {
       state: live.lost
         ? "missing"
@@ -160,6 +204,11 @@ export class Mirror {
       heldList: held
         .slice(0, 200)
         .map(({ path, side, gone }) => (gone ? { path, side, gone } : { path, side })),
+      // The list above can be cut. These two are about all files in it.
+      ...(held.length && {
+        heldCount: { here: count("here"), vps: count("vps") },
+        heldId: digest(held.map((f) => tag(f) + "/" + f.path).sort().join("\n")).slice(0, 16),
+      }),
       conflicts,
       blocked: blocked.map((f) => f.path),
       sent: c.sent || 0,
@@ -206,11 +255,11 @@ export class Mirror {
     const on = keys.filter((k) => this.cfg[k]);
     if (!on.length) return;
     for (const k of on) {
-      const { folder, files } = this.cfg[k],
+      const { folder, files, told } = this.cfg[k],
         at = low(folder);
       // Known versions stay, so turning it on again in this folder asks nothing.
       delete this.past[at];
-      this.past[at] = { id: k, files };
+      this.past[at] = { id: k, files, told };
       delete this.cfg[k];
       this.live.delete(k);
     }
@@ -224,7 +273,7 @@ export class Mirror {
     const old = this.past[low(folder)];
     return Object.fromEntries(
       Object.entries(old?.id === k ? old.files : {}).filter(([path]) =>
-        existsSync(join(folder, path)),
+        statSync(join(folder, path), { throwIfNoEntry: false })?.isFile(),
       ),
     );
   }
@@ -232,10 +281,12 @@ export class Mirror {
   adopt(project, folder) {
     const k = this.id(project);
     this.off(k);
+    const { id, told } = this.past[low(folder)] || {};
     this.cfg[k] = { project, folder, files: this.known(k, folder), fresh: true, skip: [], auto: true };
+    if (id === k) this.cfg[k].told = told;
     this.save();
   }
-  // Both sides are equal now, or the file is gone. One spelling per file.
+  // Both sides are equal now, or the file is gone. One spelling per file, that of the VPS.
   agree(c, path, hash) {
     for (const p of Object.keys(c.files)) if (low(p) === low(path)) delete c.files[p];
     if (hash) c.files[path] = hash;
@@ -263,15 +314,16 @@ export class Mirror {
     try {
       const file = location(root, path);
       const { mtimeMs: at, size } = lstatSync(file);
-      if (size > cap) return { error: "Lớn hơn 400 KB" };
+      if (size > cap) return { error: "Lớn hơn 400 KB", changed: true };
       const bytes = readFileSync(file);
       return { hash: digest(bytes), text: bytes.toString("utf8"), at };
     } catch (e) {
       if (e.code === "ENOENT") return { hash: null };
+      if (!e.code && displaced(root, path)) return { hash: null, sure: true };
       return {
         error: e.code
           ? "Không đọc được, có thể đang bị chương trình khác giữ"
-          : "Là liên kết hoặc trùng tên với một thư mục",
+          : "Là liên kết tới nơi khác",
       };
     }
   }
@@ -317,16 +369,21 @@ export class Mirror {
   history(project) {
     const items = [];
     for (const { file, at } of this.snapshots().slice(0, keepBackups)) {
-      if (items.length >= 20) break;
       try {
-        const v = this.load(file);
-        if (v.project !== project) continue;
-        const paths = v.items.filter((f) => f.text !== null).map((f) => f.path);
-        if (paths.length)
-          items.push({ id: v.id, at: v.at || at, reason: v.reason || "", paths });
+        const v = this.label(file);
+        if (v.project === project && v.paths.length)
+          items.push({ id: v.id, at: v.at || at, reason: v.reason || "", paths: v.paths });
       } catch {}
     }
     return { items };
+  }
+  // A copy never changes, and opening all of them takes a while.
+  label(file) {
+    if (!this.labels.has(file)) {
+      const { items, ...v } = this.load(file);
+      this.labels.set(file, { ...v, paths: items.filter((f) => f.text !== null).map((f) => f.path) });
+    }
+    return this.labels.get(file);
   }
   // One copy for everything that is about to be lost. A locked file is tried
   // again and again, but its text is kept only once.
@@ -335,7 +392,8 @@ export class Mirror {
     const fresh = items.filter((f) => this.saved.get(at(f)) !== digest(f.text));
     if (!fresh.length) return;
     try {
-      this.backup(project, fresh.map(({ path, text }) => ({ path, text })), reason);
+      // Named as on the VPS, so what comes back is the same file for every machine.
+      this.backup(project, fresh.map((f) => ({ path: f.there ?? f.was ?? f.path, text: f.text })), reason);
     } catch {
       throw Error("Không lưu được bản dự phòng trên máy này. Kiểm tra dung lượng ổ đĩa.");
     }
@@ -358,24 +416,27 @@ export class Mirror {
     const ready = list.filter((f) => !failed.has(f));
     this.keep(
       project,
-      ready.filter((f) => f.now.hash !== null).map((f) => ({ path: f.path, text: f.now.text })),
+      ready.filter((f) => f.now.hash !== null).map((f) => ({ ...f, text: f.now.text })),
       reason,
     );
     for (const f of ready)
       try {
-        if (f.text === null) unlinkSync(location(root, f.path));
-        else if (!this.write(root, f)) {
+        // The others took their time, and somebody may have saved this one.
+        if (f.text === null ? this.read(root, f.path).hash !== f.now.hash : !this.write(root, f)) {
           failed.set(f, "");
           continue;
         }
+        if (f.text === null) unlinkSync(location(root, f.path));
         this.saved.delete(project + "\n" + low(f.path));
       } catch (e) {
-        failed.set(f, e.code === "ENOSPC" ? full : inUse);
+        failed.set(f, !e.code ? sameName : e.code === "ENOSPC" ? full : inUse);
       }
     return failed;
   }
   // Written next to the file first, so a crash never leaves half of one.
   write(root, { path, text, now }) {
+    // Its folder was replaced by this file elsewhere. Only an empty one goes away.
+    if (now.sure) try { rmdirSync(join(root, path)); } catch {}
     const file = location(root, path, true),
       next = join(dirname(file), "." + randomUUID() + ".tmp");
     try {
@@ -510,15 +571,16 @@ export class Mirror {
     this.busy.set(k, job);
     return job;
   }
-  // The button. A round that began before it was pressed may have missed the
-  // last save, and a file saved just now is taken a moment later.
-  async now(project) {
-    await this.ticking;
+  // The button, and a message to the AIs. A round that began before may have missed
+  // the last save, and a file saved just now is taken a moment later.
+  async now(project, looks = 4) {
+    if (!project) await this.ticking;
     const k = project && this.id(project);
-    for (let n = 0; n < 4; n++) {
-      if (n) await delay(settle);
+    while (looks--) {
       await (project ? this.pass(project, { again: true }) : this.tick());
-      if (![...this.live].some(([id, x]) => x.later && (!k || id === k))) break;
+      const wait = Math.max(0, ...[...this.live].map(([id, x]) => (!k || id === k ? x.later || 0 : 0)));
+      if (!wait || !looks) break;
+      await delay(wait);
     }
     return this.outcome(project ? [this.cfg[k]].filter(Boolean) : Object.values(this.cfg));
   }
@@ -578,8 +640,9 @@ export class Mirror {
         return this.note(k, { issue, short: issue });
       }
       seen = digest(JSON.stringify([summary(found.files), found.withheld]));
-      if (c.auto && head && this.live.get(k)?.clean === head + seen) {
-        c.last = Date.now();
+      const { clean, issue } = this.live.get(k) || {};
+      if (c.auto && head && clean === head + seen) {
+        if (!issue) c.last = Date.now();
         return;
       }
     }
@@ -598,7 +661,7 @@ export class Mirror {
     const work = [...p.pull, ...p.push, ...p.gone, ...p.drop];
     const held = this.hold(c, p, accept);
     this.fit(p, info);
-    const moves = [p.pull, p.push, p.gone, p.drop, p.rename].some((x) => x.length);
+    const moves = [p.pull, p.push, p.gone, p.drop].some((x) => x.length);
     if (moves) {
       this.moving.add(k);
       this.hub.ping();
@@ -607,7 +670,8 @@ export class Mirror {
     try {
       await this.receive(k, c, p);
       await this.send(k, c, p, info.revision);
-      await this.tell(c, p, [...found.withheld, ...own, ...p.blocked], info);
+      const newer = p.old.map((f) => ({ path: f.path + " (bản mới hơn)", why: f.why }));
+      await this.tell(c, p, [...newer, ...found.withheld, ...own, ...p.blocked], info);
     } catch (e) {
       if (e.quiet) return;
       if (e.again && turn < 3) return this.exchange(k, { accept, turn: turn + 1 });
@@ -618,30 +682,37 @@ export class Mirror {
     const over = new Set([...p.done, ...p.blocked.map((f) => low(f.path))]);
     const open = [...p.missing, ...work.map((f) => f.id)].filter((id) => !over.has(id));
     this.clear(c, new Set(open));
-    const [bad] = p.failed;
+    const [bad] = p.failed,
+      [old] = p.old,
+      names = ([f, ...rest]) => f.path + (rest.length ? " và " + rest.length + " tệp khác" : "") + ". ";
     if (bad)
       stop = {
         ...stop,
-        issue:
-          "Chưa cập nhật được " +
-          bad.path +
-          (p.failed.length > 1 ? " và " + (p.failed.length - 1) + " tệp khác" : "") +
-          ". " +
-          advice[bad.why] +
-          ", Hub sẽ tự thử lại.",
+        issue: "Chưa cập nhật được " + names(p.failed) + advice[bad.why] + ", Hub sẽ tự thử lại.",
         short: "Có tệp chưa cập nhật được trên máy này.",
       };
     else if (p.full && !stop.issue) {
       const issue = "Dự án đã quá 3 MB nên còn thay đổi chưa gửi được. Bớt tệp hoặc tách dự án.";
       stop = { ...stop, issue, short: issue };
     }
-    if (!stop.issue && !stop.wait && !held.length) c.last = Date.now();
     const blocked = [...p.failed, ...p.blocked],
       named = new Set([...blocked, ...Object.keys(c.files).map((path) => ({ path }))].map((f) => low(f.path)));
     const left = [...own, ...found.withheld.filter((f) => !named.has(low(f.path)))];
     // Until one side changes, another look would find the same.
     const idle =
       !moves && !held.length && !stop.issue && !stop.wait && !p.settled && !p.later && !p.untold && !found.clipped;
+    if (old && !stop.issue)
+      stop = {
+        ...stop,
+        issue: "Chưa gửi được bản mới của " + names(p.old) + old.why + ". VPS còn giữ bản cũ.",
+        short: "Có tệp đã đổi nhưng chưa gửi được lên VPS.",
+      };
+    else if (found.cut && !stop.issue) {
+      const issue =
+        "Thư mục có quá nhiều tệp nên Hub chưa xem hết. Chuyển bớt tệp không cần đồng bộ, như ảnh, ra ngoài thư mục này.";
+      stop = { ...stop, issue, short: issue };
+    }
+    if (!stop.issue && !stop.wait && !held.length) c.last = Date.now();
     this.note(
       k,
       {
@@ -649,7 +720,6 @@ export class Mirror {
         missing: p.missing.filter((id) => !p.done.has(id)),
         later: p.later,
         conflicts: p.conflicts,
-        held,
         blocked,
         left: left.slice(0, 100),
         skipped: Math.max(left.length, found.skipped - blocked.length),
@@ -663,20 +733,23 @@ export class Mirror {
     const remote = new Map(info.files.map((f) => [low(f.path), f])),
       disk = new Map(files.map((f) => [low(f.path), f])),
       known = new Map(Object.keys(c.files).map((path) => [low(path), path])),
-      { missing: absent = [], refused = {} } = this.live.get(k) || {};
+      named = naming(info.files),
+      { missing = [], refused = {} } = this.live.get(k) || {};
+    // Missing before this look, or already part of a question to the owner.
+    const absent = new Set([...missing, ...(c.held || []).filter((f) => f.gone).map((f) => low(f.path))]);
     const p = {
       pull: [],
       push: [],
       gone: [], // Deleted here, unchanged on the VPS.
       drop: [], // Removed from the VPS, unchanged here.
-      rename: [], // The VPS spells the name with other upper and lower case.
       conflicts: [],
       blocked: [],
+      old: [], // Changed here, but the new text cannot go to the VPS.
       failed: [],
       missing: [],
       done: new Set(),
       settled: false,
-      later: false,
+      later: 0, // Something is not certain yet. How long to wait for the next look.
     };
     const ids = new Set(known.keys());
     if (c.fresh) {
@@ -691,29 +764,21 @@ export class Mirror {
         file = disk.get(id),
         path = file?.path ?? was ?? there,
         // The round has just read this file. Whatever is replaced later is read again before.
-        now = file ? { hash: digest(file.text), text: file.text, at: times.get(path) } : this.read(c.folder, path);
+        now = file ? { hash: digest(file.text), text: file.text, at: times.get(path) } : this.read(c.folder, path),
+        f = { id, path, there, was, base, cloud, now };
       if (now.error) {
-        p.blocked.push({ path, why: now.error });
+        this.stay(p, f, now.error, !!now.changed);
         continue;
       }
       const local = now.hash,
-        step = decide(local, base, cloud),
-        f = { id, path, there, base, cloud, now };
-      // The side that changed the spelling wins, the VPS when nobody knows.
-      const mine = !there || there === path || there === was;
+        step = decide(local, base, cloud);
+      // The VPS and each machine keep their own upper and lower case. A Hub from
+      // before takes another spelling for a deleted file and deletes it everywhere.
       const up = (more) =>
-        p.push.push({
-          ...f,
-          name: mine ? path : there,
-          old: mine && there !== path ? there : undefined,
-          bytes: Buffer.byteLength(now.text),
-          ...more,
-        });
+        p.push.push({ ...f, name: there ?? was ?? named(path), bytes: Buffer.byteLength(now.text), ...more });
       if (step === "same") {
-        if (there !== path && mine) up({ same: true });
-        else if (there !== path) p.rename.push(f);
-        else if (was !== path || base !== cloud) {
-          this.agree(c, path, cloud);
+        if (was !== there || base !== cloud) {
+          this.agree(c, there, cloud);
           p.settled = true;
         }
       } else if (step === "forget") {
@@ -726,44 +791,64 @@ export class Mirror {
       else if (base && local === base && c.back?.[id] === "here:" + (cloud ?? "")) up({ asked: true });
       else if (step === "pull") p.pull.push(f);
       else if (step === "push") {
-        const why = textIssue(now.text) || (refused[id] === local + info.revision && "VPS không nhận tệp này");
-        if (why) p.blocked.push({ path, why });
+        const why = textIssue(now.text) || (refused[id] === local + info.revision && "VPS không nhận tệp này"),
+          age = Math.abs(Date.now() - now.at);
+        if (why) this.stay(p, f, why, true);
         // An editor may still be writing. Take the file on the next pass. A time
         // in the future comes from another clock and says nothing.
-        else if (Math.abs(Date.now() - now.at) < settle) p.later = true;
+        else if (age < settle) p.later = Math.max(p.later, settle - age + 20);
         else up();
       } else if (c.auto && step === "localGone" && cloud === base) {
         // Some editors replace a file by deleting it first. Look twice.
         p.missing.push(id);
-        if (absent.includes(id)) p.gone.push(f);
-        else p.later = true;
+        if (absent.has(id) || now.sure || c.go?.[id] === "vps-") p.gone.push(f);
+        else p.later = settle;
       } else if (c.auto && step === "cloudGone" && local === base) p.drop.push(f);
       else p.conflicts.push({ path, kind: step, local, cloud });
     }
     if (p.settled) this.save();
     return p;
   }
+  // Not for the VPS as it is now. When the VPS has it from before, its text there
+  // is an older one, and the owner and the AIs have to know.
+  stay(p, { path, base, cloud }, why, changed) {
+    const old = changed && base && cloud;
+    p.blocked.push({ path, why: old ? why + ". VPS còn giữ bản cũ" : why });
+    if (old) p.old.push({ path, why });
+  }
   // Many shared files changed at once, or a whole folder was emptied, which
-  // looks the same as a lost one. That side waits until the owner has decided.
+  // looks the same as a lost one. That side waits until the owner has decided,
+  // also when fewer files are left by then.
   hold(c, p, accept) {
     const held = [],
+      asked = new Set((c.held || []).map((f) => f.side + low(f.path))),
       shared = Object.values(c.files).filter(Boolean).length;
-    if (accept) return held;
-    for (const [side, change, lost] of [
-      ["here", "pull", "drop"],
-      ["vps", "push", "gone"],
+    for (const [side, change, lost, kind] of accept ? [] : [
+      ["here", "pull", "drop", "cloudGone"],
+      ["vps", "push", "gone", "localGone"],
     ]) {
       const list = [
-        ...p[change].filter((f) => f.base && !f.same && !f.asked).map((f) => ({ ...f, side })),
+        ...p[change].filter((f) => f.base && !f.asked).map((f) => ({ ...f, side })),
         ...p[lost].map((f) => ({ ...f, side, gone: true })),
       ];
       const fresh = list.filter((f) => c.go?.[f.id] !== tag(f)),
-        emptied = p[lost].length > 1 && p[lost].length === shared && fresh.some((f) => f.gone);
-      if (fresh.length <= bulk && !emptied) continue;
-      for (const { id, path, gone, cloud, now } of list)
-        held.push({ id, path, side, gone, hash: (side === "here" ? cloud : now.hash) ?? "" });
+        some = fresh.some((f) => f.gone),
+        // Somebody may still be deleting. These are missing for the first time.
+        early = some && side === "vps" ? p.missing.length - p.gone.length : 0,
+        // A file that was deleted on one side and changed on the other is a conflict.
+        gone = p[lost].length + early + p.conflicts.filter((f) => f.kind === kind).length,
+        emptied = some && gone > 1 && gone === shared;
+      if (fresh.length + early <= bulk && !emptied && !fresh.some((f) => asked.has(side + f.id))) continue;
+      for (const { path, gone, cloud, now } of list)
+        held.push({ path, side, gone, hash: (side === "here" ? cloud : now.hash) ?? "" });
       p[change] = p[change].filter((f) => f.asked);
       p[lost] = [];
+    }
+    held.sort((a, b) => !!b.gone - !!a.gone);
+    // Kept with the files, so a restart does not answer the question.
+    if (JSON.stringify(held) !== JSON.stringify(c.held || [])) {
+      c.held = held;
+      this.save();
     }
     return held;
   }
@@ -779,7 +864,7 @@ export class Mirror {
         const next = total - (size.get(f.id) || 0) + f.bytes,
           many = !size.has(f.id) && size.size >= most;
         if (many || next > cap) {
-          p.blocked.push({ path: f.path, why: "Dự án đã đủ " + (many ? "600 tệp" : "3 MB") });
+          this.stay(p, f, "Dự án đã đủ " + (many ? "600 tệp" : "3 MB"), true);
           p.full ||= !!f.base;
           return false;
         }
@@ -799,36 +884,25 @@ export class Mirror {
       if (!this.allowed(k, c)) throw halt();
     }
     for (const f of p.drop) f.text = null;
+    // Deleted first. A new file can take the place of a folder, or the other way round.
     for (const [list, reason] of [
-      [p.pull, "Trước khi nhận bản mới từ VPS"],
       [p.drop, "Trước khi xóa theo máy khác"],
+      [p.pull, "Trước khi nhận bản mới từ VPS"],
     ]) {
       const failed = this.swap(c.project, c.folder, list, reason);
       for (const f of list) {
         const why = failed.get(f);
         if (why === undefined) {
-          this.agree(c, f.path, f.text === null ? null : f.cloud);
+          this.agree(c, f.there ?? f.path, f.cloud);
           c.received = (c.received || 0) + 1;
           p.done.add(f.id);
         }
         // Edited in this very moment. The next pass decides.
-        else if (!why) p.later = true;
+        else if (!why) p.later = settle;
         else p[advice[why] ? "failed" : "blocked"].push({ path: f.path, why });
       }
     }
-    for (const f of p.rename)
-      try {
-        const old = f.path.split("/");
-        let here = c.folder;
-        for (const [i, name] of f.there.split("/").entries()) {
-          if (old[i] !== name) renameSync(join(here, old[i]), join(here, name));
-          here = join(here, name);
-        }
-        this.agree(c, f.there, f.cloud);
-      } catch {
-        p.blocked.push({ path: f.path, why: "Chưa đổi được tên như trên VPS" });
-      }
-    if (p.done.size || p.rename.length) this.save();
+    if (p.done.size) this.save();
   }
   // From this disk to the VPS. What the VPS loses is kept here first.
   async send(k, c, p, base) {
@@ -858,10 +932,10 @@ export class Mirror {
         base,
         confirm: true,
         files: list.filter((f) => !f.gone).map((f) => ({ path: f.name, text: f.now.text })),
-        remove: list.flatMap((f) => (f.gone ? f.there : f.old || [])),
+        remove: list.filter((f) => f.gone).map((f) => f.there),
       });
       for (const f of list) {
-        this.agree(c, f.path, f.now.hash);
+        this.agree(c, f.name ?? f.path, f.now.hash);
         p.done.add(f.id);
       }
       c.sent = (c.sent || 0) + list.length;
@@ -878,7 +952,7 @@ export class Mirror {
       }
       const [f] = list,
         live = this.live.get(k) || {};
-      p.blocked.push({ path: f.path, why: "VPS không nhận tệp này" });
+      this.stay(p, f, "VPS không nhận tệp này", !f.gone);
       this.live.set(k, { ...live, refused: { ...live.refused, [f.id]: f.now.hash + base } });
       return base;
     }
@@ -916,21 +990,24 @@ export class Mirror {
   // The owner decided about a large change. The answer stays until it is carried
   // out, also when the VPS is busy or this machine restarts in between.
   async answer(project, a) {
-    const k = this.id(project),
-      c = this.cfg[k],
-      held = this.live.get(k)?.held || [];
+    const c = this.cfg[this.id(project)],
+      held = c?.held || [];
     guard(
       held.length && a.confirm === true && ["apply", "back"].includes(a.choice),
       "Các thay đổi này không còn chờ nữa. Xem lại danh sách.",
     );
+    // A page from before does not say which list it shows.
+    guard([undefined, this.describe(project).heldId].includes(a.seen), "Danh sách vừa thay đổi. Xem lại rồi chọn.");
     guard(!this.paused(project), localRun);
     for (const f of held) {
-      delete c.go?.[f.id];
-      delete c.back?.[f.id];
+      const id = low(f.path);
+      delete c.go?.[id];
+      delete c.back?.[id];
       // Refused is this version of the file. A later one is a new change.
-      if (a.choice === "apply") (c.go ??= {})[f.id] = tag(f);
-      else (c.back ??= {})[f.id] = f.side + ":" + f.hash;
+      if (a.choice === "apply") (c.go ??= {})[id] = tag(f);
+      else (c.back ??= {})[id] = f.side + ":" + f.hash;
     }
+    c.held = [];
     this.save();
     const result = await this.now(project);
     guard(!c.go && !c.back, result.text);
@@ -1008,12 +1085,13 @@ export class Mirror {
     );
     if (a.keep === "cloud") {
       if (cloud) {
-        const path = now.hash ? seen.path : cloud.path;
-        this.replace(project, c.folder, path, cloud.text, now, "Trước khi dùng bản VPS");
-        this.agree(c, path, seen.cloud);
+        this.replace(project, c.folder, now.hash ? seen.path : cloud.path, cloud.text, now, "Trước khi dùng bản VPS");
+        this.agree(c, cloud.path, seen.cloud);
       } else this.forget(k, [seen.path]); // Gone from the VPS. Keep the disk copy.
     } else {
-      const why = now.hash && textIssue(now.text);
+      const why = now.hash && textIssue(now.text),
+        was = Object.keys(c.files).find((path) => low(path) === id),
+        name = cloud?.path ?? was ?? naming(data.files)(seen.path);
       guard(!why, "Chưa gửi được " + seen.path + ". " + why + ".");
       // Keep what is about to be replaced on the VPS on this machine too.
       if (cloud) this.keep(project, [cloud], "Bản VPS trước khi thay");
@@ -1021,11 +1099,11 @@ export class Mirror {
         project,
         base: data.revision,
         confirm: true,
-        files: now.hash ? [{ path: seen.path, text: now.text }] : [],
-        remove: cloud && (!now.hash || cloud.path !== seen.path) ? [cloud.path] : [],
+        files: now.hash ? [{ path: name, text: now.text }] : [],
+        remove: cloud && !now.hash ? [cloud.path] : [],
       });
       if (this.cfg[k] !== c) return;
-      this.agree(c, seen.path, now.hash);
+      this.agree(c, name, now.hash);
     }
     this.save();
     const live = this.live.get(k);
@@ -1046,7 +1124,7 @@ export class Mirror {
       case "mirrorNow":
         guard(this.cfg[k], "Chưa bật đồng bộ cho dự án này.");
         // Older pages show a large change as a number and confirm it here.
-        return a.confirm === true && this.live.get(k)?.held?.length
+        return a.confirm === true && this.cfg[k].held?.length
           ? this.answer(project, { choice: "apply", confirm: true })
           : this.now(project);
       case "mirrorHeld":

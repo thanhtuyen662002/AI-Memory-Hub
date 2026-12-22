@@ -213,9 +213,11 @@ export async function authenticate(
     throw Error("Khóa dữ liệu nhận từ VPS không hợp lệ. Thử lại sau ít phút.");
   return { email: r.email, vault, access: r.access };
 }
+// On the disk before it takes the place of the old one, so a power cut leaves
+// one of the two and never an empty file.
 export function replaceFile(dir, name, data) {
   const tmp = join(dir, name + ".next");
-  writeFileSync(tmp, data, { mode: 0o600 });
+  writeFileSync(tmp, data, { mode: 0o600, flush: true });
   renameSync(tmp, join(dir, name));
 }
 export function checkProfile(base) {

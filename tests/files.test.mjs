@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { checkFiles, location, materialize, pathIssue, scan, textIssue, visible } from "../server/files.mjs";
+import { saveEdit, undo } from "../server/saves.mjs";
 
 test("Project files · real keys and passwords stay out", () => {
   for (const text of [
@@ -113,5 +114,26 @@ test("Project files · a project stored under older rules stays whole, the AIs g
     assert.deepEqual(scan(root).files, [stored[0]]);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Project files · an undo that failed halfway is done by the next press", () => {
+  for (const broken of ["work-a", "saves-a"]) {
+    const rows = new Map(), store = {
+      full: "",
+      load: (name, none) => structuredClone(rows.get(name) ?? none),
+      save(name, v) {
+        if (name === this.full) throw Error("ENOSPC");
+        rows.set(name, structuredClone(v));
+      },
+    };
+    const first = [{ path: "a.md", text: "trước\n" }];
+    store.save("work-a", first);
+    saveEdit(store, "work-a", "1", [{ path: "a.md", text: "AI viết\n" }, { path: "b.md", text: "mới\n" }]);
+    store.full = broken;
+    assert.throws(() => undo(store, "work-a", "1"), /ENOSPC/);
+    store.full = "";
+    undo(store, "work-a", "1");
+    assert.deepEqual(rows.get("work-a"), first, broken);
   }
 });

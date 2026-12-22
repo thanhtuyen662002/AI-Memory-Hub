@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import {
-  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync,
+  chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync,
   rmSync, unlinkSync, utimesSync, writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -107,7 +107,9 @@ async function world(t) {
   };
   const cloud = async (path, project = "Cá nhân") =>
     (await engine.handle(actor, { op: "download", project })).files.find((f) => f.path === path)?.text ?? null;
-  return { dir, machine, calls, net, engine, actor, boot, cloud };
+  const names = async (project = "Cá nhân") =>
+    (await engine.handle(actor, { op: "download", project })).files.map((f) => f.path).sort();
+  return { dir, machine, calls, net, engine, actor, boot, cloud, names };
 }
 const start = async (m) => { await m.act("rootSet", { folder: m.root }); await m.go(2); };
 
@@ -198,6 +200,54 @@ test("deletions travel with a copy kept, and an emptied folder waits", async (t)
   assert.equal(pc.state("Cá nhân").mirror.held, 3);
   assert.equal(laptop.get("Cá nhân/c.md"), "c\n");
 });
+test("a file that is saved while its deletion arrives is not lost", async (t) => {
+  const { machine } = await world(t);
+  const pc = machine("pc"), laptop = machine("laptop"), { mirror } = pc.hub.connector, keep = mirror.keep.bind(mirror);
+  await start(pc); await start(laptop);
+  for (const n of ["a", "b", "c"]) pc.put("Cá nhân/" + n + ".md", "1\n");
+  await pc.go(); await laptop.go();
+  for (const n of ["a", "b"]) laptop.drop("Cá nhân/" + n + ".md");
+  await laptop.go(2);
+  // The copies are made, and then the owner saves one of the files.
+  t.mock.method(mirror, "keep", (project, items, reason) => {
+    keep(project, items, reason);
+    if (items.length) pc.put("Cá nhân/b.md", "vừa lưu\n");
+  });
+  await pc.go(2);
+  assert.deepEqual([pc.get("Cá nhân/a.md"), pc.get("Cá nhân/b.md")], [null, "vừa lưu\n"]);
+  assert.deepEqual(pc.state().mirror.conflicts.map((f) => [f.path, f.kind]), [["b.md", "cloudGone"]]);
+});
+test("a file and a folder of the same name change places on every machine", async (t) => {
+  const { machine, names } = await world(t);
+  const pc = machine("pc"), laptop = machine("laptop");
+  const texts = (m) => ["Cá nhân/ghi", "Cá nhân/ghi/1.md", "Cá nhân/ghi.md", "Cá nhân/ghi.md/1.md"].map((p) => {
+    try { return m.get(p); } catch { return "folder"; }
+  });
+  await start(pc); await start(laptop);
+  pc.put("Cá nhân/ghi.md", "1\n"); pc.put("Cá nhân/x.md", "x\n");
+  await pc.go(); await laptop.go();
+  pc.drop("Cá nhân/ghi.md"); pc.put("Cá nhân/ghi.md/1.md", "2\n");
+  // In one step, so the VPS never holds both.
+  await pc.go();
+  assert.deepEqual(await names(), ["ghi.md/1.md", "x.md"]);
+  await laptop.go();
+  assert.deepEqual([texts(laptop), laptop.state().mirror.state], [[null, null, "folder", "2\n"], "ok"]);
+  assert.deepEqual((await laptop.act("mirrorHistory")).items[0].paths, ["ghi.md"]);
+  rmSync(laptop.file("Cá nhân/ghi.md"), { recursive: true }); laptop.put("Cá nhân/ghi.md", "3\n");
+  await laptop.go();
+  assert.deepEqual(await names(), ["ghi.md", "x.md"]);
+  await pc.go();
+  assert.deepEqual([texts(pc), pc.state().mirror.state], [[null, null, "3\n", null], "ok"]);
+  // Something else lies in the folder here. It stays, and the owner hears why.
+  pc.drop("Cá nhân/ghi.md"); pc.put("Cá nhân/ghi.md/1.md", "4\n"); pc.put("Cá nhân/ghi.md/anh.png", "png");
+  await pc.go(); await laptop.go();
+  rmSync(laptop.file("Cá nhân/ghi.md"), { recursive: true }); laptop.put("Cá nhân/ghi.md", "5\n");
+  await laptop.go(); await pc.go(2);
+  assert.equal(pc.state().mirror.issue, "Chưa cập nhật được ghi.md. Đổi tên tệp hoặc thư mục đang trùng tên, Hub sẽ tự thử lại.");
+  renameSync(pc.file("Cá nhân/ghi.md"), pc.file("Cá nhân/ghi cũ"));
+  await pc.go();
+  assert.deepEqual([pc.get("Cá nhân/ghi.md"), pc.get("Cá nhân/ghi cũ/anh.png"), pc.state().mirror.state], ["5\n", "png", "ok"]);
+});
 test("a lost folder or drive never deletes anything", async (t) => {
   const { machine, net } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
@@ -261,31 +311,62 @@ test("only an empty or known folder is accepted, and own folders stay untouched"
   assert.deepEqual(["CON", "a/b", "..x.", "Dự án?"].map(folderName), ["_CON", "a-b", "x", "Dự án-"]);
   assert.ok(readdirSync(pc.root).includes(".finora-sync"));
 });
-test("a name that only changes upper and lower case travels and blocks nothing", async (t) => {
-  const { machine, cloud, engine, actor } = await world(t);
+// A Hub from before knows names letter by letter, but its disk does not. It takes
+// a second spelling on the VPS for a deleted file, and then deletes it everywhere.
+test("a name keeps its upper and lower case on the VPS and on every machine, and the content arrives", async (t) => {
+  const { machine, calls, cloud, names } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
+  const uploads = () => calls.filter((c) => c.endsWith(":upload")).length;
   await start(pc); await start(laptop);
-  pc.put("Cá nhân/Readme.md", "đọc\n"); pc.put("Cá nhân/Docs/A.md", "a\n"); pc.put("Cá nhân/b.md", "b\n");
+  pc.put("Cá nhân/Readme.md", "đọc\n"); pc.put("Cá nhân/Docs/A.md", "a\n");
   await pc.go(); await laptop.go();
+  const before = uploads();
   renameSync(pc.file("Cá nhân/Readme.md"), pc.file("Cá nhân/README.md"));
   renameSync(pc.file("Cá nhân/Docs"), pc.file("Cá nhân/docs"));
-  pc.put("Cá nhân/b.md", "b 2\n");
-  await pc.go();
-  assert.equal(pc.state().mirror.issue, "");
-  const { files } = await engine.handle(actor, { op: "download", project: "Cá nhân" });
-  assert.deepEqual(files.map((f) => f.path).sort(), ["README.md", "b.md", "docs/A.md"]);
-  await laptop.go();
-  assert.equal(laptop.get("Cá nhân/b.md"), "b 2\n");
-  assert.deepEqual(readdirSync(laptop.file("Cá nhân")).sort(), ["README.md", "b.md", "docs"]);
-  // New name and new text at once.
-  renameSync(laptop.file("Cá nhân/README.md"), laptop.file("Cá nhân/readme.md"));
-  laptop.put("Cá nhân/readme.md", "đọc 2\n");
-  await laptop.go(); await pc.go(2);
-  assert.equal(await cloud("readme.md"), "đọc 2\n");
-  assert.equal(await cloud("README.md"), null);
-  assert.ok(readdirSync(pc.file("Cá nhân")).includes("readme.md"));
-  assert.equal(pc.get("Cá nhân/readme.md"), "đọc 2\n");
+  await pc.go(2); await laptop.go(2); await pc.go();
+  assert.equal(uploads(), before);
+  // Edits on both sides and a new file in the folder that is spelled in two ways.
+  pc.put("Cá nhân/README.md", "đọc 2\n"); pc.put("Cá nhân/docs/new.md", "mới\n");
+  await pc.go(); await laptop.go();
+  assert.equal(laptop.get("Cá nhân/Readme.md"), "đọc 2\n");
+  laptop.put("Cá nhân/Docs/A.md", "a 2\n");
+  await laptop.go(); await pc.go();
+  assert.equal(pc.get("Cá nhân/docs/A.md"), "a 2\n");
+  assert.equal(await cloud("Docs/new.md"), "mới\n");
+  assert.deepEqual(await names(), ["Docs/A.md", "Docs/new.md", "Readme.md"]);
+  assert.deepEqual([pc, laptop].map((m) => readdirSync(m.file("Cá nhân")).sort()), [["README.md", "docs"], ["Docs", "Readme.md"]]);
   assert.deepEqual([pc, laptop].map((m) => m.state().mirror.state), ["ok", "ok"]);
+});
+test("a file that comes back has the name it had on the VPS", async (t) => {
+  const { machine, names } = await world(t);
+  const pc = machine("pc"), laptop = machine("laptop"), all = ["Docs/a.md", "Docs/b.md"];
+  await start(pc); await start(laptop);
+  for (const p of all) laptop.put("Cá nhân/" + p, p + "\n");
+  await laptop.go(); await pc.go();
+  renameSync(pc.file("Cá nhân/Docs"), pc.file("Cá nhân/docs"));
+  renameSync(pc.file("Cá nhân/docs/a.md"), pc.file("Cá nhân/docs/A.md"));
+  await pc.go();
+  // Deleted here or by the other machine, and taken from the kept copies.
+  for (const m of [pc, laptop]) {
+    m.drop("Cá nhân/Docs/a.md");
+    await m.go(2); await pc.go();
+    assert.deepEqual([await names(), pc.get("Cá nhân/docs/A.md")], [["Docs/b.md"], null]);
+    const [{ id, paths: [path] }] = (await pc.act("mirrorHistory")).items;
+    await pc.act("mirrorRestore", { id, path, confirm: true });
+    pc.put("Cá nhân/" + path, pc.get("Cá nhân/" + path));
+    await pc.go(); await laptop.go();
+    assert.deepEqual(await names(), all);
+  }
+  // The whole project was emptied elsewhere, and this machine takes it back.
+  renameSync(pc.file("Cá nhân/Docs/a.md"), pc.file("Cá nhân/Docs/A.md"));
+  await pc.go();
+  for (const p of all) laptop.drop("Cá nhân/" + p);
+  await laptop.go(2);
+  await laptop.act("mirrorHeld", { choice: "apply", confirm: true });
+  await pc.go();
+  assert.deepEqual([await names(), pc.state().mirror.held], [[], 2]);
+  await pc.act("mirrorHeld", { choice: "back", confirm: true });
+  assert.deepEqual(await names(), all);
 });
 test("off and on, stop and start, and a new pairing keep what is known", async (t) => {
   const { machine, dir } = await world(t);
@@ -318,6 +399,58 @@ test("off and on, stop and start, and a new pairing keep what is known", async (
   assert.deepEqual(pc.state().mirror.conflicts, []);
   await laptop.go();
   assert.equal(laptop.get("Cá nhân/mine.md"), "ở đây\n");
+});
+test("a damaged settings file is set aside, and the Hub opens and asks for the folder", async (t) => {
+  const { machine, cloud, names } = await world(t);
+  let pc = machine("pc");
+  const laptop = machine("laptop"), root = () => pc.hub.connector.root.describe();
+  await start(pc); await start(laptop);
+  pc.put("Cá nhân/a.md", "1\n"); pc.put("Cá nhân/b.md", "b\n");
+  await pc.go(); await laptop.go();
+  let old = "1\n";
+  for (const [i, name] of ["bindings.json", "connector.json", "mirror-off.json", "mirror.json"].entries()) {
+    const file = join(pc.hub.dir, name), bad = Buffer.alloc(i * 20);
+    // Often the disk was full, and it still is when the Hub opens.
+    const full = i ? ["connector.json.next", "mirror-off.json.next"].map((x) => join(pc.hub.dir, x)) : [];
+    laptop.put("Cá nhân/a.md", name);
+    await laptop.go();
+    writeFileSync(file, bad);
+    for (const x of full) mkdirSync(x);
+    pc = await pc.restart();
+    for (const x of full) rmSync(x, { recursive: true });
+    const aside = readdirSync(pc.hub.dir).filter((x) => x.startsWith(name + "."));
+    assert.deepEqual(aside.map((x) => readFileSync(join(pc.hub.dir, x))), [bad]);
+    // Nothing moves, also after the next start, until the folder is chosen again.
+    pc.drop("Cá nhân/b.md");
+    await pc.go(3);
+    if (!i) pc = await pc.restart();
+    await pc.go();
+    assert.deepEqual([root().folder, pc.get("Cá nhân/a.md"), await names()], [pc.root, old, ["a.md", "b.md"]]);
+    assert.match(root().issue, /^Hub không đọc được cài đặt đồng bộ trên máy này\. Chọn lại thư mục/);
+    await pc.act("rootSet", { folder: root().folder });
+    await pc.go(2);
+    assert.deepEqual([root().issue, pc.get("Cá nhân/b.md"), await names()], ["", "b\n", ["a.md", "b.md"]]);
+    old = pc.get("Cá nhân/a.md");
+    if (name !== "mirror.json") assert.equal(old, name);
+  }
+  // Without the list of what was equal, two different texts wait for the owner.
+  assert.deepEqual([old, await cloud("a.md"), pc.state().mirror.conflicts.map((f) => f.kind)], ["mirror-off.json", "mirror.json", ["both"]]);
+});
+test("a project that could not be saved on this machine is tried again", async (t) => {
+  const { machine } = await world(t);
+  const pc = machine("pc"), laptop = machine("laptop"), file = join(pc.hub.dir, "bindings.json");
+  await start(pc); await start(laptop);
+  laptop.put("Mới/a.md", "1\n");
+  await laptop.go(2);
+  // Replaced as a whole and not written over, so a full disk leaves the old one.
+  linkSync(file, file + ".old");
+  const before = readFileSync(file, "utf8");
+  t.mock.method(pc.hub, "saveBindings", () => { throw Error("ENOSPC"); }, { times: 1 });
+  await pc.go();
+  assert.match(pc.hub.connector.root.issue, /^Không tạo được thư mục Mới\./);
+  await pc.go(2);
+  assert.deepEqual([pc.hub.connector.root.issue, pc.get("Mới/a.md")], ["", "1\n"]);
+  assert.deepEqual([readFileSync(file + ".old", "utf8"), readFileSync(file, "utf8").includes("Mới")], [before, true]);
 });
 test("choosing the same folder again repairs it, and nothing moves in a foreign one", async (t) => {
   const { machine, cloud } = await world(t);
@@ -398,6 +531,44 @@ test("a large change shows its files and direction, and can be applied or taken 
   assert.equal((await laptop.act("mirrorHeld", { choice: "apply", confirm: true })).done, true);
   assert.equal(await cloud("m29.md"), null);
 });
+test("the question about an emptied folder stays open until it is answered", async (t) => {
+  const { machine, names } = await world(t);
+  let pc = machine("pc");
+  const laptop = machine("laptop"), all = ["a.md", "b.md", "c.md", "d.md"];
+  const here = (m) => all.filter((n) => m.get("Cá nhân/" + n) !== null);
+  const open = async () => [pc.state().mirror.held, pc.state().mirror.conflicts.length, await names()];
+  await start(pc); await start(laptop);
+  for (const n of all) pc.put("Cá nhân/" + n, "1\n");
+  await pc.go(); await laptop.go();
+  // One of the files changed elsewhere, and the Hub looks while the others are being deleted.
+  laptop.put("Cá nhân/a.md", "2\n");
+  await laptop.go();
+  for (const n of ["a.md", "b.md"]) pc.drop("Cá nhân/" + n);
+  await pc.go();
+  for (const n of ["c.md", "d.md"]) pc.drop("Cá nhân/" + n);
+  await pc.go();
+  assert.deepEqual(await names(), all);
+  await pc.go();
+  assert.deepEqual(await open(), [3, 1, all]);
+  // Fewer files are missing now. That is no answer for the others, also not after a restart.
+  await pc.act("mirrorPick", { path: "a.md", keep: "cloud", confirm: true, local: null, cloud: pc.state().mirror.conflicts[0].cloud });
+  await pc.go(2);
+  assert.deepEqual(await open(), [3, 0, all]);
+  pc = await pc.restart();
+  assert.equal(pc.state().mirror.held, 3);
+  pc.put("Cá nhân/b.md", "1\n");
+  await pc.go(3);
+  assert.deepEqual(await open(), [2, 0, all]);
+  await pc.act("mirrorHeld", { choice: "back", confirm: true });
+  assert.deepEqual([here(pc), await names(), pc.state().mirror.state], [all, all, "ok"]);
+  // The other way round: all were deleted elsewhere, and one of them was changed here.
+  pc.put("Cá nhân/a.md", "3\n");
+  for (const n of all) laptop.drop("Cá nhân/" + n);
+  await laptop.go(2);
+  await laptop.act("mirrorHeld", { choice: "apply", confirm: true });
+  await pc.go(2);
+  assert.deepEqual([here(pc), await open()], [all, [3, 1, []]]);
+});
 test("a run on the VPS is waiting, a read-only file names itself, and the others go on", async (t) => {
   const { machine, cloud, net } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
@@ -447,7 +618,7 @@ test("the button says done only when it is done", async (t) => {
   writeFileSync(pc.file("Cá nhân/now.md"), 'password: "Hunter2!"\n');
   const kept = await pc.act("rootNow");
   assert.deepEqual([kept.done, await cloud("now.md")], [false, "vừa lưu\n"]);
-  assert.match(kept.text, /^Còn 1 tệp chưa đồng bộ được\./);
+  assert.equal(kept.text, "Cá nhân: Chưa gửi được bản mới của now.md. Có khóa hoặc mật khẩu ở dòng 1. VPS còn giữ bản cũ.");
   net.down = true;
   const v = await pc.act("rootNow");
   assert.equal(v.done, false);
@@ -455,6 +626,42 @@ test("the button says done only when it is done", async (t) => {
   net.down = false;
   renameSync(pc.root, pc.root + "-off");
   assert.match((await pc.act("rootNow")).text, /Không thấy thư mục đồng bộ/);
+});
+test("a newer text that may not leave this PC is no equal file, and the AIs hear of it", async (t) => {
+  const { machine, cloud, engine, actor, calls } = await world(t), pc = machine("pc"), why = "Có khóa hoặc mật khẩu ở dòng 2";
+  const heard = async () => (await engine.handle(actor, { op: "info", project: "Cá nhân" })).withheld;
+  await start(pc);
+  for (const n of ["a.md", "b.md", "c.md"]) pc.put("Cá nhân/" + n, "1\n");
+  await pc.go();
+  pc.put("Cá nhân/a.md", 'a\npassword: "Hunter2!"\n'); pc.put("Cá nhân/b.md", "x".repeat(3000001));
+  // Nobody can say whether this one is newer.
+  linkSync(pc.file("Cá nhân/c.md"), pc.file("c"));
+  await pc.go();
+  const { last } = pc.state().mirror;
+  await pc.go(2);
+  let m = pc.state().mirror;
+  assert.deepEqual([await cloud("a.md"), m.state, m.last], ["1\n", "error", last]);
+  assert.equal(m.issue, "Chưa gửi được bản mới của a.md và 1 tệp khác. " + why + ". VPS còn giữ bản cũ.");
+  assert.deepEqual(m.skippedList.map((f) => f.why), [why + ". VPS còn giữ bản cũ", "Lớn hơn 400 KB. VPS còn giữ bản cũ", "Là liên kết tới nơi khác"]);
+  assert.equal(pc.hub.connector.mirror.report()[0].issue, "Có tệp đã đổi nhưng chưa gửi được lên VPS.");
+  assert.deepEqual(await heard(), [{ path: "a.md (bản mới hơn)", why }, { path: "b.md (bản mới hơn)", why: "Lớn hơn 400 KB" }]);
+  // Told once is enough, also while it stays so.
+  calls.length = 0;
+  await pc.go();
+  assert.deepEqual(calls, ["pc:heads"]);
+  for (const n of ["a.md", "b.md"]) pc.put("Cá nhân/" + n, "2\n");
+  await pc.go();
+  m = pc.state().mirror;
+  assert.deepEqual([await cloud("a.md"), await cloud("b.md"), m.state, m.last > last, await heard()], ["2\n", "2\n", "ok", true, []]);
+  // Repaired while sync was off. The AIs must not go on hearing of it.
+  pc.put("Cá nhân/a.md", 'a\npassword: "Hunter2!"\n');
+  await pc.go();
+  assert.equal((await heard()).length, 1);
+  await pc.act("rootOff", { confirm: true });
+  pc.put("Cá nhân/a.md", "3\n");
+  await pc.act("rootSet", { folder: pc.root });
+  await pc.go(2);
+  assert.deepEqual([await cloud("a.md"), await heard()], ["3\n", []]);
 });
 test("too many requests in one minute are not told as a lost connection", async (t) => {
   const { machine, cloud } = await world(t), pc = machine("pc");

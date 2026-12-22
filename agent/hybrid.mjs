@@ -2,7 +2,7 @@ import { stable, open, seal, clean } from "./log.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { hostname } from "node:os";
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { choosePath } from "./picker.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -17,7 +17,7 @@ import {
 } from "../server/files.mjs";
 import { replaceFile } from "./member.mjs";
 import { facts } from "./memory.mjs";
-import { Mirror } from "./mirror.mjs";
+import { Mirror, readState } from "./mirror.mjs";
 import { Root } from "./root.mjs";
 import { offline, unreachable } from "./network.mjs";
 const projectId = (p) => stable("workspace:" + p);
@@ -38,7 +38,6 @@ const cloudOps = [
   "teamList",
   "teamDelete",
 ];
-const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : {});
 const ttl = 120000;
 // The longest a reply may take when nothing happens on the VPS.
 const longest = 20000;
@@ -55,14 +54,13 @@ export class Connector {
   constructor(hub) {
     this.hub = hub;
     this.me = hub.log.device;
-    this.path = join(hub.dir, "connector.json");
     this.cfg = {
       name: hub.hosted ? "Finora Web" : hostname().slice(0, 48),
       targets: {},
       targetNames: {},
       permissions: {},
       auto: {},
-      ...read(this.path),
+      ...readState(hub, "connector.json"),
     };
     this.quotaQueue = new Map();
     this.quotaFailures = new Map();
@@ -518,7 +516,7 @@ export class Connector {
   async prepare(project, write = false) {
     const k = projectId(project);
     if (this.mirror.enabled(project)) {
-      await this.mirror.pass(project).catch((e) => guard(!write, e.message));
+      await this.mirror.now(project, 2).catch((e) => guard(!write, e.message));
       const { conflicts = [], held = 0 } = this.mirror.describe(project) || {},
         open = conflicts.length + held;
       guard(

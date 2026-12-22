@@ -128,6 +128,9 @@ export function lastRoot(home) {
     } catch {}
   return folder;
 }
+// After a damaged file nobody knows for certain what is synced here.
+const unsure =
+  "Hub không đọc được cài đặt đồng bộ trên máy này. Chọn lại thư mục để đồng bộ tiếp. Tệp của bạn vẫn giữ nguyên.";
 export class Root {
   constructor(connector, id) {
     this.connector = connector;
@@ -139,6 +142,20 @@ export class Root {
     this.loose = 0;
     this.ignored = [];
     this.seen = new Set();
+    if (this.hub.damaged) this.doubt();
+  }
+  // Nothing moves until the owner chooses the folder again, also after the next
+  // start. The files that are left tell which folder it was.
+  doubt() {
+    const { cfg } = this.connector;
+    const one = [...Object.values(this.mirror.cfg), ...Object.values(this.hub.bindings)].find(
+      (b) => b.auto || (b.folder && owner(dirname(b.folder))),
+    );
+    if (one) cfg.root ??= dirname(one.folder);
+    cfg.damaged = true;
+    try {
+      this.connector.save();
+    } catch {} // A full disk keeps no Hub from opening.
   }
   get folder() {
     return this.connector.cfg.root || "";
@@ -147,7 +164,7 @@ export class Root {
     return this.connector.mirror;
   }
   get ours() {
-    return owner(this.folder) === this.hub.member;
+    return !this.connector.cfg.damaged && owner(this.folder) === this.hub.member;
   }
   inside(folder) {
     return !!folder && !!this.folder && within(folder, this.folder);
@@ -169,7 +186,7 @@ export class Root {
         : lastRoot && existsSync(lastRoot)
           ? lastRoot
           : suggestRoot(this.hub.dir),
-      issue: this.folder ? this.issue : this.refused,
+      issue: this.connector.cfg.damaged ? unsure : this.folder ? this.issue : this.refused,
       busy: !!this.working || this.mirror.moving.size > 0,
       loose: this.loose,
       ignored: this.ignored,
@@ -194,7 +211,7 @@ export class Root {
     const last = this.folder || this.connector.cfg.lastRoot;
     const folder = checkRoot(typed, this.hub.dir, this.hub.member, last);
     this.refused = "";
-    if (this.folder && low(folder) === low(this.folder)) {
+    if (!this.connector.cfg.damaged && this.folder && low(folder) === low(this.folder)) {
       this.mark();
       // Lost project folders come back empty and are filled from the VPS.
       for (const b of Object.values(this.hub.bindings))
@@ -234,6 +251,7 @@ export class Root {
     for (const b of inside) this.unbind(b.project);
     if (this.folder) this.connector.cfg.lastRoot = this.folder;
     delete this.connector.cfg.root;
+    delete this.connector.cfg.damaged;
     this.issue = "";
     this.refused = "";
     this.loose = 0;
@@ -259,9 +277,11 @@ export class Root {
   ready() {
     this.issue = this.ours
       ? ""
-      : existsSync(this.folder)
-        ? "Thư mục đồng bộ thiếu tệp đánh dấu của Hub. Chọn lại thư mục để tiếp tục."
-        : "Không thấy thư mục đồng bộ. Kiểm tra ổ đĩa, hoặc chọn lại thư mục.";
+      : this.connector.cfg.damaged
+        ? unsure
+        : existsSync(this.folder)
+          ? "Thư mục đồng bộ thiếu tệp đánh dấu của Hub. Chọn lại thư mục để tiếp tục."
+          : "Không thấy thư mục đồng bộ. Kiểm tra ổ đĩa, hoặc chọn lại thư mục.";
     return !this.issue;
   }
   provision() {
@@ -294,14 +314,17 @@ export class Root {
     this.discover(taken);
   }
   join(project, folder) {
-    this.hub.bindings[this.id(project)] = {
-      folder,
-      capture: false,
-      alias: "Chính",
-      project,
-    };
-    this.hub.saveBindings();
-    this.mirror.adopt(project, folder);
+    const { bindings } = this.hub,
+      k = this.id(project);
+    bindings[k] = { folder, capture: false, alias: "Chính", project };
+    try {
+      this.hub.saveBindings();
+      this.mirror.adopt(project, folder);
+    } catch (e) {
+      // The next round tries again. Bound only by half it would stay off.
+      delete bindings[k];
+      throw e;
+    }
   }
   // Folders the user made here. Wait for a second look and for the project list
   // from the VPS, so "New folder" or a known project never becomes a new one.

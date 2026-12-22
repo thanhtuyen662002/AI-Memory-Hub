@@ -17,7 +17,7 @@ export const guard = (ok, msg = "Yêu cầu không hợp lệ.") => {
   if (!ok) throw Error(msg);
 };
 export const cap = 3000000;
-const most = 600, large = 400000, listed = 200;
+const most = 600, large = 400000, listed = 200, walk = 12000;
 const tooLarge = "Lớn hơn 400 KB";
 const made = /^(?:node_modules|dist|build|target|out|coverage|vendor|__pycache__)$/i;
 const foreign = "Không phải tệp mã hoặc văn bản";
@@ -150,7 +150,8 @@ export function location(root, path, create = false) {
 }
 // Reads a folder. `withheld` names what stays out and why, problems first:
 // every list ends somewhere, and a hundred pictures must not hide one of them.
-// `skipped` counts only files that someone would expect to be included.
+// `skipped` counts only files that someone would expect to be included. `cut`:
+// there is so much in it that the rest was not even looked at.
 export function scan(root) {
   const files = [],
     times = new Map(),
@@ -170,7 +171,7 @@ export function scan(root) {
   );
   function visit(dir, depth) {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (++walked > 12000 || (clipped && withheld.length >= listed)) {
+      if (++walked > walk || (clipped && withheld.length >= listed)) {
         clipped = true;
         return;
       }
@@ -211,7 +212,7 @@ export function scan(root) {
     }
   }
   visit(root, 0);
-  return { files, times, skipped, clipped, withheld: [...withheld, ...pictures, ...usual].slice(0, listed) };
+  return { files, times, skipped, clipped, cut: walked > walk, withheld: [...withheld, ...pictures, ...usual].slice(0, listed) };
 }
 export const summary = (files) =>
   files.map((f) => ({

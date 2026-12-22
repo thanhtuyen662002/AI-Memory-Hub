@@ -3,7 +3,6 @@ import {
   mkdirSync,
   existsSync,
   readFileSync,
-  writeFileSync,
   readdirSync,
   realpathSync,
   statSync,
@@ -11,6 +10,8 @@ import {
 } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { Connector } from "./hybrid.mjs";
+import { replaceFile } from "./member.mjs";
+import { readState } from "./mirror.mjs";
 import { Inbox, webSources } from "./ingest.mjs";
 import { knowledge, branchPath } from "./tree.mjs";
 import { settings, loadGemini } from "./settings.mjs";
@@ -78,7 +79,6 @@ const give = (res, v, code = 200) => {
   });
   res.end(JSON.stringify(v));
 };
-const binding = (dir) => join(dir, "bindings.json");
 const safeTitle = (s) => clean(s).replace(/\s+/g, " ").slice(0, 90);
 const projectId = (s) => stable("workspace:" + s);
 // The result, or nothing when it takes too long.
@@ -122,9 +122,7 @@ export class Hub {
     this.companion=companion;
     this.inbox = this.hosted ? { running: new Set(), settings: {} } : new Inbox(dir, this.log);
     if (!this.hosted) loadGemini(this);
-    this.bindings = !this.hosted && existsSync(binding(dir))
-      ? JSON.parse(readFileSync(binding(dir), "utf8"))
-      : {};
+    this.bindings = this.hosted ? {} : readState(this, "bindings.json");
     this.connector = new Connector(this);
     // Starts a program of this PC. The tests put one of their own here.
     this.program = run;
@@ -325,9 +323,7 @@ export class Hub {
     return this.semantic ? within(this.semantic.query(text), 400) : null;
   }
   saveBindings() {
-    writeFileSync(binding(this.dir), JSON.stringify(this.bindings), {
-      mode: 0o600,
-    });
+    replaceFile(this.dir, "bindings.json", JSON.stringify(this.bindings));
   }
   // What the VPS knows and every open page shows. The last answer is given at
   // once. A newer one is fetched beside it and wakes the pages when it differs.
