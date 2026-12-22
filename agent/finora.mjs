@@ -1,4 +1,5 @@
-// Optional Windows worker. No persistent network credentials or personal Hub profile.
+// Optional Windows worker, apart from the personal Hub profile. The paired session
+// stays on disk only when the user asks for it at pairing, encrypted by Windows.
 import { createServer } from "node:http";
 import { connect, createServer as listen } from "node:net";
 import { request } from "node:https";
@@ -9,14 +10,26 @@ import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { prepare } from "./first.mjs";
 import { Hub } from "./hub.mjs";
 import { Semantic } from "./semantic.mjs";
 import { probe } from "./probe.mjs";
 import { createWebServer } from "./web.mjs";
+import {
+  dropSession,
+  loadSession,
+  openAtSignIn,
+  root,
+  saveSession,
+  whole,
+} from "./keep.mjs";
 
 const host = "memory.finora.io.vn";
+const home = join(process.env.LOCALAPPDATA, "AI-Memory-Hub", "finora");
+const background = process.argv.includes("--background");
+const hidden = process.argv.includes("--hidden");
 const secret = () => randomBytes(32).toString("hex");
 function openPage(url) {
   spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
@@ -87,19 +100,40 @@ async function post(payload, session) {
 }
 // One worker per Windows account. Opening the app again only shows its page,
 // so nothing secret crosses this pipe. It answers "1" while there is a page.
+// A newer package in another folder takes over without pairing again.
 const pipe =
   "\\\\.\\pipe\\finora-" +
   createHash("sha256")
     .update(process.env.LOCALAPPDATA.toLowerCase())
     .digest("hex")
     .slice(0, 32);
-let current;
+let current,
+  handOver = () => false,
+  again = () => {};
 const claim = () =>
   new Promise((ok) => {
     const only = listen((c) => {
+      let asked = "";
+      c.setEncoding("utf8");
+      c.setTimeout(3000, () => c.destroy());
       c.on("error", () => {});
-      c.end(current ? "1" : "");
-      if (current) openPage(current);
+      c.on("data", (t) => {
+        asked += t;
+        if (asked.length > 2000) return c.destroy();
+        if (!asked.endsWith("\n")) return;
+        let from, quiet;
+        try {
+          ({ from, quiet } = JSON.parse(asked));
+        } catch {
+          return c.destroy();
+        }
+        if (from !== root && handOver()) return c.end();
+        c.end(current ? "1" : "");
+        if (current && !quiet) {
+          again();
+          openPage(current);
+        }
+      });
     });
     only.once("error", () => ok(false));
     only.listen(pipe, () => ok(only.unref()));
@@ -107,16 +141,20 @@ const claim = () =>
 const wake = () =>
   new Promise((ok) => {
     let shown = false;
-    const c = connect(pipe);
+    const c = connect(pipe, () =>
+      c.write(JSON.stringify({ from: root, quiet: background }) + "\n"),
+    );
     c.on("data", () => (shown = true));
     c.on("error", () => ok(false));
     c.on("close", () => ok(shown));
   });
 async function start(s) {
-  const dir = join(process.env.LOCALAPPDATA, "AI-Memory-Hub", "finora", s.id);
+  const dir = join(home, s.id);
   prepare(dir);
   let closed = false,
-    granted = false;
+    granted = false,
+    // Each time the app opens the page, one browser may receive the cookie.
+    openings = 1;
   function quit() {
     if (closed) return;
     closed = true;
@@ -135,7 +173,18 @@ async function start(s) {
     }[path];
     if (!op) throw Error("Thao tác không khả dụng.");
     const r = await post({ op, data: raw ? JSON.parse(raw) : undefined }, s);
-    if (r.status === 401) quit();
+    if (r.status === 401 && !closed) {
+      quit();
+      if (s.keep) {
+        dropSession(home);
+        // Sync must not stop in silence. Ask to pair again once.
+        spawn(
+          process.execPath,
+          [fileURLToPath(import.meta.url), "--ended"],
+          { detached: true, windowsHide: true, stdio: "ignore" },
+        ).unref();
+      }
+    }
     return r;
   };
   const hub = new Hub(dir, call, Buffer.from(s.vault, "hex"), true);
@@ -143,7 +192,14 @@ async function start(s) {
   hub.clientToken = secret();
   hub.member = s.id;
   hub.semantic = new Semantic(hub.log);
-  hub.canReceive = () => granted && !closed;
+  // A kept device works on its own. Otherwise it waits for its page to open.
+  hub.canReceive = () => (granted || !!s.keep) && !closed;
+  handOver = () => {
+    if (!s.keep || closed || hub.runs.size) return false;
+    quit();
+    return true;
+  };
+  again = () => openings++;
   const sid = secret();
   const gate = {
     email: s.email,
@@ -175,15 +231,19 @@ async function start(s) {
         }
         const { op } = JSON.parse(raw);
         if (op === "state") {
-          if (!granted) {
+          const known = gate.valid(req);
+          if (!known) {
+            if (openings < 1) return send(403, {});
+            openings--;
+            granted = true;
+          }
+          if (!known || s.keep)
             res.setHeader(
               "Set-Cookie",
               "finora_worker=" +
                 sid +
                 "; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200",
             );
-            granted = true;
-          } else if (!gate.valid(req)) return send(403, {});
           return send(200, {
             member: true,
             email: s.email,
@@ -192,6 +252,7 @@ async function start(s) {
           });
         }
         if (op === "logout" && gate.valid(req)) {
+          if (s.keep) dropSession(home);
           post({ op: "logout" }, s).catch(() => {});
           send(200, { ok: true });
           quit();
@@ -208,7 +269,7 @@ async function start(s) {
   await once(server, "listening");
   hub.origin = "http://127.0.0.1:" + server.address().port;
   current = hub.origin + "/#unlock/" + hub.token;
-  openPage(current);
+  if (!background || !s.keep) openPage(current);
   setInterval(() => {
     if (hub.canReceive()) hub.connector.pulse(true).catch(() => {});
   }, 6000);
@@ -221,7 +282,7 @@ async function start(s) {
   setInterval(() => {
     if (hub.canReceive()) hub.inbox.desktop.tick().catch(() => {});
   }, 8000);
-  setTimeout(quit, 43200000);
+  if (!s.keep) setTimeout(quit, 43200000);
   hub.sync().catch(() => {});
 }
 const token = secret(),
@@ -248,7 +309,7 @@ const page = createServer(async (req, res) => {
       readFileSync(new URL("./finora.html", import.meta.url), "utf8").replace(
         "NONCE",
         nonce,
-      ),
+      ).replace("ENDED", process.argv.includes("--ended") ? "" : "hidden"),
     );
   }
   if (
@@ -265,18 +326,33 @@ const page = createServer(async (req, res) => {
       raw += b;
       if (raw.length > 1000) return reply(400, "");
     }
-    const { code, email } = JSON.parse(raw);
-    const response = await post({ op: "enroll", code, email }),
+    const { code, email, keep } = JSON.parse(raw);
+    const response = await post({
+        op: "enroll",
+        code,
+        email,
+        keep: keep === "on",
+      }),
       s = await response.json();
     if (!response.ok) return reply(400, s.error || "Kiểm tra lại mã.");
-    if (
-      !/^[a-f0-9-]{36}$/.test(s.id) ||
-      ![s.access, s.vault].every((v) => /^[0-9a-f]{64}$/.test(v))
-    )
-      throw Error();
+    if (!whole(s)) throw Error();
+    let note = "Đã mở Hub Windows. Bạn có thể đóng thẻ này.";
+    if (keep === "on")
+      try {
+        prepare(home);
+        saveSession(home, s);
+        s.keep = true;
+        openAtSignIn();
+        note =
+          "Đã ghép xong. Từ giờ Hub tự đồng bộ khi mở Windows. Bạn có thể đóng thẻ này.";
+      } catch {
+        note = s.keep
+          ? "Đã ghép xong. Chưa đặt được tự mở cùng Windows, hãy mở Finora-Windows.cmd sau khi khởi động máy."
+          : "Đã mở Hub Windows, nhưng Windows chưa lưu được phiên. Lần sau bạn cần ghép lại.";
+      }
     await start(s);
     page.close();
-    reply(200, "Đã mở Hub Windows. Bạn có thể đóng thẻ này.");
+    reply(200, note);
   } catch {
     reply(400, "Kiểm tra mạng và quyền truy cập thư mục Windows.");
   } finally {
@@ -289,15 +365,28 @@ for (let i = 0; !(await claim()); i++) {
   if (i > 20) throw Error("Finora is still closing.");
   await delay(150);
 }
-page.listen(0, "127.0.0.1");
-await once(page, "listening");
-origin = "http://127.0.0.1:" + page.address().port;
-current = origin + "/#" + token;
-openPage(current);
+let saved = null;
+try {
+  saved = loadSession(home);
+} catch {
+  // Unreadable here, for example after a Windows password reset. Pair again.
+}
+if (saved) {
+  await start({ ...saved, keep: true });
+  try {
+    openAtSignIn();
+  } catch {}
+} else {
+  page.listen(0, "127.0.0.1");
+  await once(page, "listening");
+  origin = "http://127.0.0.1:" + page.address().port;
+  current = origin + "/#" + token;
+  openPage(current);
+  const waiting = current;
+  page.once("close", () => {
+    if (current === waiting) current = undefined;
+  });
+  setTimeout(() => page.close(), 600000).unref();
+}
 // The launcher waits for this before it closes its window.
-if (process.argv.includes("--hidden")) process.disconnect?.();
-const waiting = current;
-page.once("close", () => {
-  if (current === waiting) current = undefined;
-});
-setTimeout(() => page.close(), 600000).unref();
+if (hidden) process.disconnect?.();

@@ -952,8 +952,8 @@ function WebDevices({ data }: Shared) {
         Tải gói Windows
       </button>
       <p>
-        Ghép máy cho phép đồng bộ kho làm việc của tài khoản này trong tối đa 12
-        giờ. Mở Hub trên máy đích để cấp quyền thư mục riêng cho từng dự án. Thu
+        Chọn Giữ kết nối trên máy này khi ghép để chỉ ghép một lần. Hub sẽ tự mở
+        cùng Windows và đồng bộ liên tục. Mở Hub trên máy đích để cấp quyền thư mục riêng cho từng dự án. Thu
         hồi trong Tài khoản và thành viên → Bảo mật.
       </p>
       <button

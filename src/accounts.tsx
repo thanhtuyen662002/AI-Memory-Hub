@@ -930,7 +930,7 @@ export function Accounts({ children }: { children: ReactNode }) {
             Memory Hub
           </div>
           {state?.companion ? (
-            <p>Phiên Windows đã đóng hoặc mất kết nối. Nếu phiên đã hết hạn, hãy mở Finora-Windows.cmd và ghép lại từ Trung tâm Hybrid trên web.</p>
+            <p>Phiên Windows đã đóng hoặc mất kết nối. Mở lại Finora-Windows.cmd để tiếp tục. Hub chỉ yêu cầu ghép lại khi phiên đã bị thu hồi hoặc máy chưa được giữ kết nối.</p>
           ) : state ? (
             <Sign state={state} done={change} />
           ) : error ? (

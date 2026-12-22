@@ -15,15 +15,15 @@
 
 ## Tùy chọn chạy trên Windows
 
-Chỉ cần ghép máy nếu muốn dùng CLI, thư mục hoặc nguồn thu nhận cục bộ. Máy Windows cần Node.js 24. Trong 15 phút đầu sau khi đăng nhập, chọn **Trung tâm Hybrid → Thiết bị → Tải gói Windows**, giải nén, mở **Finora-Windows.cmd**. Chọn **Tạo mã ghép Windows** trên web, nhập email và mã vào trang ghép cục bộ. Mã có hiệu lực 2 phút, dùng một lần. Máy nhận khóa riêng của kho làm việc Finora để đồng bộ, phiên tối đa 12 giờ. Chỉ ghép máy tin cậy. Vào **Bảo mật → Phiên đăng nhập** để thu hồi máy.
+Chỉ cần ghép máy nếu muốn dùng CLI, thư mục hoặc nguồn thu nhận cục bộ. Máy Windows cần Node.js 24. Trong 15 phút đầu sau khi đăng nhập, chọn **Trung tâm Hybrid → Thiết bị → Tải gói Windows**, giải nén, mở **Finora-Windows.cmd**. Chọn **Tạo mã ghép Windows** trên web, nhập email và mã vào trang ghép cục bộ. Mã có hiệu lực 2 phút, dùng một lần. Máy nhận khóa riêng của kho làm việc Finora để đồng bộ. Chọn **Giữ kết nối trên máy này** để chỉ ghép một lần: Hub tự mở cùng Windows và đồng bộ liên tục. Phiên được Windows mã hóa cho riêng tài khoản Windows đang dùng, tự gia hạn khi máy còn hoạt động và chỉ hết hạn nếu máy không kết nối trong 30 ngày. Nếu bỏ chọn, phiên dừng sau tối đa 12 giờ hoặc khi tắt máy. Đổi mật khẩu, bật xác minh hai bước, thu hồi hoặc đăng xuất đều dừng phiên này. Chỉ ghép máy tin cậy. Vào **Bảo mật → Phiên đăng nhập** để thu hồi máy.
 
-Hub Windows chạy ngầm. Cửa sổ lệnh chỉ hiện trong lúc mở rồi tự đóng. Lỡ đóng thẻ trình duyệt thì mở lại **Finora-Windows.cmd** để quay về đúng Hub đang chạy, không cần mã mới. Để tắt hẳn, chọn **Tài khoản và thành viên → Đăng xuất** trong Hub Windows. Khi thay bằng gói mới, đăng xuất Hub cũ trước rồi mới mở gói mới.
+Hub Windows chạy ngầm. Cửa sổ lệnh chỉ hiện trong lúc mở rồi tự đóng. Lỡ đóng thẻ trình duyệt thì mở lại **Finora-Windows.cmd** để quay về đúng Hub đang chạy, không cần mã mới. Để tắt hẳn, chọn **Tài khoản và thành viên → Đăng xuất** trong Hub Windows. Khi có gói mới, giải nén vào thư mục khác rồi mở **Finora-Windows.cmd** trong đó. Hub cũ tự nhường chỗ, không cần ghép lại. Riêng gói phát hành trước khi có mục Giữ kết nối thì cần đăng xuất Hub cũ và ghép lại một lần.
 
 Hồ sơ Windows Finora lưu riêng trong thư mục người dùng. Nếu muốn nhận việc từ web, gắn thư mục và cấp quyền trong **Trung tâm Hybrid → Thiết bị** trên máy đích. Sau đó mở **Dự án** trên web để chọn máy đó. Máy phải đang chạy. Kiểm thử và ghi tệp cần duyệt ở máy đích. Thu hồi phiên ngắt quyền truy cập tiếp theo, không xóa dữ liệu đã được sao chép. Các thiết lập tích hợp hệ thống như tự chạy khi đăng nhập và cài tiện ích cho hồ sơ Windows độc lập vẫn thuộc ứng dụng Windows cũ.
 
 ### Đồng bộ thư mục giữa các máy
 
-Trình duyệt không tự đọc được thư mục trên máy. Để PC, laptop và VPS tự khớp tệp hai chiều, mở Hub Windows trên từng máy, vào **Đồng bộ tệp → Thiết lập đồng bộ**. Trang web hiển thị máy nào đang đồng bộ dự án, số tệp và số tệp cần chọn, không hiển thị đường dẫn. Phiên ghép Windows kéo dài tối đa 12 giờ, sau đó cần ghép lại để đồng bộ tiếp. Xem [cách xử lý khi hai bên cùng sửa](HUONG-DAN.vi.md).
+Trình duyệt không tự đọc được thư mục trên máy. Để PC, laptop và VPS tự khớp tệp hai chiều, mở Hub Windows trên từng máy, vào **Đồng bộ tệp → Thiết lập đồng bộ**. Trang web hiển thị máy nào đang đồng bộ dự án, số tệp và số tệp cần chọn, không hiển thị đường dẫn. Máy đã chọn Giữ kết nối sẽ đồng bộ tiếp sau khi khởi động lại, không cần ghép lại. Xem [cách xử lý khi hai bên cùng sửa](HUONG-DAN.vi.md).
 
 ## Quản trị
 

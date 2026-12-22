@@ -110,7 +110,15 @@ export function createPortal(dir, key, workspace) {
         now,
         "Finora Windows",
       );
-      audit(email, "Ghép Windows");
+      if (a.keep === true) {
+        run("INSERT INTO remembered VALUES(?,?,'')", sid, now + remembered);
+        run(
+          "DELETE FROM sessions WHERE email=? AND id IN (SELECT id FROM remembered WHERE device='') AND id NOT IN (SELECT s.id FROM sessions s JOIN remembered r ON r.id=s.id WHERE s.email=? AND r.device='' ORDER BY s.created DESC,s.rowid DESC LIMIT 12)",
+          email,
+          email,
+        );
+      }
+      audit(email, a.keep === true ? "Ghép và ghi nhớ Windows" : "Ghép Windows");
       return {
         access,
         sid,
@@ -221,6 +229,9 @@ export function createPortal(dir, key, workspace) {
     );
     if (now - s.seen > 30000)
       run("UPDATE sessions SET seen=? WHERE id=?", now, s.id);
+    // A kept Windows device has no key here. It lasts while it is being used.
+    if (kept?.device === "" && kept.until < now + remembered - day / 24)
+      run("UPDATE remembered SET until=? WHERE id=?", now + remembered, s.id);
     return { u, s, kept };
   }
   function otpCheck(u, code) {
@@ -344,7 +355,7 @@ export function createPortal(dir, key, workspace) {
         String(ctx.device || "").slice(0, 160),
       );
       run(
-        "DELETE FROM sessions WHERE email=? AND id NOT IN (SELECT id FROM sessions WHERE email=? ORDER BY created DESC,rowid DESC LIMIT 12)",
+        "DELETE FROM sessions WHERE email=? AND id NOT IN (SELECT id FROM remembered WHERE device='') AND id NOT IN (SELECT id FROM sessions WHERE email=? AND id NOT IN (SELECT id FROM remembered WHERE device='') ORDER BY created DESC,rowid DESC LIMIT 12)",
         email,
         email,
       );

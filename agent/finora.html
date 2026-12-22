@@ -26,6 +26,30 @@
       border: 1px solid #cdcae6;
       font: inherit;
     }
+    .ended {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #fff3da;
+      color: #6d470d;
+    }
+    .keep {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 19px;
+      font-weight: 600;
+    }
+    .keep input {
+      width: 18px;
+      height: 18px;
+      margin: 3px 0 0;
+      flex: none;
+      accent-color: #5440c9;
+    }
+    .keep small {
+      display: block;
+      font-weight: 400;
+      color: #5a5b77;
+    }
     button {
       background: #5440c9;
       color: white;
@@ -34,6 +58,10 @@
   </style>
   <main>
     <h1>Ghép Hub Windows</h1>
+    <p class="ended" ENDED>
+      Phiên của máy này đã bị thu hồi hoặc hết hạn nên đồng bộ đang dừng. Tệp
+      trên máy vẫn giữ nguyên. Ghép lại để tiếp tục.
+    </p>
     <p>
       Trên web Finora, chọn Trung tâm Hybrid → Thiết bị → Tạo mã ghép Windows.
       Chỉ dùng mã do bạn tạo. Máy sẽ đồng bộ kho làm việc web vào hồ sơ riêng,
@@ -48,6 +76,13 @@
           autocomplete="off"
           pattern="[a-f0-9]{24}"
           required /></label
+      ><label class="keep"
+        ><input type="checkbox" name="keep" checked /><span
+          >Giữ kết nối trên máy này<small
+            >Chỉ ghép một lần. Hub tự mở cùng Windows và đồng bộ liên tục. Bỏ
+            chọn nếu đây là máy dùng chung.</small
+          ></span
+        ></label
       ><button>Ghép và mở Hub Windows</button>
     </form>
     <p role="status"></p>

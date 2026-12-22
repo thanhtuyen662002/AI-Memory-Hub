@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -67,6 +68,7 @@ try {
  import https from "node:https"
  const launch=cp.spawn
  cp.spawn=(program,args,opts)=>{
+   if(args?.includes("--ended")){process.send("ended");return {unref(){}}}
    if(program!=="rundll32.exe")return launch(program,args,opts)
    process.send(args[1])
    return {unref(){}}
@@ -78,12 +80,23 @@ try {
  syncBuiltinESMExports()
  await import("./agent/finora.mjs")`;
   browser = await chromium.launch({ channel: "msedge" });
-  child = spawn(process.execPath, ["--input-type=module", "-e", js], {
-    cwd: dir,
-    windowsHide: true,
-    env: { ...process.env, LOCALAPPDATA: dir, USERPROFILE: dir, APPDATA: dir },
-    stdio: ["ignore", "ignore", "inherit", "ipc"],
-  });
+  const boot = (cwd = dir, args = []) =>
+    spawn(
+      process.execPath,
+      ["--input-type=module", "-e", js, "--", ...args],
+      {
+        cwd,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          LOCALAPPDATA: dir,
+          USERPROFILE: dir,
+          APPDATA: dir,
+        },
+        stdio: ["ignore", "ignore", "inherit", "ipc"],
+      },
+    );
+  child = boot();
   const opened = async () =>
     Promise.race([
       once(child, "message").then(([link]) => link),
@@ -159,14 +172,60 @@ try {
     realpathSync(work).toLowerCase(),
   );
   await p.keyboard.press("Escape");
+  // After a power cut the Hub comes back by itself, without a page or a code.
+  const store = join(dir, "AI-Memory-Hub", "finora", "session.dpapi");
+  const atSignIn = join(
+    dir,
+    "Microsoft/Windows/Start Menu/Programs/Startup/Finora Hub.vbs",
+  );
+  assert.ok(existsSync(store) && existsSync(atSignIn));
+  const stop = async () => {
+    const gone = once(child, "exit");
+    child.kill();
+    await gone;
+  };
+  await stop();
+  await act("hub", {
+    data: { op: "note", project: "Cá nhân", text: "Ghi khi máy tắt" },
+  });
+  child = boot(dir, ["--background"]);
+  let pages = 0;
+  child.on("message", () => pages++);
+  await new Promise((ok) => setTimeout(ok, 6000));
+  assert.equal(pages, 0);
+  const shownAgain = opened();
+  assert.equal((await once(open(), "exit"))[0], 0);
+  await p.goto(await shownAgain);
+  await p.getByText("Ghi khi máy tắt", { exact: true }).first().waitFor();
+  // A newer package in another folder takes over without pairing again.
+  const newer = join(dir, "newer");
+  mkdirSync(newer);
+  execFileSync(
+    "tar.exe",
+    ["-xf", resolve(".local/AI-Memory-Hub-Windows.zip"), "-C", newer],
+    { windowsHide: true },
+  );
+  const older = child,
+    replaced = once(older, "exit");
+  child = boot(newer);
+  await p.goto(await opened());
+  await replaced;
+  await p.getByLabel("Tin nhắn").waitFor();
+  assert.ok(readFileSync(atSignIn, "utf16le").includes(newer));
   const { items } = await act("sessions");
   const device = items.find((x) => x.device === "Finora Windows");
   assert.ok(device);
   assert.ok(!existsSync(join(dir, "AI-Memory-Hub", "vault.key")));
+  assert.equal(items.filter((x) => x.device === "Finora Windows").length, 1);
+  assert.ok(device.until > Date.now());
+  const ended = opened();
   await act("revoke", { id: device.id });
   await p.getByText(/Phiên Windows đã đóng/).waitFor({ timeout: 21000 });
+  // Revoked: nothing is left on disk, and the user is asked instead of silence.
+  assert.equal(await ended, "ended");
+  assert.ok(!existsSync(store) && !existsSync(atSignIn));
   console.log(
-    "PASS Windows ZIP paired, reopened once, folder bound, note synchronized, worker revoked and locked",
+    "PASS Windows ZIP paired once, back after a power cut, taken over by a newer package, reopened, folder bound, note synchronized, worker revoked and locked",
   );
 } finally {
   if (child?.exitCode === null) child.kill();
