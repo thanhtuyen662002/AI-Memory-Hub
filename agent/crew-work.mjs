@@ -156,6 +156,7 @@ export class Room extends Run {
       helper: from.role === "helper" ? { tag: from.tag, name: from.name, parent: from.parent } : undefined,
       mentionLabels: this.ask.mentionLabels,
       ...(e.conclusion && { conclusion: true }),
+      ...(e.told && { told: true }),
       ...(e.cut && { cut: true }),
       ...(e.kind === "error" && { failed: true }),
       ...more,

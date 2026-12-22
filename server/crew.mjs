@@ -675,6 +675,8 @@ export class Crew {
       text: reply.text || (out.length ? "Đã giao việc cho " + out.map((x) => "@" + x.to.tag).join(", ") + "." : this.edit ? this.edit.summary : early && "Đã có kế hoạch sửa, đang đợi các phần khác."),
       asks: out.map((x) => ({ tag: x.to.tag, text: x.text, tuning: this.auto ? suggested(x.to.profile.agent, x.pick) : {} })),
       usage: result.usage, reported: result.reported, tuning: actor.tuning, turn: actor.turn, ...(result.cut && { cut: true }),
+      // The lead has already concluded, so nobody but the user reads this one.
+      ...(this.result && !lead && !again && reply.text && !out.length && owed.has(USER) && { told: true }),
     };
     // The answer to the user is the result. What the lead tells a colleague
     // later never takes its place.

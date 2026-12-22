@@ -76,6 +76,9 @@ export function createPortal(dir, key, workspace) {
   // What still waits for this person's next message ends. Signing out never
   // depends on it.
   const rest = (email, stop) => void hub?.rest?.(email, stop);
+  // Pages that wait for news are asked who they are only when they get some. So
+  // that one whose session was just ended does not stay open, all answer now.
+  const wake = (email) => hub?.wake?.(email);
   const pairs = new Map();
   function deviceSession(ctx) {
     check(hex(ctx.access) && uuid(ctx.sid), 401);
@@ -309,6 +312,7 @@ export function createPortal(dir, key, workspace) {
         u.email,
       );
       run("DELETE FROM sessions WHERE email=?", u.email);
+      wake(u.email);
       audit(u.email, "Dùng mã khôi phục");
       return true;
     }
@@ -618,6 +622,7 @@ export function createPortal(dir, key, workspace) {
         run("DELETE FROM sessions WHERE email=?", email);
         audit(email, "Đổi mật khẩu");
       });
+      wake(email);
       rest(email);
       return {};
     }
@@ -645,6 +650,7 @@ export function createPortal(dir, key, workspace) {
         a.id,
         email,
       );
+      wake(email);
       if (gone?.device === "Finora Windows") audit(email, "Đăng xuất máy", gone.name || "Hub Windows");
       else if (gone) audit(email, "Đăng xuất nơi khác");
       return {};
@@ -697,6 +703,7 @@ export function createPortal(dir, key, workspace) {
         run("DELETE FROM sessions WHERE email=? AND id<>?", email, s.id);
         audit(email, "Bật xác minh hai bước");
       });
+      wake(email);
       pending.delete(s.id);
       return { rescue };
     }

@@ -59,6 +59,8 @@ export type Row = {
   remembered?: { id: string; text: string }[];
   // The programs of a run on a PC, in order.
   flow?: string[];
+  // An answer to the owner that came after the lead had concluded.
+  told?: boolean;
   // On the end of a run. Files the approved plan does not have.
   need?: string[];
   took?: number;

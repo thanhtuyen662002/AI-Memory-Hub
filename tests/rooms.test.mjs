@@ -91,7 +91,7 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
     portal.close();
     rmSync(dir, { force: true, recursive: true, maxRetries: 5 });
   });
-  async function activate(email, ticket) {
+  async function activate(email, ticket, proof = token()) {
     const ctx = {
       ip: "127.0.0.1",
       setCookie(value) {
@@ -100,16 +100,18 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
     };
     const act = (op, args) => portal.act({ op, ...args }, ctx);
     ctx.sid = (
-      await act("activate", {
+      await (ticket ? act("activate", {
         ticket,
         email,
-        proof: token(),
+        proof,
         wrapped: randomBytes(100).toString("base64"),
         pub: randomBytes(65).toString("base64"),
-      })
+      }) : act("login", { email, proof }))
     ).sid;
     return {
       act,
+      sid: ctx.sid,
+      again: () => activate(email, "", proof),
       hub: (data) => act("hub", { data: { project: "Sample", ...data } }),
     };
   }
@@ -252,6 +254,17 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
     );
     await member.act("revoke", { id: s.sid });
     await assert.rejects(sync(), { status: 401 });
+    // A page whose session is ended hears of it at once, not after its wait.
+    const tab = await member.again();
+    page = await tab.hub({ op: "view", seen: {} });
+    service.room(second).hub.patience = 300;
+    while (!page.same) page = { ...page, ...(await tab.hub({ op: "view", seen: page.seen })) };
+    service.room(second).hub.patience = 20000;
+    const ended = assert.rejects(tab.hub({ op: "view", seen: page.seen }), { status: 401 }), since = Date.now();
+    await delay(50);
+    await member.act("revoke", { id: tab.sid });
+    await ended;
+    assert(Date.now() - since < 2000);
     const other = await pair();
     await act("block", { email: second });
     // Also what the PC of a blocked person has started ends at once.

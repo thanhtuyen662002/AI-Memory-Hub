@@ -118,7 +118,7 @@ export function exchanges(rows: Row[]): Exchange[] {
     else if (e.type === "artifact") x.files.push(e);
     else if (e.type === "answer" || e.type === "import") {
       const build = x.work.some((w) => w.type === "plan" && w.steps?.some((s) => s.source === "test" || s.write));
-      const aside = e.helper || e.to?.length || e.failed || build || (e.run && concluded.has(e.run) && !e.conclusion);
+      const aside = e.helper || e.to?.length || e.failed || build || (e.run && concluded.has(e.run) && !e.conclusion && !e.told);
       (aside ? x.work : x.answers).push(e);
     } else x.work.push(e);
   }

@@ -770,8 +770,4 @@ async function find({ world, enter }) {
   assert.equal(await thread("Ảnh sản phẩm").count(), 0);
 }
 
-// OPEN: `aside` still fails, the answer lands in the fold and nobody reads it (server/crew.mjs, act()).
-// Once that is settled it joins the list below. Until then: node tests/crew-ui.mjs aside
-if (process.argv.includes("aside")) await stories({ aside });
-else console.log("OPEN aside · the late answer of a member who was asked alone stays hidden");
-await stories({ talk, helpers, edit, draft, trouble, files, memory, find });
+await stories({ talk, aside, helpers, edit, draft, trouble, files, memory, find });

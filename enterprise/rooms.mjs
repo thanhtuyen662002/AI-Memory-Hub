@@ -467,6 +467,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
         await (await execute(actor(email), { op: "rest", ...(stop && { stop: true }) })).text();
       } catch {}
     },
+    wake: (email) => users.get(email)?.hub.dismiss(),
     dispatch,
     status,
     stop,

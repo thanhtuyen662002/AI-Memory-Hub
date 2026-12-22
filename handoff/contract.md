@@ -389,7 +389,7 @@ in the session list.
    `forgetDrafts()` (exported there) on a real sign-out and when another person signs in.
 4. `running.live` is cleared in the same step that adds the finished answer row, so a text is never shown twice.
 5. Rows of the type `decision` and `undone` are in `rows` of `view` (the feed shows them).
-6. An answer whose run has a `conclusion` row but that is not it counts as talk between AIs, not as the result.
+6. An answer whose run has a `conclusion` row but that is not it counts as talk between AIs, not as the result. Unless it carries `told: true`: the owner asked that AI alone and it answered after the conclusion.
 7. From the second opinion on the engine (line numbers = original code). All of it is real and binding for the named owner. If you already covered a point, just check it.
    **engine-room**
    a. SEVERE (server/crew.mjs:327-334): when somebody writes a short note to the asker ("Mình nhận việc, đang hỏi Mochi.")

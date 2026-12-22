@@ -878,6 +878,8 @@ test("A message to a member is delivered even when the lead is on the last turn"
   }, { crew: { members: ["p1", "p2"], limit: 3 } });
   const out = await r.crew.run();
   assert.deepEqual([out.turns, out.missed, r.order().at(-1)], [4, [], "Bơ"]);
+  // The lead has already concluded, so the page must show this answer itself.
+  assert.deepEqual(r.said().filter((e) => e.told).map((e) => e.text), ["đã xem"]);
   // Once time has run out, the user is told whose message was not read.
   let now = 0;
   const late = room({ Mây: [async (_p, crew) => (crew.say("a", "@Bơ"), crew.say("b"), now = 9e9, "Một."), "Hai."], Bơ: ["xong"] },
