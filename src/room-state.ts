@@ -162,15 +162,17 @@ export function useRoom() {
     const shown = () => {
       if (!document.hidden) wake?.();
     };
-    seen.current = {};
+    // What it has is of another conversation now. It is still the same page.
+    const page = () => (seen.current.id ? { id: seen.current.id } : {});
+    seen.current = page();
     void (async () => {
       let misses = 0;
       while (alive()) {
-        if (document.hidden && misses < 1 && Object.keys(seen.current).length) await pause(15000);
+        if (document.hidden && misses < 1 && seen.current.at) await pause(15000);
         if (!alive()) return;
         try {
           // The Hub answers at once when something changed, or after a while.
-          const d: View = await rpc("view", { ...from, seen: misses ? {} : seen.current }, stop.signal);
+          const d: View = await rpc("view", { ...from, seen: misses ? page() : seen.current }, stop.signal);
           if (!alive()) return;
           misses = 0;
           lose(false);

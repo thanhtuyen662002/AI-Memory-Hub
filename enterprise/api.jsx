@@ -21,9 +21,12 @@ const refusal = (status) =>
       ? "Máy chủ đang khởi động lại. Hãy thử lại sau ít giây."
       : "Máy chủ chưa nhận yêu cầu này. Hãy tải lại trang rồi thử lại.";
 export const isDownload = (op) => op === "windowsPackage" || op === "codexInstaller";
-async function send(op, args, sid) {
+async function send(op, args, sid, signal) {
   const stop = new AbortController(),
     timer = setTimeout(() => stop.abort(), op === "hub" ? 50000 : 25000);
+  // Whoever asked may not need the answer any more.
+  const cut = () => stop.abort();
+  signal?.addEventListener("abort", cut);
   try {
     const r = await fetch("/v1", {
       method: "POST",
@@ -53,13 +56,14 @@ async function send(op, args, sid) {
     });
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", cut);
   }
 }
 // Some operations need the password again. Ask for it here, then repeat them.
-export async function api(op, args = {}, sid = me?.sid) {
+export async function api(op, args = {}, sid = me?.sid, signal) {
   for (let asked = false; ; asked = true)
     try {
-      return await send(op, args, sid);
+      return await send(op, args, sid, signal);
     } catch (e) {
       if (e.status === 401 && sid && sid === me?.sid) ended();
       if (!e.confirm || asked || !show) throw e;

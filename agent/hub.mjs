@@ -478,9 +478,10 @@ export class Hub {
         seen,
       );
       if (v) {
-        const at = Date.now();
-        if (seen.id) pages.set(seen.id, at);
-        return { ...v, seen: { ...v.seen, of, id: seen.id || at, at } };
+        // A page keeps its name in every conversation. The waits it left behind would count as windows.
+        const at = Date.now(), id = a.seen.id || at;
+        pages.set(id, at);
+        return { ...v, seen: { ...v.seen, of, id, at } };
       }
       if (now - begin >= this.patience) break;
       await this.nap(Math.min(5000, begin + this.patience - now));

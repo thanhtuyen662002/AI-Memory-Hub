@@ -152,6 +152,24 @@ async function aside({ world, enter }) {
   assert(await p.locator(".feed").getByText(/200 nghìn/).filter({ visible: true }).count(), "the answer to the owner is hidden");
 }
 
+// ---- Looking for a conversation, then writing. The waits left behind hold nothing up.
+async function swift({ world, enter }) {
+  const w = await world({ profiles: crew(), answer: async () => ({ text: "Đã rõ." }) });
+  const names = Array.from({ length: 9 }, (_, i) => "Việc số " + (i + 1));
+  names.forEach((text, i) => w.row("00000000-0000-4000-8000-00000000000" + (i + 1), { type: "user", source: "Bạn", alias: "Chính", text, title: text }));
+  const t = await enter(w), { p, box } = t, rail = p.getByRole("navigation", { name: "Các cuộc trò chuyện" });
+  for (const name of names) {
+    await rail.getByText(name, { exact: true }).click();
+    await p.locator(".feed").getByText(name, { exact: true }).waitFor();
+  }
+  await box.fill("Tin gửi ngay");
+  const start = Date.now();
+  await box.press("Enter");
+  await p.locator(".feed").getByText("Đã rõ.").waitFor();
+  // A wait lasts 20 seconds, and the browser has six lines to a site without HTTP/2.
+  assert(Date.now() - start < 7000, "the message waited " + (Date.now() - start) + " ms");
+}
+
 // ---- A lead with helpers. A reload, a second tab and a word to each of them.
 async function helpers({ world, enter }) {
   const one = gate(), two = gate();
@@ -938,4 +956,4 @@ async function away({ world, enter }) {
   await other.p.close();
 }
 
-await stories({ talk, aside, away, helpers, edit, draft, trouble, files, memory, find });
+await stories({ talk, swift, aside, away, helpers, edit, draft, trouble, files, memory, find });

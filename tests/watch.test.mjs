@@ -150,6 +150,28 @@ test("another project, a conversation of another project, a deleted one", async 
   assert.equal((await p.ask()).same, true);
 });
 
+test("one page that looks through many conversations gets its news without a delay", async (t) => {
+  const { hub, page, say } = await start(t), p = page("Shop"), list = Array.from({ length: 8 }, () => uuid());
+  for (const id of list) say(id, "Việc " + id.slice(0, 4));
+  await p.ask();
+  // The waits of the conversations it left are still there, as on the website.
+  const left = [];
+  for (p.task of list) {
+    await p.ask();
+    left.push(hub.dispatch({ op: "view", project: "Shop", task: p.task, seen: p.seen }));
+    p.seen = { id: p.seen.id };
+  }
+  p.task = list[0];
+  await p.ask();
+  assert.equal(hub.pages.size, 1);
+  say(list[0], "Tin mới");
+  await Promise.all(left);
+  hub.log.add(list[0], { project: "Shop", type: "answer", source: "codex", text: "Xong." });
+  hub.ping();
+  const { ms } = await took(p.ask());
+  assert(ms < 1000, "the page waited " + ms + " ms");
+});
+
 test("two pages at once, answers keep their distance, streaming text arrives", async (t) => {
   const { hub, page, say } = await start(t);
   const task = uuid(), a = page("Shop", task), b = page("Shop");

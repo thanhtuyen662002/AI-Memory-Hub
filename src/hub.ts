@@ -234,9 +234,9 @@ if (!hosted && unlock) {
 export const token = hosted ? "web" : localStorage.getItem("hub-session") || "";
 
 // `signal` ends a wait for news that nobody needs any more. A browser keeps only
-// six lines to the program on this PC.
+// six lines to the program on this PC, and to a website without HTTP/2.
 export const rpc: Call = async (op, args = {}, signal) => {
-  if (hosted) return remote(op, args);
+  if (hosted) return remote(op, args, signal);
   const r = await fetch("/hub/action", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Hub-Session": token },

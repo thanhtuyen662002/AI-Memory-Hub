@@ -55,9 +55,9 @@ function enter(user) {
   working = false;
   touched = Date.now();
   attach(user, () => lock("Phiên đã kết thúc. Hãy đăng nhập lại."));
-  connectRoom(async (op, args) => {
+  connectRoom(async (op, args, signal) => {
     if (isDownload(op)) return api(op, {}, user.sid);
-    const v = await api("hub", { data: { ...args, op } }, user.sid);
+    const v = await api("hub", { data: { ...args, op } }, user.sid, signal);
     if (op === "view") watch(v);
     return v;
   }, user.remember);
