@@ -217,6 +217,29 @@ test("a file that is saved while its deletion arrives is not lost", async (t) =>
   assert.deepEqual([pc.get("Cá nhân/a.md"), pc.get("Cá nhân/b.md")], [null, "vừa lưu\n"]);
   assert.deepEqual(pc.state().mirror.conflicts.map((f) => [f.path, f.kind]), [["b.md", "cloudGone"]]);
 });
+test("a Hub that dies while it deletes does not delete the file again when it is back", async (t) => {
+  const { machine, cloud } = await world(t), laptop = machine("laptop");
+  let pc = machine("pc");
+  await start(pc); await start(laptop);
+  pc.put("Cá nhân/a.md", "1\n"); pc.put("Cá nhân/b.md", "1\n");
+  await pc.go(); await laptop.go();
+  laptop.drop("Cá nhân/a.md");
+  await laptop.go(2);
+  // The PC is switched off after the file is gone and before the Hub can note it.
+  const { mirror } = pc.hub.connector, swap = mirror.swap.bind(mirror);
+  t.mock.method(mirror, "swap", (...a) => {
+    const failed = swap(...a);
+    t.mock.method(mirror, "save", () => { throw Error("off"); });
+    return failed;
+  });
+  await pc.go();
+  assert.equal(pc.get("Cá nhân/a.md"), null);
+  pc = await pc.restart();
+  // Meanwhile the owner took the file back on the laptop.
+  laptop.put("Cá nhân/a.md", "1\n");
+  await laptop.go(); await pc.go(3); await laptop.go();
+  assert.deepEqual([pc.get("Cá nhân/a.md"), await cloud("a.md"), laptop.get("Cá nhân/a.md")], ["1\n", "1\n", "1\n"]);
+});
 test("a file and a folder of the same name change places on every machine", async (t) => {
   const { machine, names } = await world(t);
   const pc = machine("pc"), laptop = machine("laptop");
@@ -236,6 +259,8 @@ test("a file and a folder of the same name change places on every machine", asyn
   rmSync(laptop.file("Cá nhân/ghi.md"), { recursive: true }); laptop.put("Cá nhân/ghi.md", "3\n");
   await laptop.go();
   assert.deepEqual(await names(), ["ghi.md", "x.md"]);
+  // A folder below without a file holds nothing back.
+  mkdirSync(pc.file("Cá nhân/ghi.md/cũ"));
   await pc.go();
   assert.deepEqual([texts(pc), pc.state().mirror.state], [[null, null, "3\n", null], "ok"]);
   // Something else lies in the folder here. It stays, and the owner hears why.
@@ -357,6 +382,13 @@ test("a file that comes back has the name it had on the VPS", async (t) => {
     await pc.go(); await laptop.go();
     assert.deepEqual(await names(), all);
   }
+  // Deleted, and made again later with other letters. A Hub from before that was off knows only the first name.
+  pc.drop("Cá nhân/Docs/a.md");
+  await pc.go(2); await laptop.go();
+  assert.deepEqual(await names(), ["Docs/b.md"]);
+  pc.put("Cá nhân/Docs/A.md", "a\n");
+  await pc.go(); await laptop.go();
+  assert.deepEqual(await names(), all);
   // The whole project was emptied elsewhere, and this machine takes it back.
   renameSync(pc.file("Cá nhân/Docs/a.md"), pc.file("Cá nhân/Docs/A.md"));
   await pc.go();
@@ -423,7 +455,7 @@ test("a damaged settings file is set aside, and the Hub opens and asks for the f
     // Nothing moves, also after the next start, until the folder is chosen again.
     pc.drop("Cá nhân/b.md");
     await pc.go(3);
-    if (!i) pc = await pc.restart();
+    pc = await pc.restart();
     await pc.go();
     assert.deepEqual([root().folder, pc.get("Cá nhân/a.md"), await names()], [pc.root, old, ["a.md", "b.md"]]);
     assert.match(root().issue, /^Hub không đọc được cài đặt đồng bộ trên máy này\. Chọn lại thư mục/);

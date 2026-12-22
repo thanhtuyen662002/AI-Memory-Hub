@@ -88,6 +88,11 @@ const displaced = (root, path) => {
   const way = ["", ...folders(path)].find((p) => !at(p)?.isDirectory());
   return !!(way === undefined ? at(path)?.isDirectory() : at(way)?.isFile());
 };
+// Its folder was replaced by a file elsewhere. One with a file in it stays.
+const tidy = (dir) => {
+  for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) tidy(join(dir, e.name));
+  rmdirSync(dir);
+};
 // Windows would let a program delete such a file. The owner set that mark.
 const fixed = (file) => {
   try {
@@ -98,18 +103,21 @@ const fixed = (file) => {
 };
 
 // The small files with what this Hub knows. A damaged one is set aside under a new
-// name, and the Hub starts without it. Root then asks the owner.
+// name, and the Hub starts without it. Root then asks the owner. Until there is a
+// new file, for example while the disk is full, every start knows of the damage.
 export function readState(hub, name) {
-  const file = join(hub.dir, name);
-  if (!existsSync(file)) return {};
-  try {
-    const v = JSON.parse(readFileSync(file, "utf8"));
-    if (v?.constructor === Object) return v;
-  } catch (e) {
-    // Another program holds it. The file itself may be fine.
-    if (e.code) throw e;
-  }
-  renameSync(file, file + ".damaged-" + Date.now());
+  const file = join(hub.dir, name),
+    aside = name + ".damaged-";
+  if (existsSync(file)) {
+    try {
+      const v = JSON.parse(readFileSync(file, "utf8"));
+      if (v?.constructor === Object) return v;
+    } catch (e) {
+      // Another program holds it. The file itself may be fine.
+      if (e.code) throw e;
+    }
+    renameSync(file, join(hub.dir, aside + Date.now()));
+  } else if (!readdirSync(hub.dir).some((n) => n.startsWith(aside))) return {};
   (hub.damaged ??= []).push(name);
   return {};
 }
@@ -143,9 +151,10 @@ export class Mirror {
     // What both sides agreed on in folders whose sync is off now.
     this.past = readState(this.hub, "mirror-off.json");
     // Without the first file nobody knows what was agreed on later.
-    if (this.hub.damaged?.includes("mirror.json"))
+    if (this.hub.damaged?.includes("mirror.json")) this.past = {};
+    if (this.hub.damaged)
       try {
-        this.save("mirror-off.json", (this.past = {}));
+        this.save("mirror-off.json", this.past);
       } catch {} // A full disk keeps no Hub from opening.
   }
   save(name = "mirror.json", data = this.cfg) {
@@ -204,7 +213,7 @@ export class Mirror {
       heldList: held
         .slice(0, 200)
         .map(({ path, side, gone }) => (gone ? { path, side, gone } : { path, side })),
-      // The list above can be cut. These two are about all files in it.
+      // The list above can be cut. These two are about all held files.
       ...(held.length && {
         heldCount: { here: count("here"), vps: count("vps") },
         heldId: digest(held.map((f) => tag(f) + "/" + f.path).sort().join("\n")).slice(0, 16),
@@ -287,8 +296,15 @@ export class Mirror {
     this.save();
   }
   // Both sides are equal now, or the file is gone. One spelling per file, that of the VPS.
+  // A deleted file has it again when it is made again: a Hub from before that was off
+  // meanwhile still knows it by that name.
   agree(c, path, hash) {
-    for (const p of Object.keys(c.files)) if (low(p) === low(path)) delete c.files[p];
+    const id = low(path);
+    for (const p of Object.keys(c.files)) {
+      if (low(p) !== id) continue;
+      if (!hash) c.names = Object.fromEntries([...Object.entries(c.names || {}), [id, p]].slice(-most));
+      delete c.files[p];
+    }
     if (hash) c.files[path] = hash;
     this.saved.delete(c.project + "\n" + low(path));
   }
@@ -338,10 +354,11 @@ export class Mirror {
       at: Date.now(),
       auto: true,
     });
+    // On the disk before the original goes, also when the power fails.
     writeFileSync(
       join(dir, x.id + ".snapshot"),
       JSON.stringify({ ...x, auto: true }),
-      { mode: 0o600, flag: "wx" },
+      { mode: 0o600, flag: "wx", flush: true },
     );
   }
   snapshots() {
@@ -435,8 +452,7 @@ export class Mirror {
   }
   // Written next to the file first, so a crash never leaves half of one.
   write(root, { path, text, now }) {
-    // Its folder was replaced by this file elsewhere. Only an empty one goes away.
-    if (now.sure) try { rmdirSync(join(root, path)); } catch {}
+    if (now.sure) try { tidy(join(root, path)); } catch {}
     const file = location(root, path, true),
       next = join(dirname(file), "." + randomUUID() + ".tmp");
     try {
@@ -734,7 +750,7 @@ export class Mirror {
     const remote = new Map(info.files.map((f) => [low(f.path), f])),
       disk = new Map(files.map((f) => [low(f.path), f])),
       known = new Map(Object.keys(c.files).map((path) => [low(path), path])),
-      named = naming(info.files),
+      named = naming([...Object.values(c.names || {}).map((path) => ({ path })), ...info.files]),
       { missing = [], refused = {} } = this.live.get(k) || {};
     // Missing before this look, or already part of a question to the owner.
     const absent = new Set([...missing, ...(c.held || []).filter((f) => f.gone).map((f) => low(f.path))]);
@@ -761,11 +777,12 @@ export class Mirror {
       const there = remote.get(id)?.path,
         cloud = remote.get(id)?.hash ?? null,
         was = known.get(id),
-        base = c.files[was] ?? null,
         file = disk.get(id),
         path = file?.path ?? was ?? there,
         // The round has just read this file. Whatever is replaced later is read again before.
         now = file ? { hash: digest(file.text), text: file.text, at: times.get(path) } : this.read(c.folder, path),
+        // The Hub stopped while it deleted this one. The owner did not.
+        base = (now.hash === null && c.drop?.includes(id) ? null : c.files[was]) ?? null,
         f = { id, path, there, was, base, cloud, now };
       if (now.error) {
         this.stay(p, f, now.error, !!now.changed);
@@ -776,7 +793,7 @@ export class Mirror {
       // The VPS and each machine keep their own upper and lower case. A Hub from
       // before takes another spelling for a deleted file and deletes it everywhere.
       const up = (more) =>
-        p.push.push({ ...f, name: there ?? was ?? named(path), bytes: Buffer.byteLength(now.text), ...more });
+        p.push.push({ ...f, name: there ?? was ?? c.names?.[id] ?? named(path), bytes: Buffer.byteLength(now.text), ...more });
       if (step === "same") {
         if (was !== there || base !== cloud) {
           this.agree(c, there, cloud);
@@ -885,6 +902,8 @@ export class Mirror {
       if (!this.allowed(k, c)) throw halt();
     }
     for (const f of p.drop) f.text = null;
+    c.drop = p.drop.map((f) => f.id);
+    if (p.drop.length) this.save();
     // Deleted first. A new file can take the place of a folder, or the other way round.
     for (const [list, reason] of [
       [p.drop, "Trước khi xóa theo máy khác"],
@@ -903,6 +922,7 @@ export class Mirror {
         else p[advice[why] ? "failed" : "blocked"].push({ path: f.path, why });
       }
     }
+    delete c.drop;
     if (p.done.size) this.save();
   }
   // From this disk to the VPS. What the VPS loses is kept here first.
