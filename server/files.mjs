@@ -11,7 +11,7 @@ import {
   existsSync,
   unlinkSync,
 } from "node:fs";
-import { secretsIn } from "../agent/log.mjs";
+import { secretsIn } from "../agent/secrets.mjs";
 export const digest = (x) => createHash("sha256").update(x).digest("hex");
 export const guard = (ok, msg = "Yêu cầu không hợp lệ.") => {
   if (!ok) throw Error(msg);
@@ -60,8 +60,10 @@ export function pathIssue(path) {
 export const validPath = (path) => !pathIssue(path);
 
 // Stricter than a chat: words after "password:" and a long token without digits
-// may be real ones here, unless a condition chooses between two labels.
-const phrase = /(?:passw(?:or)?d|secret|api[_-]?key|access[_-]?token)["']?\s*[:=]\s*(["'])(?:(?=[^"'\n]* )[\x20-\x7e]{8,}?|[A-Za-z\d+/=-]{16,})\1/gi;
+// may be real ones here, unless they are a sentence of the page ("Password is
+// required") or a condition chooses between two labels.
+const said = "a|an|and|are|be|characters?|empty|enter|for|incorrect|invalid|is|match|must|needed|new|no|not|of|or|passwords?|please|repeat|required|the|to|too|wrong|your";
+const phrase = RegExp("(?:passw(?:or)?d|secret|api[_-]?key|access[_-]?token)[\"']?\\s*[:=]\\s*([\"'])(?:(?=[^\"'\\n]* )(?![^\"'\\n]*\\b(?:" + said + ")\\b)[\\x20-\\x7e]{8,}?|[A-Za-z\\d+/=-]{16,})\\1", "gi");
 const choice = /\?\s*["'`][^"'`\n]{0,80}$/;
 export function textIssue(text) {
   if (typeof text !== "string" || text.includes("\u0000") || text.includes("\uFFFD"))

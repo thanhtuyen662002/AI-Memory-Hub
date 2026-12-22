@@ -1,3 +1,4 @@
+export { clean, secretsIn } from "./secrets.mjs";
 import { DatabaseSync, backup } from "node:sqlite";
 import {
   randomUUID,
@@ -36,63 +37,6 @@ export function timeOf(value) {
 export function stable(input) {
   const hex = createHash("sha256").update(input).digest("hex").slice(0, 32);
   return hex.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
-}
-// Forms that only real keys have.
-const keys = [
-  /-----BEGIN [^-\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\n]*PRIVATE KEY-----|$)/,
-  /\bat-(?=[\w.~+\/=-]{0,80}[A-Z\d])[\w.~+\/=-]{16,}/,
-  /\beyJ[\w-]{1,2000}\.[\w-]{1,8000}\.[\w-]+/,
-  /\bsk-(?=[\w-]{0,80}[A-Z\d])[\w-]{14,}/,
-  /\b(?:gh[pousr]_|github_pat_|glpat-)[\w-]{20,}/,
-  /\bAIza[\w-]{30,}/,
-  /\bA[KS]IA[A-Z\d]{16}\b/,
-  /\bxox[abprs]-[\w-]{10,}/,
-  /\b[sr]k_live_\w{16,}/,
-  /\b(?:npm_|hf_|gsk_|ntn_|lin_api_|whsec_|GOCSPX-|pplx-|xai-|xapp-|ya29\.|SG\.)(?=[\w.-]{0,80}\d)(?=[\w.-]{0,80}[A-Z])[\w.-]{20,}/,
-  /\b(?:dop_v1_|sbp_)[a-f\d]{40,}/,
-  /\b\d{8,10}:AA[\w-]{32,}/,
-  /(?<=hooks\.slack\.com\/services\/)[\w\/]{20,}/,
-  /(?<=\b[Bb]earer\s{1,4})(?=[\w.~+\/=-]{0,80}\d)[\w.~+\/=-]{8,}/,
-  // The user and password in an address, unless they are filled in later.
-  /(?<=\b[a-z][a-z\d+.-]{0,30}:\/\/)([^\s:@\/'"`$<{]{0,200}):(?!\1@)[^\s@\/'"`$<{]{1,500}(?=@)/,
-];
-const forms = new RegExp(keys.map((r) => r.source).join("|"), "g");
-// A literal value next to a telling name.
-const named =
-  /(passw(?:or)?d|mật khẩu|secret|(?:api|access|account|private|secret)[_-]?key|token|cookie|authorization)["']?\s{0,20}(?::=|=>|[:=]|là\s)\s{0,20}(?:Basic\s+)?(?:(["'`])([^"'`\n]{5,2000})\2|([\w+\/=:~!@#%^&*.-]{5,2000})(?=$|[\s,;"'`)}\]<]))/dgi;
-const bare = (s) => s.replace(/[\s_-]/g, "").toLowerCase();
-// Words on a screen, names of fields and settings, and places to fill in are
-// no secrets.
-const harmless = (name, value, before) =>
-  /\?\s*["'`][^"'`\n]{0,80}$/.test(before) ||
-  bare(name) === bare(value) ||
-  (/\s/.test(value) && (/[^\x00-\x7f]/.test(value) || !/\d/.test(value))) ||
-  (/^[a-z_$][\w$-]*(?:\.[a-z_$][\w$-]*)+$/i.test(value) &&
-    !(/^(?:pass|mật)/i.test(name) && /\d/.test(value) && /(?:^|\.)[A-Z]/.test(value))) ||
-  /^(?:\$\{.*\}|\{\{.*\}\}|<.*>|[A-Z]+(?:_[A-Z]+)*_(?:KEY|SECRET|TOKEN|PASSWORD))$/.test(value);
-// Where a text holds a real key or password: [from, to] of each. Chat (`clean`)
-// and project files (server/files.mjs) use the same rules.
-export function secretsIn(text) {
-  const found = [...text.matchAll(forms)].map((m) => [m.index, m.index + m[0].length]);
-  for (const m of text.matchAll(named)) {
-    const value = m[3] ?? m[4];
-    // Without quotes it may be a word or a variable, so it has to look random.
-    const real = /^(?:pass|mật)/i.test(m[1])
-      ? (m[3] && value.length > 7) || /[\d!@#%^&*~]/.test(value)
-      : (m[3] && value.length > 7 && /secret|key/i.test(m[1])) || (value.length > 11 && /\d:?[a-z]/i.test(value));
-    if (real && !harmless(m[1], value, text.slice(Math.max(0, m.index - 100), m.index)))
-      found.push(m.indices[m[3] ? 3 : 4]);
-  }
-  return found.sort((a, b) => a[0] - b[0]);
-}
-export function clean(text) {
-  const s = String(text ?? "");
-  let out = "", from = 0;
-  for (const [at, end] of secretsIn(s)) {
-    if (at >= from) out += s.slice(from, at) + "[đã ẩn]";
-    from = Math.max(from, end);
-  }
-  return out + s.slice(from);
 }
 const meta = (x) =>
   Buffer.from(JSON.stringify([x.id, x.task, x.device, x.kind, x.base]));
