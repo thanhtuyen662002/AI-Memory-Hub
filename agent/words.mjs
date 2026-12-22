@@ -188,11 +188,13 @@ export function typed(text) {
     }
   const s = text.normalize("NFC").trim().replace(/[\s.,;:!?…]+$/, "").replace(/\s+/g, " ");
   const letters = (t) => t.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""), same = letters(s);
-  const source = [...s].map((c) => {
-    const low = c.toLowerCase(), all = norm(c) === low && ways.get(low.charCodeAt(0));
-    if (c === " ") return "[^" + solid + "]+";
-    if (all) return "[" + all + "][\\u0300-\\u036f]*";
-    return "(?:" + [low, c.toUpperCase()].flatMap((f) => [f, f.normalize("NFD")]).map((f) => f.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")).join("|") + ")";
+  const source = [...s].map((c, i, all) => {
+    const low = c.toLowerCase(), forms = norm(c) === low && ways.get(low.charCodeAt(0));
+    // Any signs may stand between two words. Beside a sign only a gap, and each way to
+    // write a sign once: otherwise "| --- | ---" takes minutes in a text with a table.
+    if (c === " ") return inWord.test(all[i - 1]) && inWord.test(all[i + 1]) ? "[^" + solid + "]+" : "\\s+";
+    if (forms) return "[" + forms + "][\\u0300-\\u036f]*";
+    return "(?:" + [...new Set([low, c.toUpperCase()].flatMap((f) => [f, f.normalize("NFD")]))].map((f) => f.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")).join("|") + ")";
   });
   const find = new RegExp((same.length < 4 && inWord.test(s[0]) ? "(?<![" + solid + "])" : "") + source.join(""), "g");
   return (row) => {

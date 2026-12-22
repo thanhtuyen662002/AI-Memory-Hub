@@ -684,14 +684,13 @@ export class Hub {
         check(task, "Chọn cuộc trò chuyện.");
         add({ type: "branch", path: branchPath(clean(a.path)) });
         break;
-      case "share":
-        check(
-          task &&
-            facts(rows).some((n) => n.id === a.ref && n.status === "accepted"),
-          "Chỉ chia sẻ ghi chú đã duyệt.",
-        );
-        add({ type: "share", ref: a.ref, shared: a.shared === true });
+      case "share": {
+        const note = task && facts(rows).find((n) => n.id === a.ref);
+        check(note?.status === "accepted", "Chỉ chia sẻ ghi chú đã duyệt.");
+        // A changed one: other machines look at the row that holds its words now.
+        add({ type: "share", source: "Hub", ref: note.row, shared: a.shared === true });
         break;
+      }
       case "webstate": {
         const cfg = this.inbox.settings[a.source];
         check(cli && webSources.includes(a.source), "Nguồn không hợp lệ.");
@@ -967,14 +966,15 @@ export class Hub {
         break;
       }
       case "review": {
-        const note = rows.find((e) => e.type === "note" && e.id === a.ref);
+        const note = facts(rows).find((n) => n.id === a.ref);
         check(
           note && ["accepted", "rejected", "retired"].includes(a.status),
           "Bài học không hợp lệ.",
         );
         add({
           type: "review",
-          ref: a.ref,
+          source: "Hub",
+          ref: note.row,
           status: a.status,
           evidence: field(a.text || "Người dùng xác nhận", 400),
         });

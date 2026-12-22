@@ -99,7 +99,7 @@ export const threads = (log, project) =>
 // That something is to be avoided often stands in the tag alone, and the tag is
 // not shown. "Không …" may be either, so it gets the word back too.
 const worded = ({ tag, text }) =>
-  tag !== avoid || /^(?:đừng|chớ|(?:cần |nên )?tránh|không (?:nên|bao giờ)|avoid|never|do not|don't)(?=[\s:])/iu.test(text) ? text : avoid + ": " + text;
+  tag !== avoid || /^(?:đừng|chớ|(?:cần |nên )?tránh|không (?:nên|được|bao giờ)|avoid|never|do not|don't)(?=[\s:])/iu.test(text) ? text : avoid + ": " + text;
 // Notes as they stand after every later change. A changed one is a row that takes
 // the place of another. It keeps its first id, and `row` is the one it has now.
 export function facts(rows) {
@@ -293,10 +293,10 @@ const look = (words, flags = "iu") => {
 };
 const end = "(?=[\\s,:.!]|$)", but = (words) => "(?! (?:" + words + ")" + end + ")";
 const you = "(?:(?:các )?bạn |em |mọi người )?", help = "(?:giúp|giùm|dùm|hộ)", me = "(?:mình|tôi|tui|(?:em|anh|chị)(?! \\p{Lu}))";
-// "À", "Mây ơi" or "nhờ bạn" in front says nothing.
+// "À", "Mây ơi", "đúng rồi" or "nhờ bạn" in front says nothing.
 const intro = look(
   "^(?:(?:à|ờ|ừ|ok|oke|okay|hi|hello|vậy|thế thì|thôi|nên|và|rồi|nhân tiện|tiện thể|ngoài ra|với lại|nhờ(?= bạn| em)|làm ơn|xin|vui lòng|" +
-    "chào (?:bạn|em)|\\p{L}+(?: \\p{L}+)? (?:ơi|(?:à|ạ|nè)(?=[,!])))[,!]?\\s+)*");
+    "chào (?:bạn|em)|cảm ơn(?: bạn| em)?|không(?=,)|(?:đúng|được|tốt|hay|tuyệt|chuẩn|ổn)(?: rồi| lắm| quá| vời|(?=,))|\\p{L}+(?: \\p{L}+)? (?:ơi|(?:à|ạ|nè)(?=[,!])))[,!]?\\s+)*");
 // What sets a rule, what may be one, and what asks to keep a fact. Left out is what
 // only begins like them: "từ giờ đến chiều", "luôn tiện", "ghi nhớ đăng nhập".
 const setsRule = look(
@@ -308,13 +308,13 @@ const maySetRule = look(
     "gặp|thấy|treo|đơ|chậm|hết|không \\S+ được|phải .* mới") + "|đừng bao giờ" + but("là") + "|quy tắc" + but("của") + "(?=[^.:]{2,40}:))" + end);
 const asksToKeep = look(
   "^" + you + "(?:(?:hãy )?ghi nhớ" + but("này(?!\\s*:| (?:nhé|nha|cho|" + help + "))|của|bị|đang|đã|sẽ|chưa|vẫn|nào|cũ|rồi|xong|lại(?! " + help + ")|sai|nhầm|trùng|mất|trống|" +
-    "và|có|mở|hay|hiện(?! (?:tại|nay))|không \\S+ được|đăng nhập|mật khẩu(?!.*(?: là |:))") + "|" +
+    "và|có|mở|hay|hiện(?! (?:tại|nay))|hiển thị|=|không \\S+ được|đăng nhập|mật khẩu(?!.*(?: là |:))") + "|" +
     "hãy nhớ" + but("lại") + "|nhớ(?=\\s*:| (?:nhé|nha)[,:]| (?:luôn )?(?:là|rằng|" + help + "|cho (?:mình|tôi)) ))" + end);
 // The same in a message that is English as a whole. Elsewhere English is a quotation.
 const english = [/^from now on(?=[\s,:])/i, /^(?:always(?! (?:on|\w+[^s\W]s)\b)|never use)(?=\s)/i, /^remember(?! me\b)(?: that| to)?(?=[\s,:])/i];
 // "giúp mình là" belongs to the asking. A name after "anh" does not.
 const asking = look(
-  "^(?: thêm| kỹ| lại)?(?: luôn(?= (?:là|rằng|" + help + ")))?(?: " + help + "(?: " + me + ")?| cho (?:mình|tôi|tui))?(?: (?:nhé|nha|với))*,?(?: (?:là|rằng))?" + end, "u");
+  "^(?: kỹ| lại| thêm(?= (?:là|rằng|" + help + ")))?(?: luôn(?= (?:là|rằng|" + help + ")))?(?: " + help + "(?: " + me + ")?| cho (?:mình|tôi|tui))?(?: (?:nhé|nha|với))*,?(?: (?:là|rằng))?" + end, "u");
 // "Hãy nhớ giúp mình các điều sau:" only asks. "Hãy nhớ giá sữa: 30.000" says it already.
 const filler =
   "^(?:,?\\s+(?:" + help + "|cho|với|mình|tôi|tui|em|anh|chị|bạn|các|những|mấy|vài|điều|việc|quy tắc|thông tin|này|đó|sau|đây|dưới|ở|trên|vừa|nói|nhé|nha|là|rằng|gì|" +
@@ -329,8 +329,13 @@ const isJob = look("\\?$|(?:^|\\s)" + help + " " + me + end, "u"), mayBeJob = lo
 const endsInJob = look(
   "^(?![\\s,]*(?:cứ )?(?:khi|mỗi|nếu|hễ|lúc) )[\\s,]*(?:hãy )?\\S+ \\S.*?(?:[,;]| [-–]| hãy| rồi| và)\\s*(?:(?:hãy|rồi|giờ|nhờ|bạn|em) )*(?:" + job + ".* " + help + "|cho) (?:mình|tôi|tui|em|anh|chị)" + end + "|" +
     "[,;](?=[^,;]* (?:này|hôm nay|vừa rồi) )[^,;]* " + help + " " + me + end + "|" +
-    "^(?!.* (?:khi|mỗi|nếu|hễ|hằng|hàng) ).* (?:" + help + "|cho) (?:mình|tôi|tui) (?:\\d|một|hai|ba|vài|mấy)");
-const wonders = look(" (?:không|chưa|hả|nhỉ|gì|nào|đâu|sao|mà|mấy|bao nhiêu|bao lâu|thì phải)[\\s.!…]*$| là mấy ");
+    "^(?!.* (?:khi|mỗi|nếu|hễ|hằng|hàng) )(?:.* (?:" + help + "|cho) (?:mình|tôi|tui) (?:\\d|một|hai|ba|vài|mấy)|" +
+    "[\\s,]*(?:hãy )?(?:bắt đầu " + job + "|(?:thêm|sửa|xóa|xoá|tạo|đổi|làm|vẽ|chạy|viết) (?:tiếp|lại|nốt|" + help + " " + me + " (?!\\S+ gọn))))");
+// A question, something that fails, a part to play, or what he will do himself.
+const wonders = look(" (?:không|chưa|hả|nhỉ|gì|nào|đâu|sao|mà|mấy|bao nhiêu|bao lâu|thì phải)(?: (?:bạn|em|ạ|vậy|thế|nhỉ))?[\\s.!…]*$| là mấy |:[^,]* hay [^,]*$|" +
+  "^[\\s,]*(?:hãy )?(?:(?:tại |vì )?sao|(?:mình|tôi|em|anh|chúng (?:ta|mình|tôi)) sẽ|(?:bạn|em) (?:sẽ )?là|đóng vai) |" +
+  " bị (?:lỗi|chậm|treo|đơ|mất|hỏng|sai|lag|văng|đứng|trùng|lệch|vỡ|trắng|khóa|chặn)" + end + "(?!.* thì )| không (?:\\S+ ){1,3}(?:được|lên)(?: (?:luôn|nữa|rồi))?[\\s.!…]*$|" +
+  " (?:(?:màn hình|trang) trắng|vòng vòng|trả về (?:null|undefined|rỗng|sai|\\d{3})|(?:chạy|hiện|tính|ra) sai|tự (?:động )?(?:đăng xuất|thoát|tắt|văng|nhảy|tải lại))" + end);
 const cited = look(" là (?:câu|lời|tên|bài|slogan|khẩu hiệu|tiêu đề) ");
 // Brings in somebody else's text, below it or above: "nội quy …:", "dịch đoạn này",
 // "khách nhắn", "chào quán", "tóm tắt giúp mình".
@@ -343,8 +348,9 @@ const quotes = look(
     "(?<!(?:mình|tôi|tui|như(?: anh| chị| em)?)(?: vừa| đã| mới)?) (?:nhắn|nói|viết|bảo|hỏi|dặn|gửi|bình luận|yêu cầu|phản hồi|phản ánh|góp ý)" +
     "(?:(?: (?:mình|tôi|quán|là|rằng|nè|thế này|như (?:sau|này|vầy)))*[\\s.…]*(?::|$)| (?:như )?(?:vậy|thế|trên) )|" +
     "^(?:kính (?:gửi|chào|thưa)|(?:xin )?chào (?:quán|shop|anh|chị|cô|chú|quý)|dear)" + end + "|" +
+    "^(?:" + letter + " (?:này|kia|đó|trên)|đây là .*" + letter + "|nghe (?:được|ổn|hay))" + end + "|(?:^| )(?:thành|là|như sau)$|" +
     "^(?:" + help + " " + me + " )?(?:" + reword + "sửa chính tả|translate|summari[sz]e|rewrite|proofread)(?: (?:lại|" + help + "|mình|tôi|với|nhé|nha|this|it))*" +
-    "(?: (?:sang|ra|thành|cho|qua|to|into) .*)?[\\s.!…]*$");
+    "(?: (?:sang|ra|thành|cho|qua|to|into) .*|(?: \\S+){1,2} hơn)?[\\s.!…]*$");
 // The list or the paragraph below a line. A list may have gaps.
 const below = /^\s*((?:(?:[-•*+]|\d{1,2}[.)])\s.*\n(?:[ \t]+\S.*\n)*\s*)+|(?:.*\S.*\n)+)/, bullet = /^\s*(?:[-•*+]|\d{1,2}[.)])\s/;
 const breaks = (s) => s.split("\n").length - 1;
@@ -361,9 +367,9 @@ export function wishes(text) {
   // Quoted lines and code are not his words. A quotation in a sentence stays whole.
   const all = text.normalize("NFC").replace(/\r\n?/g, "\n")
     .replace(/^[ \t]*(```|~~~)[^]*?(?:\n[ \t]*\1.*|$(?![^]))/gm, "…")
-    .replace(/^[ \t]*(?:>|#|\/\/|\/\*|<|\|).*/gm, "…")
+    .replace(/^[ \t]*(?:>|#|\/\/|\/\*|<|\|).*|^(?=.*[=(]).*;[ \t]*$|^.*\{[ \t]*$|^[ \t]*\}.*/gm, "…")
     .replace(/"[^"]{2,500}"|“[^”]{2,500}”/g, (s) => s.replace(/ /g, "\ue000").replace(/\n/g, "\ue001"));
-  const lines = all.split("\n"), out = [], foreign = !accented.test(all);
+  const lines = all.split("\n").map((l) => l.trimEnd()), out = [], foreign = !accented.test(all);
   // A long text is pasted, at least in part. Up to the line `inside` he lists something.
   let doubt = all.length > 2000, inside = 0;
   const keep = (s, rule, wait) => {
@@ -393,7 +399,7 @@ export function wishes(text) {
       if (part.endsWith("?") || part.length > 6000 || (i < inside && !sure && !fact)) continue;
       const after = part.slice(asks[0].length), head = label(after) || (list && vague(after)), names = rule || ruled(after);
       const unsure = (s) =>
-        i < inside || wonders(s) || endsInJob(s) || (rule && (cited(s) || (!sure && i + j > 0 && !out.some((w) => !w.wait))));
+        i < inside || s.length > 6000 || wonders(s) || endsInJob(s) || (rule && (cited(s) || (!sure && i + j > 0 && !out.some((w) => !w.wait))));
       // Takes what comes behind a label, up to a job for now. Where one may begin he is asked.
       const take = (pieces, gap, lead = "") => {
         const stop = pieces.findIndex((s, k) => (k || gap === "\n") && isJob(plain(s))), own = stop < 0 ? pieces : pieces.slice(0, stop);
@@ -479,6 +485,8 @@ const whoSaid = (e) =>
 // The start and the end of a long text, with a sign where something is missing.
 const short = (s, head = 600, tail = 400) =>
   s.length <= head + tail + 40 ? s : s.slice(0, head).trimEnd() + " […] " + (tail ? s.slice(-tail).trimStart() : "");
+// Only the Hub writes headings with one #. The rules are read by them.
+const plainHeads = (s) => s.replace(/^(?=# )/gm, "#");
 const files = (list) => (list?.length ? " Tệp: " + list.join(", ") + "." : "");
 // One row in words an AI can use, or nothing when it says nothing new.
 function told(e) {
@@ -503,8 +511,7 @@ function recent(rows, limit) {
   }
   const line = (e) => {
     const s = told(e), text = e === ask ? short(s, 5000, 3000) : e === result ? short(s, 7000, 5000) : short(s);
-    // Only the Hub writes headings with one #. The rules are read by them.
-    return "[" + moment(e.at) + "] " + whoSaid(e) + ": " + text.replace(/^(?=# )/gm, "#");
+    return "[" + moment(e.at) + "] " + whoSaid(e) + ": " + plainHeads(text);
   };
   let left = limit - [ask, result].reduce((n, e) => n + (e ? line(e).length : 0), 0);
   let cut = false;
@@ -588,7 +595,7 @@ function gather(log, project, task, text, semantic, vector, until = Infinity) {
 // The newest note comes first. A helper is only told the rules, so each list says it.
 const list = (notes) =>
   (notes.length > 1 ? "Điều mới nhất ở trên cùng. Hai điều trái nhau thì theo điều ở trên.\n" : "") +
-  notes.map((n) => (bullet.test(n.text) ? n.text : "- " + n.text.replace(/\n/g, "\n  "))).join("\n");
+  notes.map((n) => (bullet.test(n.text) ? plainHeads(n.text) : "- " + n.text.replace(/\n/g, "\n  "))).join("\n");
 // What a room of AIs gets to know. `memory` goes into the first prompt, the rest
 // into files beside the project, and only when `memory` does not hold it all.
 // `until`: only what was said before this moment.
