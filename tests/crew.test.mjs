@@ -71,6 +71,8 @@ test("The assigner picks a model per task and helpers work side by side", async 
   });
   const out = await r.crew.run();
   assert.deepEqual([out.text, out.turns, out.people], ["Tổng hợp.", 5, 4]);
+  // Parallel answers keep the number of the turn they started in.
+  assert.deepEqual(r.crew.events.filter((e) => e.kind === "say").map((e) => e.turn).toSorted(), [1, 2, 3, 4, 5]);
   assert.equal(r.peak, 3);
   const by = Object.fromEntries(r.calls.slice(1, 4).map((c) => [c.tag, c]));
   assert.deepEqual(by.Mây_1.tuning, { model: "gpt-6-luna", effort: "low" });

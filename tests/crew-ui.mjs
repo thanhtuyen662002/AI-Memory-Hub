@@ -131,7 +131,9 @@ try {
   await input.fill("nhớ xem cả phần đăng nhập");
   await input.press("Enter");
   await p.getByText("Đã nhận, mình sẽ gộp phần đăng nhập.").waitFor();
-  await p.getByText("Nhắn khi đang chạy · tới @Mây", { exact: false }).waitFor();
+  const note = p.getByText("Nhắn khi đang chạy · tới @Mây", { exact: false });
+  await note.waitFor();
+  assert.equal(await note.evaluate((e) => getComputedStyle(e).textAlign), "right");
   await panel.getByText("2 AI đang làm").waitFor();
   // Then picks a helper by name.
   await button("Nhắn Mây_1").click();

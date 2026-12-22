@@ -861,7 +861,7 @@ export function Work({
           )}
         </div>
         {(e.helper || e.to?.length || e.live || (e.teamTurn || 0) > 1) ? (
-          <div className="relayReceipt">
+          <div className={e.live ? "relayReceipt mine" : "relayReceipt"}>
             {[
               e.live && "Nhắn khi đang chạy" + (e.sentTo ? " · tới @" + e.sentTo : ""),
               e.helper && "Trợ lý @" + e.helper.tag + " · do @" + e.helper.parent + " gọi",

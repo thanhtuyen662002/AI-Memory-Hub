@@ -229,7 +229,7 @@ export class Crew {
     actor.forced = false;
     actor.turns++;
     actor.tuning = this.tune(actor.profile, actor.pick);
-    this.used++;
+    actor.turn = ++this.used;
     this.active.add(actor);
     void this.turn(actor)
       .catch((e) => this.fail(actor, e))
@@ -314,7 +314,7 @@ export class Crew {
       kind: "say", from: this.card(actor), to: asked.map((x) => ({ tag: x.to.tag, name: x.to.name, task: x.fresh ? x.to.name : undefined })),
       text: reply.text || (asked.length ? "Đã giao việc cho " + asked.map((x) => "@" + x.to.tag).join(", ") + "." : this.steps ? "Đã lập các bước cần duyệt." : ""),
       asks: asked.map((x) => ({ tag: x.to.tag, text: x.text, tuning: this.tuning(x.to, x.pick) })),
-      usage: result.usage, reported: result.reported, tuning: actor.tuning, turn: this.used,
+      usage: result.usage, reported: result.reported, tuning: actor.tuning, turn: actor.turn,
     });
     if (reply.text) actor.answer = reply.text;
     const owed = new Set(actor.owes);

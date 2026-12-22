@@ -738,6 +738,7 @@ button:disabled {
 .studio .exchangeMode .btn {min-height:32px; font-size:12px; padding:4px 10px; gap:6px; color:#514689}
 .studio .exchangeMode .btn svg {width:16px; height:16px}
 .studio .exchangeMode span {min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.relayReceipt.mine {justify-content:flex-end; text-align:right}
 .relayReceipt svg {width:15px; height:15px; flex:none}
 .accountPresets b {max-width:16ch; font-weight:560; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .studio .flow > span, .mentionMenu b {
