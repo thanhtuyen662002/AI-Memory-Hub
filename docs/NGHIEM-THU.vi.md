@@ -12,6 +12,7 @@
 - Bản `20261222050929` sửa Hub Windows: hộp chọn thư mục từng nằm sau trình duyệt và khóa cả biểu mẫu, nay hiện trên cùng và không khóa. `Finora-Windows.cmd` chạy ngầm, mở lại thì về Hub đang chạy. Đã thử hộp chọn và tệp mở Hub trên Windows thật bằng hồ sơ tạm. Gói trên web khớp bản dựng và qua bài thử ghép máy. Chưa thử đồng bộ thư mục giữa hai máy vật lý.
 - Đồng bộ thật giữa PC và VPS trên dự án mẫu "Thử nhóm": lần đầu nhận 2 tệp, sửa trên máy lên VPS sau khoảng 3 giây, sửa từ web về máy sau khoảng 5 giây, nội dung khớp.
 - Bản `20261222073439` bỏ các tab trên thanh đầu trang, chuyển Hạ tầng vào Trung tâm Hybrid, gỡ Tổng quan và Mô phỏng. Đã xem trên trang thật, đường dẫn cũ của Hạ tầng mở đúng mục mới.
+- Bản `20261222074539` cho phép ghép máy Windows một lần. Đã thử bằng hồ sơ tạm: tắt đột ngột rồi mở lại, gói mới thay gói cũ, thu hồi, và tệp tự mở cùng Windows. Trên trang thật, tệp web và gói Windows khớp bản dựng, hai máy đang ghép tự kết nối lại sau khi triển khai. Chưa thử khởi động lại máy thật và chưa ghép máy thật bằng gói mới.
 - Chưa thử với AI thật: nhiều tài khoản và Antigravity trong cùng phòng, sửa tệp song song, sửa lại khi bị phản biện.
 
 ## Làm việc nhóm thật trên web · 22/12/2026
