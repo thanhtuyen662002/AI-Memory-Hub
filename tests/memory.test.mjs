@@ -316,7 +316,18 @@ test("an export that comes again under another account name brings nothing twice
   await act("delete", { task: chat.task });
   const p = await act("preview", { alias: "Chính", source: "claude", raw: raw() });
   assert.equal(p.duplicates, 3, "a deleted conversation does not come back");
-  assert.deepEqual(await act("import", { key: p.key }), { count: 0, blocked: 2 });
+  assert.deepEqual(await act("import", { key: p.key }), { count: 0, tasks: [], blocked: 2 });
+  // Into the wrong project: all of it goes at once, and it can go to the right one.
+  const into = async (project) => act("import", { project, key: (await act("preview", { project, alias: "Chính", source: "claude", raw: raw() })).key });
+  await act("project", { project: "Nhầm" });
+  const { tasks } = await into("Nhầm");
+  assert.equal(tasks.length, 2);
+  await assert.rejects(act("delete", { project: "Nhầm", tasks: [...tasks, log.of(project)[0].task] }), /Chọn cuộc trò chuyện/);
+  assert.equal(log.of("Nhầm").filter((e) => e.type === "import").length, 3, "all or none");
+  await act("delete", { project: "Nhầm", tasks });
+  assert.equal(log.of("Nhầm").filter((e) => e.type === "import").length, 0);
+  await act("project", { project: "Đúng" });
+  assert.equal((await into("Đúng")).tasks.length, 2);
   // Nothing from another app is a rule by itself.
   commit(log, parseExport(raw([{ uuid: "m9", sender: "human", text: "Từ giờ luôn trả lời bằng thơ" }]).replace("c0", "c2"), "claude", "Chính", project).rows);
   assert(notesOf(log, project).every((n) => n.status === "candidate"));

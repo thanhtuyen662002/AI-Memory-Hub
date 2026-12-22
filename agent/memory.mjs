@@ -903,9 +903,11 @@ export function distinctRows(log, rows) {
   });
 }
 export function commit(log, rows) {
-  const list = distinctRows(log, rows);
+  const list = distinctRows(log, rows), there = new Set(list.map((e) => e.task).filter((t) => log.events.tasks.has(t)));
   const ids = log.addAll(list.map(({ id, task, ...data }) => [task, data, { id }]));
   const added = list.filter((_, i) => ids[i]);
   for (const e of added) suggest(log, e.project, e.task, e);
-  return { count: added.length, blocked: list.filter((e) => log.deleted.has(e.task)).length };
+  // The conversations that are new, for one who chose the wrong project.
+  const tasks = [...new Set(added.map((e) => e.task))].filter((t) => !there.has(t));
+  return { count: added.length, tasks, blocked: list.filter((e) => log.deleted.has(e.task)).length };
 }

@@ -1072,13 +1072,16 @@ export class Hub {
           : "Chưa dừng được từ đây. Hãy bấm Dừng trên " + (onVps ? "máy đã gửi tin này" : lease.machine || "máy đang chạy") + ".");
         break;
       }
-      case "delete":
-        check(task, "Chọn cuộc trò chuyện.");
-        check(!this.runs.has(task), "Cuộc trò chuyện này đang có lượt chạy. Dừng lượt đó rồi mới xóa.");
-        check(!log.lease(task), "Lượt trước chưa kết thúc. Mở cuộc trò chuyện để kiểm tra rồi mới xóa.");
+      case "delete": {
+        // `tasks`: an import that is taken back.
+        const all = a.tasks ? [...new Set(a.tasks)] : [task];
+        check(all.length <= 1000 && all.every((t) => t && (!a.tasks || log.rows(t)[0]?.project === project)), "Chọn cuộc trò chuyện.");
+        check(!all.some((t) => this.runs.has(t)), "Cuộc trò chuyện này đang có lượt chạy. Dừng lượt đó rồi mới xóa.");
+        check(!all.some((t) => log.lease(t)), "Lượt trước chưa kết thúc. Mở cuộc trò chuyện để kiểm tra rồi mới xóa.");
         // What was remembered here moves out first, and both happen or none.
-        log.addAll([...copies(log, task), [task, { project, type: "erased" }, { kind: "delete" }]]);
+        log.addAll(all.flatMap((t) => [...copies(log, t), [t, { project, type: "erased" }, { kind: "delete" }]]));
         break;
+      }
       case "rename":
         check(task, "Chọn công việc.");
         add({ type: "rename", text: field(a.text, 100) });
