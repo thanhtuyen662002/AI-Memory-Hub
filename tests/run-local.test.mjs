@@ -64,6 +64,18 @@ test("the test that was ticked runs, whoever is named", async (t) => {
   assert.deepEqual(w.did, ["codex", "test"]);
 });
 
+test("a test ordered on another machine asks on this one first", async (t) => {
+  const w = local(t, async (id, o) => (id === "test" ? report(0, o) : { text: o.prompt.startsWith("Bạn là điều phối viên") ? JSON.stringify({ steps: [{ source: "codex", mode: "do", task: "Liệt kê", write: false }] }) : "Một món." }));
+  const key = stable("workspace:" + project), task = uuid(), id = uuid();
+  w.pc.connector.cfg.permissions = { ...w.pc.connector.cfg.permissions, [key]: true };
+  void w.pc.dispatch({ op: "run", project, task, id, text: "@Codex liệt kê các món trong menu", flow: ["codex", "test"], modes: ["do", "review"], tagged: true, approved: true, base: 0, new: true }, false, { request: id, from: "Laptop" }).catch(() => {});
+  await until(() => w.pc.runs.get(task)?.approval, "the question");
+  assert.ok(!w.did.includes("test"));
+  await w.pc.dispatch({ op: "stop", project, task });
+  await until(() => !w.pc.runs.size, "the end");
+  assert.ok(!w.did.includes("test"));
+});
+
 test("when nobody is named, only the programs of this PC are asked", async (t) => {
   const w = local(t, async (id, o) => (id === "test" ? report(0, o) : { text: "Menu có một món." }));
   const all = ["codex", "antigravity", "test"], modes = ["do", "review"];

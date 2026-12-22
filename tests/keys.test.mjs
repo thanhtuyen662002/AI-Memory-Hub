@@ -128,6 +128,8 @@ test("code and sentences about passwords stay as they are", () => {
     'label="Mật khẩu quản trị" autoComplete="current-password1"', "mật khẩu mới: tối thiểu 12 ký tự", "Mật khẩu của mình là gì nhỉ", "new PDO($dsn, $user, $pass)", 'mysqli_connect("localhost", "root", "", "shop")', 'const pass = "Sample-password-2026!"',
     "![badge](https://example.com/badge.svg?token=B8EEK5709W)](https://example.com)", "secret=${enc(this.secret.base32)}&digits=6",
     "<h3>Mật khẩu: trống</h3>", "Mật khẩu là đúng!",
+    "secret: process.env.AUTH_SECRET!,", "const secret = process.env.JWT_SECRET!;", "password: process.env.DB_PASSWORD!,", "password: form.password!.trim(),",
+    "password: credentials!.password,", "password: import.meta.env.VITE_PASSWORD!,", "password: passwordRef.current!.value,", "token: session.token!,", "password: password!,", "password: user1.password,",
   ]) {
     assert.equal(clean(text), text);
     assert.equal(checkText(text), true, text);

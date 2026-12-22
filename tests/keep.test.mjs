@@ -171,7 +171,7 @@ test("the session on disk is encrypted by Windows, and the start-up entry outliv
   // The entry in the Start menu, for a folder of an owner with a Vietnamese name,
   // and again after the folder has moved.
   const link = join(dir, "Microsoft/Windows/Start Menu/Programs/Hub Windows.lnk");
-  for (const name of ["Võ Thanh Tuyền", "Đã chuyển đi"]) {
+  for (const name of ["Võ Thanh Tuyền", "Đã chuyển đi (1)", "Đã chuyển đi"]) {
     const from = join(realpathSync.native(dir), name), target = join(from, "Finora-Windows.cmd");
     mkdirSync(from);
     writeFileSync(target, "");

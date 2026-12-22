@@ -118,6 +118,69 @@ test("a word into the run counts once, although the first reply was lost", async
   job.answer("Trà đào.");
 });
 
+test("a word into the run survives a short gap in the network", async (t) => {
+  const w = start(t), { vps } = w, m = await w.send("Đề xuất món mới"), job = await w.started(), id = uuid();
+  await until(() => w.rows(m.task, "start").length);
+  const handle = vps.handle.bind(vps);
+  let once = 0;
+  vps.handle = async (a) => {
+    const v = await handle(a);
+    if (a.op === "say" && !once++) {
+      vps.down = true;
+      setTimeout(() => (vps.down = false), 1500);
+    }
+    return v;
+  };
+  assert.deepEqual(await w.op("say", { task: m.task, id, text: "Thêm món trà đào" }), { ok: true });
+  assert.ok(w.hub.log.events.has(id));
+  job.answer("Trà đào.");
+  await w.idle();
+});
+
+test("“Không làm” between the last look and the lease still counts", async (t) => {
+  const w = start(t), { vps } = w, p = await planned(w), pc = w.pc();
+  await w.hub.sync();
+  await pc.sync();
+  const { send } = pc;
+  pc.send = async (body) => {
+    if (body.batch?.[0]?.kind === "claim") {
+      pc.send = send;
+      await w.op("decline", { task: p.task, id: p.plan.id });
+      await w.hub.sync();
+    }
+    return send(body);
+  };
+  await assert.rejects(grant(pc, p), /không còn chờ duyệt/);
+  await quiet(pc);
+  assert.equal(vps.starts.filter((s) => s.teamBuild).length, 0);
+});
+
+test("“Dừng” on two machines at once leaves nothing to compare", async (t) => {
+  const w = start(t), pc = w.pc(), two = w.pc(), task = uuid();
+  await pc.dispatch({ op: "run", project, task, id: uuid(), new: true, text: "Viết thực đơn", members: [] });
+  await w.started();
+  await until(() => pc.log.rows(task).some((e) => e.type === "start"));
+  for (const hub of [pc, w.hub, two]) await hub.sync();
+  await Promise.all([w.hub, two].map((hub) => hub.dispatch({ op: "stop", project, task })));
+  await until(() => !pc.runs.size && !w.hub.runs.size);
+  for (const hub of [pc, w.hub, two, pc, w.hub]) await hub.sync();
+  assert.deepEqual(w.rows(task).filter((e) => e.type === "conflict"), []);
+});
+
+test("a draft that was dropped meanwhile gets no buttons back", async (t) => {
+  const w = start(t), { vps } = w, p = await planned(w);
+  await grant(w.hub, p);
+  vps.draft = p.plan.id;
+  vps.job.set({ status: "done", summary: { applied: false, draft: p.plan.id, error: "test", problems: ["menu.test.js"], paths: ["menu.js"], turns: 6, people: 2, text: "Chưa lưu." } });
+  await w.idle();
+  const from = w.rows(p.task, "finish").at(-1), { Build } = await import("../agent/team-work.mjs");
+  const build = new Build(w.hub, p.plan, from);
+  build.unwatched = true;
+  await w.op("dropDraft", { task: p.task, id: from.id });
+  await build.end(undefined, Error("Bản nháp này đã được làm tiếp hoặc đã bỏ."));
+  assert.equal(w.rows(p.task, "finish").at(-1).draft, undefined);
+});
+
 test("a draft keeps its buttons when going on is refused late", async (t) => {
   const w = start(t), { vps } = w, p = await planned(w);
   await grant(w.hub, p);

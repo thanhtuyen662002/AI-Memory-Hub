@@ -1426,7 +1426,8 @@ export class Hub {
           text: "Quy trình đã phân công",
           usage: result.usage,
         });
-        if (write || (flow.includes("test") && !ticked)) {
+        // A tick on another machine is no yes on this one.
+        if (write || (flow.includes("test") && (peer || !ticked))) {
           check(
             !peer || !write,
             "Máy gửi cần chọn rõ bước Codex và duyệt quyền ghi trước khi giao việc.",

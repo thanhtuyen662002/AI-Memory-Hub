@@ -104,10 +104,13 @@ export class Run {
     const send = () => hub.connector.rpc("say", { project, job: run, text, to, id });
     try {
       // The VPS knows the message by its id, so a lost reply may be asked for again.
-      return await send().catch((e) => {
-        if (!unreachable(e)) throw e;
-        return send();
-      });
+      for (let n = 1; ; n++)
+        try {
+          return await send();
+        } catch (e) {
+          if (!unreachable(e) || n > 3) throw e;
+          await delay(700 * n);
+        }
     } catch (e) {
       check(!unreachable(e), "Mất kết nối VPS nên tin chưa gửi được. Thử lại sau ít giây.");
       // A run that is about to end refuses too. One that goes on had a reason.
@@ -126,10 +129,12 @@ export class Run {
     await latest(hub);
     const base = log.rows(task).filter((e) => e.kind === "checkpoint").length;
     const lease = log.make(task, { project, type: "lease", machine: "Oracle VPS", ref: this.run }, { kind: "claim", id, base });
-    const { ack } = await hub.send({ cursor: log.cursor, batch: [lease] });
+    const { ack, items } = await hub.send({ cursor: log.cursor, batch: [lease] });
     check(ack?.[0]?.seq, "Máy khác vừa làm việc trong cuộc trò chuyện này. Đợi xong rồi gửi lại.");
     log.record(lease, ack[0].seq);
     this.ticket = id;
+    // What was decided elsewhere between the two calls.
+    if (items?.some((x) => x.id !== id)) await latest(hub);
   }
   // What the owner set for the models of this project.
   tuning() {

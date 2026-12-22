@@ -56,7 +56,7 @@ export const stayClosed = () => rmSync(startup(), { force: true });
 // call of Windows for this knows no Vietnamese letters in a path, the second does.
 export function listInStart(from = root) {
   const file = shortcut(), to = join(from, "Finora-Windows.cmd");
-  if (existsSync(file) && readFileSync(file).includes(Buffer.from(from, "utf16le"))) return;
+  if (existsSync(file) && readFileSync(file).includes(Buffer.from(to, "utf16le"))) return;
   mkdirSync(menu(), { recursive: true });
   powershell([
     "$dir,$to,$in=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())).Split([char]10)",

@@ -69,7 +69,11 @@ const field = (word) => !/\d/.test(word) || constant.test(word) || (telling.test
 // "oauth2Client" is a name in a program, "k3Vq9xTz" comes out of a machine.
 const plain = (word) => !/\d/.test(word) || constant.test(word) || word.length < 8 || (word.length < 20 && !/\d\D+\d/.test(word));
 function isCode(value, quoted, person) {
+  // TypeScript: process.env.DB_PASSWORD!, form.password!.trim()
+  if (!quoted && /(?:^|\.)env\.[\w$]+!$|\.[\w$]*(?:pass|pwd|secret|token|key|value)[\w$]*!?(?:\.trim\(\))?$|^password!$/i.test(value)) value = value.replace(/(?<=[\w$])!(?=\.|$)/g, "");
   if (!quoted && /^[a-z_$][\w$]*[)\]}]*$/i.test(value) && telling.test(value)) return field(value.replace(/[)\]}]+$/, ""));
+  // The field of something: user1.password
+  if (!quoted && /^[a-z_$][\w$]*(?:\??\.[a-z_$][\w$]*){0,8}\??\.(?:password|secret|token)$/i.test(value)) return true;
   if (!program.test(value)) return false;
   // A function and what it belongs to may have any number in their names:
   // md5(…), utf8Decoder.decode(…). A number alone is an argument, a year is not.

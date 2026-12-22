@@ -72,7 +72,7 @@ export class Build extends Run {
       if (error?.stale?.length && !from)
         log.add(task, { project, ...outdated(plan.id, error.stale) }, { id: stable("stale/" + plan.id + error.stale.join()) });
       if (this.unwatched)
-        log.add(task, { project, type: "finish", ...trouble(error), ...(from && { ref: plan.id, draft: from.draft, missing: from.missing, need: from.need }) });
+        log.add(task, { project, type: "finish", ...trouble(error), ...(from && newest(log, task, from) && { ref: plan.id, draft: from.draft, missing: from.missing, need: from.need }) });
       return;
     }
     const result = state?.summary;
