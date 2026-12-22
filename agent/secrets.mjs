@@ -26,7 +26,7 @@ const keys = [
   // The third text when a PHP program opens its database.
   /(?<=\b(?:mysqli_connect|mysqli|PDO)\s?\((?:\s{0,20}(?:"[^"\n]{0,200}"|'[^'\n]{0,200}'|\$\w{1,60})\s{0,20},){2}\s{0,20}["'])[^"'\n]{5,}(?=["'])/,
   // The user and password in an address, unless they are filled in later.
-  /(?<=\b[a-z][a-z\d+.-]{0,30}:\/\/)([^\s:@\/'"`$<{]{0,200}):(?!(?:\1|[Pp]ass(?:word)?|PASS(?:WORD)?|\$?\{+[^{}@]*\}+|\$\([^@]*|\$(?:[a-z_]+|[A-Z\d_]+)|<[^<>@]*>)@)[^\s\/'"`]{1,500}(?=@)/,
+  /(?<=\b[a-z][a-z\d+.-]{0,30}:\/\/)([^\s:@\/'"`$<{]{0,200}):(?!(?:\1|[Pp]ass(?:word)?|PASS(?:WORD)?|\$?\{+[^{}@]*\}+|\$\([^@]*|\$(?:[a-z_]+|[A-Z\d_]+)|<[^<>@]*>)@(?![^\s\/'"`@]{0,500}@))[^\s\/'"`]{1,500}(?=@)/,
 ];
 const forms = new RegExp(keys.map((r) => r.source).join("|"), "g");
 
@@ -71,9 +71,9 @@ function isCode(value, quoted, person) {
   if (!quoted && /^[a-z_$][\w$]*[)\]}]*$/i.test(value) && telling.test(value)) return field(value.replace(/[)\]}]+$/, ""));
   if (!program.test(value)) return false;
   // A function and what it belongs to may have any number in their names:
-  // md5(…), utf8Decoder.decode(…). A number alone is an argument.
+  // md5(…), utf8Decoder.decode(…). A number alone is an argument, a year is not.
   const call = !quoted && /[([{]/.test(value), rest = value.replace(/[\w$]+(?=(?:\??\.[\w$]+){0,8}\()/g, "").split(/[^\w$]+/);
-  return rest.every((w) => (call && /^\d+$/.test(w)) || (quoted || person ? field : plain)(w));
+  return rest.every((w) => (call && /^\d+$/.test(w) && !/^(?:19[5-9]|20[0-3])\d$/.test(w)) || (quoted || person ? field : plain)(w));
 }
 function isSentence(value) {
   if (/[\u3040-\u9fff]/.test(value)) return true;
@@ -82,15 +82,15 @@ function isSentence(value) {
   return /[^\x00-\x7f]/.test(value) || !/\d/.test(value) || (words.length > 3 && words.every((w) => /^\W*(?:[a-z][a-z'-]*|\d{1,3})\W*$/i.test(w)));
 }
 const bare = (s) => s.replace(/[\s_-]/g, "").toLowerCase();
-const harmless = (name, value, quoted, before) =>
-  isSentence(value) || (!/^mật/i.test(name) && isCode(value, quoted, byPerson.test(name))) ||
+const harmless = (name, value, quoted, before, setting) =>
+  isSentence(value) || (!/^mật/i.test(name) && (!setting || value.startsWith("$")) && isCode(value, quoted, byPerson.test(name))) ||
   bare(name) === bare(value) || /(?<![a-z])(?:sample|example|placeholder|dummy|your)(?![a-z])/i.test(value) ||
   // A place to fill in, the name of a setting.
   /^(?:[$%#]\{[^}]*\}.*|\{\{.*\}\}|<.*>|[A-Z]+(?:_[A-Z]+)*_(?:KEY|SECRET|TOKEN|PASSWORD))$/.test(value) ||
   // A day, a version, the rules of a form.
   /^(?:\d{4}-\d\d-\d\d|[\^~]\d+\.\d|v?\d+\.\d+\.\d+(?:-[\w.]+)?$|(?:required|nullable|sometimes|string|min:\d+|max:\d+)(?:\||$))/.test(value) ||
   // One of two texts: password ? "…" : "…"
-  /\?\s*["'`][^"'`\n]{0,80}$/.test(before) ||
+  /\s\?\s*["'`][^"'`\n]{0,80}$/.test(before) ||
   // PWD is also the folder one is in.
   (/^pwd$/i.test(name) && /^(?:[\/~.\\]|[a-z]:[\\\/])/i.test(value));
 
@@ -106,16 +106,17 @@ export function secretsIn(text) {
     if (/,\s*["'`]$/.test(text.slice(m.index, from)) && !/[_.#]$/.test(before) && !/^[A-Z_]+$/.test(name)) continue;
     // A password may hold any sign. A key without quotes ends at a bracket.
     const value = quoted || person ? all : /^[^()[\]{}<>|]*/.exec(all)[0], digits = /\d/.test(value);
+    // DB_PASSWORD=… stands in settings, where nothing is a variable.
+    const setting = /^[A-Z]+=/.test(m[0]);
     let real;
     if (fourFour.test(value)) real = person;
     else if (!person) real = (quoted && value.length > 7 && /key/i.test(name)) || (value.length > 11 && /\d:?[a-z]/i.test(value));
-    // DB_PASSWORD=… stands in settings, where nothing is a variable.
-    else if (/^[A-Z]+=/.test(m[0]) && /[a-z][A-Z]/.test(value)) real = true;
+    else if (setting && /[a-z][A-Z]/.test(value)) real = true;
     // Beside the name only, or a word that also belongs to tests: it has to look like a password.
     else if (short || !sign) real = digits && /[a-z]|^\d{6,}$/i.test(value);
     // Without quotes it may be a word or a variable.
     else real = (quoted && value.length > 7) || digits || /[!@#%^&*~]|[^$]\$/.test(value);
-    if (real && !(!sign && field(value)) && !harmless(name, all, quoted, before)) found.push([from, from + value.length]);
+    if (real && !(!sign && field(value)) && !harmless(name, all, quoted, before, setting)) found.push([from, from + value.length]);
   }
   return found.sort((a, b) => a[0] - b[0]);
 }

@@ -20,6 +20,11 @@ test("The personal server gets every file that server/ needs", () => {
   assert.deepEqual([...needed].filter((path) => !packed.some((p) => path === p || path.startsWith(p + "/"))), []);
 });
 
+test("The first set-up knows the website by the title it has", () => {
+  const [, title] = readFileSync("ops/web/open-admin.mjs", "utf8").match(/ title = "([^"]+)"/);
+  assert(readFileSync("enterprise/index.html", "utf8").includes("<title>" + title + "</title>"));
+});
+
 // The one that comes with Git. The one of Windows itself would start Linux.
 const bash = process.platform === "win32" ? join(process.env.ProgramFiles || "C:\\Program Files", "Git\\bin\\bash.exe") : "/bin/bash";
 test("An update of the website waits for the AIs only when their own program changes", { skip: !existsSync(bash) }, (t) => {

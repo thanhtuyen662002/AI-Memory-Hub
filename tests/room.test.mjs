@@ -315,6 +315,21 @@ test("A sign-out ends the idle session, not a room or a build at work", async (t
   assert.equal(r.open(), 1);
 });
 
+test("A blocked person's room and build end at once, wherever they were started", async (t) => {
+  const files = [{ path: "a.md", text: "một\n" }], r = await lasting(t, () => undefined, files);
+  const [room, build, other, [a, b]] = [randomUUID(), randomUUID(), randomUUID(), r.engine.accounts(r.s, "work-" + digest("A"))];
+  const plan = editPlan({ summary: "Sửa a", work: [{ member: "x", paths: ["a.md"], task: "đổi" }], reviews: [{ member: "y" }] }, { who: (name) => (name === "x" ? a : b), accounts: [a, b], files });
+  await r.op("start", { ...r.start, job: room, task: randomUUID(), prompt: "việc lâu" });
+  await r.op("start", { job: build, task: randomUUID(), agent: "codex", write: true, teamBuild: { plan, request: "Sửa a" } });
+  while (r.open() < 2) await delay(2);
+  // Somebody else's block does not touch this work.
+  await r.engine.handle(other, { op: "rest", stop: true });
+  assert.equal((await r.op("poll", { job: room })).status, "running");
+  await r.op("rest", { stop: true });
+  assert.deepEqual([(await settle(r.op, room)).status, (await settle(r.op, build)).status], ["cancelled", "cancelled"]);
+  assert.deepEqual([r.open(), r.folders(), (await r.op("download")).files], [0, [], files]);
+});
+
 test("At most three sessions stay, each for ten minutes, and a stopped one never", async (t) => {
   const r = await lasting(t, ({ text }) => (text.includes("mãi") ? undefined : "ok"));
   for (let i = 0; i < 4; i++) await r.ask("câu " + i, {}, { task: randomUUID() });

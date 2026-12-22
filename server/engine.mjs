@@ -535,6 +535,12 @@ export class Engine {
       task,
     };
   }
+  halt(j) {
+    j.cancelled = true;
+    j.abort?.abort();
+    j.child?.kill("SIGKILL");
+    j.halt?.();
+  }
   // Follows one run without reading any stored data, because a page asks often.
   async follow(s, project, a) {
     const j = this.jobs.get(s.actor + a.job);
@@ -551,12 +557,7 @@ export class Engine {
       return old;
     }
     guard(j.project === project);
-    if (a.op === "stop" && j.status === "running") {
-      j.cancelled = true;
-      j.abort?.abort();
-      j.child?.kill("SIGKILL");
-      j.halt?.();
-    }
+    if (a.op === "stop" && j.status === "running") this.halt(j);
     const until = Date.now() + Math.min(Number(a.wait) || 0, 20000);
     while (j.status === "running" && this.version(j) === a.version && Date.now() < until) await delay(100);
     return this.view(j, Number.isInteger(a.since) && a.since > 0 ? a.since : 0);
@@ -623,9 +624,13 @@ export class Engine {
     });
     switch (a.op) {
       // The person signed out. What is at work goes on, but nothing of theirs
-      // stays open for a later message.
+      // stays open for a later message. `stop`: a blocked person, whose PC may
+      // have started work the website does not know.
       case "rest":
-        for (const j of active) j.rest = true;
+        for (const j of active) {
+          j.rest = true;
+          if (a.stop) this.halt(j);
+        }
         this.warm.end((e) => e.actor === actor);
         return { ok: true };
       case "codexToken":

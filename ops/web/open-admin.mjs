@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import https from "node:https";
 import { Resolver } from "node:dns/promises";
-const site = "https://memory.finora.io.vn/";
+const site = "https://memory.finora.io.vn/", title = "AI Memory Hub 2.0 · Finora";
 const ticket = readFileSync(0, "utf8").trim();
 if (!/^[a-f0-9]{64}$/.test(ticket)) process.exit(1);
 // Windows and the browser may use different DNS caches. Both paths verify
@@ -15,7 +15,7 @@ async function reachable() {
     signal: AbortSignal.timeout(8000),
   }).catch(() => null);
   if (page)
-    return page.ok && (await page.text()).includes("Memory Hub · Finora");
+    return page.ok && (await page.text()).includes(title);
   const host = new URL(site).hostname;
   const resolver = new Resolver({ timeout: 3000, tries: 2 });
   resolver.setServers(["1.1.1.1", "1.0.0.1"]);
@@ -38,7 +38,7 @@ async function reachable() {
           });
           res.on("end", () =>
             resolve(
-              res.statusCode === 200 && text.includes("Memory Hub · Finora"),
+              res.statusCode === 200 && text.includes(title),
             ),
           );
           res.on("error", () => resolve(false));

@@ -75,7 +75,7 @@ export function createPortal(dir, key, workspace) {
   const hub = workspace?.(dir, key, db);
   // What still waits for this person's next message ends. Signing out never
   // depends on it.
-  const rest = (email) => void hub?.rest?.(email);
+  const rest = (email, stop) => void hub?.rest?.(email, stop);
   const pairs = new Map();
   function deviceSession(ctx) {
     check(hex(ctx.access) && uuid(ctx.sid), 401);
@@ -854,7 +854,7 @@ export function createPortal(dir, key, workspace) {
       });
       if (a.op === "block") {
         hub?.stop(target);
-        rest(target);
+        rest(target, true);
       }
       return {};
     }

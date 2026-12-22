@@ -35,7 +35,7 @@ test("Only provider-specific model options can reach the runtime", () => {
 test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sessions", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "rooms-"));
   const token = () => randomBytes(32).toString("hex");
-  const jobs = [];
+  const jobs = [], rested = [];
   const people = ["codex", "antigravity"].map((agent, i) => ({
     id: randomUUID(), agent, name: ["Mây", "Bơ"][i], tag: ["Mây", "Bơ"][i], method: "device", enabled: true, state: "ready",
   }));
@@ -75,6 +75,10 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
             events: [{ n: 0, at: Date.now(), kind: "say", from: members[0], to: [], asks: [], text, turn: 1, conclusion: true }].slice(a.since || 0),
             summary: { text, turns: 1, people: ids.length, lead: ids[0], roster: [], missed: [], failed: [], cut: false, revision: "1" },
           });
+        }
+        if (a.op === "rest") {
+          rested.push({ actor, stop: a.stop });
+          return Response.json({ ok: true });
         }
         throw Error("Unexpected call " + a.op);
       }, undefined, () => updating)),
@@ -245,6 +249,8 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
     await assert.rejects(sync(), { status: 401 });
     const other = await pair();
     await act("block", { email: second });
+    // Also what the PC of a blocked person has started ends at once.
+    assert.deepEqual(rested.map((x) => x.stop), [true]);
     await assert.rejects(portal.device({ op: "status" }, other), {
       status: 401,
     });

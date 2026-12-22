@@ -456,9 +456,9 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
     },
     // The AI service keeps a session open for the next message of this person,
     // which will not come. Nobody waits for this, and it may fail.
-    async rest(email) {
+    async rest(email, stop) {
       try {
-        await (await execute(actor(email), { op: "rest" })).text();
+        await (await execute(actor(email), { op: "rest", ...(stop && { stop: true }) })).text();
       } catch {}
     },
     dispatch,
