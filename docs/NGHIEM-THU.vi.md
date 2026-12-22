@@ -4,7 +4,7 @@
 
 - Bài máy chủ: mở lại sau 20 ngày không dùng, hết hạn sau 30 ngày, thiếu cookie hoặc thiếu mã phiên đều bị từ chối, chìa của máy khác không mở được, bản sao lưu cơ sở dữ liệu không chứa chìa dạng rõ. Đăng xuất, thu hồi và đổi mật khẩu đều xóa ghi nhớ.
 - Bài Edge: tải lại, mở thẻ mới, giữ đúng dự án, thay máy chủ bằng tiến trình mới, chờ khi máy chủ khởi động lại, thu hồi từ máy khác, đăng xuất không để lại dữ liệu, axe và hai chiều rộng.
-- Toàn bộ 131/131 bài Node và các bộ Edge đạt trước khi triển khai bản `20261222025503`. Trên trang thật: `app.js`, `app.css` và trang chính khớp bản dựng, ô ghi nhớ hiển thị, cơ sở dữ liệu nguyên vẹn. Chưa thử tải lại bằng tài khoản thật đã ghi nhớ.
+- Toàn bộ 131/131 bài Node và các bộ Edge đạt trước khi triển khai bản `20261222025503`. Trên trang thật: `app.js`, `app.css` và trang chính khớp bản dựng, ô ghi nhớ hiển thị, cơ sở dữ liệu nguyên vẹn. Tài khoản thật đã ghi nhớ vẫn vào thẳng phòng làm việc sau hai lần tải lại và khi mở thẻ mới.
 
 ## Kiểm tra trên PC và đồng bộ hai chiều · 22/12/2026
 
