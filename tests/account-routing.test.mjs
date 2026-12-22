@@ -49,6 +49,8 @@ test("Account settings stay scoped to user and project, name is global and no cr
   await edit("toggle",{enabled:false});
   const disabled=await call("info");
   assert(!disabled.routes.codex);
+  // The backup still stands in, and the page has to say so.
+  assert.equal((await call("info",{hub:2})).routes.codex.backup,api.id);
   assert.throws(()=>chooseProfiles(disabled.profiles,"codex",route));
   await assert.rejects(call("start",{agent:"codex",prompt:"check",job:randomUUID(),task:randomUUID(),
     base:disabled.revision,sequence:[{agent:"codex",profileId:a.id,prompt:"check",write:false}]}),/Chọn tài khoản/);

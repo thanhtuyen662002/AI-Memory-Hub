@@ -55,6 +55,20 @@ function gate() {
   return run;
 }
 
+test("a key that is refused, and a maker that does not answer, are told apart", async (t) => {
+  const { fetch } = globalThis;
+  t.after(() => (globalThis.fetch = fetch));
+  const said = (agent, reply) => {
+    globalThis.fetch = reply;
+    return Engine.prototype.checkKey.call({}, {}, { agent, key: "x" }).then(() => "ok", (e) => e.message);
+  };
+  const status = (n) => async () => new Response("{}", { status: n });
+  assert.equal(await said("gemini", status(200)), "ok");
+  assert.match(await said("claudecode", status(401)), /^Anthropic không nhận khóa này/);
+  assert.match(await said("gemini", status(400)), /^Google không nhận khóa này/);
+  assert.match(await said("codex", status(503)), /^OpenAI chưa trả lời/);
+  assert.match(await said("codex", async () => { throw new TypeError("fetch failed"); }), /^OpenAI chưa trả lời/);
+});
 test("Reading runs share a project, up to three per person and four on the VPS", async (t) => {
   const run = gate(), h = await open(t, run);
   await h.put();

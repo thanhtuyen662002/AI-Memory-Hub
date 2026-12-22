@@ -260,16 +260,15 @@ export class Engine {
         : p.agent === "codex"
           ? { Authorization: "Bearer " + p.key }
           : { "x-goog-api-key": p.key };
+    const maker = { claudecode: "Anthropic", codex: "OpenAI" }[p.agent] || "Google";
     const r = await fetch(url, {
       headers,
       redirect: "error",
       signal: AbortSignal.timeout(12000),
-    });
-    await r.body?.cancel();
-    guard(
-      r.ok,
-      "Nhà cung cấp không xác minh được khóa. Kiểm tra quyền đọc danh sách model.",
-    );
+    }).catch(() => {});
+    await r?.body?.cancel();
+    guard(r && r.status !== 429 && r.status < 500, maker + " chưa trả lời. Thử lại sau ít phút.");
+    guard(r.ok, maker + " không nhận khóa này. Sao chép lại đủ khóa rồi dán vào đây, hoặc tạo khóa mới.");
   }
   block(s, p, j) {
     const reset = p.limits?.find(
@@ -615,8 +614,9 @@ export class Engine {
         };
       }),
       admin: actor === "owner",
-      routes: Object.fromEntries(Object.entries(routes[project] || {}).filter(([,r])=>
-        accounts.some(x=>x.id===r.primary && x.enabled && x.state==="ready"))),
+      // A Hub released before takes the main account of a route for a usable one.
+      routes: Object.fromEntries(Object.entries(routes[project] || {}).filter(([, r]) =>
+        accounts.some((x) => (x.id === r.primary || (a.hub === 2 && x.id === r.backup)) && x.enabled && x.state === "ready"))),
       files: summary(stored),
       withheld: this.project(s, project, stored).withheld,
       revision: revision(stored),
