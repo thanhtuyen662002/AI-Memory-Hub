@@ -671,7 +671,8 @@ export class Mirror {
       await this.receive(k, c, p);
       await this.send(k, c, p, info.revision);
       const newer = p.old.map((f) => ({ path: f.path + " (bản mới hơn)", why: f.why }));
-      await this.tell(c, p, [...newer, ...found.withheld, ...own, ...p.blocked], info);
+      // The list ends at 100, and pictures come last.
+      await this.tell(c, p, [...newer, ...p.blocked, ...own, ...found.withheld], info);
     } catch (e) {
       if (e.quiet) return;
       if (e.again && turn < 3) return this.exchange(k, { accept, turn: turn + 1 });

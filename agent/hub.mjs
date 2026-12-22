@@ -392,7 +392,8 @@ export class Hub {
       sourceIssues: Object.values(this.inbox.settings).filter((s) => s.enabled && s.issue).length,
       queued: this.hosted || this.companion ? 0 : queued(this.dir).length,
       online: this.online,
-      issue: this.issue || (this.unsaved && !this.hosted ? "Chưa sao lưu được dữ liệu trên máy này. Kiểm tra dung lượng ổ đĩa." : ""),
+      issue: this.issue || (this.unsaved && !this.hosted ? "Chưa sao lưu được dữ liệu trên máy này. Kiểm tra dung lượng ổ đĩa."
+        : this.damaged && !this.hosted && !this.companion ? "Hub không đọc được một phần cài đặt trên máy này nên đã lập lại. Kiểm tra lại các thư mục trong Cài đặt." : ""),
       full: this.full,
       last: this.last,
       folder: local?.folder || "",

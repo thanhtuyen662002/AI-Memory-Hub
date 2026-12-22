@@ -663,6 +663,15 @@ test("a newer text that may not leave this PC is no equal file, and the AIs hear
   await pc.go(2);
   assert.deepEqual([await cloud("a.md"), await heard()], ["3\n", []]);
 });
+test("a file with a problem is named before many pictures", async (t) => {
+  const { machine, engine, actor } = await world(t), pc = machine("pc");
+  await start(pc);
+  for (let i = 0; i < 120; i++) pc.put("Cá nhân/" + i + ".png", "png");
+  pc.put("Cá nhân/x.md", 'password: "Hunter2!"\n');
+  await pc.go(2);
+  const { withheld } = await engine.handle(actor, { op: "info", project: "Cá nhân" });
+  assert.deepEqual([withheld.length, withheld[0].path], [100, "x.md"]);
+});
 test("too many requests in one minute are not told as a lost connection", async (t) => {
   const { machine, cloud } = await world(t), pc = machine("pc");
   await start(pc);

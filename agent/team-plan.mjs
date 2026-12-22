@@ -34,6 +34,10 @@ function scopeIssue(path, files, withheld, taken) {
   if (isLock(path)) return "do trình cài gói tự tạo, không sửa ở đây";
   const other = files.find((f) => same(f.path, path) && f.path !== path);
   if (other) return "sai chữ hoa hoặc chữ thường, tệp có sẵn tên là " + other.path;
+  // Windows has one folder for both spellings, and a PC of the version before could then send nothing more.
+  const above = (p) => [...p.matchAll(/\//g)].map((m) => p.slice(0, m.index)), dirs = [...new Set(files.flatMap((f) => above(f.path)))];
+  const dir = above(path).find((d) => !dirs.includes(d) && dirs.some((x) => same(x, d)));
+  if (dir) return "sai chữ hoa hoặc chữ thường, thư mục có sẵn tên là " + dirs.find((x) => same(x, dir));
   if ([...files.map((f) => f.path), ...taken].some((p) => path.toLowerCase().startsWith(p.toLowerCase() + "/")))
     return "nằm trong một tệp, không phải thư mục";
   if (taken.some((p) => same(p, path))) return "đã giao cho một phần khác. Mỗi tệp chỉ một người sửa";
