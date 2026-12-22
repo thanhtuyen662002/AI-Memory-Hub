@@ -191,7 +191,7 @@ export function createPortal(dir, key, workspace) {
     check(
       !user(email),
       409,
-      "Email đã có tài khoản hoặc lời mời. Hãy hủy lời mời cũ nếu cần mời lại.",
+      "Email này đã có tài khoản hoặc lời mời.",
     );
     check(
       hex(ticket) &&
@@ -302,7 +302,7 @@ export function createPortal(dir, key, workspace) {
           typeof code === "string" &&
           timingSafeEqual(Buffer.from(digest(code)), Buffer.from(u.rescue)),
         403,
-        "Mã xác minh chưa đúng hoặc đã sử dụng.",
+        (/^\d{6}$/.test(code) ? "Mã xác minh" : "Mã khôi phục") + " chưa đúng hoặc đã sử dụng.",
       );
       run(
         "UPDATE users SET rescue=NULL,otp=NULL,counter=-1 WHERE email=?",
@@ -405,7 +405,7 @@ export function createPortal(dir, key, workspace) {
       } else {
         check(u.proof && timingSafeEqual(hash, u.proof), 403, invalid);
         // Only who knows the password hears this.
-        check(!u.blocked, 403, "Tài khoản này đang bị khóa. Liên hệ người quản trị Hub.");
+        check(!u.blocked, 423, "Tài khoản này đang bị khóa. Liên hệ người quản trị Hub.");
         if (u.otp) {
           if (!a.code) return { needCode: true };
           rescued = otpCheck(u, a.code);
@@ -645,7 +645,7 @@ export function createPortal(dir, key, workspace) {
         a.id,
         email,
       );
-      if (gone?.device === "Finora Windows") audit(email, "Gỡ máy", gone.name || "Hub Windows");
+      if (gone?.device === "Finora Windows") audit(email, "Đăng xuất máy", gone.name || "Hub Windows");
       else if (gone) audit(email, "Đăng xuất nơi khác");
       return {};
     }

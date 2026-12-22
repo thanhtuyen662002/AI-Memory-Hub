@@ -113,6 +113,7 @@ test("invitation activated once, MFA replay, roles, encrypted versions, isolatio
   await act("unblock", { email: target });
   await assert.rejects(db.act({ op: "sessions" }, other), { status: 401 });
   assert.deepEqual(rested.splice(0), [target]);
+  await assert.rejects(act("login", { email, proof, code: "0".repeat(32) }), { status: 403, message: /^Mã khôi phục/ });
   const recovered = await act("login", { email, proof, code: rescue });
   assert.equal(recovered.mfa, false);
   assert.deepEqual(rested.splice(0), [email]);
