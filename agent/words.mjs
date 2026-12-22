@@ -175,9 +175,40 @@ export function find(rows, { terms, weight, side }, dense = new Map()) {
     }
   return [...best.values()].sort((a, b) => b.score - a.score || (b.row.at || 0) - (a.row.at || 0));
 }
+// Looks for a text as it was typed. The index knows whole words, and not the small
+// ones and signs: "cà ph", "An", "C++". A typed accent has to stand there, one that
+// was left out does not. `fit` is 5 for the very same words, 4 with other accents,
+// 3 for the start of a word and 2 inside of one.
+const ways = new Map(), solid = "0-9A-Za-z\\u00c0-\\u1ef9", inWord = new RegExp("[" + solid + "]");
+export function typed(text) {
+  if (!ways.size)
+    for (let c = 48; c < 0x1efa; c++) {
+      const p = plain[c] || letter(c);
+      if (p > 2) ways.set(p, (ways.get(p) || "") + String.fromCharCode(c));
+    }
+  const s = text.normalize("NFC").trim().replace(/[\s.,;:!?…]+$/, "").replace(/\s+/g, " ");
+  const letters = (t) => t.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""), same = letters(s);
+  const source = [...s].map((c) => {
+    const low = c.toLowerCase(), all = norm(c) === low && ways.get(low.charCodeAt(0));
+    if (c === " ") return "[^" + solid + "]+";
+    if (all) return "[" + all + "][\\u0300-\\u036f]*";
+    return "(?:" + [low, c.toUpperCase()].flatMap((f) => [f, f.normalize("NFD")]).map((f) => f.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")).join("|") + ")";
+  });
+  const find = new RegExp((same.length < 4 && inWord.test(s[0]) ? "(?<![" + solid + "])" : "") + source.join(""), "g");
+  return (row) => {
+    let best, m;
+    for (find.lastIndex = 0; s && best?.fit !== 5 && (m = find.exec(row)); find.lastIndex = m.index + 1) {
+      const to = m.index + m[0].length, at = (i) => inWord.test(row[i] || " ");
+      const starts = !at(m.index - 1) || !at(m.index), ends = !at(to) || !at(to - 1);
+      const fit = starts && ends ? (letters(m[0]) === same ? 5 : 4) : starts && same.length > 1 ? 3 : same.length > 3 ? 2 : 0;
+      if (fit > (best?.fit || 0)) best = { fit, at: m.index };
+    }
+    return best;
+  };
+}
 // About 160 characters around the place where a question is found.
-export function around(text, { terms, weight }, part = 0, length = 160) {
-  const places = [], list = scan(piece(text, part), places);
+export function around(text, { terms, weight }, part = 0) {
+  const places = [], length = 160, list = scan(piece(text, part), places);
   let at = 0, top = 0;
   for (let i = 0; i < list.length; i++) {
     if (!terms.has(list[i])) continue;
@@ -191,11 +222,13 @@ export function around(text, { terms, weight }, part = 0, length = 160) {
     }
     if (sum > top) [top, at] = [sum, places[i][0]];
   }
-  at += part * step;
+  return cutAt(text, at + part * step, length);
+}
+export function cutAt(text, at, length = 160) {
   // Start and end with a whole word.
   const from = at < 40 ? 0 : at - 30 + text.slice(at - 30, at).search(/\s/) + 1;
   const more = from + length < text.length;
   let cut = text.slice(from, from + length);
   if (more) cut = cut.replace(/\s+\S*$/, "");
-  return (from ? "…" : "") + cut.replace(/[*#`>|]+/g, "").replace(/\s+/g, " ").trim() + (more ? "…" : "");
+  return (from ? "…" : "") + cut.replace(/(?<!\S)#+(?=\s)|[*`>|]+/g, "").replace(/\s+/g, " ").trim() + (more ? "…" : "");
 }

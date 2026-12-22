@@ -309,7 +309,8 @@ export class Log {
           !["claim", "release"].includes(e.kind) &&
           e.type !== "import" &&
           e.type !== "project" &&
-          !(e.type === "note" && e.status === "candidate")
+          // Another machine suggested it too, or kept the same words already.
+          !(e.type === "note" && (e.status === "candidate" || (e.memory && (this.events.get(e.id) || e).text === e.text)))
         )
           this.add(e.task, {
             type: "conflict",

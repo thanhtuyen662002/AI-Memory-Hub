@@ -6,6 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID as uuid } from "node:crypto";
 import { stable } from "../agent/log.mjs";
+import { noteList } from "../agent/memory.mjs";
 import {
   project, person, until, refusal, start, plan, planned, files, dearer, block, edit, edits, shop, told, agreed, saved,
 } from "./run-world.mjs";
@@ -112,6 +113,21 @@ test("a word into the run arrives once, with its file, and says when it came too
   await w.idle();
   assert.deepEqual(await say({ id: uuid() }), { ended: true });
   assert.equal(w.rows(m.task, "user").length, 2);
+});
+
+test("a wish said into the run is kept once and shown under the answer", async (t) => {
+  const w = start(t), m = await w.send("Soạn thực đơn tuần sau"), job = await w.started(), id = uuid();
+  await until(() => w.rows(m.task, "start").length);
+  const say = (text, id = uuid()) => w.op("say", { task: m.task, id, text });
+  await say("Hãy nhớ: khách tên Huệ không ăn đậu phộng", id);
+  await say("Hãy nhớ: khách tên Huệ không ăn đậu phộng", id);
+  await say("Từ giờ luôn ghi giá có dấu chấm");
+  await say("Thêm một món chay");
+  const kept = [["Khách tên Huệ không ăn đậu phộng", false], ["Từ giờ luôn ghi giá có dấu chấm", true]];
+  assert.deepEqual(noteList(w.hub.log, project).map((n) => [n.text, n.always]).sort(), kept);
+  job.answer("Thực đơn đây.");
+  await w.idle();
+  assert.deepEqual(w.rows(m.task, "answer")[0].remembered.map((n) => n.text).sort(), kept.map(([text]) => text));
 });
 
 test("an approval survives a restart, and one press starts one build", async (t) => {
@@ -250,8 +266,10 @@ test("what the lead wants to keep is kept, and only the first message names the 
   const kept = w.rows(m.task, "answer")[0].remembered.map((n) => n.text);
   assert(kept.includes("Quán ở Huế") && !kept.includes("Thừa"), kept.join());
   await w.send("Ghi lại bảng giá", { task: m.task });
-  (await w.started(2)).answer("Xong.", { title: "Tên khác" });
+  (await w.started(2)).answer("Xong.", { title: "Tên khác", remember: [{ text: "Quán ở Đà Nẵng" }] });
   await w.idle();
+  // A changed fact is new, and he sees it.
+  assert.deepEqual(w.rows(m.task, "answer")[1].remembered.map((n) => n.text), ["Quán ở Đà Nẵng"]);
   assert.equal(w.hub.summary(project)[0].title, "Cách ghi giá");
 });
 

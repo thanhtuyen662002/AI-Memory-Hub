@@ -9,7 +9,8 @@ import { Hub } from "../agent/hub.mjs";
 import { Log } from "../agent/log.mjs";
 import { Semantic } from "../agent/semantic.mjs";
 import { modelFiles } from "../agent/model.mjs";
-import { collect, commit, dropped, noteList, notesOf, parseExport, roomContext, suggest, wishes } from "../agent/memory.mjs";
+import { brief } from "../server/brief.mjs";
+import { checkpoint, collect, commit, dropped, noteList, notesOf, parseExport, roomContext, suggest, wishes } from "../agent/memory.mjs";
 
 const project = "Quán Mây";
 function start(t) {
@@ -341,4 +342,300 @@ test("the search by meaning comes back after a failure", async (t) => {
   await index.refresh();
   await index.ready;
   assert.deepEqual([index.state, index.records.size, index.pause], ["ready", 2, 0]);
+});
+
+// What a sentence keeps: "!" a rule, "+" a fact, "?" in front asks the owner first.
+const keeps = (text) => wishes(text).map((w) => (w.wait ? "?" : "") + (w.always ? "! " : "+ ") + w.text).join(" | ");
+const whole = `Từ giờ luôn trả lời ngắn
+Từ giờ trả lời giúp mình bằng tiếng Việt
+Từ bây giờ hãy xưng em, gọi mình là anh
+Từ giờ màu chính là xanh
+Từ giờ khi mình gửi mail tiếng Anh, dịch giúp mình sang tiếng Việt
+Từ giờ làm việc gì cũng ghi vào sổ, cuối ngày gửi giúp mình
+Từ giờ luôn viết tiêu đề theo mẫu: Tên sản phẩm – Giá
+Từ nay về sau không cần xin lỗi
+Hãy luôn kiểm tra kỹ: nút mua hàng, giỏ hàng, thanh toán
+Luôn luôn hiện giá có dấu chấm
+Luôn làm tròn giá
+Đừng bao giờ hứa giờ giao với khách
+Lần sau nhớ hỏi mình trước khi đổi giá
+Quy tắc trả lời khách: luôn xưng em
+Tu gio luon tra loi ngan gon
+Luon hoi minh truoc khi xoa
+Always answer in Vietnamese.`;
+const told = {
+  "Quy tắc: 1 ly = 350 ml": "! 1 ly = 350 ml",
+  "Từ nay: trả lời ngắn gọn": "! Trả lời ngắn gọn",
+  "Mây ơi, từ giờ luôn xưng em nhé": "! Từ giờ luôn xưng em nhé",
+  "Quy tắc: luôn trả lời bằng tiếng Việt. Viết giúp mình bài đăng khai trương.": "! Luôn trả lời bằng tiếng Việt.",
+  "Viết bài đăng giúp mình. Từ giờ luôn ký tên Quán Mây.": "! Từ giờ luôn ký tên Quán Mây.",
+  "Từ giờ luôn xưng em.Sửa nút giúp mình": "! Từ giờ luôn xưng em.",
+  "Hãy nhớ đừng gọi khách sau 21:00": "! Đừng gọi khách sau 21:00",
+  "Hãy nhớ giá cà phê sữa: 30.000 đồng": "+ Giá cà phê sữa: 30.000 đồng",
+  "Hãy nhớ quán mở cửa từ 7:30 đến 22:00": "+ Quán mở cửa từ 7:30 đến 22:00",
+  "Hãy nhớ trang thử là https://demo.example.com/shop": "+ Trang thử là https://demo.example.com/shop",
+  "Hãy nhớ quán ở số 5 Q. 1, TP. Huế": "+ Quán ở số 5 Q. 1, TP. Huế",
+  "Hãy nhớ màu chính là #1F7A5C": "+ Màu chính là #1F7A5C",
+  "Hãy nhớ -5 độ là mức lạnh nhất": "+ -5 độ là mức lạnh nhất",
+  "Hãy nhớ các điều sau: quán nghỉ thứ hai, không nhận thẻ": "+ Quán nghỉ thứ hai, không nhận thẻ",
+  "Hãy nhớ: khách tên Lan. Sinh ngày 3/4.": "+ Khách tên Lan. Sinh ngày 3/4.",
+  "Hãy nhớ khách Lan luôn gọi trà đào ít đá": "+ Khách Lan luôn gọi trà đào ít đá",
+  "Hãy nhớ mình không ăn cay": "+ Mình không ăn cay",
+  "Bạn hãy nhớ quán nghỉ thứ hai": "+ Quán nghỉ thứ hai",
+  "Bạn nhớ giúp mình là khách Lan dị ứng đậu phộng": "+ Khách Lan dị ứng đậu phộng",
+  "Nhớ giúp mình quán nghỉ thứ hai": "+ Quán nghỉ thứ hai",
+  "Nhớ giúp mình nhé, quán nghỉ thứ hai": "+ Quán nghỉ thứ hai",
+  "Nhớ giúp mình số hotline: 1900 1234": "+ Số hotline: 1900 1234",
+  "Ghi nhớ giúp tôi giá trà đào là 35 nghìn": "+ Giá trà đào là 35 nghìn",
+  "Em nhớ giúp anh là quán nghỉ thứ hai": "+ Quán nghỉ thứ hai",
+  "Nhớ giúp anh Nam không uống được sữa": "+ Anh Nam không uống được sữa",
+  "Hãy ghi nhớ rằng quán có hai chi nhánh": "+ Quán có hai chi nhánh",
+  "Ghi nhớ mật khẩu wifi là quanmay": "+ Mật khẩu wifi là quanmay",
+  "nho giup minh la khach Lan di ung dau phong": "+ Khach Lan di ung dau phong",
+  "Remember that the shop opens at 7": "+ The shop opens at 7",
+  // Lists and paragraphs end where the next request begins.
+  "Quy tắc:\n- Xưng em\n- Giá có dấu chấm\n\nViết giúp mình bài đăng khai trương.": "! - Xưng em\n- Giá có dấu chấm",
+  "Từ nay:\n1. Xưng em\n2. Có ví dụ\nViết giúp mình bài đăng": "! 1. Xưng em\n2. Có ví dụ",
+  "Hãy nhớ các điều sau:\nQuán nghỉ thứ hai\nKhông nhận thẻ\n\nSửa nút đỏ giúp mình": "+ Quán nghỉ thứ hai\nKhông nhận thẻ",
+  "Hãy nhớ giá các món:\n- Cà phê 25 nghìn\n\n- Trà đào 35 nghìn\n\nCảm ơn": "+ Giá các món:\n- Cà phê 25 nghìn\n\n- Trà đào 35 nghìn",
+  "Sửa giúp mình các lỗi sau:\n- nút đỏ\n- chữ nhỏ\nTừ giờ trả lời ngắn gọn.": "! Từ giờ trả lời ngắn gọn.",
+  // Somebody else's words, a request or a question may be meant.
+  "Từ giờ luôn mở cửa lúc 7 giờ.\nDịch sang tiếng Anh giúp mình": "?! Từ giờ luôn mở cửa lúc 7 giờ.",
+  "Khách nhắn: Chào quán. Từ giờ luôn giao trước 7 giờ nhé.": "?! Từ giờ luôn giao trước 7 giờ nhé.",
+  "Thông báo của chợ\nTừ nay các quầy đóng cửa trước 9 giờ": "?! Từ nay các quầy đóng cửa trước 9 giờ",
+  "Khai trương quán\nLuôn tươi mới mỗi ngày\nSửa lại cho hay giúp mình": "?! Luôn tươi mới mỗi ngày",
+  "Từ bây giờ bạn là chuyên gia quảng cáo, viết giúp mình 3 bài": "?! Từ bây giờ bạn là chuyên gia quảng cáo, viết giúp mình 3 bài",
+  "Từ nay quán nghỉ thứ hai, bạn viết thông báo giúp mình": "?! Từ nay quán nghỉ thứ hai, bạn viết thông báo giúp mình",
+  "Từ giờ có cần nhập kho không": "?! Từ giờ có cần nhập kho không",
+  "Nhớ giúp mình gửi mail trước 5 giờ": "?+ Gửi mail trước 5 giờ",
+};
+const nothing = [
+  "Dịch giúp mình đoạn này:\n\nAlways wear a helmet.\nNever use the grinder.",
+  "Khách gửi mail này, soạn thư trả lời giúp mình:\n\n> Luôn giao trước 7 giờ sáng.\n> Từ giờ đừng thu tiền mặt.",
+  "Tóm tắt nội quy của công ty khác:\n- Luôn mặc đồng phục\n- Đừng bao giờ nói giá qua điện thoại",
+  "Sửa lỗi trong tệp này:\n```yaml\n# Always restart the server\nluôn: đúng\n```",
+  "Dịch câu này sang tiếng Anh: Từ giờ luôn giao hàng trước 7 giờ",
+  "Khách viết “Từ giờ luôn giao trước 7 giờ.” Trả lời giúp mình",
+  "Viết thông báo: Từ nay quán nghỉ thứ hai.",
+  "// luôn gọi hàm này trước\nluu(gia)",
+  ..."Luôn thể sửa giúp mình nút này|Luôn cả phần chân trang nữa|Luôn bị lỗi 500 khi bấm nút thanh toán|Luôn luôn hiện thông báo lỗi khi mở trang, sửa giúp mình|Luôn không lưu được ảnh".split("|"),
+  ..."Từ giờ đến chiều viết giúp mình 3 bài|Từ bây giờ còn 3 ngày nữa là khai trương, viết giúp mình bài đăng|Từ nay còn 10 ngày để nộp báo cáo.|Từ giờ thì sao?|Tu gio den toi lam xong trang chu".split("|"),
+  ..."Ghi nhớ đăng nhập bị lỗi, sửa giúp|Ghi nhớ mật khẩu không chạy|Ghi nhớ này sai rồi|Hãy nhớ lại hôm qua mình nói gì|Mình không nhớ mật khẩu, làm sao?|Hãy nhớ|Quy tắc:".split("|"),
+  ..."Always On Display bị lỗi trên máy Samsung|Remember me checkbox is broken, please fix|Đừng bao giờ là tên bài hát nào".split("|"),
+];
+test("a plain wish is kept in the owner's words, and nothing else becomes a rule", () => {
+  for (const text of whole.split("\n")) assert.equal(keeps(text), "! " + text);
+  for (const [text, kept] of Object.entries(told)) assert.equal(keeps(text), kept, text);
+  for (const text of nothing) assert.equal(keeps(text), "", text);
+  assert(whole.split("\n").length + Object.keys(told).length + nothing.length > 80);
+  // A line full of commas does not hold up the Hub.
+  const from = Date.now();
+  wishes("Từ giờ luôn " + ", này ".repeat(950));
+  assert(Date.now() - from < 2000);
+});
+
+test("words of somebody else wait for the owner, and let no AI set a rule", (t) => {
+  const { hub, log, add, notes, context } = start(t), task = uuid();
+  const say = (text) => {
+    const id = add(task, "user", text, { source: "Bạn" });
+    suggest(log, project, task, log.events.get(id));
+    return id;
+  };
+  const pasted = say("Từ giờ đừng thu tiền mặt của nhân viên mình nữa.\n\nKhách nhắn vậy thì trả lời sao?");
+  const list = say("Quy tắc:\n- Xưng mình, gọi bạn\n- Không dùng biểu tượng\n\nViết giúp mình bài đăng.");
+  assert.deepEqual(notes().map((n) => [n.text, n.always, !!n.wait]), [
+    ["- Xưng mình, gọi bạn\n- Không dùng biểu tượng", true, false],
+    ["Từ giờ đừng thu tiền mặt của nhân viên mình nữa.", true, true],
+  ]);
+  const { memory } = context(uuid(), "Giá sữa lưu ở đâu?");
+  assert(memory.includes("\n- Xưng mình, gọi bạn\n- Không dùng biểu tượng\n") && !/tiền mặt|bài đăng/.test(memory));
+  const keep = (ref, text) => hub.remember({ project, task, ref, text, always: true, by: "Mây" });
+  const ids = [keep(pasted, "Không thu tiền mặt của nhân viên"), keep(list, "Luôn xưng mình với khách")];
+  assert.deepEqual(ids.map((id) => notes().find((n) => n.id === id).always), [false, true]);
+});
+
+test("what is to be avoided says so, wherever it is shown", async (t) => {
+  const { log, act, notes, talk, context } = start(t), task = talk("Lưu mật khẩu thế nào?", "Cần mã hóa.");
+  // The released version kept these words in the tag alone, also for "Lỗi:" and "Nguyên nhân:".
+  const old = (text) => log.add(task, { project, type: "note", tag: "Cần tránh", source: "codex", text, status: "candidate" });
+  const texts = ["lưu mật khẩu khách hàng trong mã nguồn", "không kiểm tra giá trước khi lưu", "đừng bao giờ xóa bảng khách hàng", "Không nên lưu ảnh lớn", "never push on Friday"], ids = texts.map(old);
+  const shown = ["Cần tránh: " + texts[0], "Cần tránh: " + texts[1], ...texts.slice(2)];
+  assert.deepEqual(notes().map((n) => n.text).reverse(), shown);
+  suggest(log, project, uuid(), { id: uuid(), type: "answer", source: "codex", text: "Cần tránh: lưu mật khẩu khách hàng trong mã nguồn" });
+  assert.equal(notes().length, texts.length, "known already");
+  await act("note", { ids, use: true });
+  const ask = "Mật khẩu khách hàng lưu trong mã nguồn được không?";
+  for (const told of [context(uuid(), ask).memory, (await act("context", { text: ask })).map((e) => e.text).join("\n")]) assert(told.includes(shown[0]), told);
+  await act("note", { id: ids[0], always: true });
+  assert.equal(notes().find((n) => n.id === ids[0]).text, shown[0]);
+  // His own words stay as he wrote them.
+  await act("note", { id: ids[0], text: "Mã hóa mật khẩu khách hàng" });
+  assert.equal(notes()[0].text, "Mã hóa mật khẩu khách hàng");
+});
+
+test("a changed fact is kept, and the AIs know which one is newer", async (t) => {
+  const { hub, notes, act, context } = start(t), task = uuid();
+  const keep = (text) => {
+    for (const from = Date.now(); Date.now() === from; );
+    return hub.remember({ project, task, ref: uuid(), text, by: "Mây" });
+  };
+  const pairs = [
+    ["Khách Lan ở phường 5 thích trà đào ít đá", "Khách Huệ ở phường 5 thích trà đào ít đá"],
+    ["Quán mở cửa lúc 7 giờ sáng các ngày", "Quán mở cửa lúc 6 giờ sáng các ngày"],
+    ["Câu trả lời viết bằng tiếng Việt", "Câu trả lời viết bằng tiếng Anh"],
+    ["Người dùng không muốn giao diện sáng", "Người dùng muốn giao diện sáng"],
+    ["Quán ngừng bán trà đào", "Quán bán trà đào"],
+    ["Khách tên Lan gọi bạc xỉu", "Khách tên An gọi bạc xỉu"],
+    ["Mã KHAITRUONG hết hạn ngày 31/12", "Mã KHAITRUONG hết hạn ngày 15/01"],
+  ];
+  for (const [first, then] of pairs) {
+    assert(keep(first), first);
+    assert(keep(then), then);
+    assert.equal(keep(then + "."), null);
+    assert.equal(notes()[0].text, then);
+  }
+  const price = (n) => "Giá cà phê sữa đá là " + n + " nghìn", about = "Giá cà phê sữa đá bao nhiêu?";
+  const prices = () => context(uuid(), about).memory.match(/\d\d nghìn/g).join();
+  for (const n of [25, 30]) keep(price(n));
+  const { memory } = context(uuid(), about);
+  assert(memory.includes("Điều mới nhất ở trên cùng. Hai điều trái nhau thì theo điều ở trên.\n- " + price(30) + "\n- " + price(25)), memory);
+  // It changes back: the old words are the newest ones then, and stand there once.
+  await act("note", { text: "Bàn ghế màu xanh" });
+  assert(keep(price(25)));
+  assert.equal(prices(), "25 nghìn,30 nghìn");
+  const listed = (await act("context", { text: about })).filter((e) => /nghìn/.test(e.text));
+  assert.deepEqual(listed.map((e) => e.text), [price(25), price(30)]);
+  assert(listed.every((e) => /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(e.written)));
+});
+
+test("a memory differs by an accent, a minus or a percent sign, not by capitals or a full stop", async (t) => {
+  const { log, act, notes } = start(t), keep = (text) => act("note", { text });
+  for (const [one, other] of [["Khách không ăn được bò", "Khách không ăn được bơ"], ["Nhiệt độ kho: -5 độ", "Nhiệt độ kho: 5 độ"], ["Giảm 10%", "Giảm 10"], ["Dùng C", "Dùng C++"]]) {
+    const { id } = await keep(one);
+    await keep(other);
+    await assert.rejects(keep(one.toUpperCase() + "."), /đã có trong Ghi nhớ/);
+    await assert.rejects(act("note", { id, text: other }), /đã có trong Ghi nhớ/);
+  }
+  const said = (text) => suggest(log, project, uuid(), { id: uuid(), type: "user", source: "Bạn", text });
+  said("Hãy nhớ: khách Lan không ăn được bò");
+  said("Hãy nhớ: khách Lan không ăn được bơ");
+  assert.equal(notes().filter((n) => n.text.startsWith("Khách Lan")).length, 2);
+});
+
+test("the same old suggestion from several conversations is kept once", async (t) => {
+  const { log, act, notes, context } = start(t), text = "Từ giờ luôn trả lời ngắn gọn";
+  const old = (text, more) => log.add(uuid(), { project, type: "note", tag: "Quy tắc", source: "Bạn", text, status: "candidate", ...more });
+  await act("note", { text: "Giá có dấu chấm" });
+  const ids = [text, text + ".", text, "giá có dấu chấm"].map((s) => old(s)), foreign = old(text, { project: "Quán Gió" });
+  await act("note", { ids: [...ids, foreign], use: true });
+  assert.deepEqual([notes().map((n) => n.text), notes("Quán Gió").length], [[text, "Giá có dấu chấm"], 1]);
+  assert.equal(context(uuid(), "Chào").memory.split(text).length, 2);
+});
+
+test("a changed memory reaches the released version, in rows it understands", async (t) => {
+  const { dir, key, log, act, notes } = start(t);
+  // It reads only these three types, and its page fails on a row without a source.
+  const released = () => {
+    const all = new Map();
+    for (const e of log.all) {
+      const n = all.get(e.ref);
+      if (e.type === "note") all.set(e.id, { ...e });
+      if (n && e.type === "share") n.shared = e.shared;
+      if (n && e.type === "review") Object.assign(n, { status: e.status, shared: e.status === "accepted" && n.shared });
+    }
+    return [...all.values()].filter((n) => n.status === "accepted").map((n) => [n.text, n.tag, !!n.shared]);
+  };
+  const { id } = await act("note", { text: "Viết giá bằng USD", always: true, shared: true }), task = log.events.get(id).task;
+  const first = notes()[0].at;
+  while (Date.now() === first);
+  await act("note", { id, always: false });
+  assert.deepEqual([released(), notes()[0].at], [[["Viết giá bằng USD", "Bài học", true]], first], "a switch makes it no newer");
+  await act("note", { id, text: "Viết giá bằng VND" });
+  assert.deepEqual(released(), [["Viết giá bằng VND", "Bài học", true]]);
+  assert(notes()[0].at > first && notes()[0].id === id);
+  await act("note", { id, remove: true });
+  assert.deepEqual([released(), notes(), dropped(log, project).map((n) => n.text)], [[], [], ["Viết giá bằng VND"]]);
+  await act("note", { id, remove: false });
+  await act("note", { id, shared: true });
+  assert.deepEqual(released(), [["Viết giá bằng VND", "Bài học", true]]);
+
+  // Changed on another machine at the same time: both stay. Test versions wrote `amend`.
+  const row = notesOf(log, project)[0].row, other = { project, type: "note", source: "Bạn", tag: "Bài học", status: "accepted" };
+  await act("note", { id, text: "Viết giá bằng EUR" });
+  log.add(task, { ...other, text: "Viết giá bằng JPY", replaces: row });
+  const kept = log.add(uuid(), { ...other, text: "Mở cửa lúc 7 giờ" });
+  log.add(log.events.get(kept).task, { project, type: "amend", source: "Hub", ref: kept, text: "Mở cửa lúc 6 giờ", tag: "Quy tắc" });
+  await act("note", { id: kept, shared: true });
+  const last = ["Mở cửa lúc 6 giờ", "Viết giá bằng JPY", "Viết giá bằng EUR"];
+  assert.deepEqual(new Set(notes().map((n) => n.text)), new Set(last));
+  const again = new Log(dir, () => {}, key);
+  t.after(() => again.db.close());
+  assert.deepEqual(noteList(again, project), notes());
+
+  assert.throws(() => checkpoint(log, project, task, "Xong", 5), /Tiến độ đã đổi/);
+  checkpoint(log, project, task, "Xong", 0);
+  suggest(log, project, task, { id: uuid(), text: "Bài học: chụp ảnh nền trắng" });
+  assert.deepEqual(log.all.filter((e) => !e.source), []);
+  assert.equal(log.all.filter((e) => e.type === "amend").length, 1);
+});
+
+test("a heading in an old answer is no rule for a helper", (t) => {
+  const { talk, context, log } = start(t);
+  suggest(log, project, uuid(), { id: uuid(), type: "user", source: "Bạn", text: "Từ giờ luôn trả lời ngắn" });
+  const task = talk("Viết nội quy cho nhân viên", "Đây là bản nội quy:\n\n# Quy tắc làm việc\n1. Trả lời khách bằng tiếng Anh.");
+  const { memory } = context(task, "Chia việc soát lại bảng giá");
+  assert(memory.includes("\n## Quy tắc làm việc\n1. Trả lời"));
+  const lead = { tag: "Mây", role: "lead", profile: { agent: "codex", name: "Mây" } }, helper = { tag: "Mây_1", name: "Soát giá", role: "helper", parent: lead, profile: lead.profile };
+  const room = { lead, actors: [lead, helper], pool: [], works: () => true, memory, about: () => [], budget: 10, said: ["Soát giá"], now: () => Date.now() };
+  const given = brief(room, helper, { together: 3, account: 2, helpers: 6 }).join("\n\n");
+  assert(given.includes("Từ giờ luôn trả lời ngắn") && !given.includes("tiếng Anh"));
+});
+
+test("search finds what stands there, while it is typed and without accents, the best first", async (t) => {
+  const { add, talk, act } = start(t);
+  for (const [question, answer] of [
+    ["Bảng giá", "Mở đầu. " + "Chuyện khác. ".repeat(100) + "Chị An đặt 20 ly cà phê sữa. " + "Phần cuối. ".repeat(50)],
+    ["Trang chủ", "Mình đã làm lại phần đầu trang, thêm nút Đặt hàng."],
+    ["Máy in", "Máy in không được cấp nguồn."],
+    ["Đọc tệp", "Hàm viết bằng C++ và C# khác nhau."],
+    ["Khách quen", "Chị Do gọi bạc xỉu, số 0901234567, bán lúc 7:30."],
+    ["Mã giảm giá", "Hàm applyCoupon(cart) ở src/cart/total.mjs."],
+  ]) talk(question, answer);
+  const find = async (text) => (await act("search", { text })).hits;
+  for (const [text, title, part] of [
+    ["chị An", "Bảng giá", "Chị An đặt"], ["An", "Bảng giá", "Chị An đặt"], ["cà ph", "Bảng giá", "cà phê"], ["ca phe", "Bảng giá", "cà phê"],
+    ["làm lại", "Trang chủ"], ["đặt hà", "Trang chủ"], ["thêm", "Trang chủ"], ["dat hang", "Trang chủ"], ["không được", "Máy in"], ["khong duoc", "Máy in"],
+    ["C++", "Đọc tệp", "C++ và C#"], ["C#", "Đọc tệp"], ["chị Do", "Khách quen"], ["090123", "Khách quen"], ["7:30", "Khách quen"], ["Coupon", "Mã giảm giá"], ["total.mjs", "Mã giảm giá"], ["(cart)", "Mã giảm giá"],
+  ]) {
+    const [hit] = await find(text);
+    assert(hit?.title === title && hit.text.includes(part || "") && hit.text.length < 220, text + " -> " + JSON.stringify(hit));
+  }
+  // An accent that was typed counts, and a short word is not looked for inside of others.
+  for (const text of ["cả ph", "Ăn", "x", "an 21", "[", "\\"]) assert.deepEqual(await find(text), [], text);
+  // The very same words, then other accents, then the start of a word.
+  for (const text of ["mai nghỉ", "mái hiên", "maika"]) add(uuid(), "user", text, { source: "Bạn" });
+  assert.deepEqual((await find("mai")).map((h) => h.text), ["mai nghỉ", "mái hiên", "maika"]);
+  assert.equal((await find("mái"))[0].text, "mái hiên");
+});
+
+test("the search by meaning knows a memory by its words of now", async (t) => {
+  const { log, act } = start(t), folder = mkdtempSync(join(tmpdir(), "e5-")), read = [];
+  for (const name of Object.keys(modelFiles)) writeFileSync(join(folder, name), "");
+  const index = new Semantic(log, folder, async (texts) => texts.map((text) => {
+    read.push(text);
+    const v = new Float32Array(384);
+    v[/internet|wifi/i.test(text) ? 0 : /thứ hai|đầu tuần/i.test(text) ? 1 : 2] = 1;
+    return v;
+  }));
+  t.after(() => index.close());
+  await index.ready;
+  const told = async (text) => roomContext(log, project, uuid(), text, index, await index.query(text)).memory;
+  const { id } = await act("note", { text: "Wifi quán tên MayCoffee" });
+  await index.refresh();
+  assert((await told("Khách vào internet kiểu gì?")).includes("MayCoffee"));
+  await act("note", { id, text: "Quán đóng cửa mỗi thứ hai" });
+  await index.refresh();
+  assert((await told("Đầu tuần có bán hàng không?")).includes("đóng cửa"));
+  assert(!(await told("Khách vào internet kiểu gì?")).includes("đóng cửa"));
+  assert.equal(read.filter((text) => /đóng cửa/.test(text)).length, 1);
 });

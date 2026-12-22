@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { DatabaseSync } from "node:sqlite";
 import { LaptopMerge, commitMerge } from "../agent/merge.mjs";
 import { planMerge } from "../agent/merge-plan.mjs";
-import { facts } from "../agent/memory.mjs";
+import { change, facts } from "../agent/memory.mjs";
+import { Log } from "../agent/log.mjs";
 import { pending } from "../agent/approval.mjs";
 import { configureVaultSwitch } from "../agent/vault-switch.mjs";
 import { fixture } from "./merge-fixture.mjs";
@@ -157,6 +159,25 @@ test("merge keeps edited memories and decisions, and a plan from there cannot be
   // Changed in another way over here: both versions stay.
   const { summary } = into([note, row("amend", { ref: note.id, text: "Giá khác" })]);
   assert.equal(summary.conflicts, 1);
+});
+
+test("a memory changed on one side arrives changed, one changed on both sides stays in both wordings", async (t) => {
+  const texts = async (here, there, renamed) => {
+    const task = randomUUID(), id = randomUUID(), [a, b] = [0, 1].map(() => new Log(mkdtempSync(join(tmpdir(), "merge-"))));
+    t.after(() => [a, b].forEach((log) => log.db.close()));
+    for (const [log, name] of [[a, "Một"], [b, "Hai"]]) {
+      log.add(task, { project: "A", at: 1, type: "note", source: "Bạn", tag: "Bài học", status: "accepted", text: "Giá ghi USD" }, { id });
+      if (renamed) log.add(task, { project: "A", type: "rename", text: name });
+    }
+    if (here) change(a, id, { text: here });
+    if (there) change(b, id, { text: there });
+    const { additions } = planMerge(b.all, { all: a.all, events: a.events, deleted: a.deleted }, randomUUID());
+    return facts([...a.all, ...additions]).filter((n) => n.status === "accepted").map((n) => n.text).sort();
+  };
+  assert.deepEqual(await texts(null, "Giá ghi VND"), ["Giá ghi VND"]);
+  assert.deepEqual(await texts("Giá ghi EUR", null), ["Giá ghi EUR"]);
+  // Also when the conversation itself had to be copied.
+  for (const renamed of [false, true]) assert.deepEqual(await texts("Giá ghi EUR", "Giá ghi VND", renamed), ["Giá ghi EUR", "Giá ghi VND"]);
 });
 
 test("a concurrent VPS deletion wins over a merge without permanently blocking the queue", async (t) => {

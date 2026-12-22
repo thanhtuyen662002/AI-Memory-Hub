@@ -155,7 +155,8 @@ export function web(portal, root, origin) {
           large &&
           !(
             a?.op === "hub" &&
-            (["preview", "run", "say"].includes(a.data?.op) ||
+            // One answer can go to thousands of suggestions.
+            (["preview", "run", "say", "note"].includes(a.data?.op) ||
               (a.data?.op === "hybrid" && a.data.action === "upload"))
           )
         )

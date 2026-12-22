@@ -19,6 +19,11 @@ import { Hub } from "../agent/hub.mjs";
 import {
   uuid,
   suggest,
+  change,
+  copies,
+  listed,
+  noteList,
+  threads,
   facts,
   collect,
   parseExport,
@@ -192,7 +197,8 @@ test("T06 + T07 + T08 · isolated evidence and rejected knowledge", () => {
   });
   assert.deepEqual(
     collect(a, "A", task, "token").map((e) => e.text),
-    ["Không gửi token"],
+    // The tag said it, and the released version told the tag as well.
+    ["Cần tránh: Không gửi token"],
   );
   assert(
     !clean('Bearer 1234567890ABC API_KEY="long-demo-value"').includes(
@@ -226,6 +232,29 @@ test("T09 restore stale encrypted backup and offline changes after deletion", as
   assert.equal(restored.add(task, { text: "resurrection" }), false);
   assert.equal(collect(restored, "D", task, "").length, 0);
   assert.equal(vps.db.prepare("select count(*) n from events").get().n, 1);
+});
+test("a conversation deleted on two machines at once leaves its memories once, and no empty conversation", async () => {
+  const { a, peer, task, send } = create(), b = peer();
+  const note = (text) => a.add(task, { project: "A", type: "note", source: "Bạn", tag: "Bài học", status: "accepted", text });
+  a.add(task, { project: "A", type: "user", source: "Bạn", text: "Mở cửa mấy giờ?" });
+  const hour = note("Mở cửa lúc 7 giờ"), price = note("Giá có dấu chấm");
+  await a.sync(send);
+  await b.sync(send);
+  // On one of them a memory was changed before.
+  change(b, price, { text: "Giá có chữ nghìn" });
+  assert(hour);
+  for (const log of [a, b]) log.addAll([...copies(log, task), [task, { project: "A", type: "erased" }, { kind: "delete" }]]);
+  for (const log of [a, b, a]) await log.sync(send);
+  for (const log of [a, b]) {
+    assert.deepEqual(threads(log, "A").filter(([, rows]) => listed(rows)).length, 0);
+    assert.deepEqual(noteList(log, "A").map((n) => n.text).sort(), ["Giá có chữ nghìn", "Giá có dấu chấm", "Mở cửa lúc 7 giờ"]);
+  }
+  // Something else that was refused is still kept to compare.
+  const id = uuid(), other = uuid();
+  a.add(other, { project: "A", type: "note", memory: true, source: "Bạn", text: "một", status: "accepted" }, { id });
+  b.add(other, { project: "A", type: "note", memory: true, source: "Bạn", text: "hai", status: "accepted" }, { id });
+  for (const log of [a, b]) await log.sync(send);
+  assert(b.all.some((e) => e.type === "conflict" && e.text === "hai"));
 });
 test("T10 first claim wins, stale lease requires explicit release", () => {
   const { a, vps, peer, task } = create(),

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { clean, stable, timeOf } from "./log.mjs";
-import { norm, piece, pieces, ask, find, around } from "./words.mjs";
+import { norm, piece, pieces, ask, find, typed, around, cutAt } from "./words.mjs";
 import { handles } from "../src/mentions.mjs";
 import { pending } from "./approval.mjs";
 export { norm };
@@ -8,7 +8,7 @@ export const uuid = () => randomUUID();
 const check = (condition, msg) => {
   if (!condition) throw Error(msg);
 };
-const always = "Quy tắc", sometimes = "Bài học";
+const always = "Quy tắc", sometimes = "Bài học", avoid = "Cần tránh";
 const makers = { ...handles, openai: "ChatGPT", claude: "Claude", MCP: "AI" };
 // Vietnam is always seven hours ahead.
 const local = (at) => new Date(at + 25200000).toISOString();
@@ -96,17 +96,32 @@ export const threads = (log, project) =>
 
 // ---- Notes
 
-// Notes as they stand after every later change.
+// That something is to be avoided often stands in the tag alone, and the tag is
+// not shown. "Không …" may be either, so it gets the word back too.
+const worded = ({ tag, text }) =>
+  tag !== avoid || /^(?:đừng|chớ|(?:cần |nên )?tránh|không (?:nên|bao giờ)|avoid|never|do not|don't)(?=[\s:])/iu.test(text) ? text : avoid + ": " + text;
+// Notes as they stand after every later change. A changed one is a row that takes
+// the place of another. It keeps its first id, and `row` is the one it has now.
 export function facts(rows) {
   const notes = new Map();
   for (const e of rows) {
-    if (e.type === "note") notes.set(e.id, { ...e });
+    if (e.type === "note") {
+      const was = notes.get(e.replaces), text = worded(e);
+      // Changed on two machines at once, both stay. A switch alone makes it no newer.
+      if (was && was.row === e.replaces && was.task === e.task)
+        notes.set(e.id, Object.assign(was, e, {
+          id: was.id, row: e.id, text,
+          at: text === was.text && e.status === was.status && e.origin === was.origin ? was.at : e.at,
+        }));
+      else notes.set(e.id, { ...e, row: e.id, text });
+    }
     const n = notes.get(e.ref);
-    if (!n) continue;
+    if (!n || (e.moved && n.row !== e.ref)) continue;
     if (e.type === "share") n.shared = e.shared;
     if (e.type === "feedback") n.feedback = (n.feedback || 0) + e.vote;
+    // Test versions wrote changes like this.
     if (e.type === "amend") {
-      if (e.text) n.text = e.text;
+      if (e.text) [n.text, n.at] = [e.text, e.at];
       if (e.tag) n.tag = e.tag;
     }
     if (e.type === "review") {
@@ -121,7 +136,7 @@ export function facts(rows) {
       n.reviewed = e.at;
     }
   }
-  return [...notes.values()];
+  return [...new Set(notes.values())];
 }
 // Every note of every project.
 export const allNotes = (log) =>
@@ -134,7 +149,7 @@ export const notesOf = (log, project) =>
   );
 // The same as the page shows them, the newest first.
 export const noteList = (log, project) =>
-  once(log, "list " + project, () => notesOf(log, project).map((n) => noteView(log, n)).reverse());
+  once(log, "list " + project, () => notesOf(log, project).map((n) => noteView(log, n)).reverse().sort((a, b) => b.at - a.at));
 function noteView(log, n) {
   const from = n.chat || n.task;
   return {
@@ -149,10 +164,20 @@ function noteView(log, n) {
     ...(n.status === "candidate" && { wait: true }),
   };
 }
-// Later changes are events next to the note, wherever it lives.
-const beside = (n, data) => [n.task, { project: n.project, ref: n.id, ...data }];
+// Later changes are events next to the note, wherever it lives. The released
+// page fails on a row that does not say who wrote it.
+const beside = (n, data) => [n.task, { project: n.project, source: "Hub", ref: n.row, ...data }];
 const verdict = (n, status) => beside(n, { type: "review", status, evidence: "Người dùng xác nhận" });
-const bare = (text) => norm(text) || text;
+const heading = (text) => "Ghi chú · " + text.replace(/\s+/g, " ").slice(0, 80);
+// A changed note and the rows that say so. The released version knows no changes:
+// for it one note ends and another begins.
+function rewrite(n, more, next = uuid()) {
+  const { id, task, row, at, device, kind, base, evidence, reviewed, wasShared, ...rest } = n;
+  const data = { source: "Bạn", ...rest, ...(rest.title && more.text && { title: heading(more.text) }), ...more, replaces: row };
+  return [{ ...n, ...more, row: next }, [[task, data, { id: next }], beside(n, { type: "review", status: "retired", moved: true })]];
+}
+// Capitals, spaces and the full stop make no difference. Accents, a minus or % do.
+const bare = (text) => text.toLowerCase().normalize("NFC").replace(/[.,;:!…]+(?=\s|$)/g, "").replace(/\s+/g, " ").trim();
 const same = (a, b) => bare(a) === bare(b);
 // What was in use here and was taken out, the last one first, as it would come
 // back. One that is known again in the same words needs no way back.
@@ -168,12 +193,14 @@ export const dropped = (log, project) =>
   });
 // Keeps a note in a conversation of its own, so it stays when the chat it came
 // from is deleted. False when it is known already.
-export function remember(log, { project, text, always: rule, shared, by = "Bạn", task, ref, id }) {
-  const old = notesOf(log, project).find((n) => same(n.text, text));
-  if (old?.status === "accepted") return false;
+export function remember(log, { project, text, always: rule, shared, by = "Bạn", task, ref, id, again }) {
+  const all = notesOf(log, project), twins = all.filter((n) => same(n.text, text));
+  const old = twins.find((n) => n.status === "accepted") || twins.at(-1), known = old?.status === "accepted";
+  // Said `again` in another message, it is the newer one of two that contradict each other.
+  if (known && !(again && old.origin !== ref && all.some((n) => n.status === "accepted" && n.at > old.at))) return false;
   if (old) {
-    log.addAll([verdict(old, "accepted")]);
-    if (rule !== undefined || shared !== undefined) change(log, old.id, { always: rule, shared });
+    const more = !known && { status: "accepted", verified: true, tag: tagged(old, rule), shared: !!(shared ?? old.shared) };
+    log.addAll(rewrite(old, { ...more, origin: ref }, id)[1]);
     return old.id;
   }
   return log.add(
@@ -182,7 +209,7 @@ export function remember(log, { project, text, always: rule, shared, by = "Bạn
       project,
       type: "note",
       memory: true,
-      title: "Ghi chú · " + text.replace(/\s+/g, " ").slice(0, 80),
+      title: heading(text),
       text,
       tag: rule ? always : sometimes,
       status: "accepted",
@@ -196,19 +223,33 @@ export function remember(log, { project, text, always: rule, shared, by = "Bạn
     { id },
   );
 }
+// Words that say nothing by themselves. "Anh", "An", "không" and "chỉ" do.
+const empty = new Set("và là của thì mà có cho ở với trong các những này đó nhé ạ cũng luôn hãy rằng".split(" "));
+const telling = (text) => bare(text).replace(/["“”()]/g, "").split(" ").filter((w) => w && !empty.has(w));
+// What an AI wants to keep. Known is only what has the same words, at most with
+// its parts the other way round, and what its message brought already. "Bán trà
+// đào" is news after "ngừng bán trà đào". False when it is known.
+export function learn(log, data) {
+  const words = telling(data.text), notes = notesOf(log, data.project).filter((n) => n.status === "accepted").map((n) => [n, telling(n.text)]);
+  const turned = (has) => has.length === words.length && (" " + has.join(" ")).repeat(2).concat(" ").includes(" " + words.join(" ") + " ");
+  const [old] = notes.find(([n, has]) => turned(has) || (data.ref && n.origin === data.ref && words.every((w) => has.includes(w)))) || [];
+  // A price may change back. Only then the old words have to become the newest.
+  const close = (has) => words.filter((w) => has.includes(w)).length * 2 >= words.length;
+  if (old && !notes.some(([n, has]) => n.at > old.at && close(has))) return false;
+  return remember(log, { ...data, text: old?.text ?? data.text, again: true });
+}
+const tagged = (n, rule = n.tag === always) => (rule ? always : n.tag === always ? sometimes : n.tag);
 export function change(log, id, { text, always: rule, shared, remove }) {
-  const n = allNotes(log).find((n) => n.id === id);
+  let n = allNotes(log).find((n) => n.id === id), list = [], tag = n && tagged(n, rule);
   check(n, "Không tìm thấy ghi nhớ này.");
-  const list = [];
   if (text !== undefined && text !== n.text) {
     check(!notesOf(log, n.project).some((o) => o.id !== id && same(o.text, text)), "Điều này đã có trong Ghi nhớ.");
-    list.push(beside(n, { type: "amend", text }));
-  }
-  if (rule !== undefined && rule !== (n.tag === always))
-    list.push(beside(n, { type: "amend", tag: rule ? always : sometimes }));
+    // The new words say themselves whether it is to be avoided.
+    [n, list] = rewrite(n, { text, tag: tag === avoid ? sometimes : tag });
+  } else if (tag !== n.tag) [n, list] = rewrite(n, { tag });
   if (remove !== undefined && remove === ["accepted", "candidate"].includes(n.status)) {
     // The same may have been written again meanwhile. A suggestion of it gives way.
-    const twins = remove ? [] : notesOf(log, n.project).filter((o) => same(o.text, text ?? n.text));
+    const twins = remove ? [] : notesOf(log, n.project).filter((o) => same(o.text, n.text));
     check(!twins.some((o) => o.status === "accepted"), "Điều này đã có trong Ghi nhớ.");
     list.push(...twins.map((o) => verdict(o, "rejected")));
     list.push(verdict(n, !remove ? "accepted" : n.status === "candidate" ? "rejected" : "retired"));
@@ -217,68 +258,184 @@ export function change(log, id, { text, always: rule, shared, remove }) {
   if (shared !== undefined && shared !== !!n.shared) list.push(beside(n, { type: "share", shared }));
   if (list.length) log.addAll(list);
 }
-// The owner's answer to suggestions nobody had decided on.
+// The owner's answer to suggestions nobody had decided on. Several conversations
+// may have brought the same one: the last of them is kept, once.
 export function settle(log, ids, use) {
-  const waiting = allNotes(log).filter((n) => n.status === "candidate" && ids.includes(n.id));
-  if (waiting.length) log.addAll(waiting.map((n) => verdict(n, use ? "accepted" : "rejected")));
+  const asked = new Set(ids), waiting = allNotes(log).filter((n) => n.status === "candidate" && asked.has(n.id));
+  const key = (project, n) => project + "\n" + bare(n.text), known = new Set();
+  for (const project of new Set(waiting.map((n) => n.project)))
+    for (const n of notesOf(log, project)) if (n.status === "accepted") known.add(key(project, n));
+  const list = waiting.reverse().map((n) => {
+    const k = key(n.project, n), fresh = use && !known.has(k);
+    if (fresh) known.add(k);
+    return verdict(n, fresh ? "accepted" : "rejected");
+  });
+  if (list.length) log.addAll(list);
 }
 // Copies of the notes inside a conversation, to be written when it is deleted.
+// Deleted on two machines at once they are the same, unless one was changed.
 export const copies = (log, task) =>
   facts(log.rows(task))
     .filter((n) => n.status === "accepted")
-    .map(({ id, project, at, title, text, tag, status, verified, source, alias, shared, by }) => [
+    .map(({ id, project, at, title, text, tag, status, verified, source = "Bạn", alias, shared, by }) => [
       stable("kept:" + id),
       { project, type: "note", memory: true, at, title, text, tag, status, verified, source, alias, shared, by: by || makers[source] || source },
-      { id: stable("note:" + id) },
+      { id: stable("note:" + id + text) },
     ]);
 
-const end = "(?=[\\s,:]|$)";
-// Words of the owner that set a rule, and those that ask to keep a fact.
-const setsRule = new RegExp(
-  "^(?:(?:kể )?từ (?:giờ|nay|bây giờ)(?! (?:đến|tới))|(?:những )?lần sau,? (?:hãy|nhớ|cứ|thì|đừng|phải|không|luôn)|" +
-    "(?:hãy )?luôn(?: luôn)?(?! tiện)|đừng bao giờ|quy tắc(?=\\s*:)|from now on|always|never use)" + end, "iu");
-const asksToKeep = new RegExp(
-  "^(?:(?:bạn |em |nhờ )?(?:hãy )?(?:ghi nhớ|nhớ (?:là|rằng|giúp|giùm|hộ))|hãy nhớ|nhớ(?=\\s*:)|remember)" + end, "iu");
-const lasting = /(?:^|\s)(?:luôn|đừng|không được|từ giờ|từ nay)(?=\s)/iu;
-const taste =
-  /^(?:mình|tôi|anh|chị|em) (?:luôn |thường |rất )?(?:ưu tiên|thích|không thích|muốn luôn) (?!.*(?:phương án|cách|bản|cái|mẫu) (?:\d|này|đó|kia|đầu|cuối|thứ))/iu;
-const labelled = /^(quyết định|bài học|cần tránh|quy tắc|kinh nghiệm|decision|lesson)\s*[:–-]\s*(.{5,600})$/iu;
-const plain = (line) => uncalled(line.replace(/[*#>`]/g, "").replace(/^\s*(?:[-•]\s+)?/, "")).trim();
-// What a message of the owner asks to be kept.
+// ---- What a message asks to keep
+
+// Many type without accents. A sentence that has none is compared without them.
+const accented = /[\u00c0-\u1ef9]/;
+const look = (words, flags = "iu") => {
+  const [typed, flat] = [words, words.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d")].map((s) => new RegExp(s, flags));
+  return (s) => s.match(accented.test(s) ? typed : flat);
+};
+const end = "(?=[\\s,:.!]|$)", but = (words) => "(?! (?:" + words + ")" + end + ")";
+const you = "(?:(?:các )?bạn |em |mọi người )?", help = "(?:giúp|giùm|dùm|hộ)", me = "(?:mình|tôi|tui|(?:em|anh|chị)(?! \\p{Lu}))";
+// "À", "Mây ơi" or "nhờ bạn" in front says nothing.
+const intro = look(
+  "^(?:(?:à|ờ|ừ|ok|oke|okay|hi|hello|vậy|thế thì|thôi|nên|và|rồi|nhân tiện|tiện thể|ngoài ra|với lại|nhờ(?= bạn| em)|làm ơn|xin|vui lòng|" +
+    "chào (?:bạn|em)|\\p{L}+(?: \\p{L}+)? (?:ơi|(?:à|ạ|nè)(?=[,!])))[,!]?\\s+)*");
+// What sets a rule, what may be one, and what asks to keep a fact. Left out is what
+// only begins like them: "từ giờ đến chiều", "luôn tiện", "ghi nhớ đăng nhập".
+const setsRule = look(
+  "^(?:" + you + "(?:kể |bắt đầu )?từ (?:giờ|h|nay|bây giờ)" + but("(?:cho )?(?:đến|tới)|còn|mà|trở (?:về trước|lại)") + "|" +
+    "(?:những |các )?lần (?:sau|tới),? (?:hãy|nhớ|cứ|thì|đừng|phải|không|luôn)|" +
+    "(?:hãy|phải|nhớ) luôn" + but("là|rằng|" + help + "|nhé|nha|đi|cả") + "|quy tắc(?=\\s*:))" + end);
+const maySetRule = look(
+  "^(?:luôn(?: luôn|(?! luôn))" + but("tiện|thể|đây|đi|nhé|nha|và|là|rằng|cả|phần|chỗ|cái|mấy|các|những|\\d+|" + help + "|bị|(?:(?:báo|hiện|ra|có)(?: thông báo)? )?lỗi|" +
+    "gặp|thấy|treo|đơ|chậm|hết|không \\S+ được|phải .* mới") + "|đừng bao giờ" + but("là") + "|quy tắc" + but("của") + "(?=[^.:]{2,40}:))" + end);
+const asksToKeep = look(
+  "^" + you + "(?:(?:hãy )?ghi nhớ" + but("này(?!\\s*:| (?:nhé|nha|cho|" + help + "))|của|bị|đang|đã|sẽ|chưa|vẫn|nào|cũ|rồi|xong|lại(?! " + help + ")|sai|nhầm|trùng|mất|trống|" +
+    "và|có|mở|hay|hiện(?! (?:tại|nay))|không \\S+ được|đăng nhập|mật khẩu(?!.*(?: là |:))") + "|" +
+    "hãy nhớ" + but("lại") + "|nhớ(?=\\s*:| (?:nhé|nha)[,:]| (?:luôn )?(?:là|rằng|" + help + "|cho (?:mình|tôi)) ))" + end);
+// The same in a message that is English as a whole. Elsewhere English is a quotation.
+const english = [/^from now on(?=[\s,:])/i, /^(?:always(?! (?:on|\w+[^s\W]s)\b)|never use)(?=\s)/i, /^remember(?! me\b)(?: that| to)?(?=[\s,:])/i];
+// "giúp mình là" belongs to the asking. A name after "anh" does not.
+const asking = look(
+  "^(?: thêm| kỹ| lại)?(?: luôn(?= (?:là|rằng|" + help + ")))?(?: " + help + "(?: " + me + ")?| cho (?:mình|tôi|tui))?(?: (?:nhé|nha|với))*,?(?: (?:là|rằng))?" + end, "u");
+// "Hãy nhớ giúp mình các điều sau:" only asks. "Hãy nhớ giá sữa: 30.000" says it already.
+const filler =
+  "^(?:,?\\s+(?:" + help + "|cho|với|mình|tôi|tui|em|anh|chị|bạn|các|những|mấy|vài|điều|việc|quy tắc|thông tin|này|đó|sau|đây|dưới|ở|trên|vừa|nói|nhé|nha|là|rằng|gì|" +
+    "luôn|hãy|trở đi|về sau|thêm|mới|kỹ|lại|như|vậy|thế|\\d+))*";
+const label = look(filler + "\\s*:(?=\\s|$)"), vague = look(filler + "[\\s.!…]*$"), ruled = look("quy tắc");
+const lasting = look(
+  "^(?:[-•*+]\\s+|\\d+[.)]\\s+)?(?:(?:(?:mỗi )?khi|nếu) .{3,80}?(?:,| thì) )?(?:luôn|đừng|không được|(?:kể )?từ (?:giờ|nay|bây giờ))(?=\\s)", "imu");
+// A sentence about right now, one that may be, and a wish that goes over into one.
+const job =
+  "(?:viết|sửa|làm|tạo|dịch|kiểm tra|xem|thêm|đổi|xóa|xoá|tìm|soạn|tóm tắt|vẽ|gửi|đăng|tính|so sánh|giải thích|phân tích|thiết kế|lập|lên|chạy|cập nhật|đọc)" + end;
+const isJob = look("\\?$|(?:^|\\s)" + help + " " + me + end, "u"), mayBeJob = look("^(?:(?:hãy|giờ|bây giờ|rồi|còn) )*" + job);
+const endsInJob = look(
+  "^(?![\\s,]*(?:cứ )?(?:khi|mỗi|nếu|hễ|lúc) )[\\s,]*(?:hãy )?\\S+ \\S.*?(?:[,;]| [-–]| hãy| rồi| và)\\s*(?:(?:hãy|rồi|giờ|nhờ|bạn|em) )*(?:" + job + ".* " + help + "|cho) (?:mình|tôi|tui|em|anh|chị)" + end + "|" +
+    "[,;](?=[^,;]* (?:này|hôm nay|vừa rồi) )[^,;]* " + help + " " + me + end + "|" +
+    "^(?!.* (?:khi|mỗi|nếu|hễ|hằng|hàng) ).* (?:" + help + "|cho) (?:mình|tôi|tui) (?:\\d|một|hai|ba|vài|mấy)");
+const wonders = look(" (?:không|chưa|hả|nhỉ|gì|nào|đâu|sao|mà|mấy|bao nhiêu|bao lâu|thì phải)[\\s.!…]*$| là mấy ");
+const cited = look(" là (?:câu|lời|tên|bài|slogan|khẩu hiệu|tiêu đề) ");
+// Brings in somebody else's text, below it or above: "nội quy …:", "dịch đoạn này",
+// "khách nhắn", "chào quán", "tóm tắt giúp mình".
+const letter = "(?:câu|đoạn|bài|mail|email|thư|tin|văn bản|nội dung|bình luận|đánh giá|hợp đồng|nội quy|quy định|thông báo|hướng dẫn|prompt)";
+const reword = "dịch|tóm tắt|viết lại|rút gọn|", title = look("^(?:" + letter + "|lời)(?: \\S+){0,8}(?<![.!?,;:…])$");
+const quotes = look(
+  "(?:^|\\s)" + letter + "(?: [^:]*)?:(?=\\s|$)|" +
+    "(?:^|\\s)(?:" + reword + "sửa|chỉnh|trả lời|soạn|phân tích|giải thích|đọc|xem|kiểm tra|nhận xét|góp ý|gửi|nhận)" + end + ".* " + letter +
+    "(?: \\S+){0,3} (?:này|kia|đây|(?:sau|dưới|trên)(?= (?:" + help + "|sang|cho|thành|qua|và|ra) |[\\s.,!]*$))" + end + "|" +
+    "(?<!(?:mình|tôi|tui|như(?: anh| chị| em)?)(?: vừa| đã| mới)?) (?:nhắn|nói|viết|bảo|hỏi|dặn|gửi|bình luận|yêu cầu|phản hồi|phản ánh|góp ý)" +
+    "(?:(?: (?:mình|tôi|quán|là|rằng|nè|thế này|như (?:sau|này|vầy)))*[\\s.…]*(?::|$)| (?:như )?(?:vậy|thế|trên) )|" +
+    "^(?:kính (?:gửi|chào|thưa)|(?:xin )?chào (?:quán|shop|anh|chị|cô|chú|quý)|dear)" + end + "|" +
+    "^(?:" + help + " " + me + " )?(?:" + reword + "sửa chính tả|translate|summari[sz]e|rewrite|proofread)(?: (?:lại|" + help + "|mình|tôi|với|nhé|nha|this|it))*" +
+    "(?: (?:sang|ra|thành|cho|qua|to|into) .*)?[\\s.!…]*$");
+// The list or the paragraph below a line. A list may have gaps.
+const below = /^\s*((?:(?:[-•*+]|\d{1,2}[.)])\s.*\n(?:[ \t]+\S.*\n)*\s*)+|(?:.*\S.*\n)+)/, bullet = /^\s*(?:[-•*+]|\d{1,2}[.)])\s/;
+const breaks = (s) => s.split("\n").length - 1;
+const plain = (line) => uncalled(line.replace(/(?<![\p{L}\d])\*+(?=\S)|(?<=\S)\*+(?![\p{L}\d])|`/gu, "").replace(/^(?:[\s#>]|[-•*+]\s)+/, "")).trim();
+// "Q. 1", "TP. Huế" and "v.v." do not end a sentence.
+const sentences = (line) =>
+  plain(line).replace(/^\d{1,2}[.)]\s+/, "")
+    .split(/(?<=[.!?…])(?<!(?:^|[\s(,])(?:[QPFĐHX]|TP|Tp|tp|KP|Mr|Mrs|Ms|Dr|TS|ThS|BS|GS|KS|v\.v|vd|VD)\.)\s+|(?<=\p{Ll}[.!?…])(?=\p{Lu})/u);
+
+// What a message of the owner asks to be kept. Only a plain wish is followed at once.
+// He is asked about one that gets `wait`: it may be somebody else's text, a question
+// or about right now.
 export function wishes(text) {
-  const out = [], lines = text.split(/\r?\n/);
-  const keep = (s, rule) => {
-    const kept = s.replace(/^[\s,:–-]+/, "").trim();
-    if (kept.length > 4 && kept.length <= 6000) out.push({ text: kept[0].toUpperCase() + kept.slice(1), always: !!rule || lasting.test(kept) });
+  // Quoted lines and code are not his words. A quotation in a sentence stays whole.
+  const all = text.normalize("NFC").replace(/\r\n?/g, "\n")
+    .replace(/^[ \t]*(```|~~~)[^]*?(?:\n[ \t]*\1.*|$(?![^]))/gm, "…")
+    .replace(/^[ \t]*(?:>|#|\/\/|\/\*|<|\|).*/gm, "…")
+    .replace(/"[^"]{2,500}"|“[^”]{2,500}”/g, (s) => s.replace(/ /g, "\ue000").replace(/\n/g, "\ue001"));
+  const lines = all.split("\n"), out = [], foreign = !accented.test(all);
+  // A long text is pasted, at least in part. Up to the line `inside` he lists something.
+  let doubt = all.length > 2000, inside = 0;
+  const keep = (s, rule, wait) => {
+    const kept = (s.includes("\n") ? s : s.replace(/^[\s,:]*[-–](?=\s)/, "")).replace(/^[\s,:]+/, "").replace(/\ue000/g, " ").replace(/\ue001/g, "\n").trim();
+    if (kept.length > 4 && kept.length <= 6000)
+      out.push({
+        text: /^\p{Ll}+[,:]?(?:\s|$)/u.test(kept) ? kept[0].toUpperCase() + kept.slice(1) : kept,
+        always: !!(rule || lasting(kept)), ...((wait || doubt) && { wait: true }),
+      });
   };
-  for (const [i, line] of lines.entries()) {
-    const parts = plain(line).split(/(?<=[.!?…])\s+/);
-    for (const [j, part] of parts.entries()) {
-      const rule = setsRule.test(part), asks = part.match(asksToKeep);
-      if ((!rule && !asks) || part.endsWith("?")) continue;
-      // "Hãy nhớ: …" is about the rest of the line, or about all lines below.
-      const label = part.match(/^[^:.]{3,60}:/);
-      if (!label) {
-        keep(rule ? part : part.slice(asks[0].length), rule);
+  for (let i = 0; i < lines.length; i++) {
+    const parts = sentences(lines[i]);
+    for (let j = 0; j < parts.length; j++) {
+      const part = parts[j].slice(intro(parts[j])[0].length), last = j === parts.length - 1;
+      const [sure, maybe, fact] = [setsRule, maySetRule, asksToKeep].map((f, k) => f(part) || (foreign && part.match(english[k])));
+      const rule = sure || maybe, asks = rule || fact;
+      const block = last && (part.endsWith(":") || !doubt) && (lines.slice(i + 1, i + 300).join("\n") + "\n").match(below), list = block && bullet.test(block[1]);
+      if (!asks) {
+        const colon = block && part.endsWith(":"), given = !doubt && (quotes(part) || (block && title(part)));
+        // With nothing behind it and below, that text stands above.
+        if (given && last && !block && !/:(?:\s|$)/.test(part)) for (const w of out) w.wait = true;
+        if (colon && given) i += breaks(block[0]);
+        else if (colon) inside = i + 1 + breaks(block[0]);
+        doubt ||= !!given || (colon && !list);
         continue;
       }
-      const rest = [part.slice(label[0].length), ...parts.slice(j + 1)].join(" ").trim();
-      keep(rest || lines.slice(i + 1).join("\n"), rule);
-      if (!rest) return out;
-      break;
+      if (part.endsWith("?") || part.length > 6000 || (i < inside && !sure && !fact)) continue;
+      const after = part.slice(asks[0].length), head = label(after) || (list && vague(after)), names = rule || ruled(after);
+      const unsure = (s) =>
+        i < inside || wonders(s) || endsInJob(s) || (rule && (cited(s) || (!sure && i + j > 0 && !out.some((w) => !w.wait))));
+      // Takes what comes behind a label, up to a job for now. Where one may begin he is asked.
+      const take = (pieces, gap, lead = "") => {
+        const stop = pieces.findIndex((s, k) => (k || gap === "\n") && isJob(plain(s))), own = stop < 0 ? pieces : pieces.slice(0, stop);
+        const open = own.findIndex((s, k) => k && mayBeJob(plain(s))), first = open < 0 ? own : own.slice(0, open);
+        keep(lead + first.join(gap), names, unsure(first.join(" ")));
+        if (open > 0 && names) keep(own.slice(open).join(gap), names, true);
+        return own.length;
+      };
+      const takeBelow = (lead = "") => {
+        i += breaks(block[0].slice(0, block[0].length - block[1].length));
+        if (!list) i += take(block[1].trimEnd().split("\n"), "\n", lead);
+        else {
+          keep(lead + block[1].trimEnd(), names, i < inside);
+          i += breaks(block[1]);
+        }
+      };
+      if (head && after.slice(head[0].length).trim()) j += take([after.slice(head[0].length), ...parts.slice(j + 1)], " ") - 1;
+      else if (head && block) takeBelow();
+      else if (!head && !vague(after)) {
+        const [ask] = rule ? [""] : asking(after), said = rule ? part : after.slice(ask.length);
+        if (block && part.endsWith(":")) takeBelow(said + "\n");
+        else keep(said, rule, unsure(after) || (ask.trim() && mayBeJob(said.trim())));
+      }
     }
   }
-  return out;
+  // Many at once are a text he passes on.
+  return out.filter((w) => w.wait).length > 3 ? out.filter((w) => !w.wait) : out;
 }
+const labelled = /^(quyết định|bài học|cần tránh|quy tắc|kinh nghiệm|decision|lesson)\s*[:–-]\s*(.{5,600})$/iu;
+const taste =
+  /^(?:mình|tôi|anh|chị|em) (?:luôn |thường |rất )?(?:ưu tiên|thích|không thích|muốn luôn) (?!.*(?:phương án|cách|bản|cái|mẫu) (?:\d|này|đó|kia|đầu|cuối|thứ))/iu;
 // Finds what is worth keeping in a new row. Only the owner's own request is
 // followed at once. Everything else waits for him.
 export function suggest(log, project, task, entry) {
   const found = [], own = mine(entry);
-  for (const [i, w] of (own ? wishes(entry.text) : []).entries())
-    if (entry.type === "user") remember(log, { ...w, project, task, ref: entry.id, id: stable("wish:" + entry.id + i) });
+  // Said into a turn that goes on, it is shown under the answer of that turn.
+  for (const [i, { wait, ...w }] of (own ? wishes(entry.text) : []).entries())
+    if (entry.type === "user" && !wait) remember(log, { ...w, project, task, ref: entry.run || entry.id, id: stable("wish:" + entry.id + i), again: true });
     else found.push([w.always ? always : sometimes, w.text]);
   for (const line of entry.text.split(/\r?\n/).slice(-150).map(plain)) {
     const m = line.match(labelled);
+    if (m && own && /^quy/i.test(m[1])) continue;
     if (m)
       found.push([
         /tránh/i.test(m[1]) ? "Cần tránh" : /quyết|decision/i.test(m[1]) ? "Quyết định" : /quy tắc/i.test(m[1]) ? always : sometimes,
@@ -287,29 +444,30 @@ export function suggest(log, project, task, entry) {
     else if (own && taste.test(line) && line.length < 400 && !line.endsWith("?")) found.push([always, clean(line)]);
   }
   if (!found.length) return;
-  const known = notesOf(log, project);
+  // What the owner refused in this conversation is not suggested in it again.
+  const known = new Set([...notesOf(log, project), ...allNotes(log).filter((n) => n.task === task)].map((n) => bare(n.text)));
   log.addAll(
     found
-      .filter(([, text]) => !known.some((n) => same(n.text, text)))
+      .filter(([tag, text]) => !known.has(bare(worded({ tag, text }))) && known.add(bare(worded({ tag, text }))))
       .map(([tag, text]) => [
         task,
         {
-          project, type: "note", source: entry.source, by: own ? "Bạn" : entry.type === "answer" ? entry.alias : undefined,
+          project, type: "note", source: entry.source || "Hub", by: own ? "Bạn" : entry.type === "answer" ? entry.alias : undefined,
           ref: entry.id, text, tag, status: "candidate",
         },
-        { id: stable(task + tag + norm(text)) },
+        { id: stable(task + tag + bare(text)) },
       ]),
   );
 }
 export function checkpoint(log, project, task, text, base) {
   const rev = log.rows(task).filter((e) => e.kind === "checkpoint").length;
   if (base !== rev) {
-    log.add(task, { project, type: "conflict", text: clean(text) });
+    log.add(task, { project, type: "conflict", source: "Hub", text: clean(text) });
     throw Error("Tiến độ đã đổi. Bản của bạn được giữ để đối chiếu.");
   }
   return log.add(
     task,
-    { project, type: "progress", text: clean(text) },
+    { project, type: "progress", source: "Hub", text: clean(text) },
     { kind: "checkpoint", base: rev },
   );
 }
@@ -345,7 +503,8 @@ function recent(rows, limit) {
   }
   const line = (e) => {
     const s = told(e), text = e === ask ? short(s, 5000, 3000) : e === result ? short(s, 7000, 5000) : short(s);
-    return "[" + moment(e.at) + "] " + whoSaid(e) + ": " + text;
+    // Only the Hub writes headings with one #. The rules are read by them.
+    return "[" + moment(e.at) + "] " + whoSaid(e) + ": " + text.replace(/^(?=# )/gm, "#");
   };
   let left = limit - [ask, result].reduce((n, e) => n + (e ? line(e).length : 0), 0);
   let cut = false;
@@ -414,17 +573,22 @@ function gather(log, project, task, text, semantic, vector, until = Infinity) {
   // The new message may be stored already. It is the question, not the past.
   const last = rows.findLastIndex((e) => spoken.has(e.type));
   if (last >= 0 && mine(rows[last]) && same(rows[last].text, clean(text))) rows = rows.slice(0, last);
-  const notes = notesOf(log, project).filter((n) => n.status === "accepted"), q = question(text, rows);
-  const some = notes.filter((n) => n.tag !== always);
+  const newest = (a, b) => b.at - a.at;
+  const notes = notesOf(log, project).filter((n) => n.status === "accepted").reverse().sort(newest), q = question(text, rows);
+  const some = notes.filter((n) => n.tag !== always), close = semantic?.scores(vector, some.map((n) => n.row), 6);
   return {
     rows,
     notes,
     rules: notes.filter((n) => n.tag === always),
-    near: relevant(some, q, semantic?.scores(vector, some.map((n) => n.id), 6)),
+    // E5 knows the row that holds the words of now.
+    near: relevant(some, q, close && new Map(some.filter((n) => close.has(n.row)).map((n) => [n.id, close.get(n.row)]))).sort(newest),
     other: passages(log, project, task, q, semantic, vector),
   };
 }
-const list = (notes) => notes.map((n) => "- " + n.text.replace(/\n/g, "\n  ")).join("\n");
+// The newest note comes first. A helper is only told the rules, so each list says it.
+const list = (notes) =>
+  (notes.length > 1 ? "Điều mới nhất ở trên cùng. Hai điều trái nhau thì theo điều ở trên.\n" : "") +
+  notes.map((n) => (bullet.test(n.text) ? n.text : "- " + n.text.replace(/\n/g, "\n  "))).join("\n");
 // What a room of AIs gets to know. `memory` goes into the first prompt, the rest
 // into files beside the project, and only when `memory` does not hold it all.
 // `until`: only what was said before this moment.
@@ -473,13 +637,15 @@ function wholeNotes(notes) {
   const part = (head, some) => (some.length ? "\n\n## " + head + "\n" + list(some) : "");
   return ("# Ghi nhớ của dự án" + part("Quy tắc, luôn áp dụng", notes.filter((n) => n.tag === always)) + part("Khi liên quan", notes.filter((n) => n.tag !== always))).slice(0, 100000);
 }
-// The same knowledge as a list, for runs on a PC and for other apps (MCP).
+// The same knowledge as a list, for runs on a PC and for other apps (MCP). When
+// a note was written tells which of two that contradict each other counts.
 export function collect(log, project, task, prompt, semantic, vector) {
   const { rows, rules, near, other } = gather(log, project, task, prompt, semantic, vector);
   const note = (n) => ({
     id: n.id,
     task: n.task,
     source: n.project === project ? n.tag : n.tag + " · dùng chung từ " + n.project,
+    written: local(n.at).slice(0, 16).replace("T", " "),
     text: short(n.text, 1000, 500),
   });
   const talk = said(rows).slice(-8), step = rows.findLast((e) => e.kind === "checkpoint" && e.text);
@@ -503,15 +669,22 @@ export function collect(log, project, task, prompt, semantic, vector) {
 // ---- Search
 
 // Where something was said. Titles, notes and steps are not searched here.
+// What stands there as it was typed comes first, then what shares its words.
 export function search(log, projects, text, semantic, vector) {
-  const rows = said(projects.flatMap((p) => log.of(p))), q = ask(text);
+  const rows = said(projects.flatMap((p) => log.of(p))), q = ask(text), whole = typed(text);
   const near = semantic?.scores(vector, rows.map((e) => e.id), 5);
-  const found = find(rows, q, near), times = new Map();
-  return found
-    .filter((v) => v.held >= Math.max(0.4, found[0].held * 0.5) || near?.has(v.row.id))
+  const first = rows.map((row) => ({ row, ...whole(row.text) })).filter((v) => v.fit).sort((a, b) => b.fit - a.fit || b.row.at - a.row.at);
+  const taken = new Set(first.map((v) => v.row)), found = find(rows, q, near), times = new Map();
+  // "An trà đào": the index leaves "An" out. Among its finds those that have it come first.
+  const small = text.split(/\s+/).filter((w) => norm(w) && !ask(w).terms.size).map(typed);
+  const more = found
+    .filter((v) => !taken.has(v.row) && (v.held >= Math.max(0.4, found[0].held * 0.5) || near?.has(v.row.id)))
+    .map((v) => ({ ...v, all: +(small.length > 0 && small.every((w) => w(v.row.text)?.fit > 3)) }))
+    .sort((a, b) => b.all - a.all);
+  return [...first, ...more]
     .filter(({ row: { task } }) => times.set(task, (times.get(task) || 0) + 1).get(task) < 4)
     .slice(0, 30)
-    .map(({ row: e, part }) => ({
+    .map(({ row: e, at, part }) => ({
       task: e.task,
       title: titleOf(log.rows(e.task)),
       project: e.project,
@@ -519,7 +692,7 @@ export function search(log, projects, text, semantic, vector) {
       type: e.type,
       source: e.source,
       at: e.at,
-      text: around(e.text, q, part),
+      text: at === undefined ? around(e.text, q, part) : cutAt(e.text, at),
       ...(e.type === "import" && { imported: true }),
     }));
 }

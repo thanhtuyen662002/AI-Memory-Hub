@@ -28,10 +28,10 @@ import {
   threads,
   listed,
   allNotes,
-  notesOf,
   noteList,
   dropped,
   remember,
+  learn,
   change,
   settle,
   copies,
@@ -40,7 +40,6 @@ import {
   titled,
   uuid,
 } from "./memory.mjs";
-import { ask, find } from "./words.mjs";
 import { mark, news } from "./watch.mjs";
 import { card, pending } from "./approval.mjs";
 import { run, revision } from "./runner.mjs";
@@ -538,13 +537,12 @@ export class Hub {
   // bring the same result.
   remember({ project, task, ref, text, always, shared, by, id }) {
     const { log } = this, kept = clean(String(text || "").trim()).slice(0, 600);
-    const known = notesOf(log, project).filter((n) => n.status === "accepted");
-    if (!kept || find(known, ask(kept))[0]?.held > 0.7) return null;
+    if (!kept) return null;
     const said = log.rows(task).filter((e) => e.type === "user" && [e.id, e.run].includes(ref));
     return (
-      remember(log, {
+      learn(log, {
         project, task, ref, text: kept, by, id, shared: shared === true,
-        always: always === true && said.some((e) => wishes(e.text).some((w) => w.always)),
+        always: always === true && said.some((e) => wishes(e.text).some((w) => w.always && !w.wait)),
       }) || null
     );
   }
@@ -1042,6 +1040,7 @@ export class Hub {
           [task, { project, type: "user", live: true, run: r.run, sentTo: to, text, file: file?.name, source: "Bạn", alias: cfg?.alias || "Chính" }, { id }],
           ...(file ? [fileRow(project, task, id, file)] : []),
         ]);
+        if (log.events.has(id)) suggest(log, project, task, log.events.get(id));
         return { ok: true };
       }
       case "stop": {

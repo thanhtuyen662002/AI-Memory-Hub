@@ -217,7 +217,7 @@ test("the PC went to sleep: the web Hub brings the answer, and nothing is told t
   // It wakes up and tells the same end. The conversation stays as it is.
   Object.assign(pc, { send, call });
   await quiet(pc);
-  await pc.sync();
+  await until(() => pc.sync().then(() => pc.log.events.has(next.id) && !pc.log.pending), "the PC to catch up");
   await w.hub.sync();
   for (const hub of [pc, w.hub]) {
     assert.equal(rows(hub, m.task, "conflict").length, 0);

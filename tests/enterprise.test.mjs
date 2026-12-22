@@ -251,6 +251,26 @@ test("the password is given again in place, with a code when two-step is on", as
   for (let i = 0; i < 10; i++) await assert.rejects(act("confirm", { proof: wrong }), { status: 403 });
   await assert.rejects(act("confirm", { proof }), { status: 429 });
 });
+test("one answer can go to thousands of suggestions, other operations stay small", async (t) => {
+  const { dir } = fixture(t), origin = "https://memory.example.test", asked = [];
+  for (const name of ["index.html", "app.css", "app.js", "theme.js", "inter.woff2", "viet.woff2"]) writeFileSync(join(dir, name), "test");
+  const s = web({ authenticated() {}, act: (a) => (asked.push(a.data.op), { ok: true }) }, dir, origin);
+  s.listen(0, "127.0.0.1");
+  await once(s, "listening");
+  t.after(() => {
+    s.closeAllConnections();
+    s.close();
+  });
+  s.prependListener("request", (r) => (r.headers.host = new URL(origin).host));
+  const ids = Array.from({ length: 3000 }, () => randomUUID());
+  const post = async (op) =>
+    (await fetch("http://127.0.0.1:" + s.address().port + "/v1", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json", "x-finora": "1" },
+      body: JSON.stringify({ op: "hub", data: { op, project: "A", ids, use: false } }),
+    })).status;
+  assert.deepEqual([await post("note"), await post("rename"), asked], [200, 413, ["note"]]);
+});
 test("public boundary requires exact host, origin and JSON and excludes Windows APIs", async (t) => {
   const { db, dir, ctx, email, ticket, act } = fixture(t);
   for (const name of ["app.css", "app.js", "theme.js", "inter.woff2", "viet.woff2"])

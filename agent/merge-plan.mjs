@@ -178,6 +178,7 @@ export function planMerge(source, target, sourceId) {
     e.task = forks.get(old) || old;
     e.id = ids.get(e.id) || e.id;
     if (e.ref) e.ref = ids.get(e.ref) || e.ref;
+    if (e.replaces) e.replaces = ids.get(e.replaces) || e.replaces;
     if (e.context)
       e.context = e.context.map((c) => ({
         ...c,
