@@ -1,5 +1,21 @@
 # Kết quả kiểm tra bản Windows và Oracle
 
+Mỗi mục có ngày hoặc số phiên bản ghi lại kết quả của lúc đó. Tên màn hình, số bài và cách bấm trong các mục ấy là của bản được thử, nhiều chỗ nay đã đổi. Cách chạy lại các bộ thử nằm ở [Cách kiểm tra lại](#cách-kiểm-tra-lại).
+
+## Thiết kế lại giao diện và luồng làm việc
+
+Mục này nói phần nào đã đổi. Các kết quả cũ bên dưới không chứng minh cho phần đã đổi.
+
+- Chỉ còn Phòng làm việc và hộp Cài đặt. Trung tâm Hybrid, cây kiến thức, Kho cá nhân, Nhóm và Chia sẻ không còn trên giao diện. Dữ liệu cũ của chúng được giữ.
+- Kế hoạch sửa tệp có tối đa 4 phần và 20 tệp, chờ duyệt không giới hạn thời gian. Trước đây là 12 tệp và 5 phút.
+- Kiểm thử của bản nháp được so với bản gốc, chỉ lỗi mới chặn việc lưu. Dự án không có bài kiểm thử vẫn sửa được sau khi phản biện, và kết quả ghi rõ là chưa kiểm thử.
+- Một người phản biện là đủ. Chỉ có một tài khoản thì một phiên khác phản biện và kết quả ghi rõ điều đó.
+- Có hoàn tác 5 lần lưu gần nhất và làm tiếp từ 3 bản nháp gần nhất.
+- Việc gửi sang máy khác chỉ để hỏi. Các kết quả cũ về giao việc có quyền ghi hoặc kiểm thử giữa hai máy là của giao diện trước.
+- Phiên Codex của người phụ trách được giữ 10 phút cho câu hỏi tiếp theo.
+
+Các quyết định đầy đủ nằm trong tài liệu bàn giao của repo, mục cùng tên.
+
 ## Phòng làm việc chung và chọn model theo độ khó · 22/12/2026
 
 - 159/159 bài Node và các bộ Edge đạt, gồm bộ mới `tests/crew-ui.mjs`: hai trợ lý chạy song song với model khác nhau, nhắn chen khi đang chạy, chọn đúng người nhận, duyệt rồi sửa song song, tắt chọn model tự động, 320 px và axe.
@@ -90,7 +106,7 @@ Chạy trong bản sao tách riêng với dữ liệu mẫu. Không đụng hồ
 
 ### Lặp lại kiểm thử cô lập
 
-Sau khi build, khi cổng 47830 trống, dùng `npm.cmd run e2e:local`. Tùy chọn `HUB_E5_TEST=1` tải mô hình khoảng 135 MB qua giao diện trong hồ sơ tạm. Bộ này loại bỏ cờ thử ARM, không dùng đường SSH hay hồ sơ người dùng. Phép kiểm tra trực tiếp cổng 47832 chỉ có trong bộ thử kết nối thật. Kiểm thử Node E5 được bỏ qua khi không có mô hình trong thư mục `AI-Memory-Hub/model-e5-v1` dưới `LOCALAPPDATA` của tiến trình thử.
+Sau khi build, dùng `npm.cmd run e2e:local`. Bộ này tự chọn một cổng trống, bỏ cờ thử ARM, không dùng đường SSH, hồ sơ người dùng hay Hub đang mở. Kiểm thử Node E5 được bỏ qua khi không có mô hình trong thư mục `AI-Memory-Hub/model-e5-v1` dưới `LOCALAPPDATA` của tiến trình thử.
 
 ## Bản 2.0 · Hybrid
 
@@ -130,37 +146,38 @@ Sau khi build, khi cổng 47830 trống, dùng `npm.cmd run e2e:local`. Tùy ch�
 
 ## Cách kiểm tra lại
 
-Chạy từ thư mục repo, dùng hồ sơ đã ghép và mở Hub trước bộ thử Edge.
+Chạy từ thư mục repo. Các bộ thử dùng hồ sơ tạm và dữ liệu mẫu, không cần mở Hub và không nối vào Hub đang mở.
 
 ```powershell
 npm.cmd run build
 npm.cmd test
+npm.cmd run test:web
 npm.cmd run e2e
 npm.cmd audit --omit=dev
 ```
 
 - Bộ 33 kiểm thử Node trước bản 1.1 đã đạt. Các trường hợp gồm 100 sự kiện qua sự cố mất phản hồi sau 37 mục, xung đột tiến độ, tranh quyền chạy, dấu xóa, 3 bộ đọc trình duyệt trên dữ liệu mô phỏng, vòng lặp hàng chờ và lọc nhãn **Cần tránh**.
-- Trước 22/12/2026 có thêm 18 lượt ở màn **Mô phỏng**. Màn này đã được gỡ. Các kịch bản giao diện nằm ở `tests/browser.mjs`, `tests/studio.mjs`, `tests/library.mjs` và `tests/responsive.mjs`.
-- Tìm kiếm trả tài liệu mong đợi trong 5 kết quả đầu cho cả 20 truy vấn mẫu tiếng Việt. Cả hai chế độ so sánh đều đạt 20/20. Cần thêm dữ liệu thực tế để kết luận về lợi ích của cách xếp hạng mới.
+- Trước 22/12/2026 có thêm 18 lượt ở màn **Mô phỏng**. Màn này đã được gỡ. Kịch bản giao diện của các trang trên máy được liệt kê trong `tests/local.mjs`, của trang web trong lệnh `test:web` ở `package.json`.
+- Ở bản 1.1, tìm kiếm trả tài liệu mong đợi trong 5 kết quả đầu cho cả 20 truy vấn mẫu tiếng Việt. Cả hai chế độ so sánh đều đạt 20/20. Cần thêm dữ liệu thực tế để kết luận về lợi ích của cách xếp hạng mới.
 - Vite có cảnh báo chỉ thị cấp mô-đun của thư viện biểu tượng. Bản dựng và kiểm thử trình duyệt đều hoàn tất.
 
 ## Những phần cần xác nhận trong môi trường của chủ tài khoản
 
 | Phần | Cách xác nhận |
 |---|---|
-| Claude | Claude Code cài trong repo, chưa đăng nhập khi bàn giao. Dùng **Nguồn & đồng bộ → Kết nối AI → Đăng nhập Claude**, duyệt MCP, gọi `get_context` rồi `delegate_task` từ chính phiên Code trên Desktop. Đối chiếu mã việc trong Hub |
+| Claude | Claude Code chưa đăng nhập khi bàn giao. Trên Hub cá nhân, vào **Cài đặt → Công cụ AI trên máy** và bấm **Đăng nhập** ở Claude Code. Sau đó vào **Sao lưu và khởi động → Phần bổ sung** và bấm **Nối với Hub** ở thư mục của dự án. Duyệt MCP, gọi `get_context` rồi `delegate_task` từ phiên Code. Đối chiếu việc trong Hub |
 | Gemini | Chưa gọi API thật. Chọn API với khóa của người dùng hoặc kiểm tra tiện ích trên Gemini Web đã đăng nhập |
 | Hook CLI | Cấu hình dự án đã ghi. Thử bằng JSONL mẫu qua chương trình nhận. Cần xác nhận mỗi ứng dụng thực sự phát Stop và cung cấp transcript đúng định dạng. Kiểm tra trước khi dùng với hội thoại quan trọng |
 | Trình duyệt | Đã thử bộ đọc mô phỏng và giao tiếp với chương trình Windows bằng dữ liệu mẫu. Cần chủ tài khoản nạp tiện ích, đăng ký trình duyệt từ giao diện và xác nhận trên các trang đang đăng nhập |
 | Máy khác | Cần ghép một máy Windows vật lý khác và kiểm tra đồng bộ hai chiều bằng tài khoản AI khác. Mã nguồn dự án phải đồng bộ riêng |
 | Tạo ảnh | Đã kiểm chứng luồng tệp văn bản. Chưa xác nhận Codex có thể tạo ảnh thật trong môi trường này |
-| Quy mô | Chưa đo tải nhiều năm lịch sử và chi phí API. Kho cá nhân dùng SQLite ở hai đầu, nội dung mã hóa trên Windows, máy chủ thấy mã sự kiện, máy, việc và thông tin đồng bộ. Tìm kiếm thực hiện trong bộ nhớ máy Windows |
+| Quy mô | Chưa đo tải nhiều năm lịch sử và chi phí API. Hub cá nhân dùng SQLite ở hai đầu, nội dung mã hóa trên Windows, máy chủ thấy mã sự kiện, máy, việc và thông tin đồng bộ. Tìm kiếm thực hiện trong bộ nhớ máy Windows |
 
 ## Quyết định sau phản biện
 
 Antigravity đã phản biện quy trình, cách báo trạng thái và giao diện hẹp. Phần triển khai tách dữ liệu mô phỏng, ưu tiên không gian đọc, hiển thị tiến độ và nguồn bài học, đồng thời yêu cầu đối soát khi việc bị gián đoạn. Kết quả kiểm thử Node được kiểm tra bằng số bài đạt và phiên bản mã. Giữ bước phê duyệt của người dùng với yêu cầu MCP và việc chạy mã dự án.
 
-Đặc tả ban đầu đặt mục tiêu Docker Compose, PostgreSQL và pgvector. Bản cá nhân hiện dùng Node.js, SQLite, SSH và systemd để tận dụng VPS hiện có. Kiến thức phân nhóm theo dự án, loại và nguồn, truy xuất bằng từ khóa và vectơ từ cục bộ. Chưa có đồ thị quan hệ ngữ nghĩa nhiều tầng, huấn luyện lại mô hình, hoặc sao chép tự động mọi phiên riêng của nhà cung cấp. Không suy ra đã đạt mọi tiêu chí M2–M5 từ các ca mô phỏng.
+Đặc tả ban đầu đặt mục tiêu Docker Compose, PostgreSQL và pgvector. Bản cá nhân hiện dùng Node.js, SQLite, SSH và systemd để tận dụng VPS hiện có. Ghi nhớ được giữ theo dự án, truy xuất bằng từ khóa và, khi có model E5, theo ý. Chưa có đồ thị quan hệ ngữ nghĩa nhiều tầng, huấn luyện lại mô hình, hoặc sao chép tự động mọi phiên riêng của nhà cung cấp. Không suy ra đã đạt mọi tiêu chí M2–M5 từ các ca mô phỏng.
 
 Xem [hướng dẫn sử dụng](HUONG-DAN.vi.md) để ghép máy và kiểm tra bản sao.
 
@@ -168,7 +185,7 @@ Xem [hướng dẫn sử dụng](HUONG-DAN.vi.md) để ghép máy và kiểm tr
 
 ## Finora web 2.0
 
-- `npm.cmd run test:web` kiểm tra quyền, MFA, ghép Windows, tách tài khoản, đồng bộ, Edge desktop và màn hình hẹp. Hai Agent dùng phản hồi mẫu để kiểm tra thứ tự, hiển thị và tiến độ.
-- Bộ kiểm thử web mặc định chụp ảnh vào `.local/layout` và chạy axe trên dữ liệu mẫu. Đăng nhập, kích hoạt, xác minh, phòng làm việc và hội thoại dài được đo ở 16 kích thước. Các thẻ Hybrid, tài khoản, điều hướng và hộp thoại được đo ở 5 kích thước. Kiểm tra cả độ rộng biểu mẫu, số dòng tiêu đề, vị trí nút chính, điều hướng không chồng lấn, nội dung không tràn và khả năng cuộn mã bằng bàn phím. Khi duyệt ảnh, xem cả màn hình hẹp và màn hình ngang. Dữ liệu thử nghiệm không dùng mật khẩu thật.
+- `npm.cmd run test:web` dựng bản web rồi kiểm tra dịch vụ và giao diện bằng Edge: quyền, xác minh hai bước, đăng nhập và ghi nhớ đăng nhập, tài khoản AI, Phòng làm việc, Ghi nhớ, nhập hội thoại, các cỡ màn hình, tiện ích trình duyệt và trang ghép máy. Các AI trả lời bằng nội dung mẫu.
+- `tests/web-layout.mjs` mở các màn hình và hộp thoại ở nhiều cỡ màn hình, sáng và tối, dùng bàn phím và bấm từng nút, kèm axe. Đặt `HUB_SHOTS` tới một thư mục có sẵn để lưu ảnh. Khi duyệt ảnh, xem cả màn hình hẹp và màn hình ngang. Dữ liệu thử nghiệm không dùng mật khẩu thật.
 - Sau khi build Windows, chạy `ops/Package-Windows.ps1`, rồi `node tests/finora-windows-ui.mjs`. Ca này giải nén ZIP ở thư mục tạm, ghép máy bằng giao diện, nhận dữ liệu mẫu và kiểm tra giao diện khóa sau thu hồi. Đường truyền đến Finora được thay bằng máy chủ kiểm thử cục bộ.
 - Đã xác minh HTTPS và chạy kiểm thử Node trên engine Finora ARM64 cùng E5 với hồ sơ tạm. Chưa dùng hai máy vật lý, hạn mức thật hay tài khoản AI của nhân viên. Xem [hướng dẫn Finora](FINORA-WEB.vi.md).

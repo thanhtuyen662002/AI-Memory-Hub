@@ -1,89 +1,162 @@
-# Bàn giao AI Memory Hub 2.0 từ laptop sang PC Windows
+# Bàn giao AI Memory Hub 2.0
 
-Cập nhật ngày 22/12/2026. Mốc trước là `6827120`, khi dự án chủ yếu dùng Hybrid cục bộ. Bản này bổ sung Finora Web, tiện ích Windows, nhóm Agent và quy trình duyệt thay đổi. Các chỉ dẫn cũ về việc chưa mở web công khai và chưa thử AI thật đã hết hiệu lực.
+Tài liệu dành cho người hoặc AI phát triển tiếp dự án. Hệ thống hoạt động thế nào nằm trong [ARCHITECTURE.vi.md](ARCHITECTURE.vi.md). Các mục có ngày ghi lại kết quả của ngày đó, tên màn hình trong đó có thể đã đổi.
 
 ## Prompt cho phiên Codex trên PC
 
 Sao chép nguyên khối sau vào Codex khi đã mở đúng repo trên PC.
 
 ```text
-Tiếp tục phát triển AI Memory Hub 2.0 trên PC chính của mình. Giao tiếp bằng tiếng Việt. Đọc toàn bộ docs/CODEX-HANDOFF.vi.md, sau đó đọc README.md, docs/FINORA-WEB.vi.md, docs/HUONG-DAN.vi.md, docs/NGHIEM-THU.vi.md và hướng dẫn của repo nếu có. Khi tài liệu khác nhau, kiểm tra mã ở HEAD và phân biệt Finora Web với Hub Windows cũ.
+Tiếp tục phát triển AI Memory Hub 2.0 trên PC chính của mình. Giao tiếp bằng tiếng Việt. Đọc toàn bộ docs/CODEX-HANDOFF.vi.md, sau đó đọc docs/ARCHITECTURE.vi.md, README.md, docs/FINORA-WEB.vi.md, docs/HUONG-DAN.vi.md, docs/NGHIEM-THU.vi.md và hướng dẫn của repo nếu có. Khi tài liệu khác nhau, kiểm tra mã ở HEAD và phân biệt Finora Web, Hub Windows đã ghép và Hub cá nhân có trước.
 
-Kiểm tra trạng thái Git, nhánh và commit trước khi sửa. Bảo toàn mọi thay đổi, hồ sơ, khóa và kho dữ liệu trên PC. Nếu PC còn ở mốc cũ và cây làm việc sạch, cập nhật main bằng fast-forward. Nếu có nhánh riêng hoặc lịch sử phân kỳ, báo rõ và dùng bản sao riêng để kiểm tra. Không reset, clean, ép push, tự gộp kho hay khởi tạo lại tài khoản.
+Kiểm tra trạng thái Git, nhánh và commit trước khi sửa. Bảo toàn mọi thay đổi, hồ sơ, khóa và dữ liệu trên PC. Nếu PC còn ở mốc cũ và cây làm việc sạch, cập nhật main bằng fast-forward. Nếu có nhánh riêng hoặc lịch sử phân kỳ, báo rõ và dùng bản sao riêng để kiểm tra. Không reset, clean, ép push, tự gộp dữ liệu hay khởi tạo lại tài khoản.
 
-Ưu tiên trải nghiệm trên https://memory.finora.io.vn, giữ nguyên Phòng làm việc đa Agent. Nhân viên dùng email và mật khẩu. Tất cả thao tác của người dùng cần thực hiện được qua giao diện. Giữ lựa chọn theo tên tài khoản, biểu tượng, model, suy luận, Fast, hạn mức và phân quyền theo dự án. Phối hợp với Gemini qua Antigravity để phản biện và kiểm thử bằng dữ liệu mẫu khi công cụ sẵn sàng. Phân biệt rõ kết quả thật và mô phỏng.
+Ưu tiên trải nghiệm trên https://memory.finora.io.vn. Chỉ có hai nơi: Phòng làm việc nhiều AI và hộp Cài đặt. Không thêm màn hình mới. Mọi việc cần ít bước, mỗi nút phải có tác dụng. Nhân viên dùng email và mật khẩu. Tất cả thao tác của người dùng cần thực hiện được qua giao diện. Giữ lựa chọn theo tên tài khoản, biểu tượng, model, suy luận, Fast, hạn mức và quyền theo dự án. Phối hợp với Gemini qua Antigravity để phản biện và kiểm thử bằng dữ liệu mẫu khi công cụ sẵn sàng. Phân biệt rõ kết quả thật và mô phỏng.
 
-Hãy chủ động kiểm tra bản vừa pull, build và chạy các bộ thử an toàn. Tiếp theo ưu tiên xác minh PC và laptop đồng bộ hai chiều, xử lý mất mạng, xung đột, đổi kho, quyền trên máy đích và độ ổn định của Làm việc nhóm. Tái hiện lỗi, sửa trong repo, thêm kiểm thử hồi quy rồi báo bằng chứng. Giữ luồng nhóm tự lập kế hoạch, xin duyệt một lần cho phạm vi cụ thể, sửa bản nháp, chạy kiểm thử, phản biện rồi mới lưu. Không bắt người dùng chuyển sang Giao từng việc.
+Hãy chủ động kiểm tra bản vừa pull, build và chạy các bộ thử an toàn. Tái hiện lỗi, sửa trong repo, thêm kiểm thử hồi quy rồi báo bằng chứng. Khi sửa tệp dự án của người dùng, giữ đúng thứ tự: kế hoạch nêu tên tệp, duyệt một lần, viết bản nháp, chạy kiểm thử, phản biện rồi mới lưu. Không bỏ qua duyệt hay phản biện. Đọc mục "Thiết kế lại giao diện và luồng làm việc" trước khi đổi giao diện, và mục "Không được xóa" trước khi bỏ một thao tác hay một tệp.
 
-Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và quyền đã cấp cho công việc hiện tại. Không tự mở nguồn thu nhận, đọc hội thoại thật, gọi tài khoản trả phí, sử dụng lại phê duyệt QA cũ, sửa dữ liệu thật, thay cấu hình dịch vụ, triển khai lên VPS hay push khi chưa có yêu cầu tương ứng. Không yêu cầu gửi mật khẩu, token, khóa hoặc tệp kết nối qua chat. Không cần triển khai lại để đổi máy.
+Không hỏi lại những lựa chọn đã chốt trong tài liệu này. Chỉ dùng dữ liệu và quyền đã cấp cho công việc hiện tại. Không tự mở nguồn thu nhận, đọc hội thoại thật, gọi tài khoản trả phí, sử dụng lại phê duyệt QA cũ, sửa dữ liệu thật, thay cấu hình dịch vụ, triển khai lên VPS hay push khi chưa có yêu cầu tương ứng. Không yêu cầu gửi mật khẩu, token, khóa hoặc tệp kết nối qua chat. Không cần triển khai lại để đổi máy.
 ```
 
 ## Những gì chuyển theo Git
 
 - Repo `thanhtuyen662002/AI-Memory-Hub`, nhánh `main`. Mã nguồn, tài liệu, cấu hình build và kiểm thử được chuyển cùng nhau. Trên PC, kiểm tra `git status --short --branch`, `git remote -v` tại máy và `git log -1 --oneline`. Không đưa URL chứa thông tin xác thực vào báo cáo. Nếu đang ở `main` sạch và đúng remote, dùng `git pull --ff-only origin main`.
 - Git không mang theo `.local`, gói build, cơ sở dữ liệu, model tải về, hồ sơ Windows, khóa, phiên trình duyệt hoặc kết nối SSH. Giữ nguyên các thư mục dữ liệu PC. Pull mã không tự đăng nhập, hợp nhất hay sao chép kho.
-- Bản web đã chạy tại [memory.finora.io.vn](https://memory.finora.io.vn/). Trình duyệt trên PC có thể dùng ngay. Chỉ cần khởi động lại tiến trình Windows khi thực sự cần dùng mã cục bộ mới, sau khi lưu công việc và kiểm tra không có lượt chạy.
+- Bản web đang chạy tại [memory.finora.io.vn](https://memory.finora.io.vn/). Trình duyệt trên PC dùng được ngay. Chỉ mở lại Hub trên máy khi cần dùng mã mới, sau khi lưu công việc và kiểm tra không có lượt chạy.
 
 ## Ba cách dùng cần phân biệt
 
 | Nơi làm việc | Mở bằng | Dữ liệu và quyền |
 | --- | --- | --- |
-| Finora Web | Trang HTTPS, đăng nhập tài khoản đã kích hoạt | Hội thoại và dự án theo tài khoản. Dùng cùng tài khoản trên hai máy để tiếp tục làm việc. Không phân phát SSH cho nhân viên. |
-| Máy Windows ghép với Finora | Đồng bộ tệp → Tải Hub Windows, mở `Finora-Windows.cmd`, chọn một thư mục trống, bấm Đồng bộ rồi Cho phép trên web | Dùng CLI hoặc thư mục cục bộ khi cần. Máy đích phải đang chạy, đã cấp quyền thư mục và duyệt việc có quyền ghi hoặc kiểm thử. Có thể thu hồi phiên. |
-| Hub Windows độc lập trước đây | `Open-Hub.vbs`, trình duyệt cục bộ tại `127.0.0.1:47830` | Có khóa kho và cơ chế đồng bộ riêng. Bảo toàn hồ sơ cũ. Xem hướng dẫn ghép trực tiếp, khôi phục, đổi kho và hợp nhất trong `docs/HUONG-DAN.vi.md`. |
+| Finora Web | Trang HTTPS, đăng nhập tài khoản đã kích hoạt | Cuộc trò chuyện và dự án theo tài khoản. Dùng cùng tài khoản trên hai máy để tiếp tục làm việc. Không phân phát SSH cho nhân viên. |
+| Hub Windows, máy đã ghép với Finora | Trên web mở Cài đặt → Đồng bộ → Thêm máy, tải gói, giải nén rồi mở `Finora-Windows.cmd`. Chọn một thư mục trống, bấm Đồng bộ rồi Cho phép trên web. | Một thư mục đồng bộ cho mọi dự án. Dùng được chương trình AI trên máy. Việc gửi từ web tới máy này chỉ để hỏi, và chỉ chạy khi máy đã bật "Nhận việc từ web". Ngắt kết nối được từ web hoặc tại máy. |
+| Hub cá nhân, có trước Finora Web | `Open-Hub.vbs`, trang cục bộ tại `127.0.0.1:47830` | Có khóa, tài khoản và dữ liệu riêng, nối VPS bằng SSH. Bảo toàn hồ sơ cũ. Cách ghép trực tiếp, khôi phục, đổi Hub và hợp nhất nằm trong `docs/HUONG-DAN.vi.md`. |
 
-**Kho cũ trên PC và kho laptop.** Nếu cần dùng chung kho cũ, chủ kho đang mở được kho chính có thể bật khôi phục qua giao diện. SSH chỉ cho phép kết nối, không tự giải mã kho. Hợp nhất thực hiện trên laptop có cả hồ sơ riêng và hồ sơ kho chính được ghép trực tiếp. Xem trước, sao lưu và kiểm tra trùng lặp, xung đột trước khi xác nhận. Không có bước tự động đưa kho cũ sang kho Finora Web. Giữ nguồn thu nhận trên PC ở trạng thái người dùng đã chọn.
+**Hub cá nhân trên PC và laptop.** Muốn dùng chung dữ liệu, chủ của Hub chính bật khôi phục qua giao diện. SSH chỉ cho phép kết nối, không tự giải mã dữ liệu. Hợp nhất thực hiện trên laptop có cả hồ sơ riêng và hồ sơ chính được ghép trực tiếp. Xem trước, sao lưu và kiểm tra trùng lặp trước khi xác nhận. Không có bước tự động đưa dữ liệu của Hub cá nhân sang Finora Web.
 
-**Tiện ích đăng nhập Codex.** `Finora-Codex.exe` là tiện ích một tệp cho bước đăng nhập trên Windows, tách biệt với hai trình khởi chạy trên. Bản này chưa ký số. Không tắt bảo vệ Windows. Tùy quyền workspace có thể dùng Device Code, Codex Access Token hoặc tiện ích đăng nhập trình duyệt. Tôn trọng chính sách ChatGPT Business. Không dùng chung thông tin xác thực và không tự chuyển sang API tính phí.
+**Tiện ích đăng nhập Codex.** `Finora-Codex.exe` là tiện ích một tệp cho bước đăng nhập trên Windows, tách biệt với hai trình khởi chạy trên. Tệp này chưa ký số. Không tắt bảo vệ Windows. Tùy quyền workspace có thể dùng Device Code, Codex Access Token hoặc tiện ích đăng nhập trình duyệt. Tôn trọng chính sách ChatGPT Business. Không dùng chung thông tin xác thực và không tự chuyển sang API tính phí.
 
 ## Chức năng hiện hành
 
-- Sau đăng nhập mở Phòng làm việc của Hub 2.0. Tài khoản có lời mời, mật khẩu tối thiểu 10 ký tự, xác minh hai bước, thu hồi phiên, ghi chú cá nhân và chia sẻ bản sao có chủ đích. Quản trị thành viên cần xác minh hai bước.
-- Mỗi người có các hồ sơ AI riêng. Có thể dùng nhiều tài khoản cùng hãng trong một chat. Đổi tên ở Trung tâm Hybrid → Tài khoản AI. Trong Dự án → AI cho bản VPS, hồ sơ sẵn sàng mặc định được bật và có thể tắt riêng. Chọn theo `@` để khóa đúng hồ sơ. Tên có biểu tượng được giữ và tô nổi bật. Vòng hạn mức theo dữ liệu nhà cung cấp hỗ trợ rê chuột và chạm.
-- Cấu hình model, mức suy luận và Fast tùy tài khoản, dự án và nhà cung cấp. Mặc định người phân công chọn model và mức suy luận theo độ khó, có thể tắt trong Model và suy luận. Phân biệt cấu hình yêu cầu với model thực tế được báo về. Gần đây → … cho phép đổi tên, xóa chat. Khi bị gián đoạn, kiểm tra Hoạt động VPS trước khi đối soát. Không chạy lại bước ghi chỉ vì mất phản hồi.
-- Trình duyệt tự cập nhật hội thoại và ghi chú. Trên trình duyệt, tệp dự án VPS cần so sánh và xác nhận trong Trung tâm Hybrid → Đồng bộ tệp. Hub Windows của Finora dùng một thư mục đồng bộ chung cho mọi dự án (`agent/root.mjs`), xem `docs/FINORA-WEB.vi.md`. Hub Windows độc lập vẫn bật theo từng dự án. Bản sao chia sẻ cũng không tự cập nhật theo bản gốc.
+- **Phòng làm việc** mở ngay sau khi đăng nhập. Bên trái là dự án và cuộc trò chuyện, giữa là cuộc trò chuyện đang mở, bên phải là "Ghi nhớ". Mọi thứ khác nằm trong hộp **Cài đặt**: Tài khoản AI, Dự án & tệp, Đồng bộ, Nhập hội thoại, Giao diện, Bảo mật, Thành viên (quản trị viên) và Máy chủ. Trên máy Windows có thêm Hội thoại trên máy này, Công cụ AI trên máy, Sao lưu và khởi động.
+- **Tài khoản web** cần lời mời. Mật khẩu tối thiểu 10 ký tự. Có xác minh hai bước, danh sách nơi đang đăng nhập và sáng, tối theo lựa chọn của người dùng. Quản lý thành viên cần xác minh hai bước.
+- **Tài khoản AI.** Mỗi người nối tài khoản riêng, có thể nhiều tài khoản cùng hãng. Đổi tên và biểu tượng, xem hạn mức, bật hoặc tắt theo dự án trong Cài đặt → Tài khoản AI. Gọi tên bằng `@` thì đúng tài khoản đó làm, Hub không tự thay bằng tài khoản khác.
+- **Model và mức suy luận.** Mặc định người phân công tự chọn theo độ khó. Người dùng tắt hoặc chọn riêng ngay ở khung soạn tin. Tốc độ "Nhanh" (Fast) chỉ có ở Codex.
+- **Cuộc trò chuyện** đổi tên, xóa, tìm kiếm được. Trang tự nhận phần mới. Lượt bị gián đoạn không tự chạy lại. Engine khởi động lại thì lượt đang dở kết thúc với thông báo rõ và bản nháp được giữ.
+- **Tệp dự án trên VPS** thêm, tải lên và xem trong Cài đặt → Dự án & tệp. Trên máy Windows, tệp đi qua thư mục đồng bộ (`agent/root.mjs`). Hub cá nhân còn bật đồng bộ theo từng dự án có thư mục riêng.
 
-## Đồng bộ thư mục hai chiều (22/12/2026, đã triển khai lên VPS)
+## Đồng bộ thư mục hai chiều
 
-- Mã ở `agent/mirror.mjs`, giao diện ở `src/mirror.tsx`. Trạng thái lưu trong `mirror.json` của hồ sơ Windows. Mỗi tệp giữ mã băm của lần gần nhất hai bên giống nhau. Chỉ chép khi đúng một bên đổi.
-- Hai bên cùng đổi, tệp bị xóa, lần đầu khác nội dung hoặc hơn 25 tệp đã đồng bộ cùng đổi thì chờ người dùng. Không tự lan truyền việc xóa và không xóa tệp trên đĩa. Luôn lưu bản mã hóa trước khi ghi. Bản tự lưu chỉ bị dọn khi vừa nằm ngoài 200 bản mới nhất vừa quá 30 ngày.
-- Hub Windows quét mỗi 10 giây khi đã mở khóa và không có lượt chạy trên máy. Lượt VPS đồng bộ trước và từ chối chạy nếu còn tệp chờ chọn.
-- Web hiển thị số tệp và số tệp cần chọn của từng máy. Phần này cần triển khai `server/bridge.mjs` mới có dữ liệu. Máy chủ cũ bỏ qua trường mới, đồng bộ tệp vẫn chạy.
-- Quyền chạy của một cuộc trò chuyện được xếp theo số thứ tự trên máy chủ thay cho đồng hồ từng máy. Trước đó, một máy chạy nhanh 5 phút có thể làm hội thoại bị khóa mà không đối soát được.
-- Mất mạng tới 90 giây khi VPS đang chạy không còn làm hỏng lượt. Hub không gửi lại lệnh bắt đầu. Nếu bấm Dừng ngay sau khi VPS đã lưu, Hub báo đúng là đã lưu.
+- Mã ở `agent/mirror.mjs` và `agent/root.mjs`. Giao diện ở `src/settings-sync.tsx` và `src/sync-choices.tsx`. Trạng thái lưu trong `mirror.json` của hồ sơ Windows. Mỗi tệp giữ mã băm của lần gần nhất hai bên giống nhau. Chỉ chép khi đúng một bên đổi.
+- Hai bên cùng đổi thì chờ người dùng chọn. Hơn 25 tệp chung cùng đổi ở một bên, hoặc cả thư mục bị làm trống, thì Hub giữ lại và hỏi trước.
+- Việc xóa truyền đi trong thư mục đồng bộ khi bên kia chưa sửa tệp đó. Dự án có thư mục riêng của Hub cá nhân thì không tự truyền việc xóa. Luôn lưu bản mã hóa trước khi ghi đè hoặc xóa. Bản tự lưu chỉ bị dọn khi vừa nằm ngoài 200 bản mới nhất vừa quá 30 ngày.
+- Hub trên máy so tệp mỗi 10 giây. Một lượt chạy trên máy chỉ tạm dừng dự án đang dùng. Tệp chờ chọn chỉ chặn việc sửa tệp, không chặn câu hỏi.
+- Web hiện trạng thái đồng bộ của từng máy, cả máy đang tắt. "Đồng bộ ngay" trên web đợi các máy hỏi lại, tối đa 25 giây.
+- Quyền chạy của một cuộc trò chuyện được xếp theo số thứ tự trên máy chủ, không theo đồng hồ từng máy.
+- Mất mạng ngắn khi VPS đang chạy không làm hỏng lượt. Hub không gửi lại lệnh bắt đầu. Nếu bấm Dừng ngay sau khi VPS đã lưu, Hub báo đúng là đã lưu.
 
 ## Ghi nhớ đăng nhập (22/12/2026)
 
 - Người dùng tự chọn khi đăng nhập. Phiên ghi nhớ kéo dài 30 ngày và lưu ở bảng riêng `remembered`, không đổi bảng `sessions` để bản web cũ vẫn chạy được nếu phải quay lui.
-- Trình duyệt giữ khóa kho đã mã hóa trong `localStorage`, máy chủ giữ chìa mở. Không lưu mật khẩu, không gửi bản khóa đã mã hóa đó lên máy chủ. Bài thử ở `tests/remember-ui.mjs` và `tests/enterprise.test.mjs`.
+- Trình duyệt giữ khóa dữ liệu đã mã hóa trong `localStorage`, máy chủ giữ chìa mở. Không lưu mật khẩu, không gửi bản khóa đã mã hóa đó lên máy chủ. Bài thử ở `tests/remember-ui.mjs` và `tests/enterprise.test.mjs`.
 
-## Làm việc nhóm đã triển khai
+## Phòng nhiều AI
 
-1. Trên web chọn Oracle VPS, mở **Làm việc nhóm**, chọn 2–4 tài khoản khác nhau. Người đầu tiên là trưởng nhóm. Hoặc nhập tên qua gợi ý `@` rồi chọn chế độ nhóm. Mặc định chỉ thảo luận.
-2. Khi nhóm có Codex, bật **Tự phân công, sửa và kiểm thử**. Ví dụ trong dự án mẫu có sẵn mã và bài thử, chọn Mochi trước Mây rồi gửi “Sửa hàm sum để cộng đúng hai số. Giữ nguyên bài kiểm thử và kiểm tra cả số âm.” Không dùng dự án thật làm mẫu.
-3. Trưởng nhóm lập kế hoạch chỉ đọc. Nếu nhóm có API tính phí, Hub xin phép riêng trước khi gọi. Kế hoạch chọn một Codex soạn sửa đổi và tất cả thành viên khác phản biện. Người dùng xem dự án, phiên bản, người sửa, người phản biện, tối đa 12 đường dẫn, quyền thử lại rồi **Duyệt và chạy** hoặc **Dừng**. Thời hạn chờ duyệt 5 phút.
-4. Các Agent chỉ đọc hệ thống tệp. Hub áp thay đổi dạng đoạn cũ và đoạn mới lên bản nháp khi đường dẫn được duyệt và đoạn cũ khớp duy nhất. Không xóa tệp, không sửa kiểm thử có sẵn hay cấu hình gói được bảo vệ. Giới hạn từ số thành viên cộng một đến 8 lượt AI. Nếu đủ số thành viên cộng hai, cho phép sửa lỗi kiểm thử và chạy lại tối đa một lần.
-5. Chạy `node --test` trong môi trường cách ly không mạng. Cần ít nhất một bài đạt, không có bài lỗi, bị bỏ qua, bị hủy hoặc chờ làm. Người phản biện đọc thay đổi và kết quả. Chỉ lưu bản đã kiểm thử khi mọi người đồng ý, phiên bản gốc còn đúng và chưa bị hủy. Phản hồi sai định dạng, mất phiên hoặc thiếu kết luận đều phải giữ nguyên bản gốc. Chưa hỗ trợ tùy ý chạy lệnh do AI đề xuất.
+- Gõ `@` để gọi tối đa 4 AI. Người đầu tiên phụ trách. Không gọi ai thì Hub giữ người phụ trách của tin trước, hoặc chọn một tài khoản đang rảnh.
+- Trong phòng, mọi AI chỉ đọc. Các AI bắt đầu cùng lúc, trừ khi câu của người dùng nói rõ ai làm sau ai (`server/order.mjs`). Chúng nhắn cho nhau và gọi thêm trợ lý. Người dùng nhắn được cho bất kỳ AI nào đang làm.
+- Người phụ trách luôn đọc hết câu trả lời của các AI khác trước khi kết luận. Tin gửi riêng cho một AI được trả lời riêng.
+- Codex trên VPS chạy bằng `codex app-server` nên tin nhắn chen được vào lượt đang chạy. Antigravity và Claude chạy một tiến trình cho mỗi lượt. Gemini chạy qua API.
+- Sau câu trả lời, phiên Codex của người phụ trách được giữ 10 phút (`server/warm.mjs`), tối đa 3 phiên trên cả engine. Phiên chỉ dùng lại cho đúng người, dự án, cuộc trò chuyện và lần đăng nhập đó, khi tệp không đổi và không quy tắc nào bị bỏ.
+- Các model GPT-6 cần `codex-code-mode-host`. `server/arm.mjs` tải bổ sung đúng phiên bản và đối chiếu mã băm khi `finora-engine` khởi động.
+
+## Sửa tệp
+
+1. Người dùng yêu cầu trong cuộc trò chuyện. AI phụ trách đọc dự án rồi gửi kế hoạch: tối đa 4 phần, 20 tệp, nêu người viết và người phản biện. Chỉ tài khoản Codex viết.
+2. Thẻ duyệt hiện đúng tên tệp. Người dùng bấm **Duyệt và làm** hoặc không duyệt. Kế hoạch chờ không giới hạn thời gian. Nếu tệp đã đổi, Hub không cho chạy kế hoạch cũ.
+3. AI không ghi trực tiếp. Hub áp đoạn sửa vào bản nháp khi đường dẫn đã được duyệt và đoạn cũ khớp duy nhất. Không xóa, không đổi tên tệp. `package.json` và bài kiểm thử sẵn có chỉ sửa được khi kế hoạch nêu tên chúng, và thẻ duyệt ghi rõ điều đó. Tệp khóa phiên bản không sửa được.
+4. Hub chạy `node --test` trên bản gốc và bản nháp trong vùng cách ly không có mạng. Chỉ lỗi mới chặn việc lưu. Dự án không có bài chạy được thì kết quả ghi rõ là chưa kiểm thử.
+5. Người phản biện đọc thay đổi. AI sửa lại khi còn lượt. Khi một bài sẵn có đang hỏng, các bài kiểm thử cũ bị khóa trong lúc sửa lại.
+6. Hub lưu khi mọi điều kiện đạt và dự án chưa đổi. Không đạt thì tệp gốc giữ nguyên và có bản nháp để làm tiếp. Mỗi dự án giữ 5 lần lưu để hoàn tác và 3 bản nháp.
 
 ## Bản đồ mã
 
 | Phần | Nơi bắt đầu |
 | --- | --- |
-| Web, xác thực, phiên, phòng từng người | `enterprise/app.jsx`, `enterprise/service.mjs`, `enterprise/http.mjs`, `enterprise/rooms.mjs`, `enterprise/build.mjs` |
-| Giao diện chat, chọn Agent, cấu hình, hạn mức | `src/work.tsx`, `src/mentions.mjs`, `src/agent-tags.tsx`, `src/hybrid.tsx`, `src/models.tsx`, `src/crew.tsx`, `src/layout.css` |
-| Điều phối, quyền, đồng bộ và lịch sử | `agent/hub.mjs`, `agent/hybrid.mjs`, `agent/planner.mjs`, `agent/log.mjs`, `server/ledger.mjs` |
-| Phòng làm việc chung, trợ lý phụ, nhắn khi đang chạy | `server/crew.mjs`, `server/codex-live.mjs`, `agent/crew-work.mjs` |
-| Kế hoạch nhóm, duyệt, chạy và lưu | `agent/team-plan.mjs`, `agent/team-work.mjs`, `server/team-build.mjs`, `server/engine.mjs`, `server/sandbox.mjs`, `server/files.mjs` |
-| Hồ sơ AI, đăng nhập và tiện ích Windows | `server/profile-routing.mjs`, `server/browser-login.mjs`, `server/codex-token.mjs`, `agent/models.mjs`, `windows/codex/`, `ops/Build-Codex.ps1` |
-| Phục hồi và chuyển kho cũ | `agent/direct.mjs`, `agent/vault-recovery.mjs`, `agent/vault-switch.mjs`, `agent/merge-plan.mjs`, `agent/merge.mjs` |
-| Hồi quy | `tests/crew.test.mjs`, `tests/crew-ui.mjs`, `tests/team.test.mjs`, `tests/team-build.test.mjs`, `tests/account-ui.mjs`, `tests/enterprise-ui.mjs`, `tests/rooms.test.mjs`, `tests/handoff.test.mjs`, `tests/merge.test.mjs` |
+| Web, đăng nhập, phiên, dữ liệu từng người | `enterprise/app.jsx`, `enterprise/login.jsx`, `enterprise/security.jsx`, `enterprise/members.jsx`, `enterprise/service.mjs`, `enterprise/http.mjs`, `enterprise/rooms.mjs`, `enterprise/build.mjs` |
+| Phòng làm việc | `src/room.tsx`, `src/room-state.ts`, `src/feed.tsx`, `src/live.tsx`, `src/composer.tsx`, `src/sidebar.tsx`, `src/panel.tsx`, `src/people.tsx`, `src/models.tsx` |
+| Cài đặt | `src/settings.tsx`, `src/settings-accounts.tsx`, `src/settings-connect.tsx`, `src/settings-files.tsx`, `src/settings-upload.tsx`, `src/settings-sync.tsx`, `src/settings-import.tsx`, `src/settings-server.tsx` |
+| Trang chỉ có trên máy Windows | `src/local.tsx`, `src/home.tsx`, `src/settings-local.tsx`, `src/sources.tsx`, `src/accounts.tsx` |
+| Nút, hộp thoại, màu và cỡ chữ dùng chung | `src/ui.tsx`, `src/ui.css`, `src/theme.css` |
+| Dữ liệu, lịch sử, Ghi nhớ | `agent/hub.mjs`, `agent/log.mjs`, `agent/watch.mjs`, `agent/memory.mjs`, `agent/secrets.mjs`, `server/ledger.mjs` |
+| Chạy một lượt | `agent/crew-work.mjs`, `agent/vps-run.mjs`, `agent/hybrid.mjs`, `agent/planner.mjs`, `agent/runner.mjs`, `server/engine.mjs` |
+| Phòng nhiều AI | `server/room.mjs`, `server/brief.mjs`, `server/crew.mjs`, `server/order.mjs`, `server/reply.mjs`, `server/codex-live.mjs`, `server/warm.mjs` |
+| Kế hoạch, duyệt, viết, kiểm thử, lưu | `agent/team-plan.mjs`, `agent/approval.mjs`, `agent/team-work.mjs`, `server/team-build.mjs`, `server/draft.mjs`, `server/saves.mjs`, `server/sandbox.mjs`, `server/files.mjs` |
+| Tài khoản AI, đăng nhập và tiện ích Windows | `server/profile-routing.mjs`, `server/browser-login.mjs`, `server/codex-token.mjs`, `server/arm.mjs`, `agent/models.mjs`, `src/sign-in.ts`, `windows/codex/`, `ops/Build-Codex.ps1` |
+| Hub Windows và đồng bộ thư mục | `agent/finora.mjs`, `agent/keep.mjs`, `agent/root.mjs`, `agent/mirror.mjs`, `agent/look.mjs` |
+| Phục hồi và hợp nhất Hub cá nhân | `agent/direct.mjs`, `agent/vault-recovery.mjs`, `agent/vault-switch.mjs`, `agent/merge-plan.mjs`, `agent/merge.mjs` |
+| Kiểm thử | `tests/*.test.mjs` cho mã, các tệp `tests/*-ui.mjs` cho giao diện. Dòng đầu nhiều tệp ghi việc của nó. |
 
-## Phòng làm việc chung (22/12/2026, đã triển khai lên VPS)
+## Thiết kế lại giao diện và luồng làm việc
 
-- Codex trên VPS chạy bằng `codex app-server`, giữ một phiên cho mỗi người trong suốt lượt chạy. Nhờ vậy tin nhắn chen được vào lượt đang chạy. Antigravity chạy một tiến trình cho mỗi lượt.
-- Trong phòng, mọi Agent chỉ đọc. Yêu cầu sửa tệp chuyển thành kế hoạch, vẫn cần người dùng duyệt, kiểm thử và phản biện độc lập.
-- Các model GPT-6 cần `codex-code-mode-host`. Bộ cài CLI trước đây bỏ sót tệp này nên Codex trên VPS không dùng được công cụ đọc tệp. Bản này tự tải bổ sung đúng phiên bản và đối chiếu mã băm khi `finora-engine` khởi động.
-- `HUB_SHOTS` trỏ tới một thư mục có sẵn để các bài giao diện lưu ảnh chụp.
+Bản web trước có nhiều màn hình chồng nhau: Trung tâm Hybrid, cây kiến thức, Kho cá nhân, Nhóm, Chia sẻ. Đợt thiết kế lại đưa mọi thứ về Phòng làm việc và hộp Cài đặt, để mỗi việc cần ít bước và các AI làm nhanh hơn, đúng hơn. Các quyết định dưới đây vẫn còn hiệu lực.
+
+### Chủ dự án đã chốt
+
+- Chỉ có hai nơi là Phòng làm việc và hộp Cài đặt. Không có tab phía trên. Hạ tầng nằm trong Cài đặt.
+- Giữ phòng làm việc nhiều AI. Người phân công chọn model và mức suy luận cho từng việc và gọi thêm trợ lý. Các AI nhắn trực tiếp cho nhau. Chủ dự án nhắn được cho bất kỳ AI nào đang làm.
+- Sửa tệp cần một lần duyệt cho đúng các tệp đã nêu. Sau đó viết, kiểm thử, phản biện, đạt hết mới lưu. Không bỏ qua duyệt hay phản biện.
+- Mỗi máy có một thư mục đồng bộ và một nút.
+- Tài khoản, biểu tượng, model, mức suy luận, Fast, hạn mức và quyền theo dự án đều chọn được trên giao diện.
+- Giao diện dùng nút, hộp chọn và hộp thoại của riêng Hub, có sáng và tối. Mỗi nút và mỗi chi tiết phải có tác dụng.
+
+### Đã quyết trong lúc làm
+
+- "Ghi nhớ" thay cho cây kiến thức, danh mục và bình chọn. "Kho cá nhân", "Nhóm" và "Chia sẻ" không còn trên giao diện. Dữ liệu cũ của chúng trên máy chủ được giữ nguyên.
+- Chỉ câu do chính người dùng nói được lưu thẳng vào Ghi nhớ. Gợi ý lấy từ câu trả lời của AI hoặc từ tệp nhập phải chờ người dùng đồng ý. Ghi nhớ đã bỏ lấy lại được.
+- Kiểm thử của bản nháp được so với bản gốc. Chỉ lỗi mới phát sinh chặn việc lưu. Dự án không có bài kiểm thử vẫn sửa được sau khi phản biện, và kết quả ghi rõ là chưa kiểm thử.
+- Một người phản biện là đủ. Chỉ có một tài khoản thì một phiên khác phản biện và kết quả ghi rõ điều đó.
+- Chỉ tài khoản Codex viết tệp. AI không xóa và không đổi tên tệp.
+- Việc gửi sang máy khác chỉ để hỏi. Muốn sửa tệp thì làm trên VPS rồi đồng bộ về máy.
+- Đánh dấu cho chạy kiểm thử ở máy này không phải là đồng ý ở máy khác. Máy nhận việc hỏi lại tại chỗ.
+- Bộ lọc khóa và mật khẩu bớt chặn nhầm mã thường và nhận ra nhiều dạng khóa hơn. Tệp mã có tên như `auth.ts` được nhận khi nội dung không có khóa. Tệp bị giữ lại được liệt kê kèm lý do.
+- Phòng chỉ đọc không bao giờ bị từ chối vì đồng bộ đang dở. Tệp chờ chọn chỉ chặn việc sửa tệp.
+- Thao tác nhạy cảm hỏi mật khẩu ngay tại chỗ. Đổi mật khẩu thì đăng xuất ở mọi nơi. Chưa có cách đặt lại mật khẩu đã quên.
+- Phiên Codex của người phụ trách được giữ 10 phút để câu hỏi tiếp theo bắt đầu ngay.
+- Hai model `gpt-6.2-astra` và `gpt-6.1-sol` không còn trong danh sách để AI tự chọn. Người dùng vẫn chọn được.
+- Claude được làm tới 20 bước trong một lượt. Với khóa API trả phí, một lượt có thể tốn hơn trước.
+- Tài khoản "Dự phòng khi hết hạn mức", kể cả loại trả phí, chỉ trả lời khi không ai được gọi tên và mọi tài khoản khác đều hết hạn mức. Kết quả ghi rõ điều đó.
+- Đổi hoặc dừng thư mục đồng bộ thì "Nhận việc từ web" cũng tắt. Người dùng phải bật lại.
+- "Đồng bộ ngay" trên web đợi các máy hỏi lại, tối đa 25 giây. Chỉ gỡ được máy đang tắt khỏi danh sách.
+- Chỉ quản trị viên đã bật xác minh hai bước cập nhật được các chương trình AI trên VPS.
+- Cửa sổ của tiện ích trình duyệt được làm gọn. Ai đang dùng cần tải lại tiện ích một lần.
+
+### Quy ước trong mã
+
+- Chỉ `agent/approval.mjs` biết định dạng của dòng kế hoạch chờ duyệt. Nơi khác dùng hàm `pending` và `card` của tệp này.
+- Trang gửi `hub: 2` khi hỏi `info` của engine. Không có trường đó, engine trả lời như bản trước để Hub Windows đã cài vẫn đọc được.
+- Lỗi từ engine mang các trường `kind`, `stale` và `account`. Không viết điều kiện dựa trên câu tiếng Việt.
+- Tin người dùng nhắn khi AI đang làm giữ khung riêng trong cuộc trò chuyện. Câu trả lời gửi riêng sau kết luận mang `told: true`.
+- Câu trả lời đến muộn của một AI luôn được đọc trước khi kết luận. Giữ `tests/crew.test.mjs` đạt khi sửa `server/crew.mjs`.
+- Lệnh bắt đầu chỉ gửi một lần. Việc mà engine không còn biết sau khi khởi động lại kết thúc với `lost`. Làm tiếp bản nháp chỉ trong các tệp đã duyệt.
+- Sửa một ghi nhớ tạo dòng mới có `replaces`. Dòng cũ không bị sửa.
+- Lần nhập hội thoại hoàn tác được, tối đa 1.000 cuộc trò chuyện một lần. Cuộc đã xóa không tự nhập lại vào cùng dự án.
+- Trang chờ tin mới bằng một yêu cầu giữ lâu. Yêu cầu đó không được tính là đang bận.
+- Sáng hay tối lưu trong một cookie `hub-theme`, để mọi trang của Hub trên cùng máy trông giống nhau.
+- Tất cả tệp kiểu nằm chung một trang. Một lớp CSS chỉ được mở đầu bộ chọn trong một tệp.
+- Màu và cỡ chữ chỉ khai báo ở `src/theme.css`. Nút và ô chọn chỉ lấy từ `src/ui.tsx`.
+
+### Không được giảm
+
+Duyệt được kiểm tra lại sau khi bấm. Sửa chỉ trong tệp đã duyệt, thay đoạn khớp duy nhất. Bài kiểm thử cũ bị khóa khi sửa lại một bài đang hỏng. Người viết song song không chung tệp. Quyền chạy theo cuộc trò chuyện. Phòng chỉ đọc. Mã truy cập không nằm trong dòng lệnh. Nội dung lưu và hiện ra được che khóa. Câu trả lời không hiện ảnh hay HTML thô. Quyền nhận việc chỉ bật tại máy nhận. Hai bản tệp khác nhau không bị ghi đè. Thay đổi hơn 25 tệp phải hỏi. Có bản mã hóa trước khi ghi đè hoặc xóa. Ghép máy một lần. Mật khẩu không rời trình duyệt. Có nhật ký bảo mật, CSP không cho mã viết trong trang, bản sao hằng ngày.
+
+### Không được xóa
+
+Trang mới không gọi các thao tác sau, nhưng nơi khác còn dùng.
+
+- **Hub Windows đã cài trên máy:** `enroll`, `sync`, `status`, `hybrid`, `logout`, `pulse`, `devices`, `enqueue`, `respond`, `reply`, `withdraw`, `teamSend`, `teamDelete`, `teamList`. `start` kiểu một AI, kiểu `sequence` và kiểu `crew` có `plans`. `poll` không kèm `wait` hay `version`. Hai trường `info.jobs` và `blocked`.
+- **Tab web cũ còn mở, dữ liệu "Nhóm" và "Chia sẻ":** `tree`, `branch`, `share`, `feedback`, `review`, `checkpoint`, `reject`, `teamImport`. Ở cổng web là `sync`, `write`, `team`, `share`, `dismiss`.
+- **MCP, hook và tiện ích trình duyệt** (`agent/mcp.mjs`, `agent/hook.mjs`, `agent/native.mjs`): `context`, `request`, `status`, `propose`, `webstate`, `webcapture`, `capture`.
+- **Tệp dễ tưởng là thừa:** `src/panes.tsx`, `src/agent-tags.tsx`, `src/catalog.ts`, `src/mentions.mjs`.
 
 ## Kiểm tra một bản pull mới
 
@@ -100,7 +173,10 @@ npm.cmd run test:web
 ```
 
 - `npm.cmd ci` tạo lại `node_modules`. Chạy trong bản sao phát triển có thể cài lại. Không bỏ qua mã lỗi từng lệnh. Khi khoanh vùng nhóm, chạy `node --test tests/team.test.mjs tests/team-build.test.mjs`.
-- `test:web` dựng bản web rồi chạy kiểm thử dịch vụ và Edge với dữ liệu mẫu. Kiểm tra giao diện hẹp, phím Tab, gợi ý @, hộp duyệt, trạng thái dừng và kết quả sau tải lại. Muốn thử app Windows cục bộ có thể dùng `npm.cmd run e2e:local` khi cổng 47830 còn trống. Bộ `npm.cmd run e2e` có thể thao tác trên hồ sơ đang dùng. Không tự bật `HUB_ARM_TEST=1`.
+- `npm.cmd run test:web` dựng bản web vào `.local/enterprise` rồi chạy kiểm thử dịch vụ và Edge với dữ liệu mẫu.
+- `npm.cmd run e2e:local` thử các trang trên máy Windows bằng Edge. `npm.cmd run e2e` build trước rồi chạy cùng bộ đó. Cả hai dùng hồ sơ tạm, cổng ngẫu nhiên và máy chủ mẫu, không nối vào Hub đang mở. Thêm tên một bộ để chạy riêng, ví dụ `node tests/local.mjs mirror-ui`.
+- `tests/hybrid-ui.mjs` chỉ gọi engine thật khi `HUB_ARM_TEST=1`. `tests/local.mjs` tự bỏ biến này. Không tự bật.
+- `HUB_SHOTS` trỏ tới một thư mục có sẵn để các bài giao diện lưu ảnh chụp.
 - Kiểm tra model E5 được bỏ qua nếu không có `model_quantized.onnx`. Báo đúng trạng thái này. Bản web thông thường build được khi chưa có `.local/Finora-Codex.exe`. Nếu cần thử gói phát hành đầy đủ, xem thứ tự tạo gói và nhúng mã băm trong `ops/web/Deploy-Web.ps1`. Không chạy script triển khai để kiểm tra cục bộ.
 
 ## Kết quả thực tế tại thời điểm bàn giao
@@ -114,15 +190,25 @@ npm.cmd run test:web
 - Khi gọi Gemini phản biện trên PC, model mặc định của `agy` nhiều lần dừng im lặng sau khi đọc tệp dù còn hạn mức. Cách đã chạy được: thêm `--no-server --disable-slash-commands --model gemini-4-hydrogen-medium` và đưa mã nguồn vào thẳng yêu cầu. Mã thoát 0 không có nghĩa là đã có câu trả lời.
 - Kiểm tra trên PC ngày 22/12/2026 được ghi ở đầu `docs/NGHIEM-THU.vi.md`.
 
-## Ưu tiên tiếp theo trên PC
+## Còn cần xác minh
 
-1. Kiểm tra bản pull sạch. Xác minh đăng nhập web bình thường khi được cấp phiên. Thử từ PC sang laptop và ngược lại bằng dự án mẫu. Theo dõi tạo chat, đổi tên, đóng mở lại, phản hồi, xung đột phiên bản và tránh gửi lặp khi kết nối lại. Nếu thiếu máy thứ hai, dùng hai phiên trình duyệt và nêu giới hạn.
-2. Xác minh quyền theo dự án, đổi tên hoặc tắt một tài khoản khi chờ duyệt, duyệt trễ, dừng, lỗi CLI, tệp thay đổi sau duyệt và mất mạng sát thời điểm lưu. Quan sát chi phí và độ trễ từng bước. Không tự gửi lại yêu cầu chưa rõ kết quả, không cho phép bỏ qua phản biện. Khi cần dùng tài khoản thật, xác nhận phạm vi, dự án mẫu và chi phí trước.
-3. Kiểm tra giao nhận việc với máy Windows đã ghép. Thử thu hồi quyền thư mục, hai máy sửa trùng, tắt một máy rồi kết nối lại. Kiểm tra cả điều hướng trực tiếp `#hybrid`, tải lại khi đã khóa và mở từ nút. Phiên PC cũ từng ghi nhận một lần hết thời gian chờ, cần tái hiện trước khi kết luận.
-4. Thử đồng bộ thư mục hai chiều trên PC và laptop thật bằng dự án mẫu, rồi mới dùng cho dự án chính. Cân nhắc nhận biết đổi nhánh Git. Hub Windows của Finora chỉ kết nối một lần và dùng một thư mục chung, cần xác nhận thêm giữa PC, laptop thật và sau khi khởi động lại máy. Không nhầm đồng bộ hội thoại với quyền sửa thư mục PC. Nếu cần ngôn ngữ hoặc bộ kiểm thử khác Node.js, thiết kế danh sách lệnh được phép và giao diện duyệt trước.
+1. PC và laptop thật cùng lúc: tạo cuộc trò chuyện, đổi tên, đồng bộ thư mục hai chiều, sửa trùng một tệp, tắt một máy rồi kết nối lại. Dùng dự án mẫu trước. Thiếu máy thứ hai thì dùng hai phiên trình duyệt và nêu giới hạn.
+2. AI thật trong phòng có cả Codex và Antigravity, tin nhắn chen giữa lượt, một yêu cầu sửa tệp rồi duyệt và hoàn tác. Các lượt này dùng hạn mức, nên hỏi chủ dự án trước.
+3. Phiên Codex giữ 10 phút với tài khoản thật: đo thời gian bắt đầu của câu hỏi nối tiếp.
+4. Nếu cần ngôn ngữ hoặc bộ kiểm thử khác Node.js, thiết kế danh sách lệnh được phép và cách duyệt trước.
 
 ## Vận hành và giới hạn
 
-- Dịch vụ Finora công khai qua HTTPS cổng 443. Giữ dịch vụ web nội bộ, engine và hệ thống Hybrid cũ ở phạm vi riêng. Không sửa DNS, tường lửa, khóa hay dịch vụ cũ chỉ để đổi máy.
-- Quy trình web ở `ops/web/`. Khi có yêu cầu cập nhật, kiểm tra không có lượt chạy, bảo toàn dữ liệu và khả năng quay lui, không dùng lại tham số khởi tạo quản trị viên. `ops/Deploy.ps1` thuộc hệ thống Hybrid cũ. Đọc phần vận hành trong `docs/FINORA-WEB.vi.md` trước khi đụng tới hạ tầng.
+- Dịch vụ Finora công khai qua HTTPS cổng 443. Giữ dịch vụ web nội bộ, engine và hệ thống của Hub cá nhân ở phạm vi riêng. Không sửa DNS, tường lửa, khóa hay dịch vụ cũ chỉ để đổi máy.
+- Quy trình web ở `ops/web/`. Khi có yêu cầu cập nhật, kiểm tra không có lượt chạy, bảo toàn dữ liệu và khả năng quay lui, không dùng lại tham số khởi tạo quản trị viên. `ops/Deploy.ps1` thuộc hệ thống của Hub cá nhân, không dùng cho Finora Web. Đọc phần vận hành trong `docs/FINORA-WEB.vi.md` trước khi đụng tới hạ tầng.
 - Không commit bất kỳ khóa, mật khẩu, thông tin mời, token, tệp .aimh, .aimember, cơ sở dữ liệu hay gói cài đặt nào. Không gửi dữ liệu thật cho mô hình phản biện. Bản sao tại chỗ trên VPS chưa bảo vệ trước sự cố mất toàn bộ VPS.
+
+### Triển khai và quay lại bản trước
+
+Chỉ chạy khi có yêu cầu phát hành. Chạy từ thư mục gốc của một bản sao sạch.
+
+1. `npm.cmd ci --ignore-scripts` cài đúng các gói trong `package-lock.json` và không chạy mã cài đặt của chúng.
+2. `pwsh -NoProfile -File ops\web\Deploy-Web.ps1 -Folder <thư mục chứa thông tin đăng nhập VPS>` dựng giao diện, gói Hub Windows, tiện ích đăng nhập Codex và bản web, rồi gửi lên VPS. Không thêm `-AdminEmail`, tham số này chỉ dành cho lần cài đầu tiên.
+3. Trên VPS, `ops/web/install.sh` sao lưu dữ liệu đăng nhập, đặt bản mới vào một thư mục riêng rồi mới chuyển sang. Bản có `engine.mjs` mới phải đợi mọi lượt chạy kết thúc. Khi báo `FINORA_BUSY` thì đợi rồi chạy lại, không ép. Bản chỉ đổi trang web không ngắt các AI đang làm. Dịch vụ không lên được thì script tự trở về bản trước.
+
+**Quay lại.** Bản phát hành trước đợt thiết kế lại là commit `0a8f0d6`. Không triển khai thẳng commit này: bộ lọc tệp của nó từ chối những tệp mà bản hiện tại đã nhận, ví dụ `src/auth.ts` hay `.eslintrc.json`, và nó thiếu bộ lọc khóa mới. Nhánh `rollback-2.0` là commit đó cộng ba tệp mới `server/files.mjs`, `agent/log.mjs` và `agent/secrets.mjs`, nên đọc được dữ liệu của bản này. Để quay lại, tạo một bản sao sạch của nhánh `rollback-2.0`, chạy bước 1 và bước 2 ở trên. Không sửa dữ liệu trên VPS bằng tay.
