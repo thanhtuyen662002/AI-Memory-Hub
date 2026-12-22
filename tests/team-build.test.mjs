@@ -161,7 +161,7 @@ test("The owner of a broken file repairs it with the exact failure, and thinks h
     if (c.kind === "review") return agree;
     if (c.kind === "write") return c.prompt.includes("Việc của bạn: phép nhân") ? edit("mul.mjs", "", "export const mul = (a, b) => a + b;\n") : good(c);
     assert.equal(c.who, "Bơ");
-    assert.match(c.prompt, /mul\.test\.mjs:4 · nhân\n   Lỗi: [\s\S]*\n   Cần: 6\n   Nhận: 5/);
+    assert.match(c.prompt, /mul\.test\.mjs:4 · nhân\n   Cần: 6\n   Nhận: 5/);
     // The draft in the folder has the parts of everybody.
     assert.match(c.read("mul.test.mjs"), /mul\(2, 3\)/);
     return ++fixes < 2 ? edit("mul.mjs", "a + b;", "a + b; // thử") : edit("mul.mjs", "a + b;", "a * b;");

@@ -64,6 +64,25 @@ test("the test that was ticked runs, whoever is named", async (t) => {
   assert.deepEqual(w.did, ["codex", "test"]);
 });
 
+test("when nobody is named, only the programs of this PC are asked", async (t) => {
+  const w = local(t, async (id, o) => (id === "test" ? report(0, o) : { text: "Menu có một món." }));
+  const all = ["codex", "antigravity", "test"], modes = ["do", "review"];
+  for (const [there, did] of [
+    [["codex", "antigravity"], all],
+    [["codex"], ["codex", "test"]],
+    [["antigravity"], ["antigravity", "test"]],
+    [["claudecode"], ["claudecode", "test"]],
+  ]) {
+    w.pc.installed = (id) => there.includes(id);
+    const rows = await w.send("Menu có gì", all, { modes, auto: true });
+    assert.deepEqual([w.did, last(rows).state], [did, "done"], there.join());
+  }
+  // Somebody who was chosen is asked, and the reason is told when it is missing.
+  w.pc.installed = () => false;
+  await w.send("Menu có gì", ["antigravity"], { modes: ["do"] });
+  assert.deepEqual(w.did, ["antigravity"]);
+});
+
 test("a planned edit asks first, then repairs what the test finds, as ticked", async (t) => {
   let tests = 0;
   const w = local(t, async (id, o) => {

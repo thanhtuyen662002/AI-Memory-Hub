@@ -14,6 +14,13 @@ export const claudePath = fileURLToPath(
     import.meta.url,
   ),
 );
+export function installed(id) {
+  try {
+    return existsSync(locate(id));
+  } catch {
+    return false;
+  }
+}
 export function locate(id) {
   const file = managed(id);
   if (file) return file;

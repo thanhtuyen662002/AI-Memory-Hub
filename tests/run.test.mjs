@@ -257,6 +257,16 @@ test("a build that needs a file outside the plan names it for the page", async (
   assert.deepEqual([end.state, end.need, end.draft, end.text, end.error], ["unverified", ["gia.js"], p.plan.id, text, undefined]);
 });
 
+test("an edit that finds nothing to change is done, and says why", async (t) => {
+  const w = start(t), { vps } = w, p = await planned(w);
+  await w.op("grant", { task: p.task, id: p.plan.id, confirmed: true });
+  const text = "Không có thay đổi nào cần lưu. Giá đã đúng từ trước.";
+  vps.job.set({ status: "done", summary: { applied: false, problems: [], paths: [], turns: 1, people: 1, text } });
+  await w.idle();
+  const end = w.rows(p.task, "finish").at(-1);
+  assert.deepEqual([end.state, end.text, end.saved, end.draft], ["done", text, undefined, undefined]);
+});
+
 test("one of the team failed: the result of the others counts, and the rest is named", async (t) => {
   const w = start(t), { vps } = w, m = await w.send("So sánh hai loại hạt", { members: vps.people.slice(0, 2).map((p) => p.id) });
   const job = await w.started(), [may, bo] = job.view.crew.members;

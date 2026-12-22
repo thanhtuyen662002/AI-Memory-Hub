@@ -34,7 +34,9 @@ const verdict =
 // A test that failed, in words a person and an AI can use.
 const failure = (f) => ({
   kind: "test", file: f.file,
-  text: clean([f.file + (f.line ? ":" + f.line : ""), f.name].filter(Boolean).join(" · ") + (f.error ? "\n   Lỗi: " + f.error : "") +
+  text: clean([f.file + (f.line ? ":" + f.line : ""), f.name].filter(Boolean).join(" · ") +
+    // What was wanted and what came says more than Node's English sentence.
+    (f.error && (f.expected === undefined || !/^(?:Expected|The input) /.test(f.error)) ? "\n   Lỗi: " + f.error : "") +
     (f.expected === undefined ? "" : "\n   Cần: " + f.expected + "\n   Nhận: " + f.actual)),
 });
 // A clear yes or no with its reasons. Anything in between is asked again, never guessed.

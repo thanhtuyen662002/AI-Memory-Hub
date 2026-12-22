@@ -93,6 +93,9 @@ export class Build extends Run {
       ...kept,
       ...(result?.applied
         ? { state: "done", saved: result.paths, save: result.save, text: result.text }
+        // Nothing had to change, and nothing is left to do.
+        : result && !result.error && !result.draft && !result.need && !result.problems?.length && state.status === "done"
+          ? { state: "done", text: result.text }
         : this.stopped(state)
           ? { state: "cancelled", text: result?.draft ? result.text : "Đã dừng. Chưa có tệp nào thay đổi." }
           : result && state.status === "done"

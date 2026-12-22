@@ -42,7 +42,7 @@ import {
 } from "./memory.mjs";
 import { mark, news } from "./watch.mjs";
 import { card, pending } from "./approval.mjs";
-import { run, revision } from "./runner.mjs";
+import { run, revision, installed } from "./runner.mjs";
 import { mentions } from "../src/mentions.mjs";
 import { preferences, withTuning } from "./models.mjs";
 import { Room, fileRow, message } from "./crew-work.mjs";
@@ -128,6 +128,7 @@ export class Hub {
     this.connector = new Connector(this);
     // Starts a program of this PC. The tests put one of their own here.
     this.program = run;
+    this.installed = installed;
     this.last = 0;
     this.online = false;
     this.issue = "";
@@ -1172,6 +1173,14 @@ export class Hub {
         );
         if (target !== "local")
           return { id, ...(await this.connector.send(target, { ...a, id, project, text, file, models, task: rows.length ? t : "" }, t)) };
+        // Nobody was named, so only who is there answers. An edit needs Codex anyway.
+        if (a.auto === true && !a.write) {
+          const there = a.flow.map((_, i) => i).filter((i) => a.flow[i] === "test" || this.installed(a.flow[i]));
+          if (there.some((i) => a.flow[i] !== "test"))
+            a = { ...a, flow: there.map((i) => a.flow[i]), modes: there.map((i, n) => (n ? a.modes?.[i] : "do")) };
+          else if (this.installed("claudecode"))
+            a = { ...a, flow: ["claudecode", ...a.flow.filter((v) => v === "test")], modes: ["do"] };
+        }
         check(
           !a.flow.includes("gemini") || process.env.GEMINI_API_KEY,
           "Chưa đặt GEMINI_API_KEY.",
