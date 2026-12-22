@@ -1,5 +1,11 @@
 # Kết quả kiểm tra bản Windows và Oracle
 
+## Làm việc nhóm thật trên web · 22/12/2026
+
+- Dự án mẫu "Thử nhóm", Mây (trưởng nhóm, Codex), Bơ (Codex), Mochi (Antigravity). Mây lập kế hoạch và viết hai tệp sau khi người dùng duyệt, 6/6 bài kiểm thử đạt, Bơ và Mochi đồng ý, Hub lưu trên VPS. Khoảng 50.800 token. Chạy lại độc lập cũng đạt, bốn bản cố ý làm hỏng đều bị phát hiện.
+- Chưa thử với AI thật: tự sửa khi kiểm thử lỗi và trường hợp người phản biện không đồng ý.
+- Trạng thái "Xong · error" đã thay bằng "Codex có lưu ý, vẫn đang chạy". Nội dung lưu ý nằm trong nhật ký `finora-engine`, dòng bắt đầu bằng `CLI notice`. Lưu ý hiện tại là Codex trên VPS thiếu `codex-code-mode-host`. Lượt chạy vẫn hoàn tất.
+
 ## Bố cục gọn · 22/12/2026
 
 - Thanh chat khi trống cao 98 đến 102 px ở bốn cỡ màn hình đã đo. Trước đó đo được 178 px ở cửa sổ 945 × 949. Ô nhập tự cao theo nội dung rồi cuộn.
