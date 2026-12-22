@@ -64,9 +64,11 @@ export function missing(tests, files) {
     for (const [, a, b] of imports) {
       const name = a ?? b;
       let lack = "";
-      if (/^\.{1,2}\//.test(name)) {
-        const to = posix.join(posix.dirname(path), name.split(/[?#]/)[0]);
-        const at = [to, ...(b ? [to + ".js", to + ".json", to + "/index.js"] : [])].find((p) => texts.has(p));
+      if (/^\.{1,2}(?:\/|$)/.test(name)) {
+        let to = posix.join(posix.dirname(path), name.split(/[?#]/)[0]);
+        // The project itself, by its own package.json.
+        if (b && /^\.\/?$/.test(to)) to = posix.join(String(pkg.main || "index.js"));
+        const at = [to, ...(b ? [to + ".js", to + ".json", posix.join(to, "index.js")] : [])].find((p) => texts.has(p));
         lack = at ? (/\.[cm]?[jt]s$/.test(at) ? look(at) : "") : to;
       } else if (!isBuiltin(name) && !/^[#/]|:/.test(name) && name.split("/")[0] !== pkg.name) lack = "gói " + name.split("/").slice(0, name[0] === "@" ? 2 : 1).join("/");
       if (lack) {

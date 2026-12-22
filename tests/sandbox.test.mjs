@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { execute, failure, perform, RAW, shown, testArgs, testReport } from "../server/sandbox.mjs";
+import { execute, failure, perform, RAW, shown, endArgs, testArgs, testReport } from "../server/sandbox.mjs";
 
 const key = "sk-proj-" + "Qw7Er5Ty3Ui9Op1As8Df6Gh4", block = '\n```hub\n{"send":[{"to":"@Bơ","text":"x"}]}\n```';
 // A program that writes these events and ends. `job` is what the page can see of it.
@@ -154,10 +154,20 @@ test("A run that was cut off has no result, whatever its tests print", async (t)
   for (const code of [137, null]) none(out, code);
 });
 
+test("Tests that wait for each other are all seen", async (t) => {
+  const { out, code } = await tested(t, {
+    "a.test.mjs": 'import test from "node:test";\nfor (const name of ["một", "hai", "ba"]) {\n  await test(name, () => {});\n  await new Promise((ok) => setTimeout(ok, 20));\n}\n',
+  });
+  assert.deepEqual(testReport(out, code)[RAW]?.map((x) => x.name + " " + x.state), ["một pass", "hai pass", "ba pass"]);
+});
 test("A test that leaves something open or never ends costs the others nothing", { timeout: 20000 }, async (t) => {
   const { out, code } = await tested(t, {
     "a.test.mjs": 'import test from "node:test";\nimport { createServer } from "node:net";\ntest("mở", () => void createServer().listen(0, "127.0.0.1"));\n',
     "b.test.mjs": 'import test from "node:test";\ntest("treo", () => new Promise(() => setInterval(() => {}, 1000)));\ntest("sau", () => {});\n',
-  }, testArgs.map((x) => x.replace("=120000", "=300")));
+  }, endArgs.map((x) => x.replace("=120000", "=300")));
   assert.deepEqual(testReport(out, code)[RAW]?.map((x) => x.name + " " + x.state).toSorted(), ["mở pass", "sau pass", "treo fail"]);
+  // Only the second try of a build asks for it.
+  const params = [], launch = (o) => (params.push(o.params), spawn(process.execPath, ["--version"]));
+  for (const force of [false, true]) await perform({ id: "test", force }, { steps: [] }, "", launch);
+  assert.deepEqual(params, [testArgs, endArgs]);
 });

@@ -10,7 +10,7 @@ import { editPlan } from "../agent/team-plan.mjs";
 import { Engine } from "../server/engine.mjs";
 import { revision } from "../server/files.mjs";
 import { forProject } from "../server/profile-routing.mjs";
-import { RAW, testArgs, testReport } from "../server/sandbox.mjs";
+import { RAW, endArgs, testArgs, testReport } from "../server/sandbox.mjs";
 import { codexApp } from "./codex-app.mjs";
 
 const head = (name) => "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { " + name + " } from './" + name + ".mjs';\n";
@@ -42,7 +42,7 @@ const good = ({ prompt }) =>
 const kind = (prompt) => prompt.includes("TEAM_REVIEW") ? "review" : prompt.includes("TEAM_EDIT · Bạn soạn") ? "write" : "fix";
 
 // A real engine with real tests. Only the AIs are played by `answer`.
-// `ends`: the code that test runs end with, null for one that was killed.
+// `ends`: the code that a test run ends with, null for one that was killed.
 async function hub(t, { start = files, accounts = people, ends } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "team-build-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -50,10 +50,13 @@ async function hub(t, { start = files, accounts = people, ends } = {}) {
   const profiles = accounts.map(([agent, name, method = "browser"]) => ({ id: randomUUID(), agent, name, method, state: "ready" }));
   const run = async (opts, seat, prompt) => {
     if (opts.id === "test") {
-      calls.push({ kind: "test", copy: basename(opts.work) });
+      calls.push({ kind: "test", copy: basename(opts.work), force: !!opts.force });
       const { NODE_TEST_CONTEXT, ...env } = process.env;
       return new Promise((done) => {
-        seat.child = execFile(process.execPath, testArgs, { cwd: opts.work, env, maxBuffer: 9e6 }, (e, out) => done(testReport(out, ends === undefined ? (e ? e.code : 0) : ends)));
+        seat.child = execFile(process.execPath, opts.force ? endArgs : testArgs, { cwd: opts.work, env, maxBuffer: 9e6 }, (e, out) => {
+          const code = ends?.(opts);
+          done(testReport(out, code === undefined ? (e ? e.code : 0) : code));
+        });
       });
     }
     assert.notEqual(opts.write, true);
@@ -188,13 +191,21 @@ test("Tests that stay red end the build with a kept draft and an untouched proje
 });
 
 test("A test run that was killed counts nothing and saves nothing", async (t) => {
-  const r = await build(t, one, (c) => (assert.notEqual(c.kind, "review"), c.kind === "write" ? edit("sum.mjs", "a + b", "b + a") : { note: "không rõ", edits: [] }), { ends: null, limit: 4 });
+  const r = await build(t, one, (c) => (assert.notEqual(c.kind, "review"), c.kind === "write" ? edit("sum.mjs", "a + b", "b + a") : { note: "không rõ", edits: [] }), { ends: () => null, limit: 4 });
   assert.deepEqual([r.result.applied, r.result.error, r.same], [false, "test", true]);
   assert.match(r.result.problems[0], /^Bộ kiểm thử\n   Lỗi: Chưa chạy hết\./);
   const { ok, report } = r.j.outputs.find((o) => o.role === "test");
   assert.deepEqual([ok, report.passed, report.failed], [false, 0, 1]);
 });
 
+test("Files are ended with their last test only after a run that was cut off", async (t) => {
+  const runs = (r) => r.calls.filter((c) => c.kind === "test").map((c) => c.copy + (c.force ? " ended" : ""));
+  const r = await build(t, one, (c) => c.kind === "review" ? agree : edit("sum.mjs", "a + b", "b + a"), { ends: (o) => (o.force ? undefined : null) });
+  assert.deepEqual([r.result.applied, runs(r)], [true, ["base", "base ended", "work ended"]], r.result.text);
+  // A build that is over starts no second run.
+  const over = await build(t, one, () => ({ need: ["mul.mjs"], why: "cần phép nhân" }));
+  assert.deepEqual([over.result.need, runs(over)], [["mul.mjs"], ["base"]]);
+});
 test("While an old test is broken a repair leaves old test files alone, and one that is gone is named", async (t) => {
   const start = [files[0], { path: "sum.test.mjs", text: files[1].text + "test('số âm', () => assert.equal(sum(-1, 1), 0));\n" }];
   const both = { ...one, work: [{ member: "@Mây", task: "phép cộng", paths: ["sum.mjs", "sum.test.mjs"] }] };
@@ -282,7 +293,8 @@ test("No change of a reply gets lost, however it is split", async (t) => {
   const two = { ...one, work: [{ member: "@Mây", task: "hai tệp", paths: ["a.mjs", "b.mjs"] }] };
   const [a, b] = ["a", "b"].map((n) => edit(n + ".mjs", "", "export const " + n + " = 1;\n")), both = { note: "hai tệp", edits: [...a.edits, ...b.edits] };
   const better = JSON.parse(JSON.stringify(both).replaceAll("= 1", "= 2")), text = (...x) => x.map((x) => JSON.stringify(x)).join("\n\n");
-  for (const [first, asked, value] of [[text(a, b), 2, 1], [text(both, { edits: [] }), 1, 1], [text(both, better), 1, 2]]) {
+  for (const [first, asked, value] of [[text(a, b), 2, 1], [text(both, { edits: [] }), 1, 1], [text(both, better), 1, 2],
+    [text({ ...a, need: "" }, { ...b, need: "" }), 2, 1]]) {
     let n = 0;
     const r = await build(t, two, (c) => c.kind === "review" ? agree : n++ ? (assert.match(c.prompt, /Có 2 JSON khác nhau\. Gộp mọi thay đổi vào một JSON\./), both) : first, bare);
     assert.deepEqual([r.result.applied, n, r.text("a.mjs"), r.text("b.mjs")], [true, asked, "export const a = " + value + ";\n", "export const b = " + value + ";\n"]);
@@ -338,6 +350,23 @@ test("An objection is told to every reviewer until it is settled, also when a dr
   const first = await goOn(alone, (c) => c.kind === "review" ? agree : write(c));
   assert.deepEqual([first.kinds, first.result.applied], [["review"], true]);
   assert.match(first.seen[0].prompt, told);
+  // The owner presses Dừng while the second reviewer still reads, or the service
+  // restarts while the writer thinks about it.
+  for (const stop of [true, false]) {
+    const h = await hub(t, { ...bare, accounts: [people[0], people[2], ["antigravity", "Cốm"]] }), at = Promise.withResolvers(), end = Promise.withResolvers();
+    const plan = await h.plan({ ...one, reviews: [...one.reviews, { member: "@Cốm", task: "xem" }] });
+    const wait = () => (setTimeout(at.resolve, 100), end.promise);
+    const job = await h.begin((c) => c.kind === "write" ? write(c) : c.kind === "fix" || (stop && c.who === "Cốm") ? wait() : c.who === "Mochi" ? object() : agree, plan);
+    await at.promise;
+    if (stop) {
+      await h.op("stop", { job });
+      end.reject(Error("Đã dừng."));
+      await h.finish(job);
+    } else h.restart();
+    const { kinds, seen, result } = await goOn({ ...h, plan, result: { draft: job } }, (c) => c.kind === "review" ? agree : write(c));
+    assert.deepEqual([kinds, result.applied], [["review", "review"], true]);
+    for (const c of seen) assert.match(c.prompt, /Lần trước phản biện đã nêu:\n1\. sum\.mjs:1 · xóa hết dữ liệu/);
+  }
   // A draft of the version before knows less, but it knows this.
   const open = await build(t, one, (c) => c.kind === "review" ? object() : write(c), bare), drafts = kept(open, "drafts");
   assert.equal(open.result.error, "review");
@@ -654,7 +683,10 @@ test("Drafts and saves are few, sealed and can be thrown away", async (t) => {
   // An edit that is saved leaves them where they are.
   assert((await h.finish(await h.begin((c) => c.kind === "review" ? agree : edit("sum.mjs", "a + b", "b + a"), await h.plan(one)))).summary.applied);
   for (const draft of ids.slice(1)) assert.equal((await h.op("changes", { draft })).files.length, 1);
-  assert.equal((await h.op("changes", { draft: ids[3] })).files.length, 1);
+  // Nor does one that is taken back in the end.
+  const back = await h.finish(await h.begin((c) => c.kind === "review" ? refuse("chưa đạt") : edit("sum.mjs", ...(c.kind === "write" ? ["b + a", "a - b"] : ["a - b", "b + a"])), await h.plan(one)));
+  assert.match(back.summary.text, /^Không có thay đổi nào cần lưu\./);
+  assert.deepEqual(h.scope.load(kept(h, "drafts")).map((d) => d.id), ids.slice(1).reverse());
   await h.op("dropDraft", { draft: ids[3] });
   await assert.rejects(h.op("changes", { draft: ids[3] }), /Không còn bản nháp/);
   await assert.rejects(h.begin(() => ({}), await h.plan(one), { draft: ids[3] }), /Không còn bản nháp/);

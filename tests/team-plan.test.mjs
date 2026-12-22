@@ -142,6 +142,9 @@ test("Edit plan · only what the code really imports can be missing", () => {
   // Node looks for a.js, never for a.cjs.
   const called = (name) => plan({}, { files: [files[0], { path: name, text: "" }, { path: "a.test.cjs", text: "const test = require('node:test');\nconst a = require('./a');" }] }).untested;
   assert.deepEqual([called("a.js"), called("a.cjs")], [undefined, "Bài kiểm thử cần a nhưng VPS không có"]);
+  // A test may call the project itself.
+  const whole = (main, path) => plan({}, { files: [{ path: "package.json", text: JSON.stringify({ main }) }, { path, text: "" }, { path: "test/a.test.cjs", text: "const test = require('node:test');\nconst a = require('..');" }] }).untested;
+  assert.deepEqual([whole("./lib/a", "lib/a.js"), whole(undefined, "index.js"), whole("dist/a.js", "a.js")], [undefined, undefined, "Bài kiểm thử cần dist/a.js nhưng VPS không có"]);
   // A long file takes no longer than others.
   const start = performance.now();
   for (const text of ["export\n".repeat(57000), "const x\n".repeat(50000), "import" + " ".repeat(390000), "'\\'".repeat(130000)]) card(text);

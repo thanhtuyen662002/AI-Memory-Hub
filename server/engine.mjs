@@ -399,7 +399,7 @@ export class Engine {
           accounts: () => this.accounts(s, j.project).filter((p) => p.enabled && p.state === "ready"),
           start: (p, member, work) => this.seat(s, j, p, member, work),
           // Node only, without an account or a network.
-          test: (work, seat) => this.perform({ ...this.options(s, { id: "test", agent: "test" }, work), home: work + "-home" }, seat, ""),
+          test: (work, seat, force) => this.perform({ ...this.options(s, { id: "test", agent: "test" }, work), home: work + "-home", force }, seat, ""),
           // For a day nobody tries it again, neither here nor in the room.
           refused: (p, model) => {
             p.refused = { ...p.refused, [model]: Date.now() + 86400000 };

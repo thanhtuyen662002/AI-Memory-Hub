@@ -214,9 +214,11 @@ export default async function* (source) {
   yield* tap(watch());
   yield "hub: " + JSON.stringify(tests) + "\\n";
 }`;
-// A test may leave a server open or never end. The others still get their result,
-// at a price: what a file does after its last test goes unseen.
-export const testArgs = ["--test", "--test-force-exit", "--test-timeout=120000", "--test-reporter=data:text/javascript," + encodeURIComponent(reporter)];
+// A test that never ends costs the others nothing.
+export const testArgs = ["--test", "--test-timeout=120000", "--test-reporter=data:text/javascript," + encodeURIComponent(reporter)];
+// For a file that leaves something open: it ends with its last known test. A test
+// that comes after an `await` may go unseen then, so this is only the second try.
+export const endArgs = [...testArgs, "--test-force-exit"];
 // `report.failures` names what failed and where. `[RAW]` lists every test as
 // {file, line, name, state}, undefined when the run did not reach its end.
 export function testReport(out, code) {
@@ -415,7 +417,7 @@ export async function perform(opts, job, prompt, launch = box) {
               "--print-timeout",
               "8m",
             ]
-          : testArgs;
+          : opts.force ? endArgs : testArgs;
   let text = "",
     reported,
     partial = "",

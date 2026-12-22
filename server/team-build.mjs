@@ -64,7 +64,7 @@ function readReview(text) {
 // Some send one JSON per file, a better one after the first, or an empty one at
 // the end. The last full one counts, as long as nothing of the others gets lost.
 function readEdits(text) {
-  const all = readReplies(text, ["edits", "need"]), many = (x) => [x ?? []].flat();
+  const all = readReplies(text, ["edits", "need"]), many = (x) => [x].flat().filter(Boolean);
   const says = (r) => [...many(r.need), ...many(r.edits).map((e) => JSON.stringify([e?.path, e?.before]))];
   const full = all.filter((r) => says(r).length), reply = full.at(-1) || all.at(-1), own = says(reply);
   guard(many(reply.need).length || full.every((r) => says(r).every((x) => own.includes(x))), "Có " + full.length + " JSON khác nhau. Gộp mọi thay đổi vào một JSON.");
@@ -143,12 +143,21 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     j.steps.push(text);
   };
   const left = () => room.limit - room.used;
-  // The test runs in progress, so a stop can end them.
+  // The test runs in progress, so a stop can end them. After one that was cut off
+  // no file may stay open any longer.
   const tests = new Set();
+  let force = false;
   const run = async (dir) => {
     const seat = { steps: [] };
     tests.add(seat);
-    return test(dir, seat).finally(() => tests.delete(seat));
+    try {
+      const result = await test(dir, seat, force);
+      if (result[RAW] || force || j.cancelled || room.done) return result;
+      force = true;
+      return await test(dir, seat, force);
+    } finally {
+      tests.delete(seat);
+    }
   };
   j.halt = () => {
     for (const x of seats) x.session?.close();
@@ -334,9 +343,11 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     const broken = syntaxErrors(original, staged);
     let report, problems = broken;
     if (!broken.length && !plan.untested) {
-      const now = await run(work);
+      // First the untouched copy: it shows whether files have to be ended.
+      const was = await baseline;
       guard(!j.cancelled, "Đã dừng.");
-      const was = await baseline, mine = changedPaths(original, staged);
+      const now = await run(work), mine = changedPaths(original, staged);
+      guard(!j.cancelled, "Đã dừng.");
       ({ problems, passed, known, dropped: gone } = judge(was, now, { list: RAW, paths: plan.unlocked, added: plan.added.filter(runsAsTest) }));
       // Only a test this plan wrote itself is not one from before.
       red = problems.some((p) => !mine.includes(p.file) || !was[RAW] || was[RAW].some((t) => t.file === p.file && t.name === p.name));
@@ -377,6 +388,11 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
           diffAll(original, staged),
         ), 0, readReview);
         seat.asked = blocking;
+        // Whatever ends this run now, the next one hears of it.
+        if (blocking.length) {
+          raised = [...raised, ...blocking];
+          room.store();
+        }
         const extra = remarks.length ? "\nGóp ý thêm:\n" + numbered(remarks) : "";
         answered(seat, "reviewer", (blocking.length ? "Đề nghị sửa · " : "Đồng ý · ") + (note || "") +
           (blocking.length && blocking[0].text !== note ? "\n" + numbered(blocking) : "") + extra, { ok: !blocking.length, ...facts(result) });
@@ -442,6 +458,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       id: j.id, plan, request, analysis, wrote: [...wrote], open, red, raised, fixed, notes: room.notes, heard, problems: open.map((p) => p.text.slice(0, 1000)).slice(0, 20),
       files: paths.map((path) => ({ path, before: original.find((f) => f.path === path)?.text ?? null, after: staged.find((f) => f.path === path).text })),
     }, from, running);
+    else dropDraft(s, j.project, j.id);
     return draft ? { draft: j.id } : drafts(s, j.project).some((d) => d.id === from) && { draft: from };
   };
   const stopped = (error, text, open, more) => {
