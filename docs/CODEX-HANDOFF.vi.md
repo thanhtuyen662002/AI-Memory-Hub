@@ -78,7 +78,7 @@ Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và
 | Phục hồi và chuyển kho cũ | `agent/direct.mjs`, `agent/vault-recovery.mjs`, `agent/vault-switch.mjs`, `agent/merge-plan.mjs`, `agent/merge.mjs` |
 | Hồi quy | `tests/crew.test.mjs`, `tests/crew-ui.mjs`, `tests/team.test.mjs`, `tests/team-build.test.mjs`, `tests/account-ui.mjs`, `tests/enterprise-ui.mjs`, `tests/rooms.test.mjs`, `tests/handoff.test.mjs`, `tests/merge.test.mjs` |
 
-## Phòng làm việc chung (22/12/2026, chưa triển khai)
+## Phòng làm việc chung (22/12/2026, đã triển khai lên VPS)
 
 - Codex trên VPS chạy bằng `codex app-server`, giữ một phiên cho mỗi người trong suốt lượt chạy. Nhờ vậy tin nhắn chen được vào lượt đang chạy. Antigravity chạy một tiến trình cho mỗi lượt.
 - Trong phòng, mọi Agent chỉ đọc. Yêu cầu sửa tệp chuyển thành kế hoạch, vẫn cần người dùng duyệt, kiểm thử và phản biện độc lập.
@@ -109,7 +109,7 @@ npm.cmd run test:web
 - Đã phối hợp Gemini qua Antigravity. Lần thử đầu Mây chỉ mô tả bản sửa vì công cụ ghi lỗi. Đã chuyển sang cho Hub áp dụng thay đổi có cấu trúc. Lần sau hai bài kiểm thử đạt nhưng Mochi không trả kết luận đầy đủ nên Hub không lưu. Đã tách phiên Antigravity bằng `--no-server` và tắt mở rộng slash command trong bước phản biện nhóm. Chưa đủ dữ liệu để khẳng định nguyên nhân gốc của lỗi gián đoạn.
 - Lượt thật cuối dùng hai tài khoản Mây (Codex) và Mochi (Antigravity) qua bộ máy xử lý trên VPS, trong dự án QA riêng. Mochi lập kế hoạch, Mây đổi `a - b` thành `a + b` trong `sum.mjs`. Hai bài kiểm thử số dương và âm đạt, Mochi đồng ý. Đã đọc lại tệp lưu trên VPS, đối chiếu mã phiên bản khớp bản kiểm thử và xác nhận `sum.test.mjs` không đổi. Đã dọn cả hai tệp mẫu. Phê duyệt này đã sử dụng xong.
 - Phân biệt bài thử giao diện mô phỏng với lượt chạy thật. Lượt thật dùng dịch vụ xử lý nội bộ và phiên Hub QA tách riêng, chưa phải một lượt bấm xuyên suốt bằng tài khoản sản xuất trên trình duyệt của người dùng. Chưa xác minh hai máy vật lý cùng lúc.
-- Phiên bản web đang chạy từ 22/12/2026 là `/opt/finora-web/releases/20261222034837`, dựng từ commit `e8af737`. Bản ngay trước đó là `20261222032446`. Ba dịch vụ `finora-web`, `finora-engine`, `finora-https` hoạt động. `app.js` và `app.css` qua HTTPS trả 200 và khớp bản dựng. Không suy đoán phiên bản này vẫn là mới nhất khi tiếp tục.
+- Phiên bản web đang chạy từ 22/12/2026 là `/opt/finora-web/releases/20261222042950`, dựng từ commit `61bf800`. Bản ngay trước đó là `20261222034837`. Ba dịch vụ `finora-web`, `finora-engine`, `finora-https` hoạt động. `app.js` và `app.css` qua HTTPS trả 200 và khớp bản dựng. Không suy đoán phiên bản này vẫn là mới nhất khi tiếp tục.
 
 - Khi gọi Gemini phản biện trên PC, model mặc định của `agy` nhiều lần dừng im lặng sau khi đọc tệp dù còn hạn mức. Cách đã chạy được: thêm `--no-server --disable-slash-commands --model gemini-4-hydrogen-medium` và đưa mã nguồn vào thẳng yêu cầu. Mã thoát 0 không có nghĩa là đã có câu trả lời.
 - Kiểm tra trên PC ngày 22/12/2026 được ghi ở đầu `docs/NGHIEM-THU.vi.md`.

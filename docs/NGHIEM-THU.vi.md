@@ -6,7 +6,8 @@
 - Bài ngẫu nhiên chạy 4.819 phòng với 6.014 tin nhắn chen: phòng nào cũng kết thúc trong giới hạn lượt và không mất tin nào. Bài này chạy ngoài repo với AI giả lập.
 - Đã thử giao thức bằng Codex 0.179.0 thật trong môi trường cách ly trên VPS, với nhà cung cấp giả lập, không dùng tài khoản nào: chen tin vào lượt đang chạy, đổi model và mức suy luận theo lượt, báo hết hạn mức, đọc được tệp và bị chặn khi ghi. Bỏ `codex-code-mode-host` ra thì lần gọi công cụ lỗi, có tệp thì chạy.
 - Một lượt soát mã độc lập nêu 10 lỗi, đều đúng và đã sửa kèm bài thử cho các lỗi chính. Nặng nhất: phòng chung ghi đè khóa của tài khoản API và Access Token, kế hoạch trên 5 bước bị từ chối sau khi duyệt, lời nhắn giữa chừng có thể làm bỏ bản nháp tốt.
-- Chưa thử với AI và tài khoản thật. Chưa triển khai.
+- Đã triển khai bản `20261222042950`. Ba dịch vụ hoạt động, không khởi động lại bất thường. `app.js`, `app.css` và trang chính khớp bản dựng, cơ sở dữ liệu nguyên vẹn, tài khoản đã ghi nhớ vẫn vào thẳng. `codex-code-mode-host` và `rg` đã được tự bổ sung.
+- Chưa thử phòng chung với AI và tài khoản thật.
 
 ## Làm việc nhóm thật trên web · 22/12/2026
 
