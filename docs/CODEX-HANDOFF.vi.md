@@ -40,7 +40,7 @@ Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và
 
 - Sau đăng nhập mở Phòng làm việc của Hub 2.0. Tài khoản có lời mời, mật khẩu tối thiểu 10 ký tự, xác minh hai bước, thu hồi phiên, ghi chú cá nhân và chia sẻ bản sao có chủ đích. Quản trị thành viên cần xác minh hai bước.
 - Mỗi người có các hồ sơ AI riêng. Có thể dùng nhiều tài khoản cùng hãng trong một chat. Đổi tên ở Trung tâm Hybrid → Tài khoản AI. Trong Dự án → AI cho bản VPS, hồ sơ sẵn sàng mặc định được bật và có thể tắt riêng. Chọn theo `@` để khóa đúng hồ sơ. Tên có biểu tượng được giữ và tô nổi bật. Vòng hạn mức theo dữ liệu nhà cung cấp hỗ trợ rê chuột và chạm.
-- Cấu hình model, mức suy luận và Fast tùy tài khoản, dự án và nhà cung cấp. Phân biệt cấu hình yêu cầu với model thực tế được báo về. Gần đây → … cho phép đổi tên, xóa chat. Khi bị gián đoạn, kiểm tra Hoạt động VPS trước khi đối soát. Không chạy lại bước ghi chỉ vì mất phản hồi.
+- Cấu hình model, mức suy luận và Fast tùy tài khoản, dự án và nhà cung cấp. Mặc định người phân công chọn model và mức suy luận theo độ khó, có thể tắt trong Model và suy luận. Phân biệt cấu hình yêu cầu với model thực tế được báo về. Gần đây → … cho phép đổi tên, xóa chat. Khi bị gián đoạn, kiểm tra Hoạt động VPS trước khi đối soát. Không chạy lại bước ghi chỉ vì mất phản hồi.
 - Trình duyệt tự cập nhật hội thoại và ghi chú. Trên trình duyệt, tệp dự án VPS cần so sánh và xác nhận trong Trung tâm Hybrid → Đồng bộ tệp. Hub Windows có thêm đồng bộ thư mục hai chiều do người dùng bật theo từng dự án và từng máy, xem mục bên dưới. Bản sao chia sẻ cũng không tự cập nhật theo bản gốc.
 
 ## Đồng bộ thư mục hai chiều (22/12/2026, đã triển khai lên VPS)
@@ -70,12 +70,20 @@ Không hỏi lại những lựa chọn đã chốt. Chỉ dùng dữ liệu và
 | Phần | Nơi bắt đầu |
 | --- | --- |
 | Web, xác thực, phiên, phòng từng người | `enterprise/app.jsx`, `enterprise/service.mjs`, `enterprise/http.mjs`, `enterprise/rooms.mjs`, `enterprise/build.mjs` |
-| Giao diện chat, chọn Agent, cấu hình, hạn mức | `src/work.tsx`, `src/mentions.mjs`, `src/agent-tags.tsx`, `src/hybrid.tsx`, `src/models.tsx`, `src/layout.css` |
+| Giao diện chat, chọn Agent, cấu hình, hạn mức | `src/work.tsx`, `src/mentions.mjs`, `src/agent-tags.tsx`, `src/hybrid.tsx`, `src/models.tsx`, `src/crew.tsx`, `src/layout.css` |
 | Điều phối, quyền, đồng bộ và lịch sử | `agent/hub.mjs`, `agent/hybrid.mjs`, `agent/planner.mjs`, `agent/log.mjs`, `server/ledger.mjs` |
-| Trao đổi nhóm, kiểm tra kế hoạch, chạy và lưu | `agent/team.mjs`, `agent/team-plan.mjs`, `agent/team-work.mjs`, `server/team-build.mjs`, `server/engine.mjs`, `server/sandbox.mjs`, `server/files.mjs` |
+| Phòng làm việc chung, trợ lý phụ, nhắn khi đang chạy | `server/crew.mjs`, `server/codex-live.mjs`, `agent/crew-work.mjs` |
+| Kế hoạch nhóm, duyệt, chạy và lưu | `agent/team-plan.mjs`, `agent/team-work.mjs`, `server/team-build.mjs`, `server/engine.mjs`, `server/sandbox.mjs`, `server/files.mjs` |
 | Hồ sơ AI, đăng nhập và tiện ích Windows | `server/profile-routing.mjs`, `server/browser-login.mjs`, `server/codex-token.mjs`, `agent/models.mjs`, `windows/codex/`, `ops/Build-Codex.ps1` |
 | Phục hồi và chuyển kho cũ | `agent/direct.mjs`, `agent/vault-recovery.mjs`, `agent/vault-switch.mjs`, `agent/merge-plan.mjs`, `agent/merge.mjs` |
-| Hồi quy | `tests/team.test.mjs`, `tests/team-build.test.mjs`, `tests/account-ui.mjs`, `tests/enterprise-ui.mjs`, `tests/rooms.test.mjs`, `tests/handoff.test.mjs`, `tests/merge.test.mjs` |
+| Hồi quy | `tests/crew.test.mjs`, `tests/crew-ui.mjs`, `tests/team.test.mjs`, `tests/team-build.test.mjs`, `tests/account-ui.mjs`, `tests/enterprise-ui.mjs`, `tests/rooms.test.mjs`, `tests/handoff.test.mjs`, `tests/merge.test.mjs` |
+
+## Phòng làm việc chung (22/12/2026, chưa triển khai)
+
+- Codex trên VPS chạy bằng `codex app-server`, giữ một phiên cho mỗi người trong suốt lượt chạy. Nhờ vậy tin nhắn chen được vào lượt đang chạy. Antigravity chạy một tiến trình cho mỗi lượt.
+- Trong phòng, mọi Agent chỉ đọc. Yêu cầu sửa tệp chuyển thành kế hoạch, vẫn cần người dùng duyệt, kiểm thử và phản biện độc lập.
+- Các model GPT-6 cần `codex-code-mode-host`. Bộ cài CLI trước đây bỏ sót tệp này nên Codex trên VPS không dùng được công cụ đọc tệp. Bản này tự tải bổ sung đúng phiên bản và đối chiếu mã băm khi `finora-engine` khởi động.
+- `HUB_SHOTS` trỏ tới một thư mục có sẵn để các bài giao diện lưu ảnh chụp.
 
 ## Kiểm tra một bản pull mới
 

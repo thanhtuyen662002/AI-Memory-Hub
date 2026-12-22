@@ -125,8 +125,12 @@
 .studio .bar .flow svg:last-child {
   width: 14px;
 }
-.studio .bar .send {
+.studio .bar .sends {
   grid-area: send;
+  display: flex;
+  gap: 6px;
+}
+.studio .bar .send {
   padding: 0;
 }
 .studio .bar .caption {

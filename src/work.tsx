@@ -46,11 +46,13 @@ import {
   Bookmark,
   Workflow,
 } from "lucide-react";
-import { logo, time, type Id } from "./catalog";
+import { time } from "./catalog";
 import "./work.css";
-import { mentions, handles, decoratedTag } from "./mentions.mjs";
+import { mentions, handles, decoratedTag, scanTags } from "./mentions.mjs";
 import { AgentName, MentionText, highlightMentions, type TagLabel } from "./agent-tags";
 import { ModelPanel, describe, type Models, type Tuning } from "./models";
+import { CrewPanel, type CrewView } from "./crew";
+import { Mark, title } from "./marks";
 import { SlidersHorizontal, TextSearch } from "lucide-react";
 import { Divider, toggle, usePanes, type Side } from "./panes";
 import { Sources } from "./library";
@@ -59,15 +61,6 @@ import { Hybrid } from "./hybrid";
 import { hosted, remote, currentProject, rememberProject } from "./transport";
 import { Knowledge } from "./knowledge";
 
-const title: Record<string, string> = {
-  codex: "Codex",
-  antigravity: "Antigravity",
-  claudecode: "Claude Code",
-  gemini: "Gemini",
-  claude: "Claude Desktop",
-  openai: "ChatGPT",
-  test: "Node Test",
-};
 const labels: Record<string, string> = {
   pending: "Chờ duyệt",
   rejected: "Đã từ chối",
@@ -99,7 +92,12 @@ type Item = {
   needsApproval?: boolean;
   remoteStep?: string;
   remoteAgent?: string;
-  steps?: { source: string; alias?:string; task: string; review: boolean; write: boolean }[];
+  steps?: { source: string; alias?:string; task: string; review: boolean; write: boolean; tuning?: Tuning; paths?: string[] }[];
+  helper?: { tag: string; name: string; parent?: string };
+  to?: { tag: string; name: string }[];
+  asks?: { tag: string; text: string; tuning?: Tuning }[];
+  live?: boolean;
+  sentTo?: string;
   id: string;
   task: string;
   title: string;
@@ -132,6 +130,7 @@ type Account = {id:string; agent:string; tag:string; name:string; primary?:boole
 type Data = {
   accounts?: Account[];
   models?: Models;
+  autoModel?: boolean;
   target?: string;
   targetName?: string;
   remoteRequests?: { id: string; project: string; from: string }[];
@@ -149,13 +148,14 @@ type Data = {
   device: string;
   running: {
     speaker?:string;
-    discussion?:{turn:number;limit:number;closing:boolean};
+    crew?: CrewView;
+    canSay?: boolean;
     from?: string;
     source: string;
     partial: string;
     step: string;
     approval?: { id: string; paid?:string[]; limit?:number; write: boolean; test: boolean; folder: string;
-      writer?:string; reviewers?:string[]; paths?:string[]; revision?:string; repair?:boolean };
+      parts?:{alias:string;paths:string[]}[]; turns?:number; writer?:string; reviewers?:string[]; paths?:string[]; revision?:string; repair?:boolean };
   } | null;
   folder: string;
   capture: boolean;
@@ -207,13 +207,7 @@ async function rpc(op: string, args: Record<string, unknown> = {}) {
   if (!r.ok) throw Error(v.error || "Chưa hoàn thành thao tác.");
   return v;
 }
-function Mark({ id }: { id: string }) {
-  return id in title && id !== "test" ? (
-    <img className="agentLogo" alt="" src={logo(id as Id)} />
-  ) : (
-    <Workflow />
-  );
-}
+
 export function AgentNetwork() {
   return (
     <div className="network" aria-hidden="true">
@@ -365,6 +359,7 @@ export function Work({
     feed = useRef<HTMLDivElement>(null),
     revision = useRef(0),
     follow = useRef(true),
+    lastTop = useRef(0),
     filePicker = useRef<HTMLInputElement>(null);
   const [mention, suggestName] = useState<{ pos: number; q: string } | null>(
       null,
@@ -378,11 +373,16 @@ export function Work({
     defaults.length ? defaults : primary.length ? [primary[0].agent] : ["codex"]);
   const available=(id:string)=>id==="test" || (accounts.length ? primary.some(p=>p.agent===id) : Object.hasOwn(handles,id));
   const [members,chooseMembers]=useState<string[]>([]);
-  const [limit,setLimit]=useState(5);
+  const [limit,setLimit]=useState(8);
   const previousTeam=data?.rows.slice().reverse().find(e=>e.type==="user" && Array.isArray(e.teamMembers) && e.teamMembers.length>=2);
   const [exchangeChoice, setExchange] = useState({group:"", mode:"auto"});
   const [teamWork,setTeamWork]=useState(false);
-  const detected = mentions(input, accounts);
+  // While a room is open, a message goes to someone in it instead of starting a run.
+  const crowd = data?.running?.canSay ? data.running.crew?.members || [] : null;
+  const seats = (crowd || []).map(m=>({id:m.tag,tag:m.tag,name:m.role==="helper" ? m.tag : m.name,agent:m.agent}));
+  const named = crowd ? scanTags(input, seats).found[0] : undefined;
+  const target = named && !input.slice(0,named.start).trim() ? named : undefined;
+  const detected = mentions(crowd ? "" : input, accounts);
   const group = detected.namedGroup ? detected.steps.map(s=>s.profileId).join(",") : "";
   const exchange = group && exchangeChoice.group===group ? exchangeChoice.mode : "auto";
   const parsed = exchange==="auto" ? detected : mentions(input,accounts,exchange);
@@ -418,7 +418,7 @@ export function Work({
         k === "codex" &&
         (!i || (tagged ? parsed.steps[i]?.mode : modes[i]) === "do"),
     );
-  const choices: string[][] = accounts.length ? [
+  const choices: string[][] = crowd ? seats.map((p,i)=>[p.agent,decoratedTag(p),crowd[i].role==="helper" ? crowd[i].name : title[p.agent]]) : accounts.length ? [
     ...activeAccounts.map(p=>[p.agent,decoratedTag(p),[title[p.agent],p.model,p.method==="api"?"API tính phí":""].filter(Boolean).join(" · ")]),
     ["test","Test"],
   ] : Object.entries(handles);
@@ -505,7 +505,7 @@ export function Work({
   }, [status]);
   useEffect(() => {
     if (feed.current && follow.current) followEnd(feed.current);
-  }, [data?.rows.length, data?.running?.partial, data?.running?.approval?.id]);
+  }, [data?.rows.length, data?.running?.partial, data?.running?.crew?.used, data?.running?.approval?.id]);
   useEffect(() => {
     const el = feed.current;
     if (!el || !task) return;
@@ -566,7 +566,7 @@ export function Work({
     setSide("");
     if(key==="team") {
       chooseMembers((previousTeam?.teamMembers||[]).filter(id=>activeAccounts.some(p=>p.id===id)).slice(0,4));
-      setLimit(previousTeam?.turnLimit||5);
+      setLimit(previousTeam?.turnLimit||8);
     }
     if (hosted && key === "bind") {
       key = "hybrid";
@@ -609,7 +609,18 @@ export function Work({
       setBusy(false);
     }
   }
+  async function interject() {
+    const text = (target ? input.slice(target.end) : input).trim();
+    if (!text) return;
+    await act(async () => {
+      await call("say", { text, to: target?.profile?.tag });
+      setInput("");
+      suggestName(null);
+      follow.current = true;
+    });
+  }
   async function submit(approved = false) {
+    if (crowd) return interject();
     if (!input.trim() || !data || held || data.running) return;
     if (stale) {
       fail("Chưa chọn tài khoản khả dụng. Gõ @ để chọn hoặc thiết lập tài khoản chính trong dự án.");
@@ -716,7 +727,7 @@ export function Work({
       tell(e);
     }
   }
-  const lastUser = data?.rows.findLast((e) => e.type === "user");
+  const lastUser = data?.rows.findLast((e) => e.type === "user" && !e.live);
   const lastFinish = data?.rows.findLast((e) => e.type === "finish");
   const message = (e: Item) => {
     if (
@@ -755,6 +766,7 @@ export function Work({
                         : "Thực hiện"}
                 </b>
                 {s.task}
+                {(s.tuning || s.paths) && <small>{[s.tuning && describe("", s.tuning), s.paths?.join(", ")].filter(Boolean).join(" · ")}</small>}
               </span>
             </div>
           ))}
@@ -831,7 +843,7 @@ export function Work({
       >
         <div className="by">
           {!isMe && <Mark id={e.source} />}
-          <strong>{isMe ? "Bạn" : <AgentName name={e.alias || title[e.source] || e.source}/>}</strong>
+          <strong>{isMe ? "Bạn" : <AgentName name={e.helper?.name || e.alias || title[e.source] || e.source}/>}</strong>
           <span>
             {e.alias ? (isMe ? e.alias : title[e.source] || e.source) + " · " : ""}
             {e.type === "request"
@@ -848,10 +860,14 @@ export function Work({
             </button>
           )}
         </div>
-        {e.teamTurn ? (
+        {(e.helper || e.to?.length || e.live || (e.teamTurn || 0) > 1) ? (
           <div className="relayReceipt">
-            {e.conclusion ? "Kết luận của trưởng nhóm" : "Lượt "+e.teamTurn}
-            {e.relayedFrom && <span>· Phản hồi {e.relayedFrom}</span>}
+            {[
+              e.live && "Nhắn khi đang chạy" + (e.sentTo ? " · tới @" + e.sentTo : ""),
+              e.helper && "Trợ lý @" + e.helper.tag + " · do @" + e.helper.parent + " gọi",
+              e.teamTurn && "Lượt " + e.teamTurn,
+              !!e.to?.length && "Nhắn " + e.to.map(x => "@" + x.tag).join(", "),
+            ].filter(Boolean).join(" · ")}
           </div>
         ) : e.type==="answer" && e.relayedFrom && (
           <div className="relayReceipt"><ArrowRight/> Hub đã chuyển lời của {e.relayedFrom} tới {e.alias}</div>
@@ -890,6 +906,12 @@ export function Work({
             </Markdown>
           )}
         </div>
+        {!!e.asks?.length && (
+          <details className="modelInfo asks">
+            <summary>{e.asks.length > 1 ? e.asks.length + " việc đã giao" : "Việc đã giao"}</summary>
+            {e.asks.map((x, i) => <div key={i}><b>@{x.tag}</b>{x.tuning && Object.keys(x.tuning).length > 0 && " · " + describe("", x.tuning)}<p>{x.text}</p></div>)}
+          </details>
+        )}
         {e.type === "answer" && <TokenCount usage={e.usage} />}
         {e.missing > 0 && <small>Thiếu {e.missing} tệp</small>}
         {e.type === "request" && selected?.state === "pending" && (
@@ -940,6 +962,7 @@ export function Work({
   const goEvidence = (n: Item) => {
     pick(n.task);
     follow.current = false;
+    lastTop.current = 0;
     setModal("");
     results([]);
     const target = n.ref || n.id;
@@ -964,19 +987,20 @@ export function Work({
       ? setSide(which === "left" ? "history" : "notes")
       : toggle(which, !panes[which].open);
   const via = stale ? "Gõ @ để chọn tài khoản hoặc chọn lại các bước" : parsed.team
-    ? teamWork ? stepLabel(0)+" lập kế hoạch · Bạn duyệt trước khi sửa" : stepLabel(0)+" điều phối · Chỉ thảo luận"
+    ? teamWork ? stepLabel(0)+" lập kế hoạch · Bạn duyệt trước khi sửa" : stepLabel(0)+" điều phối · Làm song song, chỉ đọc"
     : parsed.dialogue
     ? parsed.roundTrip ? "Hub chuyển lời lại cho " +stepLabel(0)+" ở lượt 3" : "Hub chuyển câu hỏi và các lời đáp theo thứ tự"
     : parsed.auto
     ? stepLabel(0) + " chọn AI và chia việc"
     : parsed.direct && !write
-    ? stepLabel(0) + " trả lời trực tiếp"
+    ? stepLabel(0) + (data?.target==="cloud" && !paidSelection ? " trả lời, tự gọi trợ lý khi cần" : " trả lời trực tiếp")
     : write && canEdit
     ? "Đang bật quyền ghi cho Codex"
     : activeFlow.map((_,i) => stepLabel(i)).join(" → ");
-  const caption = (paidSelection ? "API tính phí · " : "") + via;
+  const caption = crowd ? target ? "Gửi ngay cho @" + target.profile?.tag : "Gửi ngay cho @" + crowd[0]?.tag + " · gõ @ để chọn người khác"
+    : (paidSelection ? "API tính phí · " : "") + via;
   // Small screens only show the line when it says something the buttons do not.
-  const notable = paidSelection || stale || parsed.team || parsed.dialogue || parsed.auto || (write && canEdit);
+  const notable = !!crowd || paidSelection || stale || parsed.team || parsed.dialogue || parsed.auto || (write && canEdit);
   return (
     <div className={"studio " + side}
       style={{
@@ -1214,8 +1238,10 @@ export function Work({
           ref={feed}
           onScroll={(e) => {
             const b = e.currentTarget;
-            follow.current =
-              b.scrollHeight - b.scrollTop - b.clientHeight < 100;
+            // New rows also fire this event. Only moving up means the reader left the end.
+            if (b.scrollHeight - b.scrollTop - b.clientHeight < 100) follow.current = true;
+            else if (b.scrollTop < lastTop.current) follow.current = false;
+            lastTop.current = b.scrollTop;
           }}
         >
           {!task ? (
@@ -1299,14 +1325,15 @@ export function Work({
               )}
               {live && (
                 <div className="live">
-                  <div className="flex">
+                  {live.crew ? <CrewPanel crew={live.crew} pick={live.canSay ? (tag) => {
+                    const seat = seats.find(p => p.tag === tag);
+                    setInput((seat ? "@" + decoratedTag(seat) : "@" + tag) + " " + (target ? input.slice(target.end).trimStart() : input.trimStart()));
+                    area.current?.focus();
+                  } : undefined} /> : <div className="flex">
                     <Mark id={live.source} />
                     <b>{live.speaker || title[live.source]}</b>
-                    {live.discussion ? <span role="status">
-                      Lượt {live.discussion.turn}/{live.discussion.limit} · {live.discussion.closing ? "Đang kết luận" :
-                        "Sau lượt này còn tối đa "+(live.discussion.limit-live.discussion.turn)+" lượt"}
-                    </span> : <span>{live.step}…</span>}
-                  </div>
+                    <span>{live.step}…</span>
+                  </div>}
                   {live.approval && (
                     <div className="grant">
                       {live.from && (
@@ -1317,9 +1344,11 @@ export function Work({
                       {live.approval.paths ? <div className="teamGrant">
                         <strong>{live.approval.folder} · bản {live.approval.revision?.slice(0,8)}</strong>
                         <div><AgentName name={live.approval.writer!}/> được sửa hoặc tạo các tệp sau</div>
-                        <ul>{live.approval.paths.map(path=><li key={path}><code dir="ltr">{path}</code></li>)}</ul>
+                        <ul>{live.approval.paths.map(path=><li key={path}><code dir="ltr">{path}</code>
+                          {live.approval?.parts && " · " + live.approval.parts.find(p=>p.paths.includes(path))?.alias}</li>)}</ul>
+                        {live.approval.parts && <div>{live.approval.parts.length} phần chạy song song, mỗi tệp chỉ một phần được sửa. {live.approval.parts[0].alias} sửa chung nếu cần chỉnh lại.</div>}
                         <div>Hub chạy <code>node --test</code> trong môi trường cách ly, tắt mạng khi kiểm thử.
-                          {live.approval.repair ? " Cho phép sửa và thử lại một lần nếu lỗi." : " Không tự thử lại."}</div>
+                          {live.approval.repair ? " Cho phép sửa lại khi kiểm thử lỗi hoặc bị phản biện, tổng cộng tối đa "+live.approval.turns+" lượt AI." : " Không tự thử lại."}</div>
                         <div>Chỉ lưu khi kiểm thử đạt và {live.approval.reviewers?.join(", ")} đồng ý. Quyền chỉ cho lượt này, chờ duyệt 5 phút.</div>
                       </div> : <p>
                         {!!live.approval.paid?.length && <strong>API có thể phát sinh phí · {live.approval.paid.join(", ")}. </strong>}
@@ -1426,7 +1455,7 @@ export function Work({
             )}
             <div className="tagEditor">
               <div className="tagBackdrop" ref={backdrop} aria-hidden="true">
-                <MentionText text={input} profiles={accounts} draft/>{input.endsWith("\n")?"\u200b":""}
+                <MentionText text={input} profiles={crowd ? seats : accounts} draft/>{input.endsWith("\n")?"\u200b":""}
               </div>
             <textarea
               ref={area}
@@ -1440,7 +1469,9 @@ export function Work({
               onBlur={() => suggestName(null)}
               aria-label="Tin nhắn"
               placeholder={
-                task
+                crowd
+                  ? "Nhắn cho nhóm đang làm việc…"
+                  : task
                   ? "Nhắn tiếp hoặc gõ @ để giao việc…"
                   : "Gõ @ để gọi AI hoặc mô tả việc…"
               }
@@ -1490,7 +1521,7 @@ export function Work({
                   !e.nativeEvent.isComposing &&
                   input.trim() &&
                   !busy &&
-                  !live
+                  (!live || crowd)
                 ) {
                   e.preventDefault();
                   void submit();
@@ -1508,7 +1539,7 @@ export function Work({
                   {detected.canReturn && <option value="roundtrip">Trao đổi hai chiều · 3 lượt</option>}
                 </select>
                 {parsed.team ? <select aria-label="Giới hạn lượt nhóm" value={Math.max(limit,activeFlow.length+1)} onChange={e=>setLimit(Number(e.target.value))}>
-                  {[3,4,5,6,7,8].filter(n=>n>activeFlow.length).map(n=><option key={n} value={n}>Tối đa {n} lượt</option>)}
+                  {[...new Set([3,4,5,6,8,10,12,16,Math.max(limit,activeFlow.length+1)])].sort((a,b)=>a-b).filter(n=>n>activeFlow.length).map(n=><option key={n} value={n}>Tối đa {n} lượt</option>)}
                 </select> : <span title={activeFlow.map((_,i)=>stepLabel(i)).join(" → ")}>
                   {activeFlow.map((_,i)=>stepLabel(i)).join(" → ")}
                 </span>}
@@ -1580,9 +1611,12 @@ export function Work({
                 </button>}
               </div>
               <span className={notable ? "caption notable" : "caption"} title={caption}>{caption}</span>
+              <div className="sends">
+              {crowd && <button className="send" aria-label="Gửi cho nhóm đang chạy"
+                disabled={!input.trim() || busy} onClick={() => void interject()}><ArrowUp /></button>}
               {live ? (
                 <button
-                  className="send"
+                  className={crowd ? "send halt" : "send"}
                   aria-label="Dừng chạy"
                   onClick={() =>
                     act(async () => {
@@ -1602,6 +1636,7 @@ export function Work({
                   <ArrowUp />
                 </button>
               )}
+              </div>
             </div>
           </div>
         </div>
@@ -1866,9 +1901,9 @@ export function Work({
       </aside>
       {modal && (
         <Modal name={panels[modal]} close={close}>
-          {modal === "models" && <ModelPanel models={data?.models || {}} initial={content}
-            project={project} busy={busy} save={(models, previous)=>act(async()=>{
-              await call("models", {task:"",models,previous});
+          {modal === "models" && <ModelPanel models={data?.models || {}} initial={content} auto={data?.autoModel !== false}
+            project={project} busy={busy} save={(models, previous, auto)=>act(async()=>{
+              await call("models", {task:"",models,previous,auto});
               close();
               show("Đã lưu cấu hình AI cho dự án.");
             })} />}
@@ -1968,7 +2003,7 @@ export function Work({
             </>
           )}
           {modal === "team" && <>
-            <p>Chọn 2–4 tài khoản. Người đầu tiên mở lời và chốt kết quả. Mỗi người có thể mời đồng nghiệp trả lời, bổ sung hoặc phản biện.</p>
+            <p>Chọn 2–4 tài khoản. Người đầu tiên chia việc, chọn model và chốt kết quả. Mọi người làm song song, hỏi nhau trực tiếp và gọi thêm trợ lý khi cần. Bạn nhắn được cho từng người trong lúc họ làm.</p>
             <div className="teamPick">
               {activeAccounts.map(p=>{
                 const index=members.indexOf(p.id);

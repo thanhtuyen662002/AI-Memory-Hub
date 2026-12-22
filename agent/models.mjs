@@ -1,15 +1,52 @@
 // Only literal provider options reach the CLI. Never pass arbitrary arguments.
 export const choices = {
-  codex: ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"],
+  codex: ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"],
   antigravity: ["gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen"],
   claudecode: ["sonnet", "opus", "haiku"],
   gemini: ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-pro"],
 };
+// What each provider says the model is for. The assigner reads this list.
+export const strengths = {
+  "gpt-6.3-astra": "mạnh nhất, cho thiết kế, lỗi khó và phán đoán quan trọng",
+  "gpt-6.2-astra": "thế hệ trước, lập trình phức tạp",
+  "gpt-6.2-sol": "nhanh, lập trình và việc hằng ngày",
+  "gpt-6.1-sol": "thế hệ trước, lập trình hằng ngày",
+  "gpt-6.1-terra": "tiết kiệm, mạnh về hình ảnh và giao diện",
+  "gpt-6-luna": "nhanh và rẻ, việc dễ như tra cứu, tóm tắt, liệt kê",
+  "gemini-4-carbon": "đọc sâu nhiều tệp, kiến trúc, gỡ lỗi khó, phản biện cuối",
+  "gemini-4-neon": "cân bằng, việc hằng ngày",
+  "gemini-4-hydrogen": "nhanh, việc gọn",
+  opus: "suy luận sâu", sonnet: "cân bằng", haiku: "nhanh, việc dễ",
+  "gemini-2.5-pro": "suy luận sâu", "gemini-3.5-flash": "nhanh", "gemini-2.5-flash": "nhanh, việc dễ",
+};
+export function catalog(agents) {
+  return [...new Set(agents)].filter((id) => Object.hasOwn(choices, id)).map((id) => ({
+    ai: id,
+    // A model nobody describes stays available to the user, not to the assigner.
+    models: choices[id].filter((model) => strengths[model]).map((model) => ({
+      model, use: strengths[model], effort: efforts(id, model),
+    })),
+  }));
+}
+// An assigner's choice is a suggestion from a model. Keep only known values.
+export function suggested(id, pick) {
+  const model = choices[id]?.includes(pick?.model) ? pick.model : "";
+  const effort = Object.hasOwn(choices, id) && efforts(id, model).includes(pick?.effort) ? pick.effort : "";
+  return { ...(model && { model }), ...(effort && { effort }) };
+}
+// Settings for one task: what the assigner picked over what the user saved.
+export function withTuning(models, id, pick) {
+  const chosen = suggested(id, pick);
+  if (!Object.keys(chosen).length) return models;
+  const value = { ...models?.[id], ...chosen };
+  if (value.effort && !efforts(id, value.model || "").includes(value.effort)) delete value.effort;
+  return preferences({ ...models, [id]: value });
+}
 export function efforts(id, model) {
   if (id === "gemini" || model === "haiku") return [];
   return ["low", "medium", "high", ...(
     id === "codex" || (id === "antigravity" && model !== "gemini-4-carbon") ? ["xhigh"] : []
-  )];
+  ), ...(id === "codex" ? ["max"] : [])];
 }
 export function preferences(input = {}) {
   const invalid = () => { throw Error("Tùy chọn mô hình không hợp lệ."); };

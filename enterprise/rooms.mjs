@@ -48,7 +48,7 @@ function sharedEncoder(folder) {
 }
 
 const allowed = new Set(
-  "view models project sync backup semantic tree branch share search context preview discard import note feedback review release grant stop delete rename checkpoint reject artifact run hybrid".split(
+  "view models project sync backup semantic tree branch share search context preview discard import note feedback review release grant stop say delete rename checkpoint reject artifact run hybrid".split(
     " ",
   ),
 );
@@ -58,7 +58,7 @@ const hybrid = new Set(
   ),
 );
 const engineOps = new Set(
-  "info account add finishLogin drop limits route versions upgrade stop poll download upload start".split(
+  "info account add finishLogin drop limits route versions upgrade stop poll download upload start say".split(
     " ",
   ),
 );

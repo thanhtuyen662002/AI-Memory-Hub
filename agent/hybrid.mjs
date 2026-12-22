@@ -501,6 +501,8 @@ export class Connector {
           write: !!o.write,
           sequence: o.sequence,
           teamBuild: o.teamBuild,
+          crew: o.crew,
+          tuning: o.tuning,
           models: o.models,
         });
       } catch (e) {
@@ -529,12 +531,17 @@ export class Connector {
           );
       }
     }
-    let received=0, n = batch ? info.progress || 0 : 0,
+    o.onJob?.(job);
+    let received=0, heard=0, n = batch ? info.progress || 0 : 0,
       last = "",
       miss = 0,
       down = 0;
     const finish = (state) => {
       o.onState(state);
+      for (const e of state.events || []) if (e.n >= heard) {
+        o.onEvent(e);
+        heard = e.n + 1;
+      }
       for (const out of state.outputs?.slice(received) || []) {
         o.onOutput(out);
         received++;
@@ -548,7 +555,7 @@ export class Connector {
       if (o.signal.aborted) {
         const last = await this.halt(project, job);
         // The VPS may have saved just before the stop arrived. Say so.
-        if (o.teamBuild && last.status === "done" && last.summary)
+        if ((o.teamBuild || o.crew) && last.status === "done" && last.summary)
           return finish(last);
         const saved = (last.outputs || [])
           .slice(o.index || 0)
@@ -564,7 +571,7 @@ export class Connector {
       await delay(this.hub.hosted ? 450 : 1100);
       let state;
       try {
-        state = await this.rpc("poll", { project, job });
+        state = await this.rpc("poll", { project, job, since: heard });
         if (down) o.onStep("Đã kết nối lại VPS. Đang nhận tiếp kết quả.");
         miss = down = 0;
       } catch (e) {
@@ -582,7 +589,7 @@ export class Connector {
         o.onDelta(last);
       }
       if (batch) info.progress = n;
-      if (o.teamBuild) {
+      if (o.teamBuild || o.crew) {
         const summary = finish(state);
         if (!summary) continue;
         return summary;

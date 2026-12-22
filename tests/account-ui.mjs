@@ -33,20 +33,23 @@ const engine=new Engine(dir,randomBytes(32).toString("hex"),async (opts,j,prompt
     ]})};
   }
   if(opts.id==="test") return {ok:true,text:"PASS",report:{complete:true,exit:0,failed:0,passed:1}};
-  if(prompt.includes("Dữ liệu phòng họp: ")) {
-    const replies=["@Mochi, bạn thấy rủi ro nào?","@Lan, kiểm tra hạn mức giúp mình.","Đã kiểm tra, còn 47%.","Nhóm thống nhất phương án A."];
-    return {text:replies[calls.filter(c=>c.prompt.includes("Dữ liệu phòng họp: ")).length-1]};
+  const hub=v=>"\n```hub\n"+JSON.stringify(v)+"\n```";
+  const room=prompt.includes("phòng làm việc Memory Hub"), asked=prompt.slice(prompt.lastIndexOf("[NGƯỜI DÙNG]"));
+  if(room && (asked.includes("Cùng bàn phương án thử") || prompt.includes("nhắn bạn]\nPhương án thử:"))) {
+    if(index===1) return {text:"Đã kiểm tra, còn 47%."};
+    if(index===2) return {text:"@Mây rủi ro là hết hạn mức."};
+    return {text:prompt.includes("trả lời bạn") ? "Nhóm thống nhất phương án A." : "@Mochi và @Lan xem giúp."+hub({send:[
+      {to:"@Lan",text:"Phương án thử: kiểm tra hạn mức"},{to:"@Mochi",text:"Phương án thử: tìm rủi ro"}]})};
   }
-  if(prompt.includes("Bạn là điều phối viên.")) return {text:JSON.stringify({steps:[
-    {source:"a2",mode:"do",task:"lập bản nháp"},
-    {source:"a3",mode:"review",task:"đọc và góp ý"},
-    {source:"a1",mode:"do",task:"tổng hợp"},
+  if(room && asked.includes("chia việc cho hai trợ lý") && !prompt.includes(", trợ lý được") && !prompt.includes("trả lời bạn")) return {text:"Mình chia việc."+hub({spawn:[
+    {name:"Bản nháp",task:"lập bản nháp",account:"a2"},
+    {name:"Góp ý",task:"đọc và góp ý",account:"a3",effort:"high"},
   ]})};
   return {text:"Kết quả thử "+calls.length+" từ hồ sơ "+index};
 });
 let init=false;
 const portal=createPortal(dir,randomBytes(32),(d,k,db)=>rooms(d,k,db,async (actor,a)=>{
-  assert(["start","poll","info","account","download"].includes(a.op),a.op);
+  assert(["start","poll","info","account","download","say"].includes(a.op),a.op);
   if(!init){engine.scope(actor).save("profiles",profiles);init=true;}
   return Response.json(await engine.handle(actor,a));
 })), ticket=randomBytes(32).toString("hex");
@@ -111,9 +114,11 @@ try {
   await click("Gửi");
   await p.getByText("Kết quả thử 6 từ hồ sơ 0",{exact:true}).first().waitFor({timeout:16000});
   assert.deepEqual(calls.map(c=>c.index),[0,1,0,1,2,0]);
-  assert(!calls[2].prompt.includes('"tag":"Hà"'));
+  assert(!calls[2].prompt.includes("@Hà"));
   assert(calls[5].prompt.includes("Kết quả thử 4") && calls[5].prompt.includes("Kết quả thử 5"));
-  await p.locator(".planCard").getByText(/Trưởng nhóm đã phân công/).waitFor();
+  await p.getByText("2 việc đã giao").waitFor();
+  await p.getByText("Hoàn tất · 3 AI, 4 lượt.").waitFor();
+  await p.getByText(/Trợ lý @Trưởng_nhóm_1/).waitFor();
   await fits();
   await p.locator("button.flow").click();
   await label("Bước 1").selectOption(profiles[1].id);
@@ -157,9 +162,9 @@ try {
   await label("Giới hạn lượt nhóm").selectOption("6");
   await click("Gửi");
   await p.getByText("Nhóm thống nhất phương án A.",{exact:true}).first().waitFor({timeout:16000});
-  assert.deepEqual(calls.slice(13).map(c=>c.index),[8,2,1,8]);
-  assert(calls[16].prompt.includes("còn 47%") && calls[16].prompt.includes("bạn thấy rủi ro nào"));
-  await p.getByText("Kết luận của trưởng nhóm",{exact:false}).first().waitFor();
+  assert.deepEqual(calls.slice(13).map(c=>c.index).toSorted(),[1,2,8,8]);
+  assert(calls[16].prompt.includes("còn 47%") && calls[16].prompt.includes("rủi ro là hết hạn mức"));
+  await p.getByText("Hoàn tất · 3 AI, 4 lượt.").last().waitFor();
   await p.locator(".entry:not(.me) .bodyText mark").filter({hasText:"@Mochi"}).first().waitFor();
   await p.screenshot({path:".local/qa-team.png"});
   await p.setViewportSize({width:360,height:780});
@@ -218,7 +223,7 @@ try {
   assert(calls.at(-1).prompt.includes("Đã sửa bản nháp"));
   await fits();
   assert.deepEqual(errors,[]);
-  console.log("PASS Edge · tên, model, bật/tắt, 2 Codex + Antigravity, điều phối, hạn mức, trao đổi 2 chiều, nhóm tự chuyển lượt, desktop và cảm ứng");
+  console.log("PASS Edge · tên, model, bật/tắt, 2 Codex + Antigravity, điều phối, hạn mức, trao đổi 2 chiều, trợ lý phụ, nhóm chạy song song, desktop và cảm ứng");
 } catch(e) {
   console.log(errors,await p.locator("[role=alert],[role=status]").allTextContents(),calls.map(c=>c.index));
   await p.screenshot({path:".local/qa-failed.png"});

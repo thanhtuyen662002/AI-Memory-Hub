@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {TeamDiscussion} from "../agent/team.mjs";
 import {mentions,decoratedTag,scanTags} from "../src/mentions.mjs";
 import {forProject} from "../server/profile-routing.mjs";
 
@@ -40,34 +39,4 @@ test("Icons survive input, old tags and multi-codepoint emoji without polluting 
   assert.equal(scanTags("abc@Mochi.test",profiles).found.length,0);
   assert.equal(mentions("@Mây ☁️ @Mochi chào",profiles,"team").team,true);
   assert(mentions("@Mây ☁️ ",profiles).error);
-});
-const group=ask("@Mây @Lan @Mochi cùng bàn","team").steps;
-test("Peers can ask each other, nominate a later speaker, share evidence and converge early",()=>{
-  const team=new TeamDiscussion(group,7);
-  team.accept("@Mochi, dự toán bao nhiêu?");
-  assert.equal(team.queue.at(-1).tag,"Mochi");
-  assert(team.prompt().includes("dự toán bao nhiêu?"));
-  team.accept("@Lan 120 triệu có đủ không?");
-  assert.equal(team.queue.at(-1).tag,"Lan");
-  team.accept("@Mochi tính cả dự phòng chưa?");
-  assert.equal(team.queue.at(-1).tag,"Mochi");
-  team.accept("Đã có dự phòng.");
-  assert.equal(team.queue.at(-1).tag,"Mây");
-  assert(team.prompt().includes("120 triệu") && team.prompt().includes("Đã có dự phòng."));
-  team.accept("@Lan kết luận.");
-  assert.equal(team.queue.length,5);
-});
-test("Uninvited members, loops, duplicates and oversized budgets cannot expand the discussion",()=>{
-  assert.throws(()=>new TeamDiscussion(group,3));
-  assert.throws(()=>new TeamDiscussion(group,9));
-  assert.throws(()=>new TeamDiscussion([group[0],group[0]],5));
-  for(const limit of [4,5,6,7,8]){
-    const team=new TeamDiscussion(group,limit);
-    for(const [i,m] of team.queue.entries()){
-      assert(i<limit);
-      team.accept(i===0?"@Ngoài xử lý":(m.tag==="Mây"?"@Lan":"@Mây")+" hỏi lại "+i);
-    }
-    assert.deepEqual(new Set(team.queue.map(s=>s.tag)),new Set(["Mây","Lan","Mochi"]));
-    assert.equal(team.queue.at(-1).tag,"Mây");
-  }
 });

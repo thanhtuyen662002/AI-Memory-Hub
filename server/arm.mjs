@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import {
   readdirSync,
   mkdirSync,
@@ -21,6 +21,11 @@ export const names = {
   claudecode: "claude",
   antigravity: "agy",
 };
+// Codex reads files and runs commands through these. Without the first, every
+// tool call its current models make fails.
+export const helpers = {
+  codex: { "codex-code-mode-host": "bin", rg: "codex-path" },
+};
 export const arm = Object.keys(names);
 const registry = "https://registry.npmjs.org/";
 const get = async (url) => {
@@ -31,7 +36,7 @@ const get = async (url) => {
   if (!r.ok) throw Error("HTTP " + r.status);
   return r;
 };
-export async function manifest(id) {
+export async function manifest(id, pinned) {
   if (!arm.includes(id)) throw Error("Unknown CLI");
   let version, url, sha512;
   if (id === "antigravity") {
@@ -52,7 +57,7 @@ export async function manifest(id) {
       registry +
       (codex ? "@openai%2fcodex" : "@anthropic-ai%2fclaude-code-linux-arm64") +
       "/";
-    const info = await (await get(prefix + "latest")).json();
+    const info = await (await get(prefix + (pinned || "latest"))).json();
     version = info.version;
     const { dist } = codex
       ? await (await get(prefix + version + "-linux-arm64")).json()
@@ -81,14 +86,36 @@ export function current(dir, id) {
   } catch {}
   return "";
 }
-export async function installArm(dir, id, expected) {
+export function helpersOf(dir, id) {
+  const folder = join(dir, id, current(dir, id));
+  return Object.keys(helpers[id] || {}).map((n) => join(folder, n)).filter((f) => existsSync(f));
+}
+// Older installs kept only the main program. Add what it is missing, from the
+// same version and checked against the same published hash.
+export async function repairArm(dir, updates = {}, install = installArm) {
+  for (const id of Object.keys(helpers)) {
+    const version = current(dir, id);
+    if (!version || helpersOf(dir, id).length >= Object.keys(helpers[id]).length) continue;
+    // Share the owner's update lock, so a repair never undoes an upgrade.
+    if (Object.values(updates).includes("Đang cài…")) return;
+    updates[id] = "Đang cài…";
+    try {
+      await install(dir, id, version, version);
+    } finally {
+      delete updates[id];
+    }
+  }
+}
+export async function installArm(dir, id, expected, pinned) {
   if (process.arch !== "arm64" || process.platform !== "linux")
     throw Error("Linux ARM64 required");
-  const { version, url, sha512 } = await manifest(id);
+  const { version, url, sha512 } = await manifest(id, pinned);
   if (expected && expected !== version) throw Error("Version changed");
   const parent = join(dir, id);
   mkdirSync(parent, { recursive: true });
-  if (current(dir, id) === version) return version;
+  const extras = Object.entries(helpers[id] || {});
+  if (current(dir, id) === version && helpersOf(dir, id).length === extras.length)
+    return version;
   const tmp = mkdtempSync(join(parent, "setup-"));
   try {
     const file = join(tmp, "archive.tar.gz");
@@ -118,6 +145,13 @@ export async function installArm(dir, id, expected) {
     });
     if (!(stdout + stderr).includes(version)) throw Error("Version mismatch");
     mkdirSync(join(parent, version), { recursive: true });
+    for (const [name, folder] of extras) {
+      const file = join(bin, "..", "..", folder, name);
+      if (!statSync(file).isFile() || realpathSync(file) !== join(realpathSync(tmp), relative(tmp, file)))
+        throw Error("Missing helper " + name);
+      chmodSync(file, 0o700);
+      renameSync(file, join(parent, version, name));
+    }
     renameSync(bin, join(parent, version, names[id]));
     writeFileSync(join(parent, "active.next"), version);
     renameSync(join(parent, "active.next"), join(parent, "active"));

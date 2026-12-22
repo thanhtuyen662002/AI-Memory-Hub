@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   mkdirSync,
   writeFileSync,
@@ -8,7 +8,7 @@ import {
   lstatSync,
 } from "node:fs";
 import { createInterface } from "node:readline";
-import { names, current } from "./arm.mjs";
+import { names, current, helpersOf } from "./arm.mjs";
 import { guard } from "./files.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 import { preferences, modelArgs, reportedModel } from "../agent/models.mjs";
@@ -108,6 +108,7 @@ export function box({
     file,
     "/tools/" + cmd,
     ...(test ? [] : ["--ro-bind", node, "/tools/node"]),
+    ...(test ? [] : helpersOf(bin, id).flatMap((f) => ["--ro-bind", f, "/tools/" + basename(f)])),
     ...(ephemeral ? ["--tmpfs","/profile","--dir","/profile/.codex"] : ["--bind",home,"/profile"]),
     ...(verifying ? ["--dir","/work"] : [write ? "--bind" : "--ro-bind",work,"/work"]),
     ...(accessToken ? ["--file","3","/run/codex-input"] : []),
@@ -151,15 +152,14 @@ export function testReport(out, code) {
 
 export function execute(
   p,
-  { input = "", onChunk, onLine, interactive = false } = {},
+  { input = "", onChunk, onLine, interactive = false, meter = { size: 0 } } = {},
 ) {
   let log = "",
-    out = "",
-    size = 0;
+    out = "";
   return new Promise((ok, bad) => {
     const add = (s, err) => {
-      size += s.length;
-      if (size > 9000000) {
+      meter.size += s.length;
+      if (meter.size > 9000000) {
         p.kill("SIGKILL");
         return;
       }

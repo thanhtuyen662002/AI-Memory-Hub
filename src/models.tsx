@@ -5,25 +5,31 @@ export type Tuning = { model?: string; effort?: string; speed?: string };
 export type Models = Record<string, Tuning>;
 const names = { codex: "Codex", antigravity: "Antigravity", claudecode: "Claude Code", gemini: "Gemini API" };
 type Id = keyof typeof names;
-const levels: Record<string, string> = {low:"Thấp",medium:"Vừa",high:"Cao",xhigh:"Rất cao"};
+const levels: Record<string, string> = {low:"Thấp",medium:"Vừa",high:"Cao",xhigh:"Rất cao",max:"Tối đa"};
 export function describe(id: string, p: Tuning = {}) {
   return [p.model || "Model mặc định", p.effort && "Suy luận " + levels[p.effort],
     id === "codex" && (p.speed === "fast" ? "Fast" : p.speed === "standard" ? "Tiêu chuẩn" : "Tốc độ mặc định")]
     .filter(Boolean).join(" · ");
 }
-export function ModelPanel({models, initial, project, busy, save}:{
-  models: Models; initial: string; project: string; busy: boolean;
-  save:(next: Models, before: Models) => void;
+export function ModelPanel({models, initial, auto, project, busy, save}:{
+  models: Models; initial: string; auto: boolean; project: string; busy: boolean;
+  save:(next: Models, before: Models, auto: boolean) => void;
 }) {
   const [before] = useState(models);
   const [draft, change] = useState(models);
+  const [chosen, choose] = useState(auto);
   const [agent, select] = useState<Id>(Object.hasOwn(names, initial) ? initial as Id : "codex");
   const value = draft[agent] || {};
   const options = efforts(agent, value.model);
   const update = (next:Tuning) => change({...draft, [agent]:{...value,...next}});
   const agy = agent === "antigravity";
   return <div className="modelPanel">
-    <p>Áp dụng từ lượt tiếp theo trong dự án <b>{project}</b>. Mỗi Agent có cấu hình riêng.</p>
+    <label className="autoModel">
+      <input type="checkbox" checked={chosen} onChange={e=>choose(e.target.checked)}/>
+      <span><b>Người phân công chọn model theo độ khó</b>
+        <small>Việc nhẹ dùng model nhanh, việc khó dùng model mạnh và suy luận sâu hơn. Tài khoản đã ghim model thì giữ model đó.</small></span>
+    </label>
+    <p>{chosen ? "Cấu hình dưới đây dùng cho người phụ trách và khi người phân công không chỉ định." : "Mọi lượt chạy dùng đúng cấu hình dưới đây."} Áp dụng từ lượt tiếp theo trong dự án <b>{project}</b>.</p>
     <label>Agent
       <select aria-label="Agent" value={agent} onChange={e=>select(e.target.value as Id)}>
         {Object.entries(names).map(([id, name])=><option key={id} value={id}>{name}</option>)}
@@ -56,7 +62,7 @@ export function ModelPanel({models, initial, project, busy, save}:{
       "Hub chưa có chế độ Fast riêng cho Agent này."} Tùy chọn khả dụng phụ thuộc tài khoản. Mặc định giữ nguyên thiết lập tại nơi chạy.</p>
     <div className="flex">
       <button className="btn" disabled={busy} onClick={()=>change({...draft,[agent]:{}})}>Đặt lại {names[agent]}</button>
-      <button className="btn primary" disabled={busy} onClick={()=>save(draft,before)}>Lưu cấu hình</button>
+      <button className="btn primary" disabled={busy} onClick={()=>save(draft,before,chosen)}>Lưu cấu hình</button>
     </div>
   </div>;
 }

@@ -1,5 +1,5 @@
 import {clean} from "../agent/log.mjs";
-import {choices, efforts, preferences} from "../agent/models.mjs";
+import {choices, efforts, preferences, withTuning} from "../agent/models.mjs";
 import {guard} from "./files.mjs";
 
 const reserved = new Set(["codex","claudecode","claude","gemini","antigravity","agy","test"]);
@@ -65,6 +65,10 @@ export function accountModels(settings,p){
   const config={...settings?.[p.agent],model:p.model};
   if(!efforts(p.agent,p.model).includes(config.effort)) delete config.effort;
   return preferences({...settings,[p.agent]:config});
+}
+// The assigner picks per task. A model the user pinned to an account stays.
+export function assignedModels(settings,p,pick){
+  return withTuning(accountModels(settings,p)||{},p.agent,pick && p.model ? {...pick,model:p.model} : pick);
 }
 export function pickRoute(agent,route,profileId) {
   if(profileId==null) return route;

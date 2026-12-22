@@ -1118,3 +1118,34 @@ progress::-moz-progress-bar {
   font-size: 13px;
   margin-top: 3px;
 }
+
+.crew {border:1px solid #e0def0; border-radius:14px; background:#fbfbfe; overflow:hidden; white-space:normal; font-size:13px; line-height:1.45}
+.crew header {height:auto; background:none; display:flex; justify-content:space-between; gap:10px; padding:9px 14px; color:#5b5f7a; border-bottom:1px solid #ebeaf5}
+.crew header strong {color:#32295f; font-weight:600}
+.crew ul {list-style:none; margin:0; padding:0; max-height:min(46vh,420px); overflow:auto}
+.crew li {display:flex; align-items:flex-start; gap:9px; padding:10px 14px; border-top:1px solid #f0eff8}
+.crew li:first-child {border-top:0}
+.crew li.helper {padding-left:22px}
+.crew li > svg {width:15px; height:15px; flex:none; color:#8a86a8; margin-top:2px}
+.crew li > img {width:19px; height:19px; flex:none; margin-top:1px}
+.crew li > div {flex:1; min-width:0; overflow-wrap:anywhere}
+.crew small, .planCard span small, .modelPanel .autoModel small {background:none; margin:0; padding:0; font-weight:400}
+.crew small {color:#62667f; font-size:12px}
+.crew p {margin:4px 0 0; color:#434963; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; white-space:pre-wrap}
+.crewName {display:flex; align-items:center; flex-wrap:wrap; gap:2px 8px}
+.crewName b {font-weight:600; color:#262b47}
+.studio .crewName button {min-height:24px; padding:1px 9px; border:1px solid #d6d1f2; border-radius:8px; background:#fff; color:#4838a5; font-size:12px; cursor:pointer}
+.studio .crewName button:hover {background:#f1eeff}
+.crewState {flex:none; max-width:34%; display:flex; align-items:center; gap:5px; color:#62667f; font-size:12px; text-align:right}
+.crew .working .crewState {color:#4a35b8; font-weight:600}
+.crew .done .crewState {color:#1d6b45}
+.crew .failed .crewState {color:#a42d20}
+.crewState svg {width:14px; height:14px; animation:crewSpin 1.1s linear infinite}
+@keyframes crewSpin {to {transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce) {.crewState svg {animation:none}}
+.studio .bar .send.halt, .studio .bar .send.halt:hover {background:#fff; color:#4a4f68; border:1px solid #cfd2e2}
+.planCard span small {display:block; color:#62667f; font-size:12px}
+.asks p {margin:2px 0 8px; white-space:pre-wrap; overflow-wrap:anywhere}
+.modelPanel .autoModel {display:flex; align-items:flex-start; gap:10px; padding:12px; border:1px solid #dcd8f3; border-radius:12px; background:#f8f7ff; cursor:pointer}
+.modelPanel .autoModel input {width:18px; height:18px; flex:none; margin:2px 0 0; accent-color:#5741ca}
+.modelPanel .autoModel small {display:block; margin-top:3px; color:#5b5f7a; line-height:1.45}

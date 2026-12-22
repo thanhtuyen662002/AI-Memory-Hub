@@ -1,10 +1,18 @@
 # Kết quả kiểm tra bản Windows và Oracle
 
+## Phòng làm việc chung và chọn model theo độ khó · 22/12/2026
+
+- 159/159 bài Node và các bộ Edge đạt, gồm bộ mới `tests/crew-ui.mjs`: hai trợ lý chạy song song với model khác nhau, nhắn chen khi đang chạy, chọn đúng người nhận, duyệt rồi sửa song song, tắt chọn model tự động, 320 px và axe.
+- Bài ngẫu nhiên chạy 4.819 phòng với 6.014 tin nhắn chen: phòng nào cũng kết thúc trong giới hạn lượt và không mất tin nào. Bài này chạy ngoài repo với AI giả lập.
+- Đã thử giao thức bằng Codex 0.179.0 thật trong môi trường cách ly trên VPS, với nhà cung cấp giả lập, không dùng tài khoản nào: chen tin vào lượt đang chạy, đổi model và mức suy luận theo lượt, báo hết hạn mức, đọc được tệp và bị chặn khi ghi. Bỏ `codex-code-mode-host` ra thì lần gọi công cụ lỗi, có tệp thì chạy.
+- Một lượt soát mã độc lập nêu 10 lỗi, đều đúng và đã sửa kèm bài thử cho các lỗi chính. Nặng nhất: phòng chung ghi đè khóa của tài khoản API và Access Token, kế hoạch trên 5 bước bị từ chối sau khi duyệt, lời nhắn giữa chừng có thể làm bỏ bản nháp tốt.
+- Chưa thử với AI và tài khoản thật. Chưa triển khai.
+
 ## Làm việc nhóm thật trên web · 22/12/2026
 
 - Dự án mẫu "Thử nhóm", Mây (trưởng nhóm, Codex), Bơ (Codex), Mochi (Antigravity). Mây lập kế hoạch và viết hai tệp sau khi người dùng duyệt, 6/6 bài kiểm thử đạt, Bơ và Mochi đồng ý, Hub lưu trên VPS. Khoảng 50.800 token. Chạy lại độc lập cũng đạt, bốn bản cố ý làm hỏng đều bị phát hiện.
 - Chưa thử với AI thật: tự sửa khi kiểm thử lỗi và trường hợp người phản biện không đồng ý.
-- Trạng thái "Xong · error" đã thay bằng "Codex có lưu ý, vẫn đang chạy". Nội dung lưu ý nằm trong nhật ký `finora-engine`, dòng bắt đầu bằng `CLI notice`. Lưu ý hiện tại là Codex trên VPS thiếu `codex-code-mode-host`. Lượt chạy vẫn hoàn tất.
+- Trạng thái "Xong · error" đã thay bằng "Codex có lưu ý, vẫn đang chạy". Nội dung lưu ý nằm trong nhật ký `finora-engine`, dòng bắt đầu bằng `CLI notice`. Lưu ý hiện tại là Codex trên VPS thiếu `codex-code-mode-host`. Lượt chạy vẫn hoàn tất nhưng mọi lần Codex gọi công cụ đọc tệp đều lỗi, nên nó chỉ dùng nội dung Hub gửi kèm. Xem mục Phòng làm việc chung.
 
 ## Bố cục gọn · 22/12/2026
 

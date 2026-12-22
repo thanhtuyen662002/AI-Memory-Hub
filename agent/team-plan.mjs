@@ -1,4 +1,5 @@
 import { guard, validPath } from "../server/files.mjs";
+import { suggested } from "./models.mjs";
 
 export function readDecision(text) {
   try {
@@ -43,29 +44,45 @@ export function checkScope(paths, files) {
 export function teamPlan(team, files, text) {
   const plan = readDecision(text);
   const members = new Map(team.members.map((m, i) => ["a" + (i + 1), m]));
-  const writer = members.get(plan?.writer);
   const valid = (t) =>
     typeof t === "string" && t.trim().length && t.length <= 1500;
+  // Several parts may go to one account. They run as separate sessions.
+  const work = Array.isArray(plan?.work) ? plan.work
+    : [{ member: plan?.writer, task: plan?.task, paths: plan?.paths, model: plan?.model, effort: plan?.effort }];
+  const tuned = (m, v) => {
+    const tuning = team.auto === false ? {} : suggested(m.source, v);
+    return Object.keys(tuning).length ? { tuning } : {};
+  };
   guard(
-    writer?.source === "codex" &&
-      valid(plan.task) &&
-      Array.isArray(plan.reviews),
+    work.length >= 1 && work.length <= 4 &&
+      work.every((w) => members.get(w?.member)?.source === "codex" && valid(w.task) && Array.isArray(w.paths) && w.paths.length) &&
+      Array.isArray(plan.reviews) && plan.reviews.length > 0,
     "Trưởng nhóm chưa phân công được tài khoản Codex hợp lệ.",
   );
-  checkScope(plan.paths, files);
-  members.delete(plan.writer);
+  const paths = work.flatMap((w) => w.paths);
+  checkScope(paths, files);
+  const seats = new Map();
+  const writers = work.map((w) => {
+    const m = members.get(w.member), n = (seats.get(w.member) || 0) + 1;
+    seats.set(w.member, n);
+    return { ...m, seat: n > 1 ? (m.tag || m.alias) + "_" + n : m.tag, task: w.task, paths: w.paths, write: true, ...tuned(m, w) };
+  });
+  for (const key of seats.keys()) members.delete(key);
   const reviews = plan.reviews.map((r) => {
     const m = members.get(r?.member);
     guard(m && valid(r.task), "Phân công phản biện trùng hoặc ngoài nhóm.");
     members.delete(r.member);
-    return { ...m, task: r.task, review: true };
+    return { ...m, task: r.task, review: true, ...tuned(m, r) };
   });
   guard(!members.size, "Thiếu người phản biện trong kế hoạch.");
+  const turns = team.limit - 1;
+  guard(writers.length + reviews.length <= turns, "Kế hoạch cần nhiều lượt hơn giới hạn. Tăng giới hạn lượt rồi gửi lại.");
   return {
-    paths: plan.paths,
-    repair: team.limit >= team.members.length + 2,
+    paths,
+    turns,
+    repair: turns > writers.length + reviews.length,
     steps: [
-      { ...writer, task: plan.task, write: true },
+      ...writers,
       { source: "test", task: "node --test" },
       ...reviews,
     ],
