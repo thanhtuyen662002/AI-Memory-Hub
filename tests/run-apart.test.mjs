@@ -276,6 +276,7 @@ test("the PC went to sleep: the web Hub brings the answer, and nothing is told t
   const next = await w.send("Thêm món chay", { task: m.task });
   (await w.started(2)).answer("Thêm chè đậu.");
   await w.idle();
+  await w.hub.sync();
 
   // It wakes up and tells the same end. The conversation stays as it is.
   Object.assign(pc, { send, call });
