@@ -40,29 +40,31 @@ function scopeIssue(path, files, withheld, taken) {
   return "";
 }
 
+// Comments, template texts and quoted texts can look like code. One that does
+// not end runs on, so that no file takes long.
+const inert = /\/\*[^]*?(?:\*\/|$)|\/\/.*|`(?:\\[^]|[^\\`])*`?|(['"])(?:\\.|(?!\1)[^\\\n])*\1?/g;
 // npm packages never come along, and a withheld file is missing too. A test
 // that imports either at the top cannot even start on the VPS.
-function missing(tests, files) {
+export function missing(tests, files) {
   const texts = new Map(files.map((f) => [f.path, f.text])), found = new Map();
-  const own = (() => {
-    try {
-      return JSON.parse(texts.get("package.json")).name;
-    } catch {}
-  })();
+  let pkg = {};
+  try {
+    pkg = Object(JSON.parse(texts.get("package.json")));
+  } catch {}
   const look = (path) => {
     if (found.has(path)) return found.get(path);
     found.set(path, "");
-    const imports = texts.get(path).matchAll(
-      /^[ \t]*(?:import|export)\s+(?!type\b)(?:[^'";]*?\bfrom\s*)?['"]([^'"\n]+)['"]|^(?:const|let|var)\s[^=;]*=\s*require\(\s*['"]([^'"\n]+)['"]\s*\)/gm,
+    const imports = texts.get(path).replace(inert, (all, quote) => (quote ? all : " ")).matchAll(
+      /^[ \t]*(?:import|export)\b(?!\s+type\b)(?:(?:(?!^[ \t]*(?:import|export)\b)[^'"`;=()])*?\bfrom)?\s*['"]([^'"\n]+)['"]|^(?:const|let|var)\s(?:(?!^(?:const|let|var)\s)[^=;])*=\s*require\(\s*['"]([^'"\n]+)['"]\s*\)/gm,
     );
     for (const [, a, b] of imports) {
       const name = a ?? b;
       let lack = "";
       if (/^\.{1,2}\//.test(name)) {
-        const to = posix.join(posix.dirname(path), name);
-        const at = [to, ...(b ? [to + ".js", to + ".cjs", to + ".json", to + "/index.js"] : [])].find((p) => texts.has(p));
+        const to = posix.join(posix.dirname(path), name.split(/[?#]/)[0]);
+        const at = [to, ...(b ? [to + ".js", to + ".json", to + "/index.js"] : [])].find((p) => texts.has(p));
         lack = at ? (/\.[cm]?[jt]s$/.test(at) ? look(at) : "") : to;
-      } else if (!isBuiltin(name) && !/^[#/]|:/.test(name) && name.split("/")[0] !== own) lack = "gói " + name.split("/").slice(0, name[0] === "@" ? 2 : 1).join("/");
+      } else if (!isBuiltin(name) && !/^[#/]|:/.test(name) && name.split("/")[0] !== pkg.name) lack = "gói " + name.split("/").slice(0, name[0] === "@" ? 2 : 1).join("/");
       if (lack) {
         found.set(path, lack);
         return lack;
@@ -70,15 +72,27 @@ function missing(tests, files) {
     }
     return "";
   };
-  const lacks = tests.map(look);
-  return lacks.every(Boolean) ? [...new Set(lacks)].slice(0, 3).join(", ") : "";
+  // Jest and its like bring `test` along, Node does not. A test that calls it
+  // without getting it from anywhere needs the runner of the project.
+  const own = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).find((n) => /^(?:jest|vitest|mocha|jasmine|karma)$/.test(n));
+  const runner = (path) => {
+    const text = texts.get(path).replace(inert, " "), all = (re) => [...text.matchAll(re)].map((m) => m[1]);
+    const got = all(/(?<![.\w$])(describe|it|suite|test)\b(?:(?!\s*[.(])|(?<=function\s+\w+))/g);
+    return all(/^(describe|it|suite|test)\s*[.(]/gm).every((name) => got.includes(name)) ? "" : own ? "gói " + own : "công cụ kiểm thử riêng";
+  };
+  const lacks = tests.map((p) => look(p) || runner(p));
+  // One that can run is enough. A helper in test/ lacks nothing and says nothing.
+  const runs = tests.some((p, i) => !lacks[i] && (testPath(posix.basename(p)) || /\b(?:node:test|assert)\b/.test(texts.get(p))));
+  return runs ? "" : [...new Set(lacks.filter(Boolean))].slice(0, 3).join(", ");
 }
 
 // What the owner has to know before the approval, taken from the project itself.
 function facts(paths, files) {
-  const tests = [...new Set([...files.map((f) => f.path), ...paths])].filter(runsAsTest);
-  const added = paths.filter((p) => !files.some((f) => f.path === p));
-  const lack = added.some(runsAsTest) ? "" : missing(tests, files);
+  const there = files.map((f) => f.path), tests = [...new Set([...there, ...paths])].filter(runsAsTest);
+  const added = paths.filter((p) => !there.includes(p));
+  // A new test is written like the ones from before, and what they lack it lacks
+  // as well. Node leaves a .tsx alone, but it tells.
+  const lack = missing(there.filter((p) => runsAsTest(p.replace(/x$/, ""))), [...files, ...added.map((path) => ({ path, text: "" }))]);
   const untested = paths.every(isProse) ? "Chỉ sửa tài liệu"
     : !tests.length ? "Dự án chưa có bài kiểm thử Node"
     : lack && "Bài kiểm thử cần " + lack + " nhưng VPS không có";
@@ -186,7 +200,12 @@ export function approvedPlan(plan, { accounts, files, withheld = [] }) {
       Number.isInteger(plan.turns) && plan.turns >= parts.length + ids.length && plan.turns <= TURNS,
     invalid,
   );
-  return { ...plan, tests: now.tests, untested: plan.untested && now.untested };
+  // An account may have a new name since. Its seat goes by the present one.
+  const known = (p) => {
+    const { name, tag } = accounts.find((x) => x.id === p.profileId);
+    return { ...p, alias: name, tag };
+  };
+  return { ...plan, parts: parts.map(known), reviewers: reviewers.map(known), tests: now.tests, untested: plan.untested && now.untested };
 }
 const seat = (p, pick, task, auto) => ({
   profileId: p.id, alias: p.name, tag: p.tag, agent: p.agent, task,

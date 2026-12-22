@@ -246,6 +246,17 @@ test("a draft that was not saved can go on, be read and be dropped", async (t) =
   await assert.rejects(w.op("resume", { task: p.task, id: second.id, confirmed: true }), /đã được làm tiếp hoặc đã bỏ/);
 });
 
+test("a build that needs a file outside the plan names it for the page", async (t) => {
+  const w = start(t), { vps } = w, p = await planned(w);
+  await w.op("grant", { task: p.task, id: p.plan.id, confirmed: true });
+  vps.draft = p.plan.id;
+  const text = "Chưa lưu: cần sửa thêm gia.js ngoài kế hoạch đã duyệt. Nhắn “Lập lại kế hoạch” để thêm tệp này. Bản nháp được giữ lại.";
+  vps.job.set({ status: "done", summary: { applied: false, draft: vps.draft, need: ["gia.js"], problems: ["Phần chưa làm (menu.js)"], paths: ["menu.js"], turns: 2, people: 1, text } });
+  await w.idle();
+  const end = w.rows(p.task, "finish").at(-1);
+  assert.deepEqual([end.state, end.need, end.draft, end.text, end.error], ["unverified", ["gia.js"], p.plan.id, text, undefined]);
+});
+
 test("one of the team failed: the result of the others counts, and the rest is named", async (t) => {
   const w = start(t), { vps } = w, m = await w.send("So sánh hai loại hạt", { members: vps.people.slice(0, 2).map((p) => p.id) });
   const job = await w.started(), [may, bo] = job.view.crew.members;

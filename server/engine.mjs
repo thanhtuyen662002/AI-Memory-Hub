@@ -842,13 +842,15 @@ export class Engine {
           revision(old) === a.base,
           "VPS vừa thay đổi. Tải lại bản so sánh.",
         );
-        const map = new Map(old.map((f) => [f.path, f]));
-        for (const f of checkFiles(a.files))
+        const map = new Map(old.map((f) => [f.path, f])), gone = a.remove || [];
+        guard(Array.isArray(gone));
+        for (const f of checkFiles(a.files)) {
+          // An installed Hub may spell a stored name in its own way. Two files would part from then on.
+          const twin = map.has(f.path) ? null : old.find((x) => x.path.toLowerCase() === f.path.toLowerCase() && !gone.includes(x.path));
+          guard(!twin, "Không nhận tệp " + f.path + ". VPS đã có " + twin?.path + ", chỉ khác chữ hoa.");
           map.set(f.path, { path: f.path, text: f.text });
-        if (a.remove) {
-          guard(Array.isArray(a.remove));
-          for (const path of a.remove) map.delete(path);
         }
+        for (const path of gone) map.delete(path);
         const next = checkSize([...map.values()]);
         s.save(project, next);
         return { revision: revision(next) };

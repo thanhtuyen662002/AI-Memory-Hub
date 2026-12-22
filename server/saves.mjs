@@ -37,10 +37,11 @@ export function undo(s, project, id) {
   return { revision: revision(all) };
 }
 
-// `from`: the older draft this one continues.
-export function keepDraft(s, project, draft, from) {
+// `from`: the older draft this one continues. That of a `running` build may
+// still be saved, so it pushes nothing out yet.
+export function keepDraft(s, project, draft, from, running) {
   const others = drafts(s, project).filter((d) => d.id !== draft.id && d.id !== from);
-  s.save(at("drafts", project), [{ ...draft, at: Date.now() }, ...others].slice(0, DRAFTS));
+  s.save(at("drafts", project), [{ ...draft, at: Date.now() }, ...others].slice(0, DRAFTS + (running ? 1 : 0)));
 }
 export function dropDraft(s, project, ...ids) {
   s.save(at("drafts", project), drafts(s, project).filter((d) => !ids.includes(d.id)));

@@ -15,6 +15,8 @@ const list = (x) => (Array.isArray(x) ? x : []);
 const lines = (...x) => x.flat().filter(Boolean).join("\n");
 const numbered = (items) => items.map((x, i) => i + 1 + ". " + x.text).join("\n");
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
+const sentences = (...x) => x.flat().filter(Boolean).map((s) => (/[.!?…]$/.test(s) ? s : s + ".")).join(" ");
+const few = (names, n) => names.slice(0, n).join(", ") + (names.length > n ? " và " + (names.length - n) + " bài khác" : "");
 const flat = (s, n) => clean(s).replace(/\s+/g, " ").trim().slice(0, n);
 const kindOf = (e) => e.kind || (e.message === "QUOTA" ? "quota" : "");
 
@@ -57,13 +59,25 @@ function readReview(text) {
   };
 }
 
+// Some send one JSON per file, a better one after the first, or an empty one at
+// the end. The last full one counts, as long as nothing of the others gets lost.
+function readEdits(text) {
+  const all = readReplies(text, ["edits", "need"]), many = (x) => [x ?? []].flat();
+  const says = (r) => [...many(r.need), ...many(r.edits).map((e) => JSON.stringify([e?.path, e?.before]))];
+  const full = all.filter((r) => says(r).length), reply = full.at(-1) || all.at(-1), own = says(reply);
+  guard(many(reply.need).length || full.every((r) => says(r).every((x) => own.includes(x))), "Có " + full.length + " JSON khác nhau. Gộp mọi thay đổi vào một JSON.");
+  return reply;
+}
+
 // What the owner can watch and talk to while a draft is being built.
 class Room {
-  constructor(plan) {
+  // `notes`: what the owner said in the run this one continues.
+  constructor(plan, notes = []) {
     this.members = [];
     for (const p of plan.parts) this.join(p, "writer");
     for (const p of plan.reviewers) this.join(p, "reviewer");
-    this.notes = [];
+    this.notes = [...notes];
+    this.before = notes.length;
     this.used = 0;
     this.limit = plan.turns;
   }
@@ -85,8 +99,9 @@ class Room {
     const key = String(to || "").replace(/^@/, "").toLowerCase();
     const member = to ? this.members.find((m) => m.tag.toLowerCase() === key || m.name.toLowerCase() === key) : this.members[0];
     guard(member, "Không tìm thấy người nhận trong lượt này.");
-    guard(this.notes.length < 10, "Đã nhắn chen nhiều lần. Hãy đợi lượt này kết thúc.");
+    guard(this.notes.length - this.before < 10, "Đã nhắn chen nhiều lần. Hãy đợi lượt này kết thúc.");
     this.notes.push({ to: member.tag, text });
+    this.store?.();
     return member.tag;
   }
   // Answers are JSON here, nothing to read along.
@@ -105,8 +120,12 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const stored = s.load(j.project, []), base = revision(stored), { files: original } = visible(stored);
   const old = from && drafts(s, j.project).find((d) => d.id === from);
   const analysis = (a.teamBuild.analysis || old?.analysis || "").slice(0, 12000), memory = clean(a.teamBuild.memory || "");
+  // What travels with a draft: what is left to do, how many of the owner's
+  // messages were answered, whether a test from before was broken when they last
+  // ran, what the reviewers objected to last and what the writer said to that.
+  let { open = [], heard = 0, red = open.some((p) => p.kind === "test"), raised = open.filter((p) => p.kind === "review"), fixed = "" } = old || {};
   const root = mkdtempSync(join(s.root, "session-")), work = join(root, "work"), untouched = join(root, "base");
-  const room = (j.crew = new Room(plan));
+  const room = (j.crew = new Room(plan, old?.notes));
   j.outputs = [];
   const seats = [...plan.parts, ...plan.reviewers].map((p, i) => ({
     profile: accounts().find((x) => x.id === p.profileId), member: room.members[i],
@@ -236,7 +255,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       } catch (e) {
         if (last || left() <= keep) {
           seat.member.state = "failed";
-          throw Object.assign(Error(seat.member.name + " chưa gửi được kết quả dùng được. " + e.message), { kind: seat.paths ? "lost" : "review" });
+          throw Object.assign(Error(seat.member.name + " chưa gửi được kết quả dùng được."), { kind: seat.paths ? "lost" : "review", detail: e.message });
         }
         j.steps.push(seat.member.name + " cần gửi lại: " + flat(e.message, 160));
         result = await turn(seat, question, "Câu trả lời vừa rồi chưa dùng được, chưa thay đổi nào được ghi:\n" + e.message +
@@ -247,15 +266,17 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const answered = ({ member, profile }, role, text, more) => j.outputs.push({
     agent: profile.agent, used: profile.name, tag: member.tag, role, text, ...more,
   });
+  // The exact reason stays in the row of the one it is about.
+  const failed = (seat, role, e) => answered(seat, role, sentences(e.message, e.detail), { failed: true });
   const facts = ({ tuning, reported, usage }) => ({ tuning, reported, usage });
   const propose = async (seat, paths, question) => {
     const { note, need, result } = await ask(seat, question, reviewers.length, (text) => {
-      const reply = readReplies(text, ["edits", "need"]).at(-1);
+      const reply = readEdits(text);
       const outside = list(reply.need).map(tidy).filter((p) => typeof p === "string" && p && !paths.includes(p));
       const note = typeof reply.note === "string" ? clean(reply.note).trim() : "";
       if (outside.length) {
         const other = outside.filter((p) => plan.paths.includes(p));
-        guard(!other.length, other.join(", ") + " do người khác đang sửa. Hãy làm phần của bạn và nói trong note điều họ cần đổi.");
+        guard(!other.length, other.join(", ") + " không thuộc phần bạn được sửa lúc này. Hãy làm phần của bạn và nói trong note điều cần đổi ở đó.");
         return { need: outside.slice(0, 20).map((p) => clean(p)), note: typeof reply.why === "string" ? flat(reply.why, 600) : note };
       }
       const { files, problems } = applyEdits(staged, paths, reply.edits);
@@ -263,11 +284,14 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       const changed = changedPaths(staged, files);
       staged = files;
       return { note: note || (changed.length ? "Đã sửa " + changed.join(", ") : "Không cần sửa gì.") };
+    }).catch((e) => {
+      if (!j.cancelled) failed(seat, "writer", e);
+      throw e;
     });
     if (need) {
-      const text = "Cần sửa thêm " + need.join(", ") + " ngoài kế hoạch đã duyệt" + (note ? ": " + lower(note) : ".");
+      const text = sentences("Cần sửa thêm " + need.join(", ") + " ngoài kế hoạch đã duyệt" + (note ? ": " + lower(note) : ""));
       answered(seat, "writer", text, facts(result));
-      throw Object.assign(Error(text), { kind: "need", told: true });
+      throw Object.assign(Error(text), { kind: "need", need });
     }
     answered(seat, "writer", note, facts(result));
     return note;
@@ -290,20 +314,18 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       format,
       "Nội dung hiện tại của các tệp bạn được sửa:",
       sources(staged.filter((f) => seat.paths.includes(f.path))) || "(tất cả là tệp mới)",
-    )).then(() => [], (e) => {
-      guard(!j.cancelled, "Đã dừng.");
-      // The parts of the others stay. This one is still to do.
-      if (!e.told) answered(seat, "writer", e.message, { failed: true });
-      return [{ kind: e.kind || "lost", file: seat.paths[0], seat: writers.indexOf(seat), text: "Phần chưa làm (" + seat.paths.join(", ") + "): " + flat(seat.task, 1500) + "\n   Lý do: " + e.message, why: e.message }];
-    })))).flat();
+    // The parts of the others stay. This one is still to do, after a stop as well.
+    )).then(() => [], (e) => [{
+      kind: e.kind || "lost", file: seat.paths[0], seat: writers.indexOf(seat), why: e.message, need: e.need,
+      text: "Phần chưa làm (" + seat.paths.join(", ") + "): " + flat(seat.task, 1500) + (j.cancelled ? "" : "\n   Lý do: " + e.message),
+    }])))).flat();
     place(before);
     return problems;
   };
 
   // The untouched copy is tested while the others write. Without tests of its
   // own there is nothing to compare with, and every new test counts.
-  const none = { ok: false, text: "", report: { passed: 0, failed: 0 }, [RAW]: [] };
-  let baseline = none, checked, passed = 0, known = 0, tries = 0, fixed = "";
+  let baseline = { [RAW]: [] }, checked, passed = 0, known = 0, gone = [], tries = 0;
   const check = async () => {
     if (checked && !changedPaths(checked.files, staged).length) return checked.problems;
     stage("Đang chạy kiểm thử");
@@ -312,12 +334,14 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     if (!broken.length && !plan.untested) {
       const now = await run(work);
       guard(!j.cancelled, "Đã dừng.");
-      const result = judge(await baseline, now, { list: RAW, paths: plan.unlocked, added: plan.added.filter(runsAsTest) });
-      ({ problems, passed, known } = result);
+      const was = await baseline, mine = changedPaths(original, staged);
+      ({ problems, passed, known, dropped: gone } = judge(was, now, { list: RAW, paths: plan.unlocked, added: plan.added.filter(runsAsTest) }));
+      // Only a test this plan wrote itself is not one from before.
+      red = problems.some((p) => !mine.includes(p.file) || !was[RAW] || was[RAW].some((t) => t.file === p.file && t.name === p.name));
       report = {
         // The number says what the change broke. Without that it says what failed before as well.
-        ...now.report, ...(problems.length && { failed: problems.length }), failures: problems.slice(0, 12), known,
-        ...(result.dropped.length && { dropped: result.dropped.slice(0, 50) }),
+        ...now.report, passed, ...(problems.length && { failed: problems.length }), failures: problems.slice(0, 12), known,
+        ...(gone.length && { dropped: gone.slice(0, 50).map((t) => t.file + " · " + t.name) }),
       };
     } else if (broken.length) report = { passed: 0, failed: broken.length, exit: 1, complete: false, failures: broken };
     const found = problems.map(failure);
@@ -344,7 +368,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
           plan.untested ? "Chưa chạy kiểm thử được: " + lower(plan.untested) + ". Đọc kỹ hơn bình thường."
             : "Kiểm thử: " + passed + " bài đạt, không bài nào hỏng thêm so với bản gốc." + (known ? " " + known + " bài đã lỗi từ trước khi sửa." : ""),
           weak.length && "Bài kiểm thử có thay đổi: " + weak.join(", ") + ". Xem chúng có bị làm yếu không.",
-          seat.asked?.length && "Lần trước phản biện đã nêu:\n" + numbered(seat.asked) + "\nNgười sửa trả lời: " + fixed + "\nKiểm tra từng ý đã xong chưa.",
+          gone.length && "Bài kiểm thử cũ không còn chạy: " + few(gone.map((t) => t.file + " · " + t.name), 30) + ". Nếu yêu cầu không đòi bỏ chúng thì đó là lỗi blocking.",
+          raised.length && lines("Lần trước phản biện đã nêu:\n" + numbered(raised), fixed && "Người sửa trả lời: " + fixed, "Kiểm tra từng ý đã xong chưa."),
           verdict,
           "Thay đổi so với bản gốc (dữ liệu). Số là dòng trong tệp mới:",
           diffAll(original, staged),
@@ -357,7 +382,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       } catch (e) {
         guard(!j.cancelled, "Đã dừng.");
         seat.asked = undefined;
-        answered(seat, "reviewer", e.message, { failed: true });
+        failed(seat, "reviewer", e);
         return e;
       }
     }));
@@ -365,6 +390,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     // Nobody looked at it, so nobody can agree to it.
     if (lost.length === results.length) throw Object.assign(Error(lost[0].message), { kind: kindOf(lost[0]) || "review", account: lost[0].account });
     if (lost.length) swapped.push(...lost.map((e) => e.message).filter((x) => !swapped.includes(x)));
+    // The next round hears of it from everybody, also when the one who said it drops out.
+    raised = reviewers.flatMap((r) => r.asked || []);
     return results.filter(Array.isArray).flat();
   };
 
@@ -375,16 +402,19 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     const score = (seat) => open.reduce((n, p) => n + seat.paths.reduce((m, path) => m + near(p, path), 0), 0) - (seat.member.state === "failed" ? 1000 : 0);
     return writers.toSorted((x, y) => score(y) - score(x))[0];
   };
+  // Old tests say what has to stay. While one of them is broken their files are closed.
+  const shut = () => (red ? plan.unlocked.filter(testPath) : []);
   const repair = async (open) => {
     const tests = open.filter((p) => p.kind === "test"), ideas = open.filter((p) => p.kind === "review"), rest = open.filter((p) => !tests.includes(p) && !ideas.includes(p));
     stage(tests.length ? "Đang sửa lỗi kiểm thử" : ideas.length ? "Đang sửa theo phản biện" : rest.length ? "Đang làm phần còn lại" : "Đang sửa theo lời nhắn");
-    const seat = owner(open), before = staged;
+    const seat = owner(open), before = staged, closed = shut(), paths = plan.paths.filter((p) => !closed.includes(p));
     // The first try did not help, so the next ones think harder.
     if (++tries > 1 && !plan.fixed)
       seat.pick = { model: choices.codex[0], effort: ["xhigh", "max"].includes(seat.pick?.effort) ? seat.pick.effort : "high" };
-    fixed = await propose(seat, plan.paths, lines(
+    const note = await propose(seat, paths, lines(
       open.length ? "TEAM_EDIT · Bản nháp chưa đạt, hãy sửa tiếp." : "TEAM_EDIT · Sửa bản nháp theo lời nhắn. Không cần sửa gì thì để edits trống và nêu lý do trong note.",
-      "Được sửa: " + plan.paths.join(", "),
+      "Được sửa: " + paths.join(", "),
+      closed.length && "Không được sửa bài kiểm thử cũ khi còn bài cũ đang lỗi: " + closed.join(", ") + ". Hãy sửa mã. Bài cũ nào trái với yêu cầu thì nói rõ trong note.",
       rest.length && "Còn thiếu:\n" + numbered(rest),
       tests.length && "Bài kiểm thử lỗi, trước khi sửa thì không lỗi:\n" + numbered(tests.slice(0, 12)) + (tests.length > 12 ? "\nVà " + (tests.length - 12) + " bài khác." : ""),
       ideas.length && "Ý phản biện:\n" + numbered(ideas),
@@ -395,6 +425,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       "Bản nháp mới nhất, gồm phần của mọi người, nằm trong thư mục hiện tại. Đọc lại tệp trước khi sửa. Thay đổi đến giờ:",
       diffAll(original, staged) || "(chưa có)",
     ));
+    if (ideas.length) fixed = note;
     for (const path of changedPaths(before, staged)) if (testPath(path)) touched.add(path);
     place(before);
   };
@@ -403,21 +434,26 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     revision: base, paths: changedPaths(original, staged), turns: room.used, people: people.size, ...(j.report && { report: j.report }), ...more,
   });
   // The draft survives a stop, an error and a restart of the service.
-  const keep = (open) => {
+  const keep = (open, running) => {
     const paths = changedPaths(original, staged), draft = paths.length > 0;
     if (draft) keepDraft(s, j.project, {
-      id: j.id, plan, request, analysis, wrote: [...wrote], open, problems: open.map((p) => p.text.slice(0, 1000)).slice(0, 20),
+      id: j.id, plan, request, analysis, wrote: [...wrote], open, red, raised, fixed, notes: room.notes, heard, problems: open.map((p) => p.text.slice(0, 1000)).slice(0, 20),
       files: paths.map((path) => ({ path, before: original.find((f) => f.path === path)?.text ?? null, after: staged.find((f) => f.path === path).text })),
-    }, from);
+    }, from, running);
     return draft ? { draft: j.id } : drafts(s, j.project).some((d) => d.id === from) && { draft: from };
   };
-  const stopped = (error, text, open) => {
-    const missed = room.notes.slice(funded).map((n) => flat(n.text, 200)), kept = keep(open);
+  const stopped = (error, text, open, more) => {
+    const missed = room.notes.slice(heard).map((n) => flat(n.text, 200)), kept = keep(open);
     return result({
-      applied: false, error, ...kept, problems: open.map((p) => p.text.slice(0, 1000)).slice(0, 20),
-      text: [text, ...swapped, kept && "Bản nháp được giữ lại.", missed.length && "Chưa xử lý lời nhắn: " + missed.join(" · ")].filter(Boolean).join(" "),
+      // After a stop that left nothing there is nothing to go on with.
+      applied: false, error, ...kept, problems: j.cancelled && !kept ? [] : open.map((p) => p.text.slice(0, 1000)).slice(0, 20), ...more,
+      text: sentences(text, ["test", "lost"].includes(error) && shut().length && "Nếu bài kiểm thử cũ không còn đúng với yêu cầu, nhắn “Lập lại kế hoạch”",
+        swapped, kept && "Bản nháp được giữ lại.", missed.length && "Chưa xử lý lời nhắn: " + missed.join(" · ")),
     });
   };
+  // Going on with the draft cannot help here, only a new plan can add a file.
+  const beyond = (why, need, open) => stopped(undefined, sentences("Chưa lưu: " + lower(why),
+    "Nhắn “Lập lại kế hoạch” để thêm " + (need.length > 1 ? "các tệp" : "tệp") + " này"), open, { need });
   const save = () => {
     stage("Đang lưu");
     guard(!j.cancelled, "Đã dừng.");
@@ -433,12 +469,14 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       applied: true, revision: now, paths, save: j.id,
       text: ["Đã lưu " + paths.length + " tệp, " + (plan.untested ? "" : passed ? passed + " bài kiểm thử đạt, " : "không có bài kiểm thử nào đạt từ trước, ") + names + " đã phản biện.",
         plan.untested && "Chưa chạy kiểm thử: " + lower(plan.untested) + ".",
-        known && known + " bài đã lỗi từ trước khi sửa.", ...swapped].filter(Boolean).join(" "),
+        known && known + " bài đã lỗi từ trước khi sửa.",
+        gone.length && gone.length + " bài kiểm thử cũ không còn chạy: " + few(gone.map((t) => flat(t.name, 80)), 3) + ".", ...swapped].filter(Boolean).join(" "),
     });
   };
 
-  // How many of the owner's messages have paid for a round of their own.
-  let funded = 0, open = [];
+  // How many of the owner's messages have paid for a round of their own. One that
+  // an earlier run did not answer goes to a writer before anything else.
+  let funded = heard, waiting = room.notes.length > heard;
   try {
     const compare = !plan.untested && original.some((f) => runsAsTest(f.path));
     for (const dir of compare ? [work, untouched] : [work]) {
@@ -446,45 +484,52 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       materialize(dir, original);
     }
     // If this one cannot run, the draft has to pass every test.
-    if (compare) baseline = run(untouched).catch(() => ({ ok: true, text: "", report: { passed: 0, failed: 0 } }));
+    if (compare) baseline = run(untouched).catch(() => ({}));
     if (old) {
       staged = applyDraft(original, old, plan);
       place(original);
-      open = old.open;
       const todo = [...new Set(open.map((p) => writers[p.seat]).filter(Boolean))];
       if (todo.length) open = [...open.filter((p) => p.seat === undefined), ...await write(todo)];
     } else open = await write(writers);
+    guard(!j.cancelled, "Đã dừng.");
+    // From here on a restart loses neither the draft nor what the owner says.
+    room.store = () => keep(open, true);
     for (;;) {
-      keep(open);
-      const need = open.find((p) => p.kind === "need"), changed = changedPaths(original, staged).length > 0;
-      if (need) return stopped(undefined, "Chưa lưu: " + lower(need.why), open);
+      keep(open, true);
+      const needs = open.filter((p) => p.need), changed = changedPaths(original, staged).length > 0;
+      if (needs.length) return beyond(sentences(needs.map((p) => p.why)), [...new Set(needs.flatMap((p) => p.need))], open);
       if (!changed && !open.length && room.notes.length === funded)
         return stopped(undefined, "Không có thay đổi nào cần lưu. " + (j.outputs.findLast((o) => o.role === "writer")?.text || ""), []);
-      if (changed && !open.length) open = await check();
-      if (changed && !open.length) {
+      if (changed && !open.length && !waiting) open = await check();
+      if (changed && !open.length && !waiting) {
         const read = room.notes.length;
         open = await review();
+        if (!open.length) heard = read;
         // A message that came after the reviewers started has had no reply yet.
-        if (!open.length && room.notes.length === read) return save();
+        if (!open.length && room.notes.length === heard) return save();
       }
       // The owner's own message pays for its round.
       if (room.notes.length > funded) {
         funded = room.notes.length;
         room.limit += 1 + reviewers.length;
       }
-      if (left() < 1 + reviewers.length) {
+      if (left() < 1 + reviewers.length || (open.length && shut().length === plan.paths.length)) {
         const kind = open[0]?.kind, n = open.filter((p) => p.kind === kind).length;
         return stopped(kind, kind === "test" ? "Chưa lưu: còn " + n + " bài kiểm thử lỗi sau " + room.used + " lượt."
           : kind === "review" ? "Chưa lưu: phản biện còn " + n + " điểm chưa đạt sau " + room.used + " lượt."
           : "Chưa lưu: " + open[0].why, open);
       }
+      const read = room.notes.length;
       await repair(open);
+      heard = read;
+      waiting = false;
       // A draft nobody changed still fails the same tests.
       open = [];
     }
   } catch (e) {
     const kind = kindOf(e);
-    if (kind && !j.cancelled) return Object.assign(stopped(kind === "need" ? undefined : kind, "Chưa lưu: " + e.message, open), e.account && { account: e.account });
+    if (e.need && !j.cancelled) return beyond(e.message, e.need, open);
+    if (kind && !j.cancelled) return Object.assign(stopped(kind, "Chưa lưu: " + e.message, open), e.account && { account: e.account });
     j.summary = stopped(undefined, j.cancelled ? "Đã dừng." : "Chưa lưu.", open);
     throw e;
   } finally {

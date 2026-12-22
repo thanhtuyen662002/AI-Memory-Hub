@@ -1,6 +1,7 @@
 import { stripTypeScriptTypes } from "node:module";
 import { checkSize, textIssue } from "./files.mjs";
 import { clean } from "../agent/log.mjs";
+import { testPath } from "../agent/team-plan.mjs";
 
 // The complete JSON object that starts at `from`, or null when it never ends.
 // Models forget to escape a line break inside a string or leave a last comma.
@@ -193,27 +194,28 @@ const jsx = (f) => /\.js$/i.test(f.path) && /<\/|\/>/.test(f.text) && !!syntaxEr
 export const syntaxErrors = (before, after) =>
   changedPaths(before, after).flatMap((path) => {
     const old = before.find((f) => f.path === path), own = after.find((f) => f.path === path), error = syntaxError(path, own.text);
-    return error && !(old ? syntaxError(path, old.text) : jsx(own) && before.some(jsx)) ? [error] : [];
+    return error && !(old && syntaxError(path, old.text)) && !(jsx(own) && before.some(jsx)) ? [error] : [];
   });
 
 const group = (tests) => Map.groupBy(tests, (t) => t.file + "\n" + t.name);
 const having = (tests, ...states) => (tests || []).filter((t) => states.includes(t.state));
 // What the change did to the tests: `problems` must be repaired, `known` tests
-// failed before as well, `dropped` ones left with the owner's approval. `list`
+// failed before as well, `dropped` ones no longer run in files the owner opened. `list`
 // is where a result keeps every test as {file, line, name, state}.
 export function judge(was, now, { list, paths = [], added = [] }) {
   const before = was[list], after = now[list], details = now.report?.failures || [], passed = now.report?.passed || 0;
   if (!before || !after) {
-    // Without both lists only the totals can be compared.
-    const old = was.report, own = now.report;
-    const fine = own.passed >= old.passed && (now.ok ? own.complete !== false : !was.ok && own.failed <= old.failed);
-    const whole = { file: "", name: "Bộ kiểm thử", error: (after || own.failed > 0 ? "" : "Chưa chạy hết. ") + "Phần cuối báo cáo:\n" + now.text.slice(-1500) };
-    return { problems: fine ? [] : details.length ? details : [whole], known: fine ? Math.max(0, own.failed) : 0, passed: Math.max(0, passed), dropped: [] };
+    // A run without its list was cut off. That says nothing about the draft, and
+    // after such a run of the untouched copy the draft has to pass every test.
+    const fine = after && now.ok && now.report.complete;
+    const whole = { file: "", name: "Bộ kiểm thử", error: (after ? "Không so được với bản gốc nên mọi bài phải đạt. " : "Chưa chạy hết. ") + "Phần cuối báo cáo:\n" + now.text.slice(-1500) };
+    return { problems: fine ? [] : details.length ? details : [whole], known: 0, passed: Math.max(0, passed), dropped: [] };
   }
   const old = group(before), own = group(after), problems = [], dropped = [];
   let known = 0;
   for (const [key, tests] of own) {
-    const failed = having(tests, "fail"), more = Math.max(0, failed.length - having(old.get(key), "fail").length);
+    // One that only holds broken tests comes without an error of its own.
+    const failed = having(tests, "fail").filter((t) => t.error !== undefined), more = Math.max(0, failed.length - having(old.get(key), "fail").length);
     known += failed.length - more;
     for (const t of failed.slice(0, more))
       problems.push(details.find((d) => d.file === t.file && d.name === t.name && d.line === t.line) || { file: t.file, line: t.line, name: t.name, error: t.error });
@@ -223,11 +225,14 @@ export function judge(was, now, { list, paths = [], added = [] }) {
     const left = own.get(key), [t] = having(tests, "pass");
     if (!t || having(tests, "pass").length <= having(left, "pass", "fail").length) continue;
     // The owner approved changes to this file by name, so its tests may go.
-    if (paths.includes(t.file)) dropped.push(t.file + " · " + t.name);
+    if (paths.includes(t.file)) dropped.push(t);
     else if (!broken.has(t.file)) problems.push({ file: t.file, line: t.line, name: t.name, error: left ? "Trước có chạy, giờ bị bỏ qua." : "Trước có chạy, giờ không còn." });
   }
+  // Node counts a file without a test as one that passed. A helper in test/ may be
+  // that, and a plain script where the project tests that way.
+  const plain = (t) => t.name === t.file && testPath(t.file.split("/").at(-1)), scripts = having(before, "pass").some(plain);
   for (const path of added)
-    if (!broken.has(path) && !after.some((t) => t.file === path && t.state !== "skip"))
+    if (!broken.has(path) && !after.some((t) => t.file === path && t.state !== "skip" && (scripts || !plain(t))))
       problems.push({ file: path, name: "Tệp kiểm thử mới", error: "Không có bài nào trong tệp này chạy." });
   return { problems, known, passed, dropped };
 }

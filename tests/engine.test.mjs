@@ -206,6 +206,23 @@ test("Every file the AIs cannot see is named, with the reason", async (t) => {
   assert((await h.op("download")).files.some((f) => f.path === "cu.mjs"));
 });
 
+test("Two files whose names differ only in capitals never part ways", async (t) => {
+  const h = await open(t), upload = async (path, text, remove) => h.op("upload", { files: [{ path, text }], remove, base: (await h.op("info")).revision });
+  const now = async () => (await h.op("download")).files.map((f) => f.path + " " + f.text);
+  await upload("src/App.js", "1");
+  await assert.rejects(upload("src/app.js", "2"), { message: "Không nhận tệp src/app.js. VPS đã có src/App.js, chỉ khác chữ hoa." });
+  await upload("src/App.js", "3");
+  assert.deepEqual(await now(), ["src/App.js 3"]);
+  // A rename takes the old name along.
+  await upload("src/app.js", "4", ["src/App.js"]);
+  assert.deepEqual(await now(), ["src/app.js 4"]);
+  // Two from before this rule both stay usable.
+  const project = "work-" + digest("QA");
+  h.scope.save(project, [...h.scope.load(project), { path: "src/App.js", text: "5" }]);
+  await upload("src/App.js", "6");
+  assert.deepEqual(await now(), ["src/app.js 4", "src/App.js 6"]);
+});
+
 test("An account is guarded only while it works itself", async (t) => {
   const run = gate(), h = await open(t, run), [may, bo] = h.profiles;
   const job = await h.ask();
@@ -221,6 +238,19 @@ test("An account is guarded only while it works itself", async (t) => {
   run.open();
   await h.done(job);
   await rename(may, "Mây xanh");
+});
+
+test("An account that got a new name after the plan is guarded as well", async (t) => {
+  const run = gate(), h = await open(t, run), [may] = h.profiles;
+  await h.put();
+  const plan = await h.plan();
+  await h.op("account", { id: may.id, actionType: "rename", previous: "Mây", name: "Mây hồng" });
+  const job = await h.ask({ write: true, teamBuild: { plan, request: "Sửa phép cộng" } });
+  await assert.rejects(h.op("drop", { id: may.id }), { kind: "busy", message: "Mây hồng đang làm việc. Đợi xong rồi thử lại." });
+  assert.deepEqual((await h.op("poll", { job })).crew.members.map((m) => m.name), ["Mây hồng", "Mochi"]);
+  await h.op("stop", { job });
+  run.open();
+  await h.done(job);
 });
 
 test("A new main account keeps the backup the owner chose", async (t) => {

@@ -192,7 +192,9 @@ export default async function* (source) {
       const d = e.data;
       if (e.type === "test:start") names[d.nesting] = d.name;
       if (e.type === "test:stderr") said[path(d.file)] = ((said[path(d.file)] || "") + d.message).slice(0, 9000);
-      if (e.type === "test:pass" || e.type === "test:fail") {
+      // A group of tests has no result of its own, unless it breaks by itself.
+      const group = d.details?.type === "suite" && (e.type === "test:pass" || d.details.error?.failureType === "subtestsFailed");
+      if ((e.type === "test:pass" || e.type === "test:fail") && !group) {
         const error = d.details?.error, cause = error?.cause ?? error, own = Object(cause) === cause;
         // A file that does not load fails with "test failed". Its own output says why.
         const load = error?.message === "test failed" && said[path(d.file)]?.match(/^\\S*:\\d+$|^\\w*Error\\b.*(?:\\n(?! +at |Require stack).+){0,2}/gm)?.slice(0, 2).join("\\n");
@@ -210,17 +212,21 @@ export default async function* (source) {
     }
   }
   yield* tap(watch());
-  yield "# hub " + JSON.stringify(tests) + "\\n";
+  yield "hub: " + JSON.stringify(tests) + "\\n";
 }`;
-export const testArgs = ["--test", "--test-reporter=data:text/javascript," + encodeURIComponent(reporter)];
+// A test may leave a server open or never end. The others still get their result,
+// at a price: what a file does after its last test goes unseen.
+export const testArgs = ["--test", "--test-force-exit", "--test-timeout=120000", "--test-reporter=data:text/javascript," + encodeURIComponent(reporter)];
 // `report.failures` names what failed and where. `[RAW]` lists every test as
 // {file, line, name, state}, undefined when the run did not reach its end.
 export function testReport(out, code) {
-  const facts = [...out.matchAll(/^# hub (.+)$/gm)].at(-1)?.[1];
+  // The Hub's line is the last one, and what a test prints has a "# " in front.
+  // Without it the run was cut off, and the totals may be the words of a test.
+  const at = out.lastIndexOf("\nhub: ");
   let tests;
-  try { tests = facts && JSON.parse(facts); } catch {}
-  out = out.replace(/^# hub .*\r?\n?/gm, "");
-  const count = key => Number([...out.matchAll(new RegExp("^# "+key+" (\\d+)\\s*$","gm"))].at(-1)?.[1] ?? -1);
+  try { tests = at >= 0 && [0, 1].includes(code) ? JSON.parse(out.slice(at + 6)) : undefined; } catch {}
+  if (tests) out = out.slice(0, at + 1);
+  const count = key => tests ? Number([...out.matchAll(new RegExp("^# "+key+" (\\d+)\\s*$","gm"))].at(-1)?.[1] ?? -1) : -1;
   const passed=count("pass"), failed=count("fail");
   const complete=count("tests")===passed && passed>0 && failed===0 &&
     ["cancelled","skipped","todo"].every(k=>count(k)===0);

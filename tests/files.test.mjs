@@ -66,6 +66,19 @@ test("Project files · everything left out is named with its reason", () => {
   }
 });
 
+test("Project files · many pictures never hide a file that somebody has to know of", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "hub-files-")));
+  try {
+    for (const dir of ["anh", "node_modules", "src"]) mkdirSync(join(root, dir));
+    for (let i = 0; i < 210; i++) writeFileSync(join(root, "anh/mon-" + i + ".jpg"), "x");
+    writeFileSync(join(root, "src/conf.ts"), 'const password = "Hunter2!";\n');
+    const { withheld, skipped } = scan(root);
+    assert.deepEqual([withheld[0].path, withheld[0].why, withheld.length, skipped], ["src/conf.ts", "Có khóa hoặc mật khẩu ở dòng 1", 200, 211]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("Project files · nothing outside the folder gets in, and each text is read once", () => {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "hub-files-"))), root = join(top, "du-an"), other = join(top, "khac");
   try {

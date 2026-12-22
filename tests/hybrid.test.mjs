@@ -247,7 +247,7 @@ test("a comparison names the files it leaves out, and why", async (t) => {
   put(".env", "demo");
   const { rows, skipped, skippedList } = await connector.compare(project);
   assert.deepEqual([rows.map((f) => f.path), skipped], [["menu.ts"], 2]);
-  assert.deepEqual(skippedList.map((f) => f.path), ["logo.png", "menu.txt", ".env"]);
+  assert.deepEqual(skippedList.map((f) => f.path), ["menu.txt", "logo.png", ".env"]);
   assert.deepEqual(skippedList, scan(root).withheld);
   assert(skippedList.every((f) => f.why));
   for (let i = 0; i < 120; i++) put(i + ".png", "");

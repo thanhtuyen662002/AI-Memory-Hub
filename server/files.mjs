@@ -20,6 +20,7 @@ export const cap = 3000000;
 const most = 600, large = 400000, listed = 200;
 const tooLarge = "Lớn hơn 400 KB";
 const made = /^(?:node_modules|dist|build|target|out|coverage|vendor|__pycache__)$/i;
+const foreign = "Không phải tệp mã hoặc văn bản";
 const device = /^(?:aux|prn|con|nul|(?:lpt|com)[0-9])(?:\.|$)/i;
 // Data files with such a name usually hold keys. In program code the name says
 // nothing, there only the content counts.
@@ -55,7 +56,7 @@ export function pathIssue(path) {
     const why = nameIssue(name, i === parts.length - 1);
     if (why) return why;
   }
-  return readable.test(path) ? "" : "Không phải tệp mã hoặc văn bản";
+  return readable.test(path) ? "" : foreign;
 }
 export const validPath = (path) => !pathIssue(path);
 
@@ -147,12 +148,14 @@ export function location(root, path, create = false) {
   }
   return here;
 }
-// Reads a folder. `withheld` names what stays out and why, problems first.
+// Reads a folder. `withheld` names what stays out and why, problems first:
+// every list ends somewhere, and a hundred pictures must not hide one of them.
 // `skipped` counts only files that someone would expect to be included.
 export function scan(root) {
   const files = [],
     times = new Map(),
     withheld = [],
+    pictures = [],
     usual = [];
   let skipped = 0,
     bytes = 0,
@@ -195,7 +198,7 @@ export function scan(root) {
         why ||= reason({ path, text });
         if (why) {
           skipped++;
-          leave(withheld, path, why);
+          leave(why === foreign ? pictures : withheld, path, why);
           continue;
         }
         bytes += Buffer.byteLength(text);
@@ -208,7 +211,7 @@ export function scan(root) {
     }
   }
   visit(root, 0);
-  return { files, times, skipped, clipped, withheld: [...withheld, ...usual].slice(0, listed) };
+  return { files, times, skipped, clipped, withheld: [...withheld, ...pictures, ...usual].slice(0, listed) };
 }
 export const summary = (files) =>
   files.map((f) => ({

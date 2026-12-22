@@ -85,6 +85,8 @@ export class Build extends Run {
       ref: plan.id, turns: result?.turns, people: result?.people,
       draft: result ? result.draft : await this.left(),
       ...(result?.problems?.length > 0 && { missing: result.problems }),
+      // Files the approved plan does not have. Only a new plan can add them.
+      ...(result?.need?.length > 0 && { need: result.need }),
     };
     const who = [...plan.approval.parts, ...plan.approval.reviewers].find((p) => p.profileId === result?.account)?.alias;
     this.finish({

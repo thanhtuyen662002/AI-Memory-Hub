@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editPlan, planHashes, runsAsTest, stalePaths } from "../agent/team-plan.mjs";
+import { approvedPlan, editPlan, planHashes, runsAsTest, stalePaths } from "../agent/team-plan.mjs";
 import { digest } from "../server/files.mjs";
 
 const may = { id: "p1", agent: "codex", name: "Mây", tag: "Mây", method: "device" };
@@ -99,6 +99,58 @@ test("Edit plan · says before the approval when nothing can be tested", () => {
   assert.equal(with_([lib, t('import { it } from "vitest";'), t('import test from "node:test";\nimport fs from "fs";\nimport type { X } from "zod";\ntest("a", async () => { await import("zod"); });', "b.test.ts")]), undefined);
   assert.equal(with_([lib, t('const x = require("./src/lib");\nconst fs = require("fs");', "a.test.cjs"), { path: "src/lib.js", text: "module.exports = 1;" }]), undefined);
   for (const [p, yes] of [["a.test.mjs", 1], ["x/a_test.ts", 1], ["test-a.js", 1], ["test/x/y.js", 1], ["test.cjs", 1], ["tests/a.js", 0], ["a.test.tsx", 0], ["a.spec.ts", 0], ["latest.js", 0], ["contest.mjs", 0]]) assert.equal(runsAsTest(p), !!yes, p);
+});
+test("Edit plan · a new test lacks what the tests of the project lack", () => {
+  const card = (list, ...paths) => plan({ work: [{ member: "@Mây", task: "x", paths }] }, { files: list }).untested;
+  const t = (text, path = "a.test.mjs") => ({ path, text }), lib = files[0], vitest = "Bài kiểm thử cần gói vitest nhưng VPS không có";
+  const jest = { path: "package.json", text: '{"devDependencies":{"jest":"^30.0.0"}}' };
+  assert.equal(card([lib, t('import { it } from "vitest";')], "src/sum.mjs", "b.test.mjs"), vitest);
+  // A helper beside them proves nothing. A .tsx that Node leaves alone tells as well.
+  assert.equal(card([t('import { it } from "vitest";', "src/a.test.ts"), t("export const a = 1;", "src/test/data.ts")], "src/b.test.ts"), vitest);
+  assert.equal(card([t('import { it } from "vitest";', "src/A.test.tsx")], "src/b.test.ts"), vitest);
+  assert.equal(card([t('import { it } from "vitest";', "src/A.test.tsx")], "src/b.ts"), "Dự án chưa có bài kiểm thử Node");
+  // Tests for a browser say nothing about the first test for Node.
+  assert.equal(card([t('import { test } from "@playwright/test";', "e2e/home.spec.ts")], "src/b.test.ts"), undefined);
+  // Jest and Mocha bring their words along, so nothing is imported.
+  const sum = t("const sum = require('./sum')\n\ndescribe('test của sum', () => {\n  it('cộng', () => {})\n})\n", "sum.test.js"), at = { path: "sum.js", text: "" };
+  assert.equal(card([jest, at, sum], "nhan.js", "nhan.test.js"), "Bài kiểm thử cần gói jest nhưng VPS không có");
+  assert.equal(card([at, sum], "nhan.js"), "Bài kiểm thử cần công cụ kiểm thử riêng nhưng VPS không có");
+  // These get them from somewhere, and Node runs them.
+  for (const text of [
+    "import { describe, it } from 'node:test'\n\ndescribe('a', () => {\n  it('b', () => {})\n})", "const { test } = require('node:test')\ntest('a', () => {})",
+    "import { test } from './giup.mjs';\ntest('a', () => {});", "import assert from 'node:assert';\nfunction test(name, run) { run(); }\ntest('a', () => {});",
+    "import assert from 'node:assert';\nconst test = (name, run) => run();\ntest('a', () => {});",
+  ]) assert.equal(card([jest, t(text), { path: "giup.mjs", text: "export const test = (name, run) => run();" }], "b.test.mjs"), undefined, text);
+  // What the plan itself brings is not missing.
+  assert.equal(card([t('import test from "node:test";\nimport { b } from "./b.mjs";')], "b.mjs", "c.test.mjs"), undefined);
+});
+test("Edit plan · only what the code really imports can be missing", () => {
+  const card = (text, path = "a.mjs") => plan({ work: [{ member: "@Mây", task: "x", paths: ["b.mjs"] }] }, {
+    files: [{ path, text }, { path: "a.test.mjs", text: 'import test from "node:test";\nimport "./' + path + '?v=1";\n' }],
+  }).untested;
+  for (const text of [
+    "/*\nimport _ from 'lodash';\n*/", "/**\n * Xem `\n * import _ from 'lodash';\n */", "// it's old\n// `\n", "export const page = `\nimport React from 'react';\n`;",
+    "export const page = `<ul>${list.map((x) => `<li>${x}</li>`)}</ul>\nimport React from 'react';\n`;", "export const q = `select * from \"orders\" where id = 1`;",
+    "export const hint = `Imported from \"Quán Mây\"`;", "export const list = Array.from('abc')", "export function read(x) {\n  return x.from\n}\n'abc'",
+    "export default 1\nimport type { Z } from 'zod'", "export const files = 'src/*.js', more = 'a*/';", "import './a.mjs#x';", "exports.pdf = () => { const p = require('pdfkit'); return p; };",
+  ]) assert.equal(card(text), undefined, text);
+  const zod = "Bài kiểm thử cần gói zod nhưng VPS không có";
+  for (const text of [
+    "/* cũ */ \nimport { z } from 'zod';", "import{z}from'zod';", "import {\n  z, // kiểm tra\n  số as n,\n} from \"zod\";", "export * from 'zod/v4';", "const link = 'http://a/*', b = 1;\nimport 'zod';",
+    "const {\n  z,\n} = require('zod');", "import type { A } from 'a'\nimport { z } from 'zod'",
+  ]) assert.equal(card(text), zod, text);
+  // Node looks for a.js, never for a.cjs.
+  const called = (name) => plan({}, { files: [files[0], { path: name, text: "" }, { path: "a.test.cjs", text: "const test = require('node:test');\nconst a = require('./a');" }] }).untested;
+  assert.deepEqual([called("a.js"), called("a.cjs")], [undefined, "Bài kiểm thử cần a nhưng VPS không có"]);
+  // A long file takes no longer than others.
+  const start = performance.now();
+  for (const text of ["export\n".repeat(57000), "const x\n".repeat(50000), "import" + " ".repeat(390000), "'\\'".repeat(130000)]) card(text);
+  assert(performance.now() - start < 3000);
+});
+test("Edit plan · an account with a new name keeps its seat under that name", () => {
+  const accounts = [{ ...may, name: "Mây hồng", tag: "Mây_hồng" }, lan, { ...mochi, name: "Mochi xanh", tag: "Mochi_xanh" }];
+  const { parts, reviewers } = approvedPlan(structuredClone(plan()), { accounts, files });
+  assert.deepEqual([...parts, ...reviewers].map((x) => [x.profileId, x.alias, x.tag]), [["p1", "Mây hồng", "Mây_hồng"], ["p3", "Mochi xanh", "Mochi_xanh"]]);
 });
 test("Edit plan · changes in scope, tests or package.json make it stale, other files do not", () => {
   const p = plan({ work: [{ member: "@Mây", task: "x", paths: ["src/sum.mjs", "src/new.mjs"] }] });

@@ -110,23 +110,54 @@ test("Gemini answers as it writes, and a broken connection keeps what came", asy
   await assert.rejects(ask(), (e) => e.kind === "login");
 });
 
-test("A test run says which test failed where, and lists every test for a comparison", async (t) => {
+// Runs these files as a project, the way the VPS does.
+async function tested(t, files, args = testArgs) {
   const dir = mkdtempSync(join(tmpdir(), "sandbox-tests-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const [path, text] of Object.entries({
-    "a.test.mjs": 'import { test } from "node:test";\nimport assert from "node:assert";\ntest("cộng", () => {});\ntest("trừ", () => assert.equal(2, 3));\ntest.skip("nhân", () => {});\n',
-    "test/b.test.mjs": 'import "./khong-co.mjs";\n',
-  })) {
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 4 }));
+  for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
   const { NODE_TEST_CONTEXT, ...env } = process.env;
-  const { out, code } = await execute(spawn(process.execPath, testArgs, { cwd: dir, env }));
+  return execute(spawn(process.execPath, args, { cwd: dir, env, signal: t.signal }));
+}
+
+test("A test run says which test failed where, and lists every test for a comparison", async (t) => {
+  const { out, code } = await tested(t, {
+    "a.test.mjs": 'import { test } from "node:test";\nimport assert from "node:assert";\ntest("cộng", () => {});\ntest("trừ", () => assert.equal(2, 3));\ntest.skip("nhân", () => {});\n',
+    "test/b.test.mjs": 'import "./khong-co.mjs";\n',
+  });
   const { ok, report, text, [RAW]: tests } = testReport(out, code);
   assert.deepEqual([ok, report.passed, report.failed, report.complete], [false, 1, 2, false]);
   const [one, two] = report.failures.toSorted((x, y) => x.file < y.file ? -1 : 1);
   assert.deepEqual([one.file, one.line, one.name, one.actual, one.expected], ["a.test.mjs", 4, "trừ", "2", "3"]);
   assert(two.file === "test/b.test.mjs" && two.error.includes("khong-co.mjs"), JSON.stringify(two));
   assert.deepEqual(tests.map((x) => [x.name, x.state]).filter(([n]) => ["cộng", "trừ", "nhân"].includes(n)), [["cộng", "pass"], ["trừ", "fail"], ["nhân", "skip"]]);
-  assert(!text.includes("# hub ") && text.includes("not ok"));
+  assert(!text.includes("hub: ") && text.includes("not ok"));
+});
+
+test("A run that was cut off has no result, whatever its tests print", async (t) => {
+  const list = JSON.stringify([{ file: "a.test.mjs", line: 1, name: "x", state: "pass" }]);
+  const lines = [...["hub ", "hub: ", "\u2028hub: ", "\n# hub ", "\r\nhub: "].map((mark) => mark + list), "tests 1\npass 1\nfail 0"];
+  const { out, code } = await tested(t, {
+    "a.test.mjs": 'import test from "node:test";\nfor (const line of ' + JSON.stringify(lines) + ') console.log(line);\ntest("trừ", () => { throw Error("sai"); });\n',
+  });
+  const whole = testReport(out, code);
+  assert.deepEqual([whole[RAW].map((x) => [x.name, x.state]), whole.report.passed, whole.report.failed], [[["trừ", "fail"]], 0, 1]);
+  const none = (text, code) => {
+    const { ok, report, [RAW]: tests } = testReport(text, code);
+    assert.deepEqual([ok, report.passed, report.complete, tests], [false, -1, false, undefined], code + " after " + text.slice(-90));
+  };
+  // Only the last line is the Hub's own. A runner that is ended from outside may
+  // stop after any other line, and may still leave with a 1.
+  for (const { index } of [...out.matchAll(/\n/g)].slice(0, -1)) for (const code of [0, 1, null]) none(out.slice(0, index + 1), code);
+  for (const code of [137, null]) none(out, code);
+});
+
+test("A test that leaves something open or never ends costs the others nothing", { timeout: 20000 }, async (t) => {
+  const { out, code } = await tested(t, {
+    "a.test.mjs": 'import test from "node:test";\nimport { createServer } from "node:net";\ntest("mở", () => void createServer().listen(0, "127.0.0.1"));\n',
+    "b.test.mjs": 'import test from "node:test";\ntest("treo", () => new Promise(() => setInterval(() => {}, 1000)));\ntest("sau", () => {});\n',
+  }, testArgs.map((x) => x.replace("=120000", "=300")));
+  assert.deepEqual(testReport(out, code)[RAW]?.map((x) => x.name + " " + x.state).toSorted(), ["mở pass", "sau pass", "treo fail"]);
 });
