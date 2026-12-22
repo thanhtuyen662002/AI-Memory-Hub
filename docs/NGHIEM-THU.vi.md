@@ -5,6 +5,7 @@
 - Thanh chat khi trống cao 98 đến 102 px ở bốn cỡ màn hình đã đo. Trước đó đo được 178 px ở cửa sổ 945 × 949. Ô nhập tự cao theo nội dung rồi cuộn.
 - Hai thanh bên kéo giãn bằng chuột hoặc phím mũi tên, thu gọn, mở lại và giữ nguyên sau khi tải lại trang. Trên cửa sổ hẹp, thanh bên mở chồng lên khung chat. Bài thử ở `tests/panes-ui.mjs`.
 - Ô chọn "Tự phân công, sửa và kiểm thử" trước đây không hiện khung, nay hiển thị rõ trạng thái bật hoặc tắt.
+- Đã triển khai bản `20261222032446`. Trên trang thật, tài khoản đã ghi nhớ vẫn vào thẳng sau khi cập nhật và thanh chat cao 99 px.
 
 ## Ghi nhớ đăng nhập · 22/12/2026
 
