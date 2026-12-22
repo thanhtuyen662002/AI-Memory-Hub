@@ -1,100 +1,118 @@
-// Exercise a real pairing popup without touching the user's listening Hub.
-import { chromium } from "playwright-core";
+// A laptop with data of its own, not joined with the PC yet. Nothing may leave
+// that data before the other side is complete, and then only after a question.
 import assert from "node:assert/strict";
+import cp from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { edge, tidy } from "./merge-fixture.mjs";
 import { Hub } from "../agent/hub.mjs";
 import { Gate } from "../agent/gate.mjs";
 import { configureVaultSwitch } from "../agent/vault-switch.mjs";
-import { createWebServer, origin } from "../agent/web.mjs";
-const dir = mkdtempSync(join(tmpdir(), "aimh-switch-"));
-const call = async (path, raw) => {
-  if (path === "/api/sync")
-    return Response.json({ items: [], head: 0, ack: [] });
+import { createWebServer } from "../agent/web.mjs";
+assert.equal(process.env.HUB_LOCAL_TEST, "1");
+const dir = mkdtempSync(join(tmpdir(), "hub-switch-"));
+// Joining closes the new folder to everyone else with two programs of Windows.
+// They are played here: an invented user, and what would have been set.
+const run = cp.execFileSync,
+  closed = [];
+cp.execFileSync = (file, args, ...rest) => {
+  if (basename(file) === "whoami.exe") return '"pc\\user","S-1-5-21-1-2-3-1001"';
+  if (basename(file) === "icacls.exe") return void closed.push(args);
+  return run(file, args, ...rest);
+};
+syncBuiltinESMExports();
+const call = async (path) => {
+  if (path === "/api/sync") return Response.json({ items: [], head: 0, ack: [] });
   throw Error("No external requests");
 };
 const hub = new Hub(dir, call);
 hub.inbox.home = dir;
-const gate = new Gate(
-  hub,
-  { direct: "separate", email: "sample@example.test", member: "test" },
-  call,
-);
+const gate = new Gate(hub, { direct: "separate", email: "sample@example.test", member: "test" }, call);
 configureVaultSwitch(gate, dir, false);
 let switches = 0;
 gate.switchVault = () => switches++;
 writeFileSync(join(dir, "enrolled"), String(Date.now() + 60000));
-const server = createWebServer(hub, gate, call, async () => ({}));
-const browser = await chromium.launch({ channel: "msedge" });
+const server = createWebServer(hub, gate, call, async () => ({ at: Date.now(), sources: {} }));
+const { browser, end } = await edge();
 try {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const url = "http://127.0.0.1:" + server.address().port;
-  // Translate only our disposable server's local origin to Hub's normal port.
-  server.prependListener("request", (req) => {
-    if (req.headers.host === new URL(url).host)
-      req.headers.host = new URL(origin).host;
-    if (req.headers.origin === url) req.headers.origin = origin;
-  });
-  const ctx = await browser.newContext();
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(7000);
-  const errors = [];
+  hub.origin = "http://127.0.0.1:" + server.address().port;
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" }),
+    page = await context.newPage(),
+    errors = [];
+  page.setDefaultTimeout(8500);
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto(url + "/#unlock/" + hub.token);
-  const click = (name) =>
-    page.getByRole("button", { name, exact: true }).last().click();
-  await click("Tài khoản và thành viên");
-  await page.getByText("Kho chính chưa được ghép").waitFor();
-  const blocked = await page.evaluate(
-    async () =>
-      (
-        await fetch("/hub/account", {
-          method: "POST",
-          headers: { "X-Hub-Session": localStorage.getItem("hub-session") },
-          body: JSON.stringify({ op: "switchVault" }),
-        })
-      ).status,
-  );
-  assert.equal(blocked, 400);
-  const popup = page.waitForEvent("popup");
-  await click("Ghép kho chính");
-  const tab = await popup;
-  await tab
-    .getByRole("heading", { name: "Kết nối Memory Hub" })
-    .waitFor({ timeout: 7000 });
+  const click = (name, where = page) => where.getByRole("button", { name, exact: true }).last().click();
+  const settings = async () => {
+    await page.getByRole("button", { name: "Cài đặt" }).first().click();
+    await click("Tài khoản", page.getByRole("navigation", { name: "Các mục cài đặt" }));
+  };
+  // The Hub itself refuses, whatever a page shows.
+  const refused = () =>
+    page.evaluate(async () => {
+      const r = await fetch("/hub/account", {
+        method: "POST",
+        headers: { "X-Hub-Session": localStorage.getItem("hub-session") },
+        body: JSON.stringify({ op: "switchVault" }),
+      });
+      return [r.status, (await r.json()).error];
+    });
+  const no = [400, "Phần dữ liệu kia chưa sẵn sàng. Phần đang mở vẫn dùng bình thường."];
+  await page.goto(hub.origin + "/#unlock/" + hub.token);
+  const draft = page.getByLabel("Tin nhắn", { exact: true });
+  await draft.fill("Đang viết dở");
+
+  // Not joined: only joining is offered. Leaving that window changes nothing.
+  await settings();
+  await page.getByText("Chưa ghép với dữ liệu chung").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Mở dữ liệu chung", exact: true }).count(), 0);
+  assert.deepEqual(await refused(), no);
+  await tidy(page, "switch-unpaired");
+  const [tab] = await Promise.all([page.waitForEvent("popup"), click("Ghép")]);
+  await tab.getByRole("heading", { name: "Kết nối máy này" }).waitFor();
+  assert.match(tab.url(), /^http:\/\/127\.0\.0\.1:\d+\//);
+  assert.notEqual(new URL(tab.url()).origin, hub.origin);
   await tab.close();
-  assert.equal(switches, 0);
-  assert.equal(gate.sessions.size, 1);
-  await page.keyboard.press("Escape");
-  await page.getByLabel("Tin nhắn", { exact: true }).fill("draft");
-  await click("Tài khoản và thành viên");
-  await page.getByText("Kho chính chưa được ghép").waitFor();
-  assert.equal(await page.locator(".signPage").count(), 0);
+  assert.deepEqual(closed, [[join(dir, "primary"), "/inheritance:r", "/grant:r", "*S-1-5-21-1-2-3-1001:(OI)(CI)F"]]);
+  await page.getByRole("button", { name: "Mở lại trang ghép", exact: true }).waitFor();
+  assert.deepEqual([switches, gate.sessions.size], [0, 1]);
+
+  // Half joined: said so, and the open data stays open.
   const other = join(dir, "primary");
-  writeFileSync(
-    join(other, "profile.json"),
-    JSON.stringify({ ip: "192.0.2.1", member: "test2" }),
-  );
-  assert.equal(gate.vaultState(), "incomplete");
-  for (const name of ["access", "vault.key", "oracle_hosts", "link.key"])
-    writeFileSync(join(other, name), "fixture");
-  assert.equal(gate.vaultState(), "ready");
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await click("Mở kho chính");
-  await click("Xác nhận đổi kho");
-  await page.getByText("Đã đóng phiên cũ").waitFor();
-  assert.equal(switches, 1);
-  assert.equal(gate.sessions.size, 0);
+  writeFileSync(join(other, "profile.json"), JSON.stringify({ ip: "192.0.2.1", member: "test2" }));
+  const look = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await look();
+  await page.getByText("Chưa mở được dữ liệu chung").waitFor();
+  assert.deepEqual(await refused(), no);
+  assert.equal(await page.getByRole("button", { name: "Mở dữ liệu chung", exact: true }).count(), 0);
+  await page.keyboard.press("Escape");
+  assert.equal(await draft.inputValue(), "Đang viết dở");
+
+  // Complete: asked first, and only a yes closes this session.
+  for (const name of ["access", "vault.key", "oracle_hosts", "link.key"]) writeFileSync(join(other, name), "fixture");
+  await look();
+  await settings();
+  await click("Mở dữ liệu chung");
+  const question = page.getByRole("dialog", { name: "Mở dữ liệu chung?" });
+  await question.getByText(/Nội dung đang gõ sẽ mất/).waitFor();
+  await tidy(page, "switch-question");
+  await click("Hủy", question);
+  await question.waitFor({ state: "detached" });
+  assert.deepEqual([switches, gate.sessions.size], [0, 1]);
+  await click("Mở dữ liệu chung");
+  await click("Mở dữ liệu chung", question);
+  await page.getByRole("heading", { name: "Hub mở ở cửa sổ khác" }).waitFor();
+  assert.deepEqual([switches, gate.sessions.size], [1, 0]);
+  await tidy(page, "switch-closed");
   assert.deepEqual(errors, []);
-  console.log(
-    "PASS separate vault remains unlocked on missing profile, cancel popup and switch only to paired profile",
-  );
+  console.log("PASS · data of a laptop: refused until the other side is complete, the draft and the session kept, asked before it closes");
 } finally {
   gate.lock();
-  await browser.close();
+  await end();
   clearInterval(hub.poll);
   clearInterval(hub.heartbeat);
   server.closeAllConnections();
@@ -103,3 +121,4 @@ try {
   hub.log.db.close();
   rmSync(dir, { recursive: true, force: true, maxRetries: 4 });
 }
+process.exit();

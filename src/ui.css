@@ -910,7 +910,12 @@
   .dialogFoot {
     padding: 11px 16px max(11px, env(safe-area-inset-bottom));
   }
+  /* The longer words get the wider button. */
   .dialogFoot .btn {
-    flex: 1;
+    flex: 1 1 auto;
+  }
+  /* There is room for the newest message only. */
+  .toast:not(:last-child) {
+    display: none;
   }
 }

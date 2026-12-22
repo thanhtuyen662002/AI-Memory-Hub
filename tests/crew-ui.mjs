@@ -279,8 +279,14 @@ async function edit({ world, enter }) {
   await t.shot("approve-320");
   await t.size(1440, 900);
 
-  await button("Không làm").click();
+  await button("Không làm").press("Enter");
   await card.waitFor({ state: "detached" });
+  // The button is gone, and the keyboard is where one goes on.
+  await p.waitForFunction(() => document.activeElement?.matches(".composer textarea"));
+  await p.keyboard.type("@");
+  assert.equal(await button("Gửi").isDisabled(), true, "a lone @ is no message");
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Backspace");
   assert.equal(edits(), 0, "nobody writes without a yes");
   await button("Lập lại kế hoạch").click();
   await card.waitFor();

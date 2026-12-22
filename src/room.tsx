@@ -295,6 +295,12 @@ export function Room({ room, me, go, memory }: Props) {
     !!data?.approval,
     data?.rows.findLast((e) => e.type === "finish")?.state,
   );
+  // The browser takes the keyboard from a button that is switched off or goes away.
+  const typing = useRef(false);
+  useLayoutEffect(() => {
+    if (room.busy) typing.current = document.activeElement !== document.body;
+    else if (typing.current && document.activeElement === document.body && matchMedia("(pointer: fine)").matches) box()?.focus();
+  }, [room.busy]);
   const back = (
     <div className="outcomeActs">
       <Button size="s" disabled={room.busy} onClick={() => void act(() => call("stop"))}>

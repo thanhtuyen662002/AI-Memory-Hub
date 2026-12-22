@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import {
   mkdtempSync,
   writeFileSync,
@@ -14,6 +15,7 @@ import { Log } from "../agent/log.mjs";
 import { Ledger } from "../server/ledger.mjs";
 import { LaptopMerge } from "../agent/merge.mjs";
 import { Gate } from "../agent/gate.mjs";
+import { fits, themes } from "./ui.mjs";
 export async function fixture() {
   const root = mkdtempSync(join(tmpdir(), "hub-merge-")),
     dir = join(root, "primary");
@@ -158,4 +160,46 @@ export async function fixture() {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     },
   };
+}
+
+// Edge can take a minute to close by itself, so nobody waits for it: this one
+// ends with the program. A test therefore ends with process.exit(), after its
+// `finally`, where a failure never comes.
+export async function edge() {
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({ channel: "msedge" });
+  return { browser, end: () => Promise.race([browser.close(), delay(1500)]) };
+}
+
+// The page as it stands: both themes, five widths, nothing cut or scrolling
+// sideways, no axe finding, and at most one main button in the layer on top.
+export async function tidy(page, name) {
+  const { AxeBuilder } = await import("@axe-core/playwright");
+  await themes(page, async (scheme) => {
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    assert.deepEqual(violations.map((v) => [v.id, v.nodes.map((n) => n.target)]), [], name + " " + scheme);
+    // Colours do not move anything, so the widths are measured once.
+    for (const width of scheme === "light" ? [1440, 1024, 768, 390, 320] : process.env.HUB_SHOTS ? [1440, 390, 320] : []) {
+      await page.setViewportSize({ width, height: 900 });
+      await fits(page, name + " " + width);
+      const cut = await page.evaluate(() =>
+        [...document.querySelectorAll("body *")]
+          .filter((e) => !e.matches("input, pre") && e.clientWidth && e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX))
+          .map((e) => {
+            const edge = e.getBoundingClientRect().right,
+              out = [...e.querySelectorAll("*")].filter((x) => x.getBoundingClientRect().right > edge);
+            return [e, ...out].map((x) => x.className || x.tagName).join(" > ");
+          }),
+      );
+      assert.deepEqual(cut, [], name + " " + width);
+      if (process.env.HUB_SHOTS && [1440, 390, 320].includes(width))
+        await page.screenshot({ path: join(process.env.HUB_SHOTS, name + "-" + width + "-" + scheme + ".png"), animations: "disabled" });
+    }
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const main = await page.evaluate(() => {
+    const top = [...document.querySelectorAll("dialog[open]")].at(-1) || document;
+    return [...top.querySelectorAll("button.primary")].filter((b) => b.checkVisibility() && !b.disabled).map((b) => b.textContent);
+  });
+  assert.ok(main.length < 2, name + ": " + main.join(" / "));
 }

@@ -281,12 +281,13 @@ const Answer = memo(function Answer({ e, took, accounts, acts, notes }: Shared &
 });
 
 function PlanRow({ e }: { e: Row }) {
+  if (!e.steps?.length) return null;
   return (
     <li className="workRow">
       <ListChecks aria-hidden="true" />
-      <Fold title={<>{speaker(e)} chia {e.steps?.length} phần việc</>}>
+      <Fold title={<>{speaker(e)} chia {e.steps.length} phần việc</>}>
         <ol className="planSteps">
-          {e.steps?.map((s, i) => (
+          {e.steps.map((s, i) => (
             <li key={i}>
               <Mark id={s.source} />
               <div>

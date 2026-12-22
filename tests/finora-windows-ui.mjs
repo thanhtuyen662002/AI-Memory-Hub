@@ -1,311 +1,292 @@
-// Exercise the packaged companion against a disposable portal. Only the transport
-// and the Windows URL launcher are substituted. No personal profile is opened.
-import { chromium } from "playwright-core";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { join, resolve } from "node:path";
-import { tmpdir } from "node:os";
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
-import { request } from "node:http";
-import { randomBytes } from "node:crypto";
+// The packed Windows program from its first page to the end of its connection,
+// against the real website on this machine. The fixture replaces the way out,
+// the browser and other programs, so no AI starts and nothing is reached.
+// Two parts at the same time: node tests/finora-windows-ui.mjs connect | stay
+// Start it from PowerShell: the tar of Git Bash knows no ZIP files.
 import assert from "node:assert/strict";
-import { createPortal, digest } from "../enterprise/service.mjs";
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import { createVault, derive } from "../enterprise/crypto.mjs";
 import { web } from "../enterprise/http.mjs";
 import { rooms } from "../enterprise/rooms.mjs";
+import { createPortal, digest } from "../enterprise/service.mjs";
 import { Engine } from "../server/engine.mjs";
-import { derive, createVault } from "../enterprise/crypto.mjs";
+import { saveSession } from "../agent/keep.mjs";
+import { edge, tidy } from "./merge-fixture.mjs";
+import { fits } from "./ui.mjs";
+import { windows } from "./windows-fixture.mjs";
 
-const dir = mkdtempSync(join(tmpdir(), "finora-ui-"));
-const engine = new Engine(dir, randomBytes(32).toString("hex"));
-const portal = createPortal(dir, randomBytes(32), (d, k, db) =>
-  rooms(d, k, db, async (actor, a) => {
-    try {
-      return Response.json(await engine.handle(actor, a));
-    } catch (e) {
-      return Response.json({ error: e.message }, { status: 400 });
-    }
-  }),
-);
-const password = "test-only password";
-const origin = "http://127.0.0.1";
-const server = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
-const ticket = randomBytes(32).toString("hex");
-const email = "worker@example.test";
-portal.bootstrap(email, digest(ticket));
-const ctx = {
-  ip: "127.0.0.1",
-  setCookie(value) {
-    this.cookie = value;
-  },
+const dir = mkdtempSync(join(tmpdir(), "finora-ui-")),
+  origin = "http://127.0.0.1",
+  email = "worker@example.test",
+  password = "test-only password",
+  run = promisify(execFile),
+  zip = join(dir, "Hub.zip");
+const until = async (what, found) => {
+  for (let i = 0; !(await found()); i++) {
+    assert.ok(i < 150, "never: " + what);
+    await delay(200);
+  }
 };
-const act = (op, args) => portal.act({ op, ...args }, ctx);
-let child, browser;
-try {
-  const { salt } = await act("invitation", { ticket });
-  const { proof, wrap } = await derive(password, salt, email);
-  ctx.sid = (
-    await act("activate", {
-      ticket,
-      email,
-      proof,
-      ...(await createVault(wrap, email)),
-    })
-  ).sid;
-  await act("hub", {
-    data: { op: "note", project: "Cá nhân", text: "Ghi chú qua Finora" },
+// Packed as for a release, but not over the package that lies in .local.
+const packed = run("pwsh.exe", ["-NoProfile", "-File", join("ops", "Package-Windows.ps1"), "-Out", zip], { windowsHide: true });
+packed.catch(() => {});
+const { browser, end } = await edge(),
+  open = [];
+
+// A website of its own with one signed-in account, and a PC with the package.
+async function pc(name) {
+  const base = join(dir, name);
+  mkdirSync(base);
+  const engine = new Engine(base, randomBytes(32).toString("hex"), async () => {
+    throw Error("No AI in this test.");
   });
-  await act("hub", { data: { op: "sync" } });
+  const portal = createPortal(base, randomBytes(32), (d, k, db) =>
+    rooms(d, k, db, async (actor, a) => {
+      try {
+        return Response.json(await engine.handle(actor, a));
+      } catch (e) {
+        return Response.json({ error: e.message }, { status: 400 });
+      }
+    }),
+  );
+  const server = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  execFileSync(
-    "tar.exe",
-    ["-xf", resolve(".local/AI-Memory-Hub-Windows.zip"), "-C", dir],
-    { windowsHide: true },
-  );
-  const js = `
- import {syncBuiltinESMExports} from "node:module"
- import cp from "node:child_process"
- import http from "node:http"
- import https from "node:https"
- const launch=cp.spawn
- cp.spawn=(program,args,opts)=>{
-   if(args?.includes("--ended")){process.send("ended");return {unref(){}}}
-   if(program!=="rundll32.exe")return launch(program,args,opts)
-   process.send(args[1])
-   return {unref(){}}
- }
- https.request=(opts,callback)=>{
-   if(opts.path!=="/device"||opts.host!=="memory.finora.io.vn")throw Error("unexpected network")
-   return http.request({host:"127.0.0.1",port:${server.address().port},method:"POST",path:opts.path,headers:{...opts.headers,Host:"127.0.0.1"}},callback)
- }
- syncBuiltinESMExports()
- await import("./agent/finora.mjs")`;
-  browser = await chromium.launch({ channel: "msedge" });
-  const boot = (cwd = dir, args = []) =>
-    spawn(
-      process.execPath,
-      ["--input-type=module", "-e", js, "--", ...args],
-      {
-        cwd,
-        windowsHide: true,
-        env: {
-          ...process.env,
-          LOCALAPPDATA: dir,
-          USERPROFILE: dir,
-          APPDATA: dir,
-        },
-        stdio: ["ignore", "ignore", "inherit", "ipc"],
-      },
-    );
-  child = boot();
-  const opened = async () =>
-    Promise.race([
-      once(child, "message").then(([link]) => link),
-      once(child, "exit").then(() => {
-        throw Error("Worker exited");
-      }),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(Error("Worker timed out")), 13000).unref(),
-      ),
-    ]);
-  const p = await browser.newPage();
-  p.setDefaultTimeout(10000);
-  await p.route("**/api/status", (r) => r.fulfill({ status: 503, body: "" }));
-  await p.goto(await opened());
-  // The real web page, served by the test portal under its public address.
-  await p.route("https://memory.finora.io.vn/**", async (r) => {
-    const q = r.request(),
-      url = new URL(q.url());
-    const sent = Object.entries(await q.allHeaders()).filter(
-      ([k]) => !/^:|^(?:host|content-length|accept-encoding)$/.test(k),
-    );
-    const call = request({
-      host: "127.0.0.1",
-      port: server.address().port,
-      path: url.pathname,
-      method: q.method(),
-      headers: { ...Object.fromEntries(sent), host: "127.0.0.1", origin },
-    });
-    call.end(q.postData() || undefined);
-    const [res] = await once(call, "response");
-    const parts = [];
+  const w = await windows(),
+    errors = [];
+  const t = { name, w, errors };
+  open.push(t);
+  t.close = async () => {
+    await w.end();
+    server.closeAllConnections();
+    server.close();
+    portal.close();
+  };
+  // Hands a request on to that website, which only knows its own address. A page
+  // has an origin, a program has none.
+  async function pass(path, method, headers, body) {
+    const kept = Object.entries(headers).filter(([k]) => !/^:|^(?:host|origin|content-length|accept-encoding|connection|transfer-encoding)$/.test(k));
+    const call = request({ host: "127.0.0.1", port: server.address().port, path, method, headers: { ...Object.fromEntries(kept), host: "127.0.0.1", ...(headers.origin && { origin }) } });
+    call.end(body);
+    const [res] = await once(call, "response"),
+      parts = [];
     for await (const b of res) parts.push(b);
-    const headers = { ...res.headers };
+    return { status: res.statusCode, headers: { ...res.headers }, body: Buffer.concat(parts) };
+  }
+  w.site.answer = async (a, headers) => {
+    const r = await pass("/device", "POST", headers, JSON.stringify(a));
+    return [r.status, JSON.parse(r.body)];
+  };
+  const ctx = { ip: "127.0.0.1", setCookie(value) { this.cookie = value; } };
+  t.device = (a) => portal.device(a, { ip: "127.0.0.1", setCookie() {} });
+  t.act = (op, args) => portal.act({ op, ...args }, ctx);
+  t.hub = (data) => t.act("hub", { data });
+  // The text of a file as the website has it.
+  t.cloud = async () => (await t.hub({ op: "hybrid", action: "download", project: "Dự án mới" }).catch(() => ({}))).files?.[0]?.text;
+  const ticket = randomBytes(32).toString("hex");
+  portal.bootstrap(email, digest(ticket));
+  const { salt } = await t.act("invitation", { ticket }),
+    { proof, wrap } = await derive(password, salt, email);
+  ctx.sid = (await t.act("activate", { ticket, email, proof, ...(await createVault(wrap, email)) })).sid;
+  await t.hub({ op: "sync" });
+
+  t.unpack = async (to) => {
+    await packed;
+    mkdirSync(join(w.dir, to));
+    await run(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", zip], { cwd: join(w.dir, to), windowsHide: true });
+    return join(w.dir, to);
+  };
+  t.pack = await t.unpack("Hub của tôi");
+  w.root = pathToFileURL(t.pack + "/");
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  const p = (t.p = await context.newPage());
+  p.setDefaultTimeout(15000);
+  p.on("pageerror", (e) => errors.push(e.message));
+  await context.route("https://memory.finora.io.vn/**", async (r) => {
+    const q = r.request(),
+      { status, headers, body } = await pass(new URL(q.url()).pathname, q.method(), await q.allHeaders(), q.postData() || undefined);
     // The cookie arrives as a list, and the transfer is already complete.
     if (headers["set-cookie"]) headers["set-cookie"] = headers["set-cookie"].join("\n");
     delete headers["transfer-encoding"];
-    await r.fulfill({ status: res.statusCode, headers, body: Buffer.concat(parts) });
+    await r.fulfill({ status, headers, body });
   });
-  const shot = (name) =>
-    process.env.HUB_SHOTS && p.screenshot({ path: join(process.env.HUB_SHOTS, name + ".png") });
-  const box = p.getByLabel("Thư mục đồng bộ");
-  assert.equal(await box.inputValue(), join(dir, "Finora"));
-  // A folder with other files in it is refused before anything is connected.
-  const busyFolder = join(dir, "agent");
-  await box.fill(busyFolder);
-  await p.getByRole("button", { name: "Đồng bộ", exact: true }).click();
+  t.button = (name, where = p) => where.getByRole("button", { name, exact: true }).last();
+  t.click = (name, where) => t.button(name, where).click();
+  t.box = p.getByLabel("Thư mục đồng bộ", { exact: true });
+  t.synced = () => p.getByText("Mọi thứ đã khớp").first().waitFor({ timeout: 30000 });
+  // Saved a while ago. A file from this very moment waits two seconds.
+  t.write = (file, text) => {
+    writeFileSync(file, text);
+    const before = new Date(Date.now() - 60000);
+    utimesSync(file, before, before);
+  };
+  return t;
+}
+
+// The first connection, one folder, and what can go wrong on this PC.
+async function connect() {
+  const { w, p, pack, box, button, click, synced, write, cloud, errors } = await pc("connect");
+  const program = w.boot();
+  await p.goto(await program.next());
+  // A folder with files in it goes nowhere.
+  assert.equal(await box.inputValue(), join(w.dir, "Finora"));
+  await box.fill(join(pack, "agent"));
+  await click("Đồng bộ");
   await p.getByText(/Thư mục này đã có tệp/).waitFor();
-  const sync = join(dir, "Đồng bộ của tôi");
-  await box.fill('"' + sync + '"');
-  await shot("sync-1-folder");
-  await p.getByRole("button", { name: "Đồng bộ", exact: true }).click();
+  assert.equal(w.seen.length, 0);
+
+  // A path as Windows copies it, one sign-in and one yes on the website.
+  const folder = join(w.dir, "Đồng bộ của tôi");
+  await box.fill('"' + folder + '"');
+  await click("Đồng bộ");
   await p.getByLabel("Email").fill(email);
   await p.getByLabel("Mật khẩu", { exact: true }).fill(password);
-  await p.getByRole("button", { name: "Đăng nhập" }).click();
-  await p.getByRole("heading", { name: /Cho phép máy .+ đồng bộ/ }).waitFor();
-  await shot("sync-2-allow");
-  await p.getByRole("button", { name: "Cho phép", exact: true }).click();
-  // Back in the Hub, on the sync screen, with nothing left to set up.
-  await p.getByText("Mọi thứ đã khớp").waitFor({ timeout: 20000 });
-  await p.getByText(sync, { exact: true }).waitFor();
-  assert.ok(existsSync(join(sync, "Cá nhân")));
-  await shot("sync-3-done");
-  for (const width of [1024, 768, 390, 320]) {
-    await p.setViewportSize({ width, height: 760 });
-    const wide = await p.evaluate(() =>
-      [...document.querySelectorAll(".hyBody,.hyRoot,.hyMain,.syncList,.syncHead")]
-        .filter((e) => e.scrollWidth > e.clientWidth + 2)
-        .map((e) => e.className),
-    );
-    assert.deepEqual(wide, [], width + "px");
-    if (width === 390) await shot("sync-4-narrow");
-  }
-  await p.setViewportSize({ width: 1280, height: 720 });
-  mkdirSync(join(sync, "Dự án mới"));
-  writeFileSync(join(sync, "Dự án mới", "a.md"), "từ máy này\n");
-  await p.getByRole("list", { name: "Dự án trên máy này" }).getByText("Dự án mới").waitFor({ timeout: 40000 });
-  for (let i = 0; ; i++) {
-    const { files } = await act("hub", { data: { op: "hybrid", action: "download", project: "Dự án mới" } });
-    if (files[0]?.text === "từ máy này\n") break;
-    assert.ok(i < 60, "not uploaded");
-    await new Promise((ok) => setTimeout(ok, 250));
-  }
-  await p.keyboard.press("Escape");
-  await p.getByLabel("Tin nhắn").waitFor();
-  await p.getByText("Ghi chú qua Finora", { exact: true }).first().waitFor();
-  // Opening the app again shows the page that is already running.
-  const open = (extra = []) =>
-    spawn(process.execPath, [join("agent", "finora-open.mjs"), ...extra], {
-      cwd: dir,
-      windowsHide: true,
-      env: { ...process.env, LOCALAPPDATA: dir, USERPROFILE: dir, APPDATA: dir },
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-  const again = opened(),
-    second = open();
-  const [[left], shown] = await Promise.all([once(second, "exit"), again]);
-  assert.equal(left, 0);
-  assert.equal(new URL(shown).origin, new URL(p.url()).origin);
-  assert.equal(child.exitCode, null);
-  // A damaged package must say so instead of closing in silence.
-  const part = join(dir, "agent", "semantic.mjs");
-  renameSync(part, part + ".off");
-  const broken = open();
-  let said = "";
-  broken.stderr.setEncoding("utf8").on("data", (t) => (said += t));
-  assert.equal((await once(broken, "close"))[0], 1);
-  assert.match(said, /Chưa mở được Hub Windows/);
-  renameSync(part + ".off", part);
-  // A path copied from Windows has quotes. A missing folder is named as such.
-  await p.getByRole("button", { name: "Cài đặt dự án" }).first().click();
-  const own = p.getByLabel("Thư mục dự án trên máy này");
-  await own.fill(join(dir, "missing"));
-  await p.getByRole("button", { name: "Lưu", exact: true }).click();
-  await p.getByText(/Thư mục này chưa có trên máy/).waitFor();
-  // The form stays usable while the Windows dialog is open.
-  let finish;
-  const held = new Promise((ok) => (finish = ok));
+  await click("Đăng nhập");
+  await p.getByRole("heading", { name: "Cho phép máy này đồng bộ?" }).waitFor();
+  await p.getByText(email).waitFor();
+  assert.ok(!existsSync(w.session));
+  await fits(p, "the question on the website");
+  await click("Cho phép");
+  await synced();
+  assert.equal(new URL(p.url()).hash, "#home");
+  await p.getByText(folder, { exact: true }).waitFor();
+  assert.ok(existsSync(join(folder, "Cá nhân")) && existsSync(w.session) && existsSync(w.atSignIn));
+  assert.ok(!w.seen.some((a) => JSON.stringify(a).includes(password)), "the password reached the program");
+
+  // A new folder on this PC is a project of the account.
+  mkdirSync(join(folder, "Dự án mới"));
+  write(join(folder, "Dự án mới", "a.md"), "từ máy này\n");
+  await click("Đồng bộ ngay");
+  await until("the file on the website", async () => (await cloud()) === "từ máy này\n");
+  await p.goto(new URL("/#settings/sync", p.url()).href);
+  await p.getByRole("list", { name: "Dự án trên máy này" }).getByText("Dự án mới").waitFor();
+
+  // Typing wins over a box of Windows that is still open behind the page.
+  let answer;
+  const late = new Promise((ok) => (answer = ok));
   await p.route("**/hub/action", async (r) => {
-    if (r.request().postDataJSON()?.action !== "chooseFolder")
-      return r.continue();
-    await held;
+    if (r.request().postDataJSON()?.action !== "chooseFolder") return r.continue();
+    await late;
     await r.fulfill({ json: { folder: "C:\\late" } });
   });
-  await p.getByRole("button", { name: "Chọn thư mục", exact: true }).click();
-  await p.getByRole("button", { name: "Mở lại hộp chọn" }).waitFor();
-  const work = join(dir, "work");
-  mkdirSync(work);
-  await own.fill('"' + work + '"');
-  finish();
-  await p.waitForTimeout(400);
-  assert.equal(await own.inputValue(), '"' + work + '"');
-  await p.getByRole("button", { name: "Lưu", exact: true }).click();
-  await own.waitFor({ state: "detached" });
-  await p.getByRole("button", { name: "Cài đặt dự án" }).first().click();
-  assert.equal(
-    (await own.inputValue()).toLowerCase(),
-    realpathSync(work).toLowerCase(),
-  );
-  await p.keyboard.press("Escape");
-  // After a power cut the Hub comes back by itself, without a page or a code.
-  const store = join(dir, "AI-Memory-Hub", "finora", "session.dpapi");
-  const atSignIn = join(
-    dir,
-    "Microsoft/Windows/Start Menu/Programs/Startup/Finora Hub.vbs",
-  );
-  assert.ok(existsSync(store) && existsSync(atSignIn));
-  const stop = async () => {
-    const gone = once(child, "exit");
-    child.kill();
-    await gone;
-  };
-  await stop();
-  await act("hub", {
-    data: { op: "note", project: "Cá nhân", text: "Ghi khi máy tắt" },
-  });
-  child = boot(dir, ["--background"]);
+  await click("Tùy chọn của thư mục đồng bộ");
+  await p.getByRole("menuitem", { name: "Đổi thư mục" }).click();
+  const change = p.getByRole("dialog", { name: "Đổi thư mục đồng bộ" }),
+    path = change.getByRole("textbox", { name: "Thư mục đồng bộ" });
+  await path.fill(join(w.dir, "missing", "deeper"));
+  await click("Đồng bộ", change);
+  await change.getByText(/Thư mục cha chưa có trên máy/).waitFor();
+  await click("Chọn thư mục", change);
+  await button("Mở lại hộp chọn", change).waitFor();
+  await path.fill("D:\\typed");
+  const came = p.waitForResponse((r) => r.request().postData()?.includes("chooseFolder"));
+  answer();
+  await (await came).finished();
+  await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  assert.equal(await path.inputValue(), "D:\\typed");
+  await click("Hủy", change);
+  await change.waitFor({ state: "detached" });
+  await p.unroute("**/hub/action");
+
+  // Opened once more, the same program shows its page. A damaged one says so.
+  const again = program.next();
+  assert.equal((await w.open()).code, 0);
+  assert.equal(new URL(await again).origin, new URL(p.url()).origin);
+  assert.equal(program.child.exitCode, null);
+  const part = join(pack, "agent", "semantic.mjs");
+  renameSync(part, part + ".off");
+  const broken = await w.open();
+  assert.equal(broken.code, 1);
+  assert.match(broken.said, /Chưa mở được Hub Windows/);
+  renameSync(part + ".off", part);
+  assert.deepEqual(errors, []);
+  console.log("PASS · connect: a full folder refused, one yes on the web, one folder, a new project, typing wins, a damaged package named");
+}
+
+// A PC that is connected already, until the website ends its connection.
+async function stay() {
+  const { name, w, p, act, hub, device, unpack, box, click, synced, write, cloud, errors } = await pc("stay");
+  const home = join(w.dir, "AI-Memory-Hub", "finora"),
+    verifier = randomBytes(32).toString("hex"),
+    { code } = await hub({ op: "pairWindows", challenge: digest(verifier) });
+  mkdirSync(home, { recursive: true });
+  saveSession(home, await device({ op: "enroll", code, verifier, name, keep: true }));
+  const newer = unpack("newer");
+  newer.catch(() => {});
+  let program = w.boot();
+  await p.goto(await program.next());
+  const folder = join(w.dir, "Đồng bộ"),
+    note = join(folder, "Dự án mới", "a.md");
+  await box.fill(folder);
+  await click("Đồng bộ");
+  await synced();
+  mkdirSync(join(folder, "Dự án mới"));
+
+  // After a power cut it works again without a page and without a question.
+  program.child.kill();
+  await program.gone;
+  write(note, "khi máy tắt\n");
+  program = w.boot("--background");
   let pages = 0;
-  child.on("message", () => pages++);
-  await new Promise((ok) => setTimeout(ok, 6000));
+  program.child.on("message", () => pages++);
+  await until("the file made while it was off", async () => (await cloud()) === "khi máy tắt\n");
   assert.equal(pages, 0);
-  const shownAgain = opened();
-  assert.equal((await once(open(), "exit"))[0], 0);
-  await p.goto(await shownAgain);
-  await p.getByText("Ghi khi máy tắt", { exact: true }).first().waitFor();
-  // A newer package in another folder takes over without pairing again.
-  const newer = join(dir, "newer");
-  mkdirSync(newer);
-  execFileSync(
-    "tar.exe",
-    ["-xf", resolve(".local/AI-Memory-Hub-Windows.zip"), "-C", newer],
-    { windowsHide: true },
-  );
-  const older = child,
-    replaced = once(older, "exit");
-  child = boot(newer);
-  await p.goto(await opened());
-  await replaced;
-  await p.getByLabel("Tin nhắn").waitFor();
-  assert.ok(readFileSync(atSignIn, "utf16le").includes(newer));
-  const { items } = await act("sessions");
-  const device = items.find((x) => x.device === "Finora Windows");
-  assert.ok(device);
-  assert.ok(!existsSync(join(dir, "AI-Memory-Hub", "vault.key")));
-  assert.equal(items.filter((x) => x.device === "Finora Windows").length, 1);
-  assert.ok(device.until > Date.now());
-  const ended = opened();
-  await act("revoke", { id: device.id });
-  await p.getByText(/Phiên Windows đã đóng/).waitFor({ timeout: 21000 });
-  // Revoked: nothing is left on disk, and the user is asked instead of silence.
+
+  // A newer package elsewhere takes over, still as the same machine.
+  const older = program;
+  w.root = pathToFileURL((await newer) + "/");
+  program = w.boot();
+  await p.goto(await program.next());
+  assert.equal((await older.gone)[0], 0);
+  await synced();
+  assert.ok(readFileSync(w.atSignIn, "utf16le").includes(await newer));
+  const devices = (await act("sessions")).items.filter((x) => x.device === "Finora Windows");
+  assert.equal(devices.length, 1);
+  assert.ok(devices[0].until > Date.now());
+  assert.ok(!existsSync(join(w.dir, "AI-Memory-Hub", "vault.key")));
+  await tidy(p, "windows-home");
+
+  // Ended from the website: closed here, no session left, and the owner is told.
+  // It still starts with Windows, to say it again to somebody who was away.
+  const ended = program.next();
+  await act("revoke", { id: devices[0].id });
+  await p.getByRole("heading", { name: "Hub Windows đã đóng" }).waitFor({ timeout: 25000 });
   assert.equal(await ended, "ended");
-  assert.ok(!existsSync(store) && !existsSync(atSignIn));
-  console.log(
-    "PASS Windows ZIP connected with one approval, one folder synced, new folder shared, back after a power cut, taken over by a newer package, reopened, folder bound, note synchronized, worker revoked and locked",
-  );
+  await program.gone;
+  assert.deepEqual([existsSync(w.session), existsSync(w.atSignIn)], [false, true]);
+  assert.equal(readFileSync(note, "utf8"), "khi máy tắt\n");
+  await tidy(p, "windows-closed");
+  program = w.boot("--ended");
+  await p.goto(await program.next());
+  await p.getByText(/Đồng bộ đang dừng vì kết nối của máy này đã hết hạn hoặc bị thu hồi/).waitFor();
+  assert.equal(await box.inputValue(), folder);
+  assert.deepEqual(errors, []);
+  console.log("PASS · stay: back after a power cut without a page, taken over by a newer package, ended from the web, asked again");
+}
+
+const parts = { connect, stay };
+try {
+  await Promise.all(Object.keys(parts).filter((k) => !process.argv[2] || process.argv[2] === k).map((k) => parts[k]()));
+} catch (e) {
+  for (const { name, p } of open) {
+    if (!p) continue;
+    console.log("--- " + name + "\n" + (await p.evaluate(() => location.href.split("#")[0] + "\n" + document.body.innerText).catch(() => "")).slice(0, 1500));
+    if (process.env.HUB_SHOTS) await p.screenshot({ path: join(process.env.HUB_SHOTS, "failed-windows-" + name + ".png") }).catch(() => {});
+  }
+  throw e;
 } finally {
-  if (child?.exitCode === null) child.kill();
-  await browser?.close();
-  server.closeAllConnections();
-  server.close();
-  portal.close();
+  await end();
+  for (const t of open) await t.close();
   rmSync(dir, { recursive: true, force: true, maxRetries: 6 });
 }
+process.exit();

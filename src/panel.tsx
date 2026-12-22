@@ -62,7 +62,7 @@ export function Memory({ room, open, forget }: { room: Room; open: (task: string
               size="s"
               disabled={room.busy}
               onClick={async () => {
-                if (await ask({ title: "Bỏ " + waiting.length + " gợi ý?", action: "Bỏ " + waiting.length + " gợi ý", danger: true }))
+                if (await ask({ title: "Bỏ " + waiting.length + " gợi ý?", text: "Các gợi ý này sẽ không được ghi nhớ.", action: "Bỏ " + waiting.length + " gợi ý", danger: true }))
                   void settle(waiting, false);
               }}
             >

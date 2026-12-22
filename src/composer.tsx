@@ -242,7 +242,7 @@ export function Composer({
     };
   }, [attach]);
   const words = (target ? plain.slice(target.end) : plain).trim();
-  const ready = !!words && !!data && !blocked;
+  const ready = !!words && words !== "@" && !!data && !blocked;
   function submit() {
     if (!ready) return;
     warn("");
