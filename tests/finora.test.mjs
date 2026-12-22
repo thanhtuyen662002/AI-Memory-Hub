@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { hostname } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { saveSession } from "../agent/keep.mjs";
 import { digest } from "../enterprise/service.mjs";
 import { windows } from "./windows-fixture.mjs";
 
@@ -121,4 +123,30 @@ test("a PC connects after a failed try, and one wrong refusal does not end it", 
   assert.equal((await again.ask(again.key, "leave")).status, 200);
   assert.equal((await later.gone)[0], 0);
   assert.ok(!existsSync(atSignIn));
+});
+
+test("a new package unpacked over the old one takes over, the same one only shows the page", only, async (t) => {
+  // Below this folder, so that it finds the packages it needs.
+  mkdirSync(".local", { recursive: true });
+  const app = mkdtempSync(resolve(".local/package-"));
+  for (const part of ["agent", "server", "src/mentions.mjs", "extension", "package.json"]) cpSync(part, join(app, part), { recursive: true });
+  const w = await windows(pathToFileURL(app + "/"));
+  t.after(async () => {
+    await w.end();
+    rmSync(app, { recursive: true, force: true, maxRetries: 6 });
+  });
+  const home = dirname(w.session);
+  mkdirSync(home, { recursive: true });
+  saveSession(home, { id: randomUUID(), sid: randomUUID(), email: "a@example.test", access: secret(), vault: secret() });
+  const first = w.boot(), page = await first.next();
+
+  const shown = first.next(), same = w.boot();
+  assert.equal(await shown, page);
+  assert.equal((await same.gone)[0], 0);
+  assert.equal(first.child.exitCode, null);
+
+  appendFileSync(join(app, "agent/words.mjs"), "\n// A newer release.\n");
+  const newer = w.boot(), opened = newer.next();
+  assert.equal((await first.gone)[0], 0);
+  assert.notEqual(await opened, page);
 });

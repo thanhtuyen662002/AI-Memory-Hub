@@ -163,13 +163,20 @@ class Real {
   }
 }
 
+// The page of a program from before this version leaves these rows out. Every
+// other row it shows as a message, and without a sender the page stays white.
+const unseen = new Set("project lease unlease start step review note progress rename share branch feedback plan artifact finish conflict reject".split(" "));
+
 function start(t, vps = new Vps()) {
   const root = mkdtempSync(join(tmpdir(), "run-")), key = randomBytes(32), ledger = new Ledger(mkdtempSync(join(root, "vps-")));
   vps.boot?.(mkdtempSync(join(root, "engine-")));
-  const dir = mkdtempSync(join(root, "hub-")), hubs = [];
+  const dir = mkdtempSync(join(root, "hub-")), hubs = [], renewed = [];
   const call = async (path, body) => {
     const a = JSON.parse(body);
-    if (path === "/api/sync") return Response.json(ledger.sync(a));
+    if (path === "/api/sync") {
+      if (a.renew) renewed.push(a.renew.map((r) => r.task));
+      return Response.json(ledger.sync(a));
+    }
     if (vps.down) throw new TypeError("fetch failed");
     try {
       const v = await vps.handle(a);
@@ -197,11 +204,13 @@ function start(t, vps = new Vps()) {
     hubs.splice(hubs.indexOf(hub), 1);
   };
   t.after(async () => {
+    const mute = world.hub.log.all.filter((e) => !unseen.has(e.type) && !(e.source && typeof e.text === "string"));
     for (const hub of [...hubs]) await close(hub);
+    assert.deepEqual(mute, []);
     ledger.db.close();
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   });
-  const world = { vps, ledger, dir, root, open, close, hub: open() };
+  const world = { vps, ledger, dir, root, open, close, renewed, hub: open() };
   world.op = (op, more) => world.hub.dispatch({ op, project, ...more });
   // A message as the page sends it. `task`: an existing conversation.
   world.send = async (text, more = {}) => {
@@ -607,6 +616,11 @@ test("three runs at once, one in each conversation", async (t) => {
   await assert.rejects(w.send("Việc 4"), /Đang có 3 lượt chạy\. Đợi một lượt xong rồi gửi lại\./);
   await assert.rejects(w.send("Thêm", { task: all[0].task }), /đang có lượt chạy/);
   await w.started(3);
+  // A VPS from before this version refuses more than two at once, so they take turns.
+  w.renewed.length = 0;
+  for (let i = 0; i < 3; i++) await w.hub.sync();
+  assert(w.renewed.every((list) => list.length <= 2));
+  assert.deepEqual([...new Set(w.renewed.flat())].sort(), all.map((m) => m.task).sort());
   for (const job of w.vps.jobs.values()) job.answer("Xong.");
   await w.idle();
   for (const m of all) assert.equal(w.rows(m.task, "finish")[0].state, "done");
@@ -773,7 +787,7 @@ describe("with the real VPS", { concurrency: true }, () => {
     await w.idle();
     assert.deepEqual(since(), [
       "lease",
-      "decision | granted",
+      "decision | granted | Hub | Bạn đã duyệt kế hoạch.",
       "start | codex | Bắt đầu",
       "user | Chính | Nhớ ghi chú trong mã",
       "answer | Mây | Đã tăng giá",
@@ -802,7 +816,7 @@ describe("with the real VPS", { concurrency: true }, () => {
     const broken = since(), end = w.rows(task, "finish").at(-1);
     assert.deepEqual(broken, [
       "lease",
-      "decision | granted",
+      "decision | granted | Hub | Bạn đã duyệt kế hoạch.",
       "start | codex | Bắt đầu",
       "answer | Mây | Đã tăng giá",
       "test | Node.js | 1 bài đạt.",

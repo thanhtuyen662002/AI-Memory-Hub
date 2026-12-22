@@ -153,7 +153,7 @@ test("a PC and the website share the work on the VPS", async (t) => {
     assert.deepEqual(told(pc, m.task), [
       ...plan,
       "lease",
-      "decision | granted",
+      "decision | granted | Hub | Bạn đã duyệt kế hoạch.",
       "start | codex | Bắt đầu",
       "answer | Mây | Đã tăng giá",
       "test | Node.js | 1 bài đạt.",

@@ -399,7 +399,13 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       guard(a.op === "hybrid" && data && data.op !== "upgrade");
       if (data.op === "upload") {
         guard(data.confirm === true);
-        checkFiles(data.files);
+        try {
+          checkFiles(data.files);
+        } catch (e) {
+          // A PC with the rules of this version leaves such a file out by itself.
+          // One from before sends everything at once, so the other files wait too.
+          throw Error(e.message + " Các tệp khác của dự án trên máy này cũng phải đợi. Cập nhật Hub Windows để chúng được gửi.");
+        }
       }
       const response = await (waits ? poll(r, data) : r.hub.call("/api/hybrid", JSON.stringify(data))).catch((e) => {
         throw unreachable(e) ? silent() : e;

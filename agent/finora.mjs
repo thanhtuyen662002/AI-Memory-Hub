@@ -10,7 +10,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { once } from "node:events";
 import { hostname } from "node:os";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { prepare } from "./first.mjs";
@@ -107,7 +107,13 @@ async function post(payload, session) {
 }
 // One worker per Windows account. Opening the app again only shows its page,
 // so nothing secret crosses this pipe. It answers "1" while there is a page.
-// A newer package in another folder takes over without pairing again.
+// Another package takes over without pairing again, also one that was unpacked
+// over the files of the running one. So a program is its folder and its files.
+const files = createHash("sha256");
+for (const dir of ["agent", "server", "src"])
+  for (const name of readdirSync(join(root, dir)).filter((x) => x.endsWith(".mjs")).sort())
+    files.update(readFileSync(join(root, dir, name)));
+const me = root + "|" + files.digest("hex").slice(0, 16);
 const pipe =
   "\\\\.\\pipe\\finora-" +
   createHash("sha256")
@@ -134,7 +140,7 @@ const claim = () =>
         } catch {
           return c.destroy();
         }
-        if (from !== root && handOver()) return c.end();
+        if (from !== me && handOver()) return c.end();
         c.end(current ? "1" : "");
         if (current && !quiet) {
           again();
@@ -149,7 +155,7 @@ const wake = () =>
   new Promise((ok) => {
     let shown = false;
     const c = connect(pipe, () =>
-      c.write(JSON.stringify({ from: root, quiet: background }) + "\n"),
+      c.write(JSON.stringify({ from: me, quiet: background }) + "\n"),
     );
     c.on("data", () => (shown = true));
     c.on("error", () => ok(false));

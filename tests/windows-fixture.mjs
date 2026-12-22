@@ -58,11 +58,15 @@ export async function windows(root = new URL("../", import.meta.url)) {
         stdio: ["ignore", "ignore", "inherit", "ipc"],
       });
       children.add(child);
+      const gone = once(child, "exit");
       // `next`: the address of the next page it opens, or "ended".
       return {
         child,
-        gone: once(child, "exit"),
-        next: () => once(child, "message").then(([m]) => m),
+        gone,
+        next: () => Promise.race([
+          once(child, "message").then(([m]) => m),
+          gone.then(([code]) => { throw Error("The program ended with " + code + " and opened nothing."); }),
+        ]),
       };
     },
     async end() {

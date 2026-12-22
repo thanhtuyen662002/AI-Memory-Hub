@@ -18,8 +18,14 @@ export function planRow(plan, { paid = [], ...row }) {
   };
 }
 // state: "granted" | "declined" | "superseded". Each ends the wait. `by` is the
-// message that took the place of a superseded plan.
-export const decision = (ref, state, by) => ({ type: "decision", ref, state, ...(by && { by }) });
+// message that took the place of a superseded plan. A program from before this
+// kind of row shows it as a message, so it has a sender and words.
+const words = {
+  granted: "Bạn đã duyệt kế hoạch.",
+  declined: "Bạn chọn không làm theo kế hoạch.",
+  superseded: "Kế hoạch được thay bằng tin nhắn mới.",
+};
+export const decision = (ref, state, by) => ({ type: "decision", source: "Hub", text: words[state], ref, state, ...(by && { by }) });
 // Files of the plan changed meanwhile. It still waits, and its card says so.
 export const outdated = (ref, paths) => ({
   type: "step", ref, stale: paths, text: "Tệp đã đổi sau khi lập kế hoạch · " + paths.join(", "),

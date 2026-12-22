@@ -239,6 +239,11 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
     await assert.rejects(
       portal.device({ op: "hybrid", data: { op: "upload", files: [] } }, s),
     );
+    // A PC from before this version shows this text as it is.
+    await assert.rejects(
+      portal.device({ op: "hybrid", data: { op: "upload", confirm: true, files: [{ path: "a.js", text: "1" }, { path: ".env", text: "x" }] } }, s),
+      /Không nhận tệp \.env\..*Các tệp khác.*Cập nhật Hub Windows/,
+    );
     await assert.rejects(
       portal.device({ op: "hybrid", data: { op: "codexBrowser", action:"begin" } }, s),
     );

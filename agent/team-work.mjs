@@ -164,5 +164,5 @@ export async function undo(hub, project, task, id) {
   const { log } = hub, end = ended(hub, task, id, "save", "Lượt này không lưu tệp nào."), row = stable("undone/" + id);
   if (log.events.has(row)) return;
   await hub.connector.rpc("undo", { project, save: end.save, confirm: true });
-  log.add(task, { project, run: end.run, type: "undone", ref: id, text: "Bạn đã hoàn tác." }, { id: row });
+  log.add(task, { project, run: end.run, type: "undone", source: "Hub", ref: id, text: "Bạn đã hoàn tác." }, { id: row });
 }

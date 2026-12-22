@@ -130,6 +130,7 @@ export class Hub {
     this.waiting = new Set();
     this.pages = new Map();
     this.round = 0;
+    this.turn = 0;
     this.patience = 20000;
 
     this.send = async (body) => {
@@ -162,12 +163,15 @@ export class Hub {
     const previous = this.online;
     try {
       await this.log.sync(async (body) => {
-        // The VPS takes 8 at once.
-        const renew = [...this.runs].flatMap(([task, run]) =>
+        const held = [...this.runs].flatMap(([task, run]) =>
           run.ticket && !this.suspended && !run.controller.signal.aborted
             ? [{ task, device: this.log.device, ticket: run.ticket }]
             : [],
-        ).slice(0, 8);
+        );
+        // A VPS from before this version takes two at once. They take turns,
+        // and each comes round long before its 15 minutes are over.
+        const renew = held.length > 2 ? [0, 1].map((i) => held[(this.turn + i) % held.length]) : held;
+        this.turn += 2;
         const reply = await this.send({ ...body, renew });
         if (Array.isArray(reply.leases))
           this.leases = new Map(reply.leases.map((l) => [l.task, l]));
