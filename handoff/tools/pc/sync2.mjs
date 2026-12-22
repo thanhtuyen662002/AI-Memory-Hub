@@ -1,0 +1,62 @@
+import { join } from "node:path";
+import { sample } from "./world.mjs";
+import { run } from "./view.mjs";
+// Delete for real, earlier copies, off and on, another folder, stop.
+await run(sample, async (w, v) => {
+  const { pc, laptop } = w;
+  const names = Array.from({ length: 30 }, (_, i) => "Công cụ kế toán/mau/phieu-" + String(i + 1).padStart(2, "0") + ".txt");
+  for (const n of names) pc.drop(n);
+  await pc.go(3);
+  const { url } = await pc.open();
+  const p = await v.page(url);
+  await p.getByText("Cần bạn quyết định").waitFor();
+  await v.shot(p, "home-held");
+  await p.getByRole("button", { name: "Xem" }).first().click();
+  await p.getByText("Dự án trên máy này").waitFor();
+  console.log(await p.evaluate(() => location.hash));
+  const box = p.locator("li.line", { hasText: "tệp đổi hoặc bị xóa cùng lúc" });
+  await box.getByRole("button", { name: /Xóa 30 tệp trên VPS/ }).click();
+  await v.shot(p, "sync-held-open");
+  await box.getByRole("button", { name: "Xóa 30 tệp", exact: true }).click();
+  await p.getByText("Đã đồng bộ các tệp này.").waitFor();
+  await laptop.go(2);
+  console.log("laptop still has it:", !!laptop.get(names[3]), "laptop state", laptop.state("Công cụ kế toán").mirror.held);
+  // Copies.
+  const menu = (n) => p.getByRole("button", { name: "Tùy chọn · " + n }).click();
+  await menu("Công cụ kế toán");
+  await v.shot(p, "sync-menu");
+  await p.getByRole("menuitem", { name: /Bản đã lưu/ }).click();
+  const dialog = p.getByRole("dialog", { name: /Bản đã lưu/ });
+  await dialog.waitFor();
+  await p.waitForTimeout(500);
+  await v.all(p, "sync-copies", { large: [1440], tall: 844 });
+  console.log((await dialog.innerText()).slice(0, 300).replaceAll("\n", " | "));
+  await p.keyboard.press("Escape");
+  // Off and on.
+  await menu("Website bán hàng");
+  await p.getByRole("menuitem", { name: "Tắt trên máy này" }).click();
+  await v.shot(p, "sync-off-ask");
+  await p.getByRole("dialog").last().getByRole("button", { name: "Tắt trên máy này" }).click();
+  await p.getByText("Đã tắt Website bán hàng trên máy này.").waitFor();
+  await v.shot(p, "sync-off");
+  await p.getByRole("button", { name: "Bật Website bán hàng" }).click();
+  await p.getByText("Đang đồng bộ Website bán hàng.").waitFor();
+  await pc.go(2);
+  // Another folder.
+  await p.getByRole("button", { name: "Tùy chọn của thư mục đồng bộ" }).click();
+  await p.getByRole("menuitem", { name: "Đổi thư mục" }).click();
+  await p.getByLabel("Thư mục đồng bộ").fill(join(w.dir, "Finora-moi"));
+  await v.all(p, "sync-change", { large: [1440], tall: 844 });
+  await p.getByRole("button", { name: "Đồng bộ", exact: true }).last().click();
+  await p.getByText("Đang đồng bộ thư mục này.").waitFor();
+  await pc.go(2);
+  await p.getByText("Finora-moi").first().waitFor();
+  await v.shot(p, "sync-moved");
+  console.log(JSON.stringify(pc.hub.connector.root.describe().projects.map((x) => [x.name, x.folder.replace(w.dir, ""), x.mirror?.count])));
+  await p.getByRole("button", { name: "Tùy chọn của thư mục đồng bộ" }).click();
+  await p.getByRole("menuitem", { name: "Dừng đồng bộ trên máy này" }).click();
+  await v.shot(p, "sync-stop-ask");
+  await p.getByRole("dialog").last().getByRole("button", { name: "Dừng đồng bộ" }).click();
+  await p.getByText("Đã dừng đồng bộ trên máy này.").waitFor();
+  await v.shot(p, "sync-stopped");
+});

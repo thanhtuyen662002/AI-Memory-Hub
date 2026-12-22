@@ -1,0 +1,32 @@
+import { alone } from "./alone.mjs";
+import { run } from "./view.mjs";
+import { talk } from "./pc1.mjs";
+// Settings of the older personal Hub, before and after it has an account.
+await run(alone, async (w, v) => {
+  const { pc } = w;
+  talk(pc.home, "codex");
+  await pc.hub.dispatch({ op: "project", project: "Website bán hàng" });
+  const p = await v.page(w.url);
+  await w.intercept(p);
+  await p.getByRole("button", { name: "Cài đặt" }).first().click();
+  const nav = p.getByRole("navigation", { name: "Các mục cài đặt" });
+  await nav.waitFor();
+  console.log((await nav.innerText()).split("\n").join(" | "));
+  const open = (name) => nav.getByRole("button", { name, exact: true }).click();
+  await open("Đồng bộ");
+  await p.waitForTimeout(600);
+  await v.all(p, "alone-sync", { large: [1440] });
+  await open("Hội thoại trên máy này");
+  await p.getByText("Tiện ích trình duyệt", { exact: true }).waitFor();
+  await v.all(p, "alone-sources", { large: [1440] });
+  await open("Công cụ AI trên máy");
+  await p.getByText("Phần bổ sung").waitFor();
+  await p.waitForTimeout(500);
+  await v.all(p, "alone-tools", { large: [1440] });
+  await open("Máy và sao lưu");
+  await p.getByRole("button", { name: "Đổi tên" }).waitFor();
+  await v.all(p, "alone-pc", { large: [1440] });
+  await open("Tài khoản và thành viên");
+  await p.getByRole("button", { name: "Tạo tài khoản" }).waitFor();
+  await v.all(p, "alone-register", { large: [1440] });
+});

@@ -1,0 +1,62 @@
+import { execFileSync } from "node:child_process";
+import { sample } from "./world.mjs";
+import { run } from "./view.mjs";
+// Work from the web: the switch, the card, no and yes.
+await run(sample, async (w, v) => {
+  const { pc } = w,
+    project = "Website bán hàng";
+  const web = await w.web();
+  pc.put(project + "/package.json", "{}\n");
+  pc.put(project + "/tong.test.mjs", 'import test from "node:test";\ntest("tổng", () => {});\n');
+  await pc.go(1);
+  execFileSync("git", ["init", "-q", pc.file(project)], { windowsHide: true });
+  const { url } = await pc.open();
+  const p = await v.page(url);
+  const work = p.getByRole("switch", { name: /Nhận việc từ web/ }),
+    talk = p.getByRole("switch", { name: /Lưu hội thoại/ });
+  await work.waitFor();
+  console.log("work at first", await work.isChecked());
+  await work.click();
+  await p.getByText("Máy này nhận việc từ web.").waitFor();
+  console.log("work now", await work.isChecked(), Object.values(pc.hub.connector.cfg.permissions));
+  await talk.click();
+  await p.getByText("Đang lưu tin mới từ các ứng dụng AI trên máy này.").waitFor();
+  console.log(await p.locator("li", { has: talk }).innerText());
+  console.log(JSON.stringify(pc.hub.inbox.settings, (k, x) => (k === "offsets" ? undefined : x)));
+  await pc.hub.connector.pulse(true);
+  await web.sync();
+  const act = (a) => web.dispatch({ op: "hybrid", project, ...a });
+  await act({ action: "configure", target: pc.hub.log.device });
+  const text = "Sửa hàm total trong giỏ hàng để cộng thêm phí giao hàng, rồi chạy kiểm thử cho mình.\n\nPhí giao hàng là 30.000 đ khi tổng dưới 500.000 đ, còn lại miễn phí. Đừng đổi các tệp khác.";
+  const send = async (a) => {
+    const sent = web.dispatch({ op: "run", project, text, approved: true, base: 0, ...a }).catch((e) => console.log("web:", e.message));
+    await new Promise((ok) => setTimeout(ok, 700));
+    await pc.hub.connector.pulse(true);
+    return sent;
+  };
+  const one = await send({ flow: ["codex", "test"], write: true });
+  await p.getByRole("button", { name: "Duyệt" }).waitFor();
+  await p.waitForTimeout(4500);
+  await v.all(p, "home-asked", { tall: 1100, large: [1440, 1024] });
+  await p.getByRole("button", { name: "Không làm" }).click();
+  await p.getByText(/Đã từ chối/).waitFor();
+  await p.getByRole("button", { name: "Duyệt" }).waitFor({ state: "detached" });
+  console.log(pc.hub.log.rows(one.task).map((r) => r.type + " " + (r.state || "") + " " + (r.text || "").slice(0, 70)));
+  const two = await send({ flow: ["test"], text: "Chạy kiểm thử giúp mình." });
+  await p.getByRole("button", { name: "Duyệt" }).waitFor();
+  await v.shot(p, "home-asked-test");
+  await p.getByRole("button", { name: "Duyệt" }).click();
+  await p.getByText(/Đã duyệt/).waitFor();
+  for (let i = 0; pc.hub.runs.size && i < 100; i++) await new Promise((ok) => setTimeout(ok, 100));
+  console.log(pc.hub.log.rows(two.task).map((r) => r.type + " " + (r.state || "") + " " + (r.text || "").slice(0, 70)));
+  await work.click();
+  await p.getByText("Máy này không nhận việc từ web nữa.").waitFor();
+  await talk.click();
+  await p.getByText("Đã dừng lưu. Những gì đã lưu vẫn còn.").waitFor();
+  await p.getByRole("button", { name: "Ngắt kết nối máy này" }).click();
+  await p.getByRole("dialog").waitFor();
+  await v.shot(p, "home-out");
+  await p.getByRole("button", { name: "Ngắt kết nối", exact: true }).click();
+  await p.getByRole("heading", { name: "Hub Windows đã đóng" }).waitFor();
+  await v.all(p, "closed", { tall: 700, large: [1440] });
+});
