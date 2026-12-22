@@ -1,3 +1,4 @@
+export { clean, secretsIn } from "./secrets.mjs";
 import { DatabaseSync, backup } from "node:sqlite";
 import {
   randomUUID,
@@ -26,27 +27,16 @@ export function secret(dir, name) {
   if (!/^[a-f0-9]{64}$/.test(text)) throw Error("Bad local key");
   return text;
 }
+// Exports of other apps write a time in seconds, in milliseconds or as text.
+// 0 when it cannot be read.
+export function timeOf(value) {
+  const n = Number(value) || (/^\d{4}-\d\d-\d\d/.test(value) ? Date.parse(value) : 0);
+  const at = Math.round(n < 1e11 ? n * 1000 : n);
+  return at > 1.4e12 && at < Date.now() + 86400000 ? at : 0;
+}
 export function stable(input) {
   const hex = createHash("sha256").update(input).digest("hex").slice(0, 32);
   return hex.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
-}
-export function clean(text) {
-  return String(text ?? "")
-    .replace(/\bat-[A-Za-z0-9_.~+\/=-]{16,}/g, "[đã ẩn]")
-    .replace(
-      /-----BEGIN [^-\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-\n]*PRIVATE KEY-----|$)/gi,
-      "[khóa đã ẩn]",
-    )
-    .replace(
-      /\b(?:sk-[a-z0-9_-]{14,}|gh[pousr]_[\w-]{20,}|github_pat_[\w-]{20,}|AIza[\w-]{30,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b/gi,
-      "[đã ẩn]",
-    )
-    .replace(
-      /((?:password|passwd|api[_-]?key|session[_-]?token|access[_-]?token|refresh[_-]?token|secret|token|authorization|cookie|mật khẩu)["']?\s*[:=]\s*)(?:Bearer\s+)?(?:"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi,
-      "$1[đã ẩn]",
-    )
-    .replace(/\bBearer\s+[\w\-.~+/=]{8,}/gi, "Bearer [đã ẩn]")
-    .replace(/(https?:\/\/)[^\s/]+:[^\s/]+@/g, "$1[đã ẩn]@");
 }
 const meta = (x) =>
   Buffer.from(JSON.stringify([x.id, x.task, x.device, x.kind, x.base]));
@@ -70,6 +60,34 @@ export function open(key, x) {
     Buffer.concat([c.update(b.subarray(12, -16)), c.final()]).toString("utf8"),
   );
 }
+// Every event by id, and again by conversation and by project, so no page or
+// search has to read the whole history. `rev` grows with every change.
+class Events extends Map {
+  tasks = new Map();
+  projects = new Map();
+  rev = 0;
+  set(id, e) {
+    const old = this.get(id);
+    if (old && (old.task !== e.task || old.project !== e.project)) this.delete(id);
+    for (const [index, key] of [[this.tasks, e.task], [this.projects, e.project]]) {
+      if (!index.has(key)) index.set(key, new Map());
+      index.get(key).set(id, e);
+    }
+    this.rev++;
+    return super.set(id, e);
+  }
+  delete(id) {
+    const e = this.get(id);
+    if (!e) return false;
+    for (const [index, key] of [[this.tasks, e.task], [this.projects, e.project]]) {
+      index.get(key).delete(id);
+      if (!index.get(key).size) index.delete(key);
+    }
+    this.rev++;
+    return super.delete(id);
+  }
+}
+const byTime = (list) => [...(list?.values() || [])].sort((a, b) => a.at - b.at);
 export class Log {
   constructor(dir, notify = () => {}, vaultKey) {
     this.dir = dir;
@@ -84,7 +102,7 @@ export class Log {
     CREATE INDEX IF NOT EXISTS log_seq ON log(seq);
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER);
     INSERT OR IGNORE INTO meta VALUES('cursor',0);`);
-    this.events = new Map();
+    this.events = new Events();
     this.deleted = new Set();
     // Relay order of each event, and the latest time seen in each task.
     this.seqs = new Map();
@@ -100,10 +118,11 @@ export class Log {
   apply(x) {
     const d = open(this.key, x);
     if (x.kind === "delete") {
-      this.deleted.add(x.task);
-      for (const [k, v] of this.events)
-        if (v.task === x.task) this.events.delete(k);
+      this.erase(x.task);
     } else if (!this.deleted.has(x.task)) {
+      // Older imports keep the time of a message as text beside the row.
+      const said = d.type === "import" && timeOf(d.time);
+      if (said) Object.assign(d, { at: said, time: undefined });
       this.events.set(x.id, {
         ...d,
         id: x.id,
@@ -116,9 +135,11 @@ export class Log {
         this.clock.set(x.task, d.at);
     }
   }
-  record(x, seq = null) {
-    if (this.deleted.has(x.task) && x.kind !== "delete") return;
-    open(this.key, x);
+  erase(task) {
+    this.deleted.add(task);
+    for (const id of [...(this.events.tasks.get(task)?.keys() || [])]) this.events.delete(id);
+  }
+  save(x, seq = null) {
     if (x.kind === "delete")
       this.db.prepare("DELETE FROM log WHERE task=?").run(x.task);
     this.db
@@ -126,6 +147,11 @@ export class Log {
         "INSERT INTO log VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET seq=excluded.seq,body=excluded.body",
       )
       .run(x.id, x.task, seq, JSON.stringify(x));
+  }
+  record(x, seq = null) {
+    if (this.deleted.has(x.task) && x.kind !== "delete") return;
+    open(this.key, x);
+    this.save(x, seq);
     this.apply(x);
     if (seq) this.seqs.set(x.id, seq);
   }
@@ -144,8 +170,7 @@ export class Log {
     const held = new Map(),
       ended = new Set(),
       ticket = (e) => e.task + e.id.slice(0, 24);
-    for (const e of this.events.values()) {
-      if (task && e.task !== task) continue;
+    for (const e of (task ? this.events.tasks.get(task) : this.events)?.values() || []) {
       if (e.kind === "release") ended.add(ticket(e));
       if (e.kind !== "claim") continue;
       const n = this.seqs.get(e.id) ?? Number.MAX_SAFE_INTEGER;
@@ -165,20 +190,31 @@ export class Log {
     if (x.blob.length > 8500000) throw Error("Dữ liệu mỗi mục tối đa 6 MB.");
     return x;
   }
-  add(task, data, opt = {}) {
-    if (this.deleted.has(task) || (opt.id && this.events.has(opt.id)))
-      return false;
-    const x = this.make(task, data, opt);
+  add(task, data, opt) {
+    return this.addAll([[task, data, opt]])[0];
+  }
+  // All of them or none, with one wait for the disk. An event that is known
+  // already, or whose conversation is deleted, gives false.
+  addAll(list) {
+    const fresh = new Map();
+    const ids = list.map(([task, data, opt = {}]) => {
+      if (this.deleted.has(task) || this.events.has(opt.id) || fresh.has(opt.id)) return false;
+      const x = this.make(task, data, opt);
+      fresh.set(x.id, x);
+      return x.id;
+    });
+    if (!fresh.size) return ids;
     this.db.exec("BEGIN");
     try {
-      this.record(x);
+      for (const x of fresh.values()) this.save(x);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
     }
+    for (const x of fresh.values()) this.apply(x);
     this.notify();
-    return x.id;
+    return ids;
   }
   get cursor() {
     return this.db.prepare("SELECT v FROM meta WHERE k='cursor'").get().v;
@@ -191,7 +227,10 @@ export class Log {
     return [...this.events.values()];
   }
   rows(task) {
-    return this.all.filter((e) => e.task === task).sort((a, b) => a.at - b.at);
+    return byTime(this.events.tasks.get(task));
+  }
+  of(project) {
+    return byTime(this.events.projects.get(project));
   }
   async sync(send) {
     if (this.syncing) return this.syncing;
@@ -201,7 +240,9 @@ export class Log {
     return this.syncing;
   }
   async exchange(send) {
-    for (let i = 0; i < 50; i++) {
+    // Enough for a large import. Other work gets a turn between two batches.
+    for (let i = 0; i < 500; i++) {
+      if (i) await new Promise(setImmediate);
       const batch = [];
       let size = 0;
       for (const r of this.db
@@ -231,9 +272,7 @@ export class Log {
             this.seqs.set(x.id, a.seq);
           } else if (a.deleted) {
             this.db.prepare("DELETE FROM log WHERE task=?").run(x.task);
-            this.deleted.add(x.task);
-            for (const [k, v] of this.events)
-              if (v.task === x.task) this.events.delete(k);
+            this.erase(x.task);
           } else if (a.conflict) {
             // A merge has its own durable receipt and a complete source copy.
             // Do not append a second, partial text-only copy on conflict.
@@ -265,9 +304,13 @@ export class Log {
       for (const e of rejected)
         if (
           e &&
+          // Two Hubs may bring one result or one "Dừng", and the other one was first.
+          !e.run && !e.stop &&
+          !["claim", "release"].includes(e.kind) &&
           e.type !== "import" &&
           e.type !== "project" &&
-          !(e.type === "note" && e.status === "candidate")
+          // Another machine suggested it too, or kept the same words already.
+          !(e.type === "note" && (e.status === "candidate" || (e.memory && (this.events.get(e.id) || e).text === e.text)))
         )
           this.add(e.task, {
             type: "conflict",
