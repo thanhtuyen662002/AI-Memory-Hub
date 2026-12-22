@@ -316,8 +316,11 @@ test("What no longer holds ends the open session or is told again, and what is n
   await r.ask("không", rules());
   await r.ask("một", rules("Trả lời ngắn", "Viết tiếng Anh"));
   await r.ask("hai", rules("Có ví dụ", "Trả lời ngắn", "Viết tiếng Anh"));
+  // A heading in the conversation is no rule of the user.
+  await r.ask("hai nữa", { context: JSON.stringify({ memory: "# Cuộc trò chuyện này\nMây: Đây\n# Quy tắc đặt tên\n- Ngắn\n\n# Quy tắc của chủ dự án\n- Có ví dụ\n- Trả lời ngắn\n- Viết tiếng Anh" }) });
+  await r.ask("hai nữa", rules("Có ví dụ", "Trả lời ngắn", "Viết tiếng Anh"));
   assert.equal(r.apps.length, 1);
-  has(last(), "- Có ví dụ");
+  has(r.apps[0].texts[2], "- Có ví dụ");
   // The user took a rule back.
   const now = rules("Có ví dụ", "Trả lời ngắn");
   await r.ask("ba", now);

@@ -265,6 +265,13 @@ test("An answer that comes after its asker had to go on is read by the lead", as
   assert.equal((await more.crew.run()).text, "Tất cả 12.000 đồng.");
   // Who could not finish has nothing to read, so that costs no turn.
   assert.equal((await circle([trouble("lost", { late: true })]).crew.run()).text, "Giá 3.000 đồng.");
+  // The lead does not hear its own words again when the asker needs them no more.
+  const help = (name) => hub({ spawn: [{ name, task: "làm " + name }] });
+  const own = room({
+    Mây: ["Phần A.", "Để xem." + help("b"), "Đợi thêm." + help("c"), (p) => (assert(!p.includes("Đợi thêm."), p), "Chốt.")],
+    Mây_1: ["Xong b."], Mây_2: ["Xong c."], Bơ: [help("a"), "Phần B."], Bơ_1: [ask("giá?"), "Xong a."],
+  }, { crew: pair });
+  assert.equal((await own.crew.run()).text, "Chốt.");
 });
 
 test("A second question from the same person leaves the first task open", async () => {
@@ -506,6 +513,14 @@ test("When the lead cannot go on, somebody else concludes and says so", async ()
   });
   has((await busy.crew.run()).text, "Bốn.");
   assert.deepEqual(busy.order(), ["Mây", "Mây_1", "Mây", "Bơ", "Bơ"]);
+  // A question of the first lead that nobody has begun is answered to the new one.
+  const open = room({
+    Mây: ["Phần A." + hub({ send: [{ to: "@Mochi", text: "giá kho?" }] }), trouble("quota")],
+    Bơ: [(_p, crew) => (crew.say("nhanh nhé"), "Phần B."), "Đang đợi.", (p) => (has(p, "[@Mochi trả lời bạn]\nPhần C.", "[@Mochi trả lời bạn]\nKho 12 triệu."), "Kết luận.")],
+    Mochi: [(_p, crew) => until(() => crew.lead.tag === "Bơ", "Phần C."), "Kho 12 triệu."],
+  }, { crew: { ...three, limit: 16 } });
+  has((await open.crew.run()).text, "Kết luận.");
+  assert.deepEqual(open.order(), ["Mây", "Bơ", "Mochi", "Mây", "Bơ", "Mochi", "Bơ"]);
 });
 
 test("What others found for somebody who had to stop goes to the one who waits", async () => {
@@ -551,6 +566,13 @@ test("What others found for somebody who had to stop goes to the one who waits",
     Bơ_1: [hub({ send: [{ to: "@Mây", text: "giá kho?" }] }), trouble("lost", { late: true })],
   }, { crew: two });
   assert.equal((await under.crew.run()).text, "Chốt.");
+  // Whoever has a part of its own can still ask the one who failed. That is not its answer.
+  const again = room({
+    Mây: [(_p, crew) => until(seen(crew, "say", "Bơ"), "Phần A."), (p) => (has(p, "[@Mochi trả lời bạn]\nPhần C: 57 triệu."), "Chốt.")],
+    Bơ: [trouble("lost", { late: true }), "Kho 12 triệu."],
+    Mochi: [(_p, crew) => until(seen(crew, "error", "Bơ"), "Hỏi đã." + hub({ send: [{ to: "@Bơ", text: "giá kho?" }] })), "Phần C: 57 triệu."],
+  }, { crew: three });
+  assert.deepEqual([(await again.crew.run()).text, again.calls.length], ["Chốt.", 6]);
 });
 
 test("A paid account answers in place of others only as the chosen backup, and only for quota", async () => {
@@ -602,6 +624,13 @@ test("The last turn always brings a conclusion", async () => {
     Bơ: ["Để mình đếm." + hub({ spawn: [{ name: "Đếm", task: "đếm ghế" }] })], Bơ_1: ["42 cái."],
   }, { crew: { ...pair, limit: 4 } });
   assert.equal((await over.crew.run()).text, "Chốt: 42.");
+  // Bơ still waited for its helper, so its part is missing and the room says so.
+  const short = room({
+    Mây: ["Phần A.", "Để xem." + hub({ spawn: [{ name: "b", task: "tìm giá" }] }), "Chốt."], Mây_1: ["Chưa thấy."],
+    Bơ: ["Nhờ một người." + hub({ spawn: [{ name: "a", task: "đếm ghế" }] })], Bơ_1: ["42 cái." + hub({ send: [{ to: "@Mây", text: "giá?" }] })],
+  }, { crew: { ...pair, limit: 6 } });
+  const part = await short.crew.run();
+  assert.deepEqual([part.text, part.turns, part.cut], ["Chốt.", 6, true]);
 });
 
 test("Every request to the Hub is found and hidden, wherever it stands", () => {

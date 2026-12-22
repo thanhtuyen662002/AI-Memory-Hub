@@ -59,7 +59,7 @@ const pairs = (list) => Object.entries(list).flatMap(([first, next]) => next.map
 
 test("The words for work on what another one makes never run out, so whoever names no own task waits", () => {
   all([...pairs({
-    "viết thư mời": ["sửa", "sửa lại", "sửa lỗi chính tả", "sửa câu chữ", "sửa câu cho gọn", "sửa lại cho lịch sự hơn", "sửa xưng hô", "xem", "xem giúp có lỗi không", "xem lại xem có lỗi gì không",
+    "viết thư mời": ["kiểm tra xem đủ trang trọng chưa", "đổi giọng văn trang nhã hơn", "sửa", "sửa lại", "sửa lỗi chính tả", "sửa câu chữ", "sửa câu cho gọn", "sửa lại cho lịch sự hơn", "sửa xưng hô", "xem", "xem giúp có lỗi không", "xem lại xem có lỗi gì không",
       "đọc xem có ổn không", "đọc lại xem ổn chưa", "đọc rồi góp ý", "tìm lỗi chính tả", "bắt lỗi", "soi lỗi", "cho ý kiến", "cho nhận xét", "thấy sao?", "kiểm tra xem có đúng không",
       "chỉnh cho hay hơn", "chỉnh giọng văn", "biên tập", "trình bày cho đẹp", "làm cho mềm mại hơn", "đổi giọng thân thiện hơn", "đặt tiêu đề", "thêm ví dụ", "bổ sung thêm ví dụ", "canh cho vừa một trang",
       "rút gọn còn 50 chữ", "rút ngắn", "cắt còn một nửa", "tóm tắt thành 3 ý", "dịch tiếng Anh", "dịch qua tiếng Anh giúp mình", "dịch ra tiếng Anh và tiếng Nhật", "chuyển sang tiếng Anh", "viết bản tiếng Anh"],
@@ -70,7 +70,7 @@ test("The words for work on what another one makes never run out, so whoever nam
     "tìm số liệu doanh thu": ["vẽ biểu đồ", "lập biểu đồ", "viết báo cáo", "rút ra 3 điểm chính", "đối chiếu"],
     "sửa lỗi đăng nhập": ["thử lại", "test trên điện thoại", "review code", "xác nhận không hỏng gì"],
     "lên thực đơn cho tuần": ["tính tiền", "lập danh sách đi chợ"],
-    "viết dàn ý": ["viết bài", "soạn trang chiếu"],
+    "viết dàn ý": ["viết bài", "soạn trang chiếu"], "viết báo cáo quý": ["viết phần tóm tắt cho giám đốc"],
     "đặt câu hỏi": ["trả lời", "viết câu trả lời", "trả lời từng câu"],
     "kể một câu chuyện": ["kể tiếp", "viết tiếp"],
     "trả lời khách": ["trả lời nếu Mây sai"], "trả lời trước": ["trả lời sau"],

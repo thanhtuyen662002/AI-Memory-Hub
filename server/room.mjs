@@ -133,7 +133,7 @@ export async function runRoom(engine, s, a, j) {
   const seats = roomPool(engine.accounts(s, project), s.load("routes", {})[project], a.crew.members, a.crew.lead);
   const { files, withheld } = engine.project(s, project), { folder, papers } = beside(context, files), map = projectMap(files, withheld);
   // The rules and the team. An open session would go on with one that is gone.
-  const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc/.test(x)).join("\n").split("\n").filter(Boolean)];
+  const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
   const now = () => revision(s.load(project, [])), before = now(), key = { actor: s.actor, project, task: j.task, basis };
   // Without memory the AI must not know the conversation, so nothing is reused.
   let old = engine.warm.take({ ...key, revision: before, profile: memory ? seats.pool[0] : undefined }), stays = false;

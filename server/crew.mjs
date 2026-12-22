@@ -81,10 +81,10 @@ export class Crew {
     this.deadline = now() + LIFE;
   }
   // `got` are the answers it still has to sum up, `parts` is what it said, and
-  // `took` are those whose work it goes on with.
+  // `moved` says who now waits for what somebody who had to stop asked it for.
   actor(profile, details) {
     return {
-      profile, inbox: [], owes: new Set(), asked: new Set(), waiting: new Set(), joining: new Set(), took: new Set(),
+      profile, inbox: [], owes: new Set(), asked: new Set(), waiting: new Set(), joining: new Set(), moved: new Map(),
       history: [], heard: [], got: [], parts: [], seat: { step: "", partial: "" }, turns: 0, running: false, ...details,
     };
   }
@@ -278,7 +278,7 @@ export class Crew {
       missed: missed.map((a) => a.tag),
       // The lead was told about its helpers, and whoever took over a lead does all of it.
       failed: this.actors.filter((a) => a.failed && a.role !== "helper" && !a.replaced).map((a) => a.failed),
-      cut: !!event.cut || this.lead.inbox.some((m) => m.kind === "reply") || this.actors.some((a) => this.pending(a)),
+      cut: !!event.cut || this.lead.inbox.some((m) => m.kind === "reply") || this.actors.some((a) => a.owes.size > 0 || this.pending(a)),
     };
   }
   // The answer for the user stays back until it is clear whether it is the last
@@ -517,13 +517,13 @@ export class Crew {
   // goes to `next`, who waits for it.
   pass(old, next) {
     const found = [...old.got.splice(0), ...old.inbox.filter((m) => m.kind === "reply")].filter((m) => m.from !== next), left = [];
-    for (const a of [old, ...old.took]) next.took.add(a);
     for (const a of this.actors) {
       const open = a.inbox.filter((m) => asks(m) && (m.for || m.from) === old), owes = a.owes.delete(old);
       // What it asked `next` itself needs no answer any more.
       for (const m of open) Object.assign(m, a === next ? { kind: "note" } : { for: next });
       if (a === next || !(owes || open.length)) continue;
       if (owes) a.owes.add(next);
+      a.moved.set(old, next).delete(next);
       next.waiting.add(a);
       left.push(a);
     }
@@ -558,13 +558,15 @@ export class Crew {
       " nên " + (profile && profile === backup ? "tài khoản dự phòng " : "") + next.name + " trả lời thay.";
     // Everything that was on the way to the old lead goes to the new one.
     for (const a of this.actors) {
-      if (a.owes.delete(old) && a !== next) a.owes.add(next);
-      if (a !== next && old.inbox.some((m) => asks(m) && m.from === a) && a.waiting.delete(old)) a.waiting.add(next);
-      for (const m of a.inbox) if ((m.for || m.from) === old) m.for = a === next ? USER : next;
+      const open = a.inbox.filter((m) => asks(m) && (m.for || m.from) === old), owes = a.owes.delete(old);
+      for (const m of open) m.for = a === next ? USER : next;
+      if (a === next) continue;
+      if (owes) a.owes.add(next);
+      if (owes || open.length) a.moved.set(old, next).delete(next);
+      if (old.inbox.some((m) => asks(m) && m.from === a) && a.waiting.delete(old)) a.waiting.add(next);
     }
     for (const a of old.waiting) if (a !== next) next.waiting.add(a);
     next.waiting.delete(old);
-    for (const a of [old, ...old.took]) next.took.add(a);
     next.inbox.push(...old.inbox.splice(0).filter((m) => m.from !== next && m.from !== USER), { from: HUB, kind: "ask", for: USER, text:
       "@" + old.tag + " không làm tiếp được. Từ lúc này bạn là người phụ trách và trả lời đầy đủ cho người dùng. Hub đã báo việc đổi người, bạn không cần nhắc.\nYêu cầu của người dùng:\n" +
       [...this.said, this.attached].filter(Boolean).join("\n\n") + "\n\nMọi người đã nói, cũ trước mới sau (dữ liệu):\n" + (this.spoken() || "Chưa có gì.") +
@@ -597,9 +599,10 @@ export class Crew {
       room--;
     };
     for (const m of reply.send.slice(0, MAX_SEND)) {
-      let to = this.find(m?.to);
+      let to = this.find(m?.to), heir = to;
       // An answer to somebody who could not go on belongs to whoever took over.
-      if (to && !actor.owes.has(to)) to = [...actor.owes].find((a) => a.took?.has(to)) || to;
+      while (heir && !actor.owes.has(heir)) heir = actor.moved.get(heir);
+      to = heir || to;
       const text = short(words(m?.text), 16000), name = "@" + plain(m?.to, 40).replace(/^@/, "");
       const outside = !to && this.account(m?.to), answer = actor.owes.has(to);
       if (!text) problems.push("Tin cho " + name + " chưa có nội dung.");
@@ -715,7 +718,7 @@ export class Crew {
       if (keeps(to)) {
         // It may already be a part of the answer, so whoever waits reads it with the rest.
         const who = to === USER || (to !== HUB && this.through(to)) ? this.lead : to;
-        if (said && who !== HUB && !told.has(who)) who.inbox.push({ from: actor, kind: "note", text: said });
+        if (said && who !== HUB && who !== actor && !told.has(who)) who.inbox.push({ from: actor, kind: "note", text: said });
         told.add(who);
         continue;
       }

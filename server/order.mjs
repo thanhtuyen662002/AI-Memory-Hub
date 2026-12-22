@@ -19,7 +19,7 @@ const again = RegExp("(?<!còn )" + word("lại|tiếp|thêm|khác"), "iu");
 // A task of its own: to look for something, or to make something while the other one writes.
 const seeks = opens("tìm|tra|nghiên cứu|khảo sát|thu thập|lo|phụ trách"), makes = opens("viết|soạn|thiết kế|lập|lên"), writes = opens("viết|soạn|sửa");
 // But this belongs to the work of the other one, and from a plan something else is made.
-const belongs = opens("(?:viết|soạn|lập) (?:bài |unit )*(?:test|kiểm thử|chú thích|tiêu đề|kết luận|tóm tắt|đáp án|lời giải|câu trả lời|hướng dẫn|tài liệu|bản|biểu đồ)" +
+const belongs = opens("(?:viết|soạn|lập) (?:bài |unit |phần )*(?:test|kiểm thử|chú thích|tiêu đề|kết luận|tóm tắt|đáp án|lời giải|câu trả lời|hướng dẫn|tài liệu|bản|biểu đồ)" +
   "|tìm (?:ra |các |những )*(?:lỗi|bug|chỗ|điểm|lỗ hổng|sai sót|mâu thuẫn|rủi ro|cách)");
 const plan = RegExp(word("dàn ý|dàn bài|đề cương|kế hoạch|ý tưởng|số liệu|thực đơn|danh sách"), "iu");
 const theirs = RegExp(word("kết quả|mức độ|nghiêm trọng|ảnh hưởng|vừa|đó|này|ấy|nó"), "iu");
@@ -30,7 +30,7 @@ const place = RegExp(word("(trang|màn hình|tệp|file|thư mục)|(phần|mụ
 const path = /(?:(?:tệp|file)\s+)?([\w-]+(?:\/[\w.-]+)+|[\w-]+\.[a-z]\w{1,4}(?!\w))/gi;
 // Behind such a word these are no name.
 const nameless = new Set(("của đó này ấy kia trên dưới vừa mới có đã đang sẽ bị được chạy đúng sai ổn hay tốt khi sau trước nếu để theo bằng trong xem với cho không " +
-  "chưa còn rồi xong là thì mà và hoặc nào trùng thừa thiếu dài khó yếu viết làm dịch soạn sửa đọc tìm lỗi thật ngắn nhanh giúp nhé nha mình tôi lại kỹ kĩ cẩn chi toàn web chính").split(" "));
+  "chưa còn rồi xong là thì mà và hoặc nào trùng thừa thiếu dài khó yếu viết làm dịch soạn sửa đọc tìm lỗi thật ngắn nhanh giúp nhé nha mình tôi lại kỹ kĩ cẩn chi toàn web chính trọng nhã trí").split(" "));
 
 const words = (text) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const manners = RegExp("^" + polite, "iu"), verb = (text) => words(text.replace(manners, ""))[0];
