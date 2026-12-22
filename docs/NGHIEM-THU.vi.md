@@ -13,6 +13,7 @@
 - Đồng bộ thật giữa PC và VPS trên dự án mẫu "Thử nhóm": lần đầu nhận 2 tệp, sửa trên máy lên VPS sau khoảng 3 giây, sửa từ web về máy sau khoảng 5 giây, nội dung khớp.
 - Bản `20261222073439` bỏ các tab trên thanh đầu trang, chuyển Hạ tầng vào Trung tâm Hybrid, gỡ Tổng quan và Mô phỏng. Đã xem trên trang thật, đường dẫn cũ của Hạ tầng mở đúng mục mới.
 - Bản `20261222074539` cho phép ghép máy Windows một lần. Đã thử bằng hồ sơ tạm: tắt đột ngột rồi mở lại, gói mới thay gói cũ, thu hồi, và tệp tự mở cùng Windows. Trên trang thật, tệp web và gói Windows khớp bản dựng, hai máy đang ghép tự kết nối lại sau khi triển khai. Chưa thử khởi động lại máy thật và chưa ghép máy thật bằng gói mới.
+- Bản `20261222081419` đổi sang một thư mục đồng bộ chung và cho phép máy bằng một nút trên web, bỏ mã ghép. `tests/root.test.mjs` chạy hai Hub với một VPS mẫu: tạo dự án, thả thư mục mới, sửa qua lại, xóa có bản lưu, mất ổ đĩa, mất mạng. `tests/finora-windows-ui.mjs` chạy trọn luồng bằng gói ZIP trong Edge. Trên trang thật, tệp web và gói Windows khớp bản dựng, hai máy chạy gói cũ tự kết nối lại. Chưa thử gói mới trên PC và laptop thật.
 - Chưa thử với AI thật: nhiều tài khoản và Antigravity trong cùng phòng, sửa tệp song song, sửa lại khi bị phản biện.
 
 ## Làm việc nhóm thật trên web · 22/12/2026
