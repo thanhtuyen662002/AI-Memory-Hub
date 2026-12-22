@@ -172,6 +172,9 @@ test("a memory changed on one side arrives changed, one changed on both sides st
     if (here) change(a, id, { text: here });
     if (there) change(b, id, { text: there });
     const { additions } = planMerge(b.all, { all: a.all, events: a.events, deleted: a.deleted }, randomUUID());
+    // A copied change names the copied row, not the one it was copied from.
+    for (const e of additions.filter((e) => e.replaces))
+      assert.equal([...a.all, ...additions].find((x) => x.id === e.replaces)?.task, e.task);
     return facts([...a.all, ...additions]).filter((n) => n.status === "accepted").map((n) => n.text).sort();
   };
   assert.deepEqual(await texts(null, "Giá ghi VND"), ["Giá ghi VND"]);
