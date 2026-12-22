@@ -6,3 +6,4 @@ export const unreachable = (e) =>
   e instanceof TypeError ||
   ["TimeoutError", "AbortError"].includes(e.name) ||
   e.message === "Tunnel offline";
+export const offline = "Không kết nối được VPS. Kiểm tra mạng rồi thử lại.";

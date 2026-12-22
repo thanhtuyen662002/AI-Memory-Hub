@@ -52,17 +52,25 @@ function read(context) {
   return {
     memory: text(Array.isArray(memory) ? headed(memory) : memory), history: text(v?.history), notes: text(v?.notes), draft: text(v?.draft),
     file: text(v?.file?.text) ? { name: text(v.file.name) || "không tên", text: text(v.file.text) } : undefined,
+    earlier: (Array.isArray(v?.earlier) ? v.earlier : []).slice(0, 20).map((f) => ({ name: text(f?.name), text: text(f?.text) })).filter((f) => f.text),
   };
 }
 // Beside the project, in a folder of its own: what the first prompt cannot hold.
-function beside({ history, notes, file }, files) {
+function beside({ history, notes, file, earlier }, files) {
   let folder = "hub";
   while (files.some((f) => f.path.split("/")[0].toLowerCase() === folder)) folder += "_";
-  const usable = /^(?!(?:lich-su|ghi-chu)\.md$)[\p{L}\p{N}_][\p{L}\p{N} ._()-]{0,99}$/iu.test(file?.name);
+  const taken = new Set(["lich-su.md", "ghi-chu.md"]);
+  // A name the disk cannot take, or one that is taken, becomes a plain one.
+  const at = (name = "", plain) => {
+    const own = /^[\p{L}\p{N}_][\p{L}\p{N} ._()-]{0,99}$/u.test(name) && !taken.has(name.toLowerCase()) ? name : plain;
+    taken.add(own.toLowerCase());
+    return folder + "/" + own;
+  };
   return { folder, papers: [
     history && { path: folder + "/lich-su.md", text: history, use: "Toàn bộ cuộc trò chuyện" },
     notes && { path: folder + "/ghi-chu.md", text: notes, use: "Mọi ghi nhớ của dự án" },
-    file?.text.length > LONG && { path: folder + "/" + (usable ? file.name : "tep-dinh-kem.txt"), text: file.text, use: "Bản đầy đủ của tệp gửi kèm" },
+    file?.text.length > LONG && { path: at(file.name, "tep-dinh-kem.txt"), text: file.text, use: "Bản đầy đủ của tệp gửi kèm" },
+    ...earlier.filter((f) => f.name !== file?.name).map((f, i) => ({ path: at(f.name, "tep-truoc-" + (i + 1) + ".txt"), text: f.text, use: "Tệp người dùng gửi trước đó, " + JSON.stringify(f.name) })),
   ].filter(Boolean) };
 }
 

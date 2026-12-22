@@ -210,7 +210,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
     const ledger = new Ledger(folder);
     const call = async (path, body) => {
       const a = JSON.parse(body);
-      if (path === "/api/sync") return Response.json(ledger.sync(a));
+      if (path === "/api/sync") return Response.json(ledger.sync(a, true));
       guard(path === "/api/hybrid");
       const u = user(email);
       guard(u || a.op === "stop", "Tài khoản đã khóa.");

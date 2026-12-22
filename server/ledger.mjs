@@ -35,7 +35,9 @@ export class Ledger {
   CREATE TABLE IF NOT EXISTS claims(task TEXT PRIMARY KEY, device TEXT, ticket TEXT, expires INTEGER);
   CREATE TABLE IF NOT EXISTS erased(task TEXT PRIMARY KEY);`);
   }
-  push(x) {
+  // `hosted`: from the web Hub itself. It may end what a machine that went
+  // silent still holds, because it brings the result of that run.
+  push(x, hosted) {
     check(x);
     const db = this.db;
     const get = (q, ...a) => db.prepare(q).get(...a);
@@ -64,7 +66,7 @@ export class Ledger {
     if (
       x.kind === "release" &&
       (!lock ||
-        (lock.device !== x.device && lock.expires > Date.now()) ||
+        (lock.device !== x.device && lock.expires > Date.now() && !hosted) ||
         lock.ticket !== x.id.split("-").slice(0, 4).join("-"))
     )
       return { conflict: true };
@@ -95,7 +97,7 @@ export class Ledger {
       throw e;
     }
   }
-  sync({ cursor, batch, renew }) {
+  sync({ cursor, batch, renew }, hosted) {
     if (
       !Number.isSafeInteger(cursor) ||
       cursor < 0 ||
@@ -111,7 +113,7 @@ export class Ledger {
             id => typeof id === "string" && uuid.test(id))))
         throw Error("invalid renewal");
     }
-    const ack = batch.map((x) => this.push(x));
+    const ack = batch.map((x) => this.push(x, hosted));
     const now = Date.now();
     for (const { task, device, ticket } of renew || []) {
       this.db.prepare(

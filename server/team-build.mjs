@@ -104,7 +104,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const { plan, request, draft: from } = a.teamBuild;
   const stored = s.load(j.project, []), base = revision(stored), { files: original } = visible(stored);
   const old = from && drafts(s, j.project).find((d) => d.id === from);
-  const analysis = (a.teamBuild.analysis || old?.analysis || "").slice(0, 12000);
+  const analysis = (a.teamBuild.analysis || old?.analysis || "").slice(0, 12000), memory = clean(a.teamBuild.memory || "");
   const root = mkdtempSync(join(s.root, "session-")), work = join(root, "work"), untouched = join(root, "base");
   const room = (j.crew = new Room(plan));
   j.outputs = [];
@@ -153,6 +153,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const about = (seat) => lines(
     "Bạn là " + JSON.stringify("@" + seat.member.tag) + " trong một nhóm AI. Người dùng đã duyệt kế hoạch dưới đây.",
     "Yêu cầu của người dùng:\n" + request,
+    memory && "Những điều có từ trước yêu cầu này:\n" + memory,
     analysis && "Phân tích của người phụ trách, chỉ để tham khảo:\n" + analysis,
     "Kế hoạch: " + plan.summary,
     "Phân công:",

@@ -246,7 +246,7 @@ test("Remote runs stay visible across devices, heartbeat cannot revive a stale l
   }, { kind: "claim" });
   assert(vps.push(claim).seq);
   await b.sync(send);
-  const viewer = { log: b, runs: new Map(), online: true };
+  const viewer = { log: b, runs: new Map(), online: true, left: Hub.prototype.left };
   const pulse = (renew = []) => {
     const { leases } = send({ batch: [], cursor: b.cursor, renew });
     viewer.leases = new Map(leases.map(l => [l.task, l]));

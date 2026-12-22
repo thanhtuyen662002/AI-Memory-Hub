@@ -304,6 +304,9 @@ export class Log {
       for (const e of rejected)
         if (
           e &&
+          // Two Hubs may bring one result, and the other one was first.
+          !e.run &&
+          !["claim", "release"].includes(e.kind) &&
           e.type !== "import" &&
           e.type !== "project" &&
           !(e.type === "note" && e.status === "candidate")

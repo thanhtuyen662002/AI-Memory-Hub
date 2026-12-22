@@ -3,10 +3,12 @@
 // conversation keeps of that, and what the owner can do before and after.
 import { setTimeout as delay } from "node:timers/promises";
 import { stable } from "./log.mjs";
+import { roomContext } from "./memory.mjs";
 import { decision, outdated, pending, requested } from "./approval.mjs";
-import { Run, check, paid, place, settled, trouble } from "./vps-run.mjs";
+import { Run, check, latest, paid, place, settled, trouble } from "./vps-run.mjs";
 
 const replan = "Nhắn “Lập lại kế hoạch” để làm tiếp.";
+const answered = "Kế hoạch này không còn chờ duyệt.", taken = "Bản nháp này đã được làm tiếp hoặc đã bỏ.";
 
 export class Build extends Run {
   kind = "build";
@@ -20,7 +22,10 @@ export class Build extends Run {
   // The owner approved the files, the people and what they cost. The VPS checks
   // the first two again, now and when it starts.
   async order() {
-    const { hub, project, task, plan, from } = this, { connector } = hub, { paid: agreed = [], ...edit } = plan.approval;
+    const { hub, project, task, plan, from } = this, { connector, log } = hub, { paid: agreed = [], ...edit } = plan.approval;
+    // The lease brought what other machines did meanwhile.
+    if (from) check(newest(log, task, from), taken);
+    else check(pending(log.rows(task))?.id === plan.id, answered);
     const info = await connector.prepare(project, true);
     check(info.teamBuildVersion > 1, "VPS chưa có bản mới để các AI sửa tệp. Hãy cập nhật VPS.");
     const unsaid = [...edit.parts, ...edit.reviewers].find((s) =>
@@ -28,11 +33,14 @@ export class Build extends Run {
     check(!unsaid, unsaid?.alias + " tính phí theo lượt mà kế hoạch chưa nêu. " + replan);
     const { stale = [] } = await connector.rpc("checkPlan", { project, plan: edit });
     if (stale.length) throw Object.assign(Error("Tệp đã đổi sau khi lập kế hoạch: " + stale.join(", ") + ". " + replan), { stale });
-    const rows = hub.log.rows(task);
+    const rows = log.rows(task), ask = log.events.get(plan.ref) || plan;
+    // Rules bind those who write and review as well, and what was said before the
+    // request may explain it.
+    const { memory } = roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text), ask.at);
     return {
       agent: edit.parts[0].agent, task, models: this.tuning().models,
       teamBuild: {
-        plan: edit, request: requested(rows, plan), draft: from?.draft,
+        plan: edit, request: requested(rows, plan), memory, draft: from?.draft,
         analysis: rows.findLast((e) => e.run === plan.run && e.conclusion)?.text.slice(0, 12000),
       },
     };
@@ -63,7 +71,8 @@ export class Build extends Run {
     if (!log.events.has(this.row("start"))) {
       if (error?.stale?.length && !from)
         log.add(task, { project, ...outdated(plan.id, error.stale) }, { id: stable("stale/" + plan.id + error.stale.join()) });
-      if (this.unwatched) log.add(task, { project, type: "finish", ...trouble(error) });
+      if (this.unwatched)
+        log.add(task, { project, type: "finish", ...trouble(error), ...(from && { ref: plan.id, draft: from.draft, missing: from.missing, need: from.need }) });
       return;
     }
     const result = state?.summary;
@@ -113,14 +122,23 @@ export async function grant(hub, task, id) {
   await settled(hub, task);
   if (log.events.has(stable("granted/" + id)) || hub.runs.get(task)?.run === id) return;
   const plan = pending(log.rows(task));
-  check(plan?.id === id, "Kế hoạch này không còn chờ duyệt.");
+  check(plan?.id === id, answered);
   place(hub, task);
   await start(new Build(hub, plan));
 }
-export function decline(hub, project, task, id) {
-  const { log } = hub, row = stable("declined/" + id), plan = pending(log.rows(task));
+// "Nothing changed" is only true while nobody works on it, here or elsewhere.
+function quiet(hub, task, id, begun) {
+  const run = hub.runs.get(task)?.run || hub.log.lease(task)?.ref;
+  check(run !== id, begun + " Bấm Dừng nếu không muốn làm nữa.");
+  check(!hub.runs.has(task) && !hub.log.lease(task), "Cuộc trò chuyện này đang có lượt chạy. Đợi xong hoặc bấm Dừng rồi thử lại.");
+}
+export async function decline(hub, project, task, id) {
+  const { log } = hub, row = stable("declined/" + id);
+  await latest(hub);
   if (log.events.has(row)) return;
-  check(plan?.id === id && !hub.runs.has(task), "Kế hoạch này không còn chờ duyệt.");
+  quiet(hub, task, id, "Kế hoạch này vừa được duyệt.");
+  const plan = pending(log.rows(task));
+  check(plan?.id === id, answered);
   const more = { project, run: plan.run };
   log.addAll([
     [task, { ...more, ...decision(id, "declined") }, { id: row }],
@@ -135,23 +153,22 @@ function ended(hub, task, id, handle, missing) {
   return end;
 }
 // A draft goes on or is dropped once. After that its newest end counts.
-function open(hub, task, from) {
-  const later = hub.log.rows(task).some((e) => e.type === "finish" && e.at > from.at && [from.id, from.ref].includes(e.ref));
-  check(!later && !hub.runs.has(task), "Bản nháp này đã được làm tiếp hoặc đã bỏ.");
-}
+const newest = (log, task, from) => !log.rows(task).some((e) => e.type === "finish" && e.at > from.at && [from.id, from.ref].includes(e.ref));
 export async function resume(hub, task, id) {
   const { log } = hub, from = ended(hub, task, id, "draft", "Không còn bản nháp để làm tiếp."), plan = log.events.get(from.ref);
   check(plan?.approval, "Không còn kế hoạch của bản nháp này.");
   await settled(hub, task);
   if (log.events.has(stable(id + ":start")) || hub.runs.get(task)?.run === id) return;
-  open(hub, task, from);
+  check(newest(log, task, from) && !hub.runs.has(task), taken);
   place(hub, task);
   await start(new Build(hub, plan, from));
 }
 export async function dropDraft(hub, project, task, id) {
   const { log } = hub, end = ended(hub, task, id, "draft", "Không còn bản nháp để bỏ."), row = stable("dropped/" + id);
+  await latest(hub);
   if (log.events.has(row)) return;
-  open(hub, task, end);
+  quiet(hub, task, id, "Bản nháp này vừa được làm tiếp.");
+  check(newest(log, task, end), taken);
   await hub.connector.rpc("dropDraft", { project, draft: end.draft });
   log.add(task, { project, run: end.run, type: "finish", state: "declined", ref: id, text: "Đã bỏ bản nháp. Chưa có tệp nào thay đổi." }, { id: row });
 }

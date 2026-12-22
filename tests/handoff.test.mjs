@@ -582,6 +582,12 @@ test("auto push is restricted to selected files and stale downloads cannot write
   assert.deepEqual((await c.rpc("download", { project })).files, [
     { path, text: '{"version":"1"}' },
   ]);
+  // Deleted here since. That is no trouble with the network, and only an edit
+  // needs the file.
+  rmSync(file);
+  assert.equal((await c.prepare(project)).files.length, 1);
+  await assert.rejects(c.prepare(project, true), /Không đọc được tệp package\.json trên máy này/);
+  writeFileSync(file, '{"version":"1"}');
   const base = (await c.rpc("info", { project })).revision;
   await c.rpc("upload", { project, base, files: [{ path, text: "{}" }] });
   await assert.rejects(c.prepare(project, true), /So sánh/);

@@ -19,7 +19,7 @@ import { replaceFile } from "./member.mjs";
 import { facts } from "./memory.mjs";
 import { Mirror } from "./mirror.mjs";
 import { Root } from "./root.mjs";
-import { unreachable } from "./network.mjs";
+import { offline, unreachable } from "./network.mjs";
 const projectId = (p) => stable("workspace:" + p);
 const cloudOps = [
   "account",
@@ -44,6 +44,7 @@ const ttl = 120000;
 const longest = 20000;
 const rest = (ms, signal) => delay(Math.max(0, ms), undefined, { signal }).catch(() => {});
 const lost = (text) => Object.assign(Error(text), { kind: "lost" });
+const silent = "VPS không phản hồi. Thử lại sau ít phút.";
 const marker = (id, from, to, reply = false) => ({
   id,
   task: from,
@@ -116,14 +117,26 @@ export class Connector {
   }
   async rpc(op, args = {}) {
     guard(!this.hub.suspended, "Phiên máy đã bị khóa.");
-    const r = await this.hub.call(
-      "/api/hybrid",
-      JSON.stringify({ ...args, device: this.me, op }),
-    );
-    const v = await r.json().catch(() => ({}));
+    let r, v;
+    try {
+      r = await this.hub.call(
+        "/api/hybrid",
+        JSON.stringify({ ...args, device: this.me, op }),
+      );
+      v = await r.json().catch((e) => {
+        // The reply to something that was done broke off on its way.
+        if (r.ok) throw Object.assign(e, { transient: true });
+        return {};
+      });
+    } catch (e) {
+      // Node only has codes for this. The owner needs to know what to check.
+      throw unreachable(e)
+        ? Object.assign(Error(this.hub.hosted ? silent : offline, { cause: e }), { transient: true })
+        : e;
+    }
     if (!r.ok)
       throw Object.assign(
-        Error(v.error || "VPS không phản hồi. Thử lại sau ít phút."),
+        Error(v.error || silent),
         { transient: r.status >= 500 || r.status === 429, crowded: r.status === 429, stale: v.stale, kind: v.kind, account: v.account },
       );
     return v;
@@ -521,12 +534,16 @@ export class Connector {
         info.revision === auto.base,
         "Có thay đổi trên VPS. So sánh tệp trước khi tiếp tục hoặc tắt tự đẩy.",
       );
-      const files = checkFiles(
-        auto.paths.map((path) => ({
-          path,
-          text: readFileSync(location(this.binding(project), path), "utf8"),
-        })),
-      );
+      // One of them may be gone from this PC. That stops an edit, never a question.
+      const list = [];
+      for (const path of auto.paths)
+        try {
+          list.push({ path, text: readFileSync(location(this.binding(project), path), "utf8") });
+        } catch {
+          guard(!write, "Không đọc được tệp " + path + " trên máy này. Mở Cài đặt → Đồng bộ, tắt Tự gửi rồi thử lại.");
+          return info;
+        }
+      const files = checkFiles(list);
       if (
         summary(files).some(
           (f) =>

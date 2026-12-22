@@ -546,9 +546,15 @@ export class Engine {
     const j = this.jobs.get(s.actor + a.job);
     if (a.op === "say") {
       const late = "Lượt vừa kết thúc. Gửi lại như tin nhắn mới.";
-      guard(j?.project === project && j.status === "running" && j.crew?.say, late);
+      guard(j?.project === project && j.crew?.say, late);
+      guard(a.id === undefined || validId(a.id));
+      // Asked again because the first reply got lost. It was heard once.
+      const heard = (j.heard ??= new Map());
+      if (heard.has(a.id)) return { to: heard.get(a.id) };
+      guard(j.status === "running", late);
       const to = j.crew.say(text(a.text, 24000), a.to === undefined ? undefined : text(a.to, 80));
       guard(to, late);
+      if (a.id) heard.set(a.id, to);
       return { to };
     }
     if (!j) {
@@ -874,9 +880,9 @@ export class Engine {
         if (a.teamBuild !== undefined) {
           guard(!a.crew && !a.sequence);
           free();
-          const { plan, request, analysis = "", draft } = a.teamBuild;
+          const { plan, request, analysis = "", memory = "", draft } = a.teamBuild;
           text(request, 600000);
-          guard(typeof analysis === "string" && analysis.length <= 600000);
+          for (const x of [analysis, memory]) guard(typeof x === "string" && x.length <= 600000);
           guard(draft === undefined || drafts(s, project).some((d) => d.id === draft), "Không còn bản nháp này. Hub giữ 3 bản gần nhất.");
           a.teamBuild = { ...a.teamBuild, plan: checked(plan) };
         } else {

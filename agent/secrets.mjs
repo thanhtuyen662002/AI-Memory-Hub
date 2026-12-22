@@ -6,7 +6,7 @@
 const keys = [
   /-----BEGIN [^-\n]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [^-\n]*PRIVATE KEY(?: BLOCK)?-----|$)/,
   /\bat-(?=[\w.~+\/=-]{0,80}[A-Z\d])[\w.~+\/=-]{16,}/,
-  /\beyJ[\w-]{1,2000}\.[\w-]{1,8000}\.[\w-]+/,
+  /\beyJ[\w-]{1,600}\.[\w-]{1,8000}\.[\w-]+/,
   /\bsk-(?=[\w-]{0,80}[A-Z\d])[\w-]{14,}/,
   /\b(?:gh[pousr]_|github_pat_|glpat-|sb_secret_|shp(?:at|ca|pa|ss)_|hvs\.|figd_|dckr_pat_)[\w-]{20,}/,
   /\bAIza[\w-]{30,}/,
@@ -79,7 +79,9 @@ function isCode(value, quoted, person) {
 function isSentence(value) {
   if (/[\u3040-\u9fff]/.test(value)) return true;
   const words = value.trim().split(/\s+/);
-  if (words.length < 2 || fourFour.test(value)) return false;
+  // "Mật khẩu là đúng!"
+  if (words.length < 2) return /^\p{L}+[!?.…]+$/u.test(value) && /[^\x00-\x7f]/.test(value.replace(/…/g, ""));
+  if (fourFour.test(value)) return false;
   return /[^\x00-\x7f]/.test(value) || !/\d/.test(value) || (words.length > 3 && words.every((w) => /^\W*(?:[a-z][a-z'-]*|\d{1,3})\W*$/i.test(w)));
 }
 const bare = (s) => s.replace(/[\s_-]/g, "").toLowerCase();
@@ -99,16 +101,20 @@ const harmless = (name, value, quoted, before, setting) =>
 export function secretsIn(text) {
   const found = [...text.matchAll(forms)].map((m) => [m.index, m.index + m[0].length]);
   for (const m of text.matchAll(named)) {
-    const [, name, sign, , inQuotes, open] = m, quoted = inQuotes !== undefined, all = inQuotes ?? open, person = byPerson.test(name);
+    const [, name, sign, , inQuotes, open] = m, quoted = inQuotes !== undefined, person = byPerson.test(name);
+    // The tag that ends behind a value does not belong to it.
+    const all = inQuotes ?? open.replace(/<\/[a-z][\w-]*>.*$/i, "");
+    if (all.length < 5) continue;
     const [from] = m.indices[quoted ? 4 : 5], before = text.slice(Math.max(0, m.index - 100), m.index), short = /^(?:pass|pwd|mk)$/i.test(name);
     // "smtpPass" and "DB_PASS" tell something, "compass" and a test that says PASS do not.
     if (short && (/[a-z]$/i.test(before) ? !/[a-z]$/.test(before) || !/^[A-Z]/.test(name) : name === "PASS" && !before.endsWith("_"))) continue;
     // 'DB_PASSWORD', '…' and '#password', '…' tell something, hash('password', '…') does not.
     if (/,\s*["'`]$/.test(text.slice(m.index, from)) && !/[_.#]$/.test(before) && !/^[A-Z_]+$/.test(name)) continue;
-    // A password may hold any sign. A key without quotes ends at a bracket.
-    const value = quoted || person ? all : /^[^()[\]{}<>|]*/.exec(all)[0], digits = /\d/.test(value);
+    // A password may hold any sign, but not the bracket of the remark it stands in.
+    // A key without quotes ends at a bracket.
+    const value = quoted ? all : !person ? /^[^()[\]{}<>|]*/.exec(all)[0] : /[([{]/.test(all) ? all : all.replace(/[)\]}]+$/, ""), digits = /\d/.test(value);
     // DB_PASSWORD=… stands in settings, where nothing is a variable.
-    const setting = /^[A-Z]+=/.test(m[0]);
+    const setting = /^[A-Z_]+=/.test(m[0]);
     let real;
     if (fourFour.test(value) || (sixteen.test(value) && (quoted || setting) && !telling.test(value))) real = person;
     else if (!person) real = (quoted && value.length > 7 && /key/i.test(name)) || (value.length > 11 && /\d:?[a-z]/i.test(value));

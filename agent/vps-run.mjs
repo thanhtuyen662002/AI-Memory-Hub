@@ -8,18 +8,17 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { clean, stable } from "./log.mjs";
 import { preferences } from "./models.mjs";
-import { unreachable } from "./network.mjs";
+import { offline, unreachable } from "./network.mjs";
 
 export const check = (ok, text) => {
   if (!ok) throw Error(text);
 };
 export const ready = (p) => p.enabled !== false && (!p.state || p.state === "ready");
 export const paid = (p) => p.method === "api";
-const offline = "Không kết nối được VPS. Kiểm tra mạng rồi thử lại.";
 // What an error means for the owner, as fields of the finish row.
 export const trouble = (e) => ({
   state: "failed",
-  text: unreachable(e) ? offline : clean(e.message || "Lượt chạy bị ngắt.").slice(0, 500),
+  text: unreachable(e) && !e.transient ? offline : clean(e.message || "Lượt chạy bị ngắt.").slice(0, 500),
   error: e.kind || (unreachable(e) ? "lost" : undefined),
   account: e.account,
 });
@@ -99,11 +98,16 @@ export class Run {
     }
   }
   // A message into the run. `{ ended }` when it came too late for that.
-  async say(text, to) {
+  async say(text, to, id) {
     const { hub, project, run } = this;
     if (!(await this.known)) return { ended: true };
+    const send = () => hub.connector.rpc("say", { project, job: run, text, to, id });
     try {
-      return await hub.connector.rpc("say", { project, job: run, text, to });
+      // The VPS knows the message by its id, so a lost reply may be asked for again.
+      return await send().catch((e) => {
+        if (!unreachable(e)) throw e;
+        return send();
+      });
     } catch (e) {
       check(!unreachable(e), "Mất kết nối VPS nên tin chưa gửi được. Thử lại sau ít giây.");
       // A run that is about to end refuses too. One that goes on had a reason.
@@ -119,9 +123,7 @@ export class Run {
   // next Hub of this machine can go on with it.
   async claim() {
     const { hub, project, task } = this, { log } = hub, id = randomUUID();
-    await hub.sync().catch((e) => {
-      throw e.kind === "full" ? e : Error(offline);
-    });
+    await latest(hub);
     const base = log.rows(task).filter((e) => e.kind === "checkpoint").length;
     const lease = log.make(task, { project, type: "lease", machine: "Oracle VPS", ref: this.run }, { kind: "claim", id, base });
     const { ack } = await hub.send({ cursor: log.cursor, batch: [lease] });
@@ -136,6 +138,11 @@ export class Run {
   }
 }
 
+// What other machines did up to now. Without it nobody can decide anything.
+export const latest = (hub) =>
+  hub.sync().catch((e) => {
+    throw e.kind === "full" ? e : Object.assign(Error(offline), { transient: true });
+  });
 // The run before this one may just be ending.
 export async function settled(hub, task) {
   const before = hub.runs.get(task) || hub.recover(hub.log.lease(task) || {});

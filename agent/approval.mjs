@@ -31,11 +31,13 @@ export const outdated = (ref, paths) => ({
   type: "step", ref, stale: paths, text: "Tệp đã đổi sau khi lập kế hoạch · " + paths.join(", "),
 });
 
-// The plan of this conversation that still waits, or null.
+// The plan of this conversation that still waits, or null. `missing` says which
+// of the AIs asked about it did not finish.
 export function pending(rows) {
   const plan = rows.findLast((e) => e.type === "plan" && e.approval);
   if (!plan || rows.some((e) => e.type === "decision" && e.ref === plan.id)) return null;
-  return rows.some((e) => e.stale && e.ref === plan.id) ? { ...plan, stale: true } : plan;
+  const { missing } = rows.find((e) => e.type === "finish" && e.ref === plan.id && e.state === "approval") || {};
+  return { ...plan, missing, ...(rows.some((e) => e.stale && e.ref === plan.id) && { stale: true }) };
 }
 // What the page shows of it. `card(null)` is null.
 export function card(row, { stale = row?.stale } = {}) {
@@ -52,6 +54,7 @@ export function card(row, { stale = row?.stale } = {}) {
     ...(untested && { untested }),
     ...(unlocked?.length && { unlocked }),
     ...(paid?.length && { paid }),
+    ...(row.missing?.length && { missing: row.missing }),
     turns,
     ...(stale && { stale: true }),
   };
@@ -65,19 +68,39 @@ export const inWords = ({ text, approval: { parts, reviewers } }) =>
     ...reviewers.map((p) => "- " + p.alias + " phản biện: " + p.task),
   ].join("\n");
 
-// Everything the owner said that led to this plan, oldest first.
+// Files that came with earlier messages, the newest first and as far as they fit.
+// What was saved ended a piece of work, so files from before that stay out.
+// `known`: messages whose files are told anyway.
+export function earlier(rows, known, room = 60000) {
+  const own = new Set(rows.filter((e) => e.type === "user" && !known.includes(e.id)).map((e) => e.id)), files = [];
+  for (const e of rows.slice(rows.findLastIndex((e) => e.type === "finish" && e.saved) + 1).reverse()) {
+    if (e.type !== "artifact" || !own.has(e.ref) || files.some((f) => f.name === e.name)) continue;
+    const text = Buffer.from(e.data, "base64").toString();
+    if ((room -= text.length) < 0) break;
+    files.push({ name: e.name, text });
+  }
+  return files;
+}
+// The messages that led to this plan, oldest first.
+function asked(rows, plan) {
+  const ask = rows.find((e) => e.id === plan.ref);
+  if (!ask) return [];
+  const change = rows.find((e) => e.type === "decision" && e.by === ask.id),
+    before = change && rows.find((e) => e.id === change.ref);
+  return [...(before ? asked(rows, before) : []), ask, ...rows.filter((e) => e.type === "user" && e.live && e.run === plan.run)];
+}
+// Everything the owner said and sent for this plan. What they say into the run
+// that carries it out goes there by itself.
 export function requested(rows, plan) {
+  const list = asked(rows, plan);
+  if (!list.length) return plan.text;
   const said = (e) => {
     const file = rows.find((x) => x.type === "artifact" && x.ref === e.id);
     return e.text + (file ? "\n\nTệp kèm theo " + file.name + ":\n" + Buffer.from(file.data, "base64") : "");
   };
-  const asked = rows.find((e) => e.id === plan.ref);
-  if (!asked) return plan.text;
-  const change = rows.find((e) => e.type === "decision" && e.by === asked.id),
-    before = change && rows.find((e) => e.id === change.ref);
+  const later = rows.filter((e) => e.type === "user" && e.at > plan.at);
   return [
-    ...(before ? [requested(rows, before)] : []),
-    said(asked),
-    ...rows.filter((e) => e.type === "user" && e.live && e.run === plan.run).map(said),
-  ].join("\n\nNhắn thêm: ");
+    list.map(said).join("\n\nNhắn thêm: "),
+    ...earlier(rows, [...list, ...later].map((e) => e.id)).map((f) => "Tệp người dùng gửi trước đó, " + f.name + ":\n" + f.text),
+  ].join("\n\n");
 }

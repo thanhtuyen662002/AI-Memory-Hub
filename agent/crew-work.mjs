@@ -4,7 +4,7 @@
 // with a plan for that, which then waits for the owner.
 import { clean, stable } from "./log.mjs";
 import { notesOf, roomContext, suggest } from "./memory.mjs";
-import { decision, inWords, pending, planRow } from "./approval.mjs";
+import { decision, earlier, inWords, pending, planRow } from "./approval.mjs";
 import { Run, check, paid, place, ready, settled, trouble } from "./vps-run.mjs";
 
 // The file that came with a message, as a row of its own.
@@ -32,21 +32,24 @@ function named({ profiles = [] }, ids, agreed) {
 function chosen(rows, { profiles = [], routes = {} }) {
   const able = profiles.filter((p) => ready(p) && !((p.blockedUntil || p.blocked) > Date.now())),
     free = able.filter((p) => !paid(p)),
-    mine = Object.values(routes),
+    set = Object.values(routes),
     last = rows.findLast((e) => e.type === "start" && e.lead)?.lead;
   const lead =
     free.find((p) => p.id === last) ||
     free.find((p) => p.id === routes.codex?.primary) ||
-    free.find((p) => mine.some((r) => r.primary === p.id)) ||
+    free.find((p) => set.some((r) => r.primary === p.id)) ||
     free[0] ||
-    able.find((p) => mine.some((r) => r.backup === p.id));
+    able.find((p) => set.some((r) => r.backup === p.id));
   if (lead) return lead;
-  const out = profiles.some((p) => ready(p) && !paid(p));
+  // One that is only signed out has not used up anything. The owner can help there.
+  const mine = profiles.filter((p) => p.enabled !== false && !paid(p)), shut = mine.filter((p) => !ready(p));
   throw Object.assign(
-    Error(out
-      ? "Các tài khoản AI đều đã hết hạn mức. Mở " + accounts + " để xem giờ có lại."
-      : "Chưa có tài khoản AI nào dùng được. Mở " + accounts + " để đăng nhập."),
-    { kind: out ? "quota" : "login" },
+    Error(shut.length === mine.length
+      ? "Chưa có tài khoản AI nào dùng được. Mở " + accounts + " để đăng nhập."
+      : shut.length
+        ? shut.map((p) => p.name).join(", ") + " cần đăng nhập, các tài khoản khác đã hết hạn mức. Mở " + accounts + "."
+        : "Các tài khoản AI đều đã hết hạn mức. Mở " + accounts + " để xem giờ có lại."),
+    { kind: shut.length || !mine.length ? "login" : "quota" },
   );
 }
 
@@ -92,7 +95,7 @@ export class Room extends Run {
     check(lead, gone);
     if (!members.length) this.lead = lead.id;
     const { used, ...known } = recall
-      ? roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text))
+      ? { ...roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text)), earlier: earlier(rows, [ask.id]) }
       : { used: [] };
     this.used = used;
     const { models, auto } = this.tuning();
@@ -174,8 +177,8 @@ export class Room extends Run {
     const seat = result.roster?.find((p) => p.profileId === result.lead) || this.crew.members[0],
       by = { source: seat.agent, alias: seat.account || seat.name };
     // What the owner asked to keep, and what the lead found worth keeping.
-    for (const note of (result.remember || []).slice(0, 2))
-      hub.remember({ project, task, ref: run, text: note.text, always: note.always === true, shared: false, by: by.alias });
+    for (const [i, note] of (result.remember || []).slice(0, 2).entries())
+      hub.remember({ project, task, ref: run, text: note.text, always: note.always === true, shared: false, by: by.alias, id: this.row("note" + i) });
     const kept = notesOf(log, project).filter((n) => n.origin === run).map(({ id, text }) => ({ id, text }));
     const last = { conclusion: true, ...(kept.length > 0 && { remembered: kept }) };
     if (held?.text === text) this.flush(last);

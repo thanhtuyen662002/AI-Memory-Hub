@@ -409,8 +409,8 @@ function passages(log, project, task, q, semantic, vector) {
   }
   return out;
 }
-function gather(log, project, task, text, semantic, vector) {
-  let rows = task ? log.rows(task) : [];
+function gather(log, project, task, text, semantic, vector, until = Infinity) {
+  let rows = task ? log.rows(task).filter((e) => e.at < until) : [];
   // The new message may be stored already. It is the question, not the past.
   const last = rows.findLastIndex((e) => spoken.has(e.type));
   if (last >= 0 && mine(rows[last]) && same(rows[last].text, clean(text))) rows = rows.slice(0, last);
@@ -427,8 +427,9 @@ function gather(log, project, task, text, semantic, vector) {
 const list = (notes) => notes.map((n) => "- " + n.text.replace(/\n/g, "\n  ")).join("\n");
 // What a room of AIs gets to know. `memory` goes into the first prompt, the rest
 // into files beside the project, and only when `memory` does not hold it all.
-export function roomContext(log, project, task, text, semantic, vector) {
-  const { rows, notes, rules, near, other } = gather(log, project, task, text, semantic, vector);
+// `until`: only what was said before this moment.
+export function roomContext(log, project, task, text, semantic, vector, until) {
+  const { rows, notes, rules, near, other } = gather(log, project, task, text, semantic, vector, until);
   const parts = [];
   const add = (head, body) => body && parts.push("# " + head + "\n" + body);
   add("Quy tắc của chủ dự án\nChủ dự án đã đặt ra. Luôn làm theo, trừ khi tin nhắn mới nói khác.", list(rules));
