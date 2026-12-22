@@ -8,6 +8,7 @@
 - Một lượt soát mã độc lập nêu 10 lỗi, đều đúng và đã sửa kèm bài thử cho các lỗi chính. Nặng nhất: phòng chung ghi đè khóa của tài khoản API và Access Token, kế hoạch trên 5 bước bị từ chối sau khi duyệt, lời nhắn giữa chừng có thể làm bỏ bản nháp tốt.
 - Đã triển khai bản `20261222042950`. Ba dịch vụ hoạt động, không khởi động lại bất thường. `app.js`, `app.css` và trang chính khớp bản dựng, cơ sở dữ liệu nguyên vẹn, tài khoản đã ghi nhớ vẫn vào thẳng. `codex-code-mode-host` và `rg` đã được tự bổ sung.
 - Lượt thật trên web, dự án mẫu "Thử nhóm", tài khoản Mây (Codex): Mây giao phần tìm lỗi cho `gpt-6.3-astra` mức cao, phần liệt kê cho `gpt-6-luna` mức thấp, hai trợ lý chạy song song. Tin nhắn riêng cho trợ lý được xử lý ngay trong lượt đang chạy, tin cho Mây được trả lời khi trợ lý còn làm. 5 lượt, khoảng 47 giây, 117.055 token, trong đó phần lớn là đầu vào qua bộ nhớ đệm. `gpt-6-luna` đếm nhầm 1 bài kiểm thử, Mây tự phát hiện và sửa thành 6. Kết luận cuối khớp với tệp thật.
+- Bản `20261222043651` sửa số lượt bị trùng khi chạy song song và căn phải nhãn tin nhắn chen. Đã kiểm tra trên trang thật phần nhãn, phần số lượt mới qua bài thử.
 - Chưa thử với AI thật: nhiều tài khoản và Antigravity trong cùng phòng, sửa tệp song song, sửa lại khi bị phản biện.
 
 ## Làm việc nhóm thật trên web · 22/12/2026
