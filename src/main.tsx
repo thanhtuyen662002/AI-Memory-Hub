@@ -44,6 +44,7 @@ import "./layout.css";
 import { Accounts } from "./accounts";
 import "./cli.css";
 import "./hybrid.css";
+import "./panes.css";
 
 const pages = ["overview", "simulate", "server", "work"];
 const names = ["Tổng quan", "Mô phỏng", "Hạ tầng", "Làm việc"];

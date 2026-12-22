@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build:web": "node enterprise/build.mjs",
-    "test:web": "npm run build:web && node --test tests/enterprise.test.mjs tests/rooms.test.mjs && node tests/enterprise-ui.mjs && node tests/account-ui.mjs && node tests/remember-ui.mjs",
+    "test:web": "npm run build:web && node --test tests/enterprise.test.mjs tests/rooms.test.mjs && node tests/enterprise-ui.mjs && node tests/account-ui.mjs && node tests/remember-ui.mjs && node tests/panes-ui.mjs",
     "build": "tsc --noEmit && vite build",
     "test": "node --test tests/*.test.mjs",
     "start": "node agent/open.mjs",

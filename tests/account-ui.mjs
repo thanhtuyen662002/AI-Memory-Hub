@@ -195,7 +195,12 @@ try {
   assert.equal(calls.length,17);
   await input.fill("@Mochi @Mây viết hàm cộng và kiểm thử");
   await label("Cách trao đổi").selectOption("team");
-  await label("Tự phân công, sửa và kiểm thử").check();
+  const allow=label("Tự phân công, sửa và kiểm thử");
+  const drawn=()=>allow.evaluate(e=>[e.offsetWidth,parseFloat(getComputedStyle(e).borderTopWidth)>0,getComputedStyle(e).backgroundColor]);
+  const off=await drawn();
+  assert.deepEqual(off.slice(0,2),[18,true]);
+  await allow.check();
+  assert.notEqual((await drawn())[2],off[2]);
   await click("Gửi");
   await p.locator(".teamGrant").getByText("sum.mjs",{exact:true}).waitFor();
   assert.equal(calls.length,18);

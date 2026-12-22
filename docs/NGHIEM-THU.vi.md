@@ -1,5 +1,11 @@
 # Kết quả kiểm tra bản Windows và Oracle
 
+## Bố cục gọn · 22/12/2026
+
+- Thanh chat khi trống cao 98 đến 102 px ở bốn cỡ màn hình đã đo. Trước đó đo được 178 px ở cửa sổ 945 × 949. Ô nhập tự cao theo nội dung rồi cuộn.
+- Hai thanh bên kéo giãn bằng chuột hoặc phím mũi tên, thu gọn, mở lại và giữ nguyên sau khi tải lại trang. Trên cửa sổ hẹp, thanh bên mở chồng lên khung chat. Bài thử ở `tests/panes-ui.mjs`.
+- Ô chọn "Tự phân công, sửa và kiểm thử" trước đây không hiện khung, nay hiển thị rõ trạng thái bật hoặc tắt.
+
 ## Ghi nhớ đăng nhập · 22/12/2026
 
 - Bài máy chủ: mở lại sau 20 ngày không dùng, hết hạn sau 30 ngày, thiếu cookie hoặc thiếu mã phiên đều bị từ chối, chìa của máy khác không mở được, bản sao lưu cơ sở dữ liệu không chứa chìa dạng rõ. Đăng xuất, thu hồi và đổi mật khẩu đều xóa ghi nhớ.

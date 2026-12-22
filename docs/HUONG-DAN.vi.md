@@ -115,11 +115,11 @@ Gõ @ rồi chọn gợi ý bằng chuột hoặc phím mũi tên và Enter. V�
 ## Một việc đi qua nhiều AI
 
 1. Mở **Open-Hub.vbs** hoặc lối tắt **AI Memory Hub** trên Desktop ở thư mục gốc. Đợi trạng thái **Đã kết nối VPS**. Giao diện dùng địa chỉ `http://127.0.0.1:47830/#work` trên chính máy Windows. Sau khi khởi động lại máy, mở lại tệp này.
-2. Chọn tên dự án ở góc trái. Dùng **Cá nhân** cho việc tư vấn. Với mã nguồn, tạo dự án riêng rồi vào **Cài đặt dự án** và gắn thư mục Git. Tên dự án định phạm vi kiến thức. Đường dẫn thư mục và bí danh tài khoản là thiết lập riêng trên mỗi máy.
+2. Chọn tên dự án ở góc trái. Dùng **Cá nhân** cho việc tư vấn. Với mã nguồn, tạo dự án riêng rồi bấm biểu tượng **Cài đặt dự án** cạnh tên dự án và gắn thư mục Git. Tên dự án định phạm vi kiến thức. Đường dẫn thư mục và bí danh tài khoản là thiết lập riêng trên mỗi máy.
 3. Nhấn nút số bước dưới ô soạn. Có thể xếp 1–4 bước. Ở bước sau, chọn **Phản biện bước trước** hoặc **Thực hiện tiếp yêu cầu**. Bước phản biện được cung cấp yêu cầu gốc và phần cuối kết quả ngay trước nó.
 4. Kiểm tra ngữ cảnh bằng nút **Bộ nhớ** dưới ô soạn. Chỉ gửi dữ liệu bạn muốn chia sẻ với những nhà cung cấp đã chọn. Có thể đính kèm văn bản tối đa 60 KB.
 5. Theo dõi câu trả lời và mở **Hoạt động** để xem các sự kiện mà từng CLI công bố. Nếu cần thì dừng lượt trên máy đã bấm gửi. Việc dừng có thể để lại những thay đổi đã ghi trên đĩa.
-6. Mở **Bộ nhớ** bên phải, xem nguồn của đề xuất rồi duyệt hoặc bỏ qua. Sửa **Tiến độ** để ghi rõ đã làm gì, điều gì còn vướng và việc tiếp theo. Trên màn hình nhỏ dùng hai biểu tượng lịch sử và quyển sách ở đầu trang.
+6. Mở **Bộ nhớ** bên phải, xem nguồn của đề xuất rồi duyệt hoặc bỏ qua. Sửa **Tiến độ** để ghi rõ đã làm gì, điều gì còn vướng và việc tiếp theo. Kéo mép thanh trái hoặc phải để đổi chiều rộng, nhấp đúp vào mép để về mặc định. Hai biểu tượng ở đầu khung chat dùng để thu gọn hoặc mở lại. Trình duyệt nhớ lựa chọn này. Trên màn hình nhỏ dùng hai biểu tượng lịch sử và quyển sách ở đầu trang.
 
 ### Hai quy trình gợi ý
 

@@ -1,9 +1,6 @@
 :root {
-  --rail: clamp(248px, 16vw, 316px);
-  --inspector: clamp(286px, 19vw, 374px);
-  --shell: var(--rail) minmax(0, 1fr) var(--inspector);
-  --topH: 64px;
-  --barH: 60px;
+  --topH: 52px;
+  --barH: 48px;
   --gutter: clamp(18px, 1.5vw, 30px);
   --edge: #e2e5ef;
 }
@@ -20,8 +17,10 @@ header .wrap.top,
   max-width: none;
   margin: 0;
   display: grid;
-  grid-template-columns: var(--shell);
   gap: 0;
+}
+header .wrap.top {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 header .wrap.top {
   height: 100%;
@@ -61,7 +60,7 @@ header .signal {
   isolation: isolate;
 }
 .studio .historyPanel {
-  padding: 0 16px 12px;
+  padding: 0 12px 8px;
   background: #f7f8fc;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -76,20 +75,28 @@ header .signal {
   border-bottom: 1px solid var(--edge);
 }
 .studio .projectLine {
-  margin: 0 -16px 16px;
-  padding: 0 16px;
+  margin: 0 -12px 10px;
+  padding: 0 12px;
+  gap: 4px;
 }
-.studio .projectLine svg {
-  left: 25px;
+.studio .projectPick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.studio .projectPick svg {
+  left: 9px;
   z-index: 1;
 }
-.studio .projectLine svg:last-child {
-  right: 25px;
+.studio .projectPick svg:last-child {
+  right: 9px;
   left: auto;
 }
 .studio .projectLine select {
   min-width: 0;
-  min-height: 40px;
+  min-height: 36px;
   line-height: 1.45;
   font-size: 14px;
   background: transparent;
@@ -132,34 +139,36 @@ header .signal {
 }
 .studio .newThread,
 .studio .find {
-  min-height: 42px;
-  height: 42px;
+  min-height: 36px;
+  height: 36px;
   flex: none;
-  border-radius: 10px;
+  border-radius: 9px;
 }
 .studio .newThread {
   font-size: 13.5px;
   box-shadow: 0 2px 4px #35268f19;
 }
 .studio .find {
-  margin: 12px 0 10px;
+  margin: 8px 0 4px;
+  padding-right: 3px;
 }
 .studio .historyPanel .rowtitle {
   margin: 0;
-  min-height: 38px;
+  min-height: 34px;
 }
 .studio .sideActions {
   flex-shrink: 0;
-  padding-top: 8px;
+  padding-top: 6px;
+  margin-top: 6px;
 }
 .studio .sideActions button {
   font-size: 13.5px;
-  min-height: 40px;
-  padding: 8px 11px;
-  gap: 11px;
+  min-height: 34px;
+  padding: 5px 10px;
+  gap: 10px;
 }
 .studio .scrollArea {
-  padding: 14px clamp(15px, 1.25vw, 24px);
+  padding: 10px clamp(14px, 1.1vw, 20px);
   font-size: 13.5px;
   line-height: 1.62;
 }
@@ -241,13 +250,6 @@ header .signal {
   border-radius:4px; overflow-wrap:inherit;
 }
 @media(forced-colors:active){.tagBackdrop{display:none!important}}
-.studio .writer textarea {
-  display: block;
-  min-height: 64px;
-}
-.studio .caption {
-  min-height: 34px;
-}
 .studio .welcome {
   padding-block: 22px;
 }
@@ -260,13 +262,6 @@ header .signal {
 .studio .composer,
 .studio .threadContent {
   width: min(92%, clamp(760px, 50vw, 960px));
-}
-.studio .bar button {
-  min-height: 40px;
-}
-.studio .bar .send {
-  height: 40px;
-  min-width: 40px;
 }
 button:disabled {
   cursor: default;
@@ -398,8 +393,7 @@ button:disabled {
   .studio .projectLine select {
     font-size: 15px;
   }
-  .studio .roomhead span,
-  .studio .caption {
+  .studio .roomhead span {
     font-size: 12.5px;
   }
   .studio .scrollArea,
@@ -421,8 +415,6 @@ button:disabled {
 }
 @media (max-width: 1170px) {
   :root {
-    --rail: 233px;
-    --inspector: 268px;
     --gutter: 18px;
   }
   header nav {
@@ -430,15 +422,6 @@ button:disabled {
   }
 }
 @media (max-width: 1060px) {
-  :root {
-    --rail: 242px;
-    --shell: var(--rail) minmax(0, 1fr);
-    --topH: 60px;
-    --barH: 56px;
-  }
-  header .wrap.top {
-    grid-template-columns: var(--rail) minmax(0, 1fr) auto;
-  }
   header nav a {
     font-size: 13px;
   }
@@ -464,8 +447,7 @@ button:disabled {
 @media (max-width: 780px) {
   :root {
     --topH: 96px;
-    --barH: 56px;
-    --shell: minmax(0, 1fr);
+    --barH: 52px;
     --gutter: 16px;
   }
   header .wrap.top {
@@ -515,12 +497,6 @@ button:disabled {
   .studio .composer {
     width: calc(100% - 24px);
   }
-  .studio .writer textarea {
-    min-height: 54px;
-  }
-  .studio .caption {
-    min-height: 30px;
-  }
   .studio .sideActions button,
   .studio .lesson button {
     min-height: 44px;
@@ -529,7 +505,7 @@ button:disabled {
     padding-bottom: max(10px, env(safe-area-inset-bottom));
   }
   .studio .composer {
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
   .studio .feed {
     overscroll-behavior: contain;
@@ -570,15 +546,8 @@ button:disabled {
   .studio .welcome p {
     margin: 8px auto 14px;
   }
-  .studio .writer textarea {
-    min-height: 45px;
-  }
   .studio .historyPanel .threads {
     min-height: 72px;
-  }
-  .studio .sideActions button {
-    min-height: 36px;
-    padding-block: 6px;
   }
 }
 @media (max-height: 610px) {
@@ -594,17 +563,10 @@ button:disabled {
   .studio .welcome {
     padding-block: 8px;
   }
-  .studio .caption {
-    display: none;
-  }
   .studio .composer {
     padding-block: 5px;
   }
-  .studio .writer {
-    padding: 6px 9px;
-  }
   .studio .writer textarea {
-    min-height: 34px;
     max-height: 18dvh;
   }
   :root {
@@ -662,20 +624,10 @@ button:disabled {
   }
 }
 @media (max-height: 480px) and (min-width: 781px) and (max-width: 1060px) {
-  .studio {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .studio .historyPanel {
-    display: none;
-  }
-  .studio .leftToggle,
-  .studio.history .historyPanel {
-    display: flex;
-  }
   .history .historyPanel {
     position: absolute;
     inset: 0 auto 0 0;
-    width: min(310px, 89%);
+    width: min(var(--rail), 89%);
     z-index: 9;
   }
   .studio.history .shade {
@@ -762,11 +714,19 @@ button:disabled {
 .teamPick img {width:21px; height:21px}
 .studio .exchangeMode, .relayReceipt {
   display:flex; align-items:center; gap:8px; color:#514689;
-  font-size:12px; line-height:1.45; margin:0 0 8px; overflow-wrap:anywhere;
+  font-size:12px; line-height:1.45; margin:0 0 6px; overflow-wrap:anywhere;
 }
 .studio .exchangeMode {flex-wrap:wrap}
 .studio .teamWrite {display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-weight:600;min-height:34px}
-.studio .teamWrite input {accent-color:#5943c6;width:17px;height:17px;margin:0}
+.studio .teamWrite input {
+  display:grid; place-items:center; flex:none; width:18px; height:18px; margin:0; padding:0;
+  border:1.5px solid #767d99; border-radius:5px; background:white; cursor:pointer;
+}
+.studio .teamWrite input:checked {border-color:#5741ca; background:#5741ca}
+.studio .teamWrite input:checked::before {
+  content:""; width:5px; height:9px; margin-top:-2px; transform:rotate(45deg);
+  border:solid white; border-width:0 2px 2px 0;
+}
 .teamGrant {display:grid;gap:6px;overflow-wrap:anywhere;margin-bottom:10px;line-height:1.5}
 .teamGrant ul {margin:0;padding-left:20px;max-height:120px;overflow:auto}
 .teamGrant code {white-space:pre-wrap;unicode-bidi:isolate}
@@ -958,18 +918,9 @@ button:disabled {
     bottom: 0;
     z-index: 1;
   }
-  .studio .bar .flow {
-    white-space: nowrap;
-    max-width: calc(100% - 134px);
-  }
   .studio .bar .flow .agentLogo {
     flex-shrink: 1;
     min-width: 0;
-  }
-}
-@media (max-width: 374px) {
-  .studio .bar .flow {
-    max-width: calc(100% - 118px);
   }
 }
 button,

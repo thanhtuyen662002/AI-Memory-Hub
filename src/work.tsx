@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   useCallback,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import Markdown from "react-markdown";
@@ -23,7 +24,6 @@ import {
   Folder,
   FolderCog,
   FolderOpen,
-  History,
   Lightbulb,
   LockKeyhole,
   MessageSquare,
@@ -51,7 +51,8 @@ import "./work.css";
 import { mentions, handles, decoratedTag } from "./mentions.mjs";
 import { AgentName, MentionText, highlightMentions, type TagLabel } from "./agent-tags";
 import { ModelPanel, describe, type Models, type Tuning } from "./models";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal, TextSearch } from "lucide-react";
+import { Divider, toggle, usePanes, type Side } from "./panes";
 import { Sources } from "./library";
 import { Quota, TokenCount, type Usage } from "./cli";
 import { Hybrid } from "./hybrid";
@@ -956,8 +957,34 @@ export function Work({
   };
   const latest = data?.rows.filter((e) => e.type === "start").at(-1);
   const live = data?.running;
+  const panes = usePanes();
+  // A docked pane folds away and is remembered. A covering one just opens.
+  const flip = (which: Side) =>
+    panes[which].over
+      ? setSide(which === "left" ? "history" : "notes")
+      : toggle(which, !panes[which].open);
+  const via = stale ? "Gõ @ để chọn tài khoản hoặc chọn lại các bước" : parsed.team
+    ? teamWork ? stepLabel(0)+" lập kế hoạch · Bạn duyệt trước khi sửa" : stepLabel(0)+" điều phối · Chỉ thảo luận"
+    : parsed.dialogue
+    ? parsed.roundTrip ? "Hub chuyển lời lại cho " +stepLabel(0)+" ở lượt 3" : "Hub chuyển câu hỏi và các lời đáp theo thứ tự"
+    : parsed.auto
+    ? stepLabel(0) + " chọn AI và chia việc"
+    : parsed.direct && !write
+    ? stepLabel(0) + " trả lời trực tiếp"
+    : write && canEdit
+    ? "Đang bật quyền ghi cho Codex"
+    : activeFlow.map((_,i) => stepLabel(i)).join(" → ");
+  const caption = (paidSelection ? "API tính phí · " : "") + via;
+  // Small screens only show the line when it says something the buttons do not.
+  const notable = paidSelection || stale || parsed.team || parsed.dialogue || parsed.auto || (write && canEdit);
   return (
-    <div className={"studio " + side}>
+    <div className={"studio " + side}
+      style={{
+        "--rail": panes.left.size + "px",
+        "--inspector": panes.right.size + "px",
+        gridTemplateColumns: [panes.left.open && "var(--rail)", "minmax(0, 1fr)", panes.right.open && "var(--inspector)"]
+          .filter(Boolean).join(" "),
+      } as CSSProperties}>
       {side && (
         <button
           aria-label="Ẩn thanh bên"
@@ -965,8 +992,9 @@ export function Work({
           onClick={() => setSide("")}
         />
       )}
-      <aside className="historyPanel">
+      <aside className="historyPanel" hidden={!panes.left.open && side !== "history"}>
         <div className="projectLine">
+          <div className="projectPick">
           <Folder />
           <select
             aria-label="Chọn dự án"
@@ -983,6 +1011,10 @@ export function Work({
             <option value="+">＋ Tạo dự án</option>
           </select>
           <ChevronDown />
+          </div>
+          <button aria-label="Cài đặt dự án" title="Cài đặt dự án" onClick={() => open("bind")}>
+            <FolderCog />
+          </button>
         </div>
         <button
           className="btn primary newThread"
@@ -994,25 +1026,29 @@ export function Work({
           <Plus />
           Cuộc trò chuyện mới
         </button>
-        <label className="find">
+        <div className="find">
           <Search />
           <input
             aria-label="Tìm cuộc trò chuyện"
             value={query}
-            placeholder="Tìm cuộc trò chuyện"
+            placeholder="Tìm hội thoại"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") open("search", query);
             }}
           />
-        </label>
-        <div className="rowtitle">
-          <span>Gần đây</span>
           <button
             onClick={() => open("search", query)}
             aria-label="Tìm trong nội dung"
+            title="Tìm trong nội dung"
           >
-            <Search />
+            <TextSearch />
+          </button>
+        </div>
+        <div className="rowtitle">
+          <span>Gần đây</span>
+          <button onClick={() => open("import")} aria-label="Nhập hội thoại" title="Nhập hội thoại">
+            <FileUp />
           </button>
         </div>
         <div className="threads">
@@ -1063,14 +1099,6 @@ export function Work({
             <GitBranch />
             Cây kiến thức
           </button>
-          <button onClick={() => open("import")}>
-            <FileUp />
-            Nhập hội thoại
-          </button>
-          <button onClick={() => open("bind")}>
-            <FolderCog />
-            Cài đặt dự án
-          </button>
           <button onClick={() => open("sync")}>
             <Database />
             {data?.pending
@@ -1086,12 +1114,26 @@ export function Work({
       <section className="room">
         <div className="roomhead">
           <button
-            aria-label="Mở lịch sử"
+            aria-label={panes.left.open ? "Thu gọn thanh trái" : "Mở lịch sử"}
+            title={panes.left.open ? "Thu gọn thanh trái" : "Mở lịch sử"}
+            aria-expanded={panes.left.open}
             className="leftToggle"
-            onClick={() => setSide("history")}
+            onClick={() => flip("left")}
           >
-            <History />
+            <PanelLeft />
           </button>
+          {!panes.left.open && !panes.left.over && (
+            <button
+              aria-label="Cuộc trò chuyện mới"
+              title="Cuộc trò chuyện mới"
+              onClick={() => {
+                pick("");
+                area.current?.focus();
+              }}
+            >
+              <Plus />
+            </button>
+          )}
           <div>
             <strong>{selected?.title || "Cuộc trò chuyện mới"}</strong>
             <span>
@@ -1129,10 +1171,12 @@ export function Work({
           </button>
           <button
             className="rightToggle"
-            aria-label="Mở bộ nhớ"
-            onClick={() => setSide("notes")}
+            aria-label={panes.right.open ? "Thu gọn thanh phải" : "Mở bộ nhớ"}
+            title={panes.right.open ? "Thu gọn thanh phải" : "Mở bộ nhớ"}
+            aria-expanded={panes.right.open}
+            onClick={() => flip("right")}
           >
-            {hosted ? <PanelRight /> : <BookOpen />}
+            <PanelRight />
           </button>
         </div>
         {data?.remoteRequests
@@ -1397,10 +1441,11 @@ export function Work({
               aria-label="Tin nhắn"
               placeholder={
                 task
-                  ? "Tiếp tục công việc hoặc gõ @ để giao việc…"
-                  : "Gõ @ để gọi AI hoặc mô tả việc bạn muốn làm…"
+                  ? "Nhắn tiếp hoặc gõ @ để giao việc…"
+                  : "Gõ @ để gọi AI hoặc mô tả việc…"
               }
               value={input}
+              rows={1}
               maxLength={24000}
               onChange={(e) => {
                 setInput(e.target.value);
@@ -1453,10 +1498,6 @@ export function Work({
               }}
             />
             </div>
-            {task && !tagged && !live && activeAccounts.length>1 &&
-              <div className="exchangeMode">
-                <button className="btn" onClick={()=>open("team")}><Workflow/>{previousTeam?"Tiếp tục cùng nhóm":"Làm việc nhóm"}</button>
-              </div>}
             {detected.namedGroup && (
               <div className="exchangeMode">
                 <select aria-label="Cách trao đổi" value={parsed.team?"team":parsed.roundTrip?"roundtrip":parsed.dialogue?"dialogue":"tasks"}
@@ -1478,6 +1519,7 @@ export function Work({
               </div>
             )}
             <div className="bar">
+              <div className="barTools">
               <input
                 type="file"
                 hidden
@@ -1530,6 +1572,14 @@ export function Work({
                 disabled={!data} onClick={()=>open("models", activeFlow[0])}>
                 <SlidersHorizontal />
               </button>
+              {task && !tagged && !live && activeAccounts.length>1 &&
+                <button className="teamQuick" onClick={()=>open("team")}
+                  aria-label={previousTeam?"Tiếp tục cùng nhóm":"Làm việc nhóm"}
+                  title={previousTeam?"Tiếp tục cùng nhóm":"Làm việc nhóm"}>
+                  <Workflow/><span>{previousTeam?"Tiếp tục nhóm":"Nhóm"}</span>
+                </button>}
+              </div>
+              <span className={notable ? "caption notable" : "caption"} title={caption}>{caption}</span>
               {live ? (
                 <button
                   className="send"
@@ -1554,24 +1604,14 @@ export function Work({
               )}
             </div>
           </div>
-          <div className="caption">
-            {paidSelection && "API tính phí · "}
-            {stale ? "Gõ @ để chọn tài khoản hoặc chọn lại các bước" : parsed.team
-              ? teamWork ? stepLabel(0)+" lập kế hoạch · Bạn duyệt trước khi sửa" : stepLabel(0)+" điều phối · Chỉ thảo luận"
-              : parsed.dialogue
-              ? parsed.roundTrip ? "Hub chuyển lời lại cho " +stepLabel(0)+" ở lượt 3" : "Hub chuyển câu hỏi và các lời đáp theo thứ tự"
-              : parsed.auto
-              ? stepLabel(0) + " chọn AI và chia việc"
-              : parsed.direct && !write
-                ? stepLabel(0) + " trả lời trực tiếp"
-              : write && canEdit
-                ? "Đang bật quyền ghi cho Codex"
-                : activeFlow.map((_,i) => stepLabel(i)).join(" → ")}{" "}
-            · {project} · {context ? "Có ngữ cảnh" : "Không kèm ngữ cảnh"}
-          </div>
         </div>
       </section>
-      <aside className="memoryPanel">
+      {panes.left.open && <Divider side="left" pane={panes.left} close={() => toggle("left", false)} />}
+      {(panes.right.open || side === "notes") && (
+        <Divider side="right" pane={panes.right}
+          close={() => (panes.right.over ? setSide("") : toggle("right", false))} />
+      )}
+      <aside className="memoryPanel" hidden={!panes.right.open && side !== "notes"}>
         <div className="workTabs">
           {[
             ["memory", "Bộ nhớ"],
