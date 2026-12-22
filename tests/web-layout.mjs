@@ -87,18 +87,19 @@ export async function inspect(p, name, all = false) {
         )
           flags.push("provider button not visible");
       }
-      const nav = document.querySelector("header .wrap.top nav");
+      const nav = document.querySelector("header .wrap.top");
       const user = document.querySelector(".profileButton");
       if (nav && user && root === document.documentElement) {
         const u = user.getBoundingClientRect();
         for (const a of nav.children) {
           const r = a.getBoundingClientRect();
+          const right = r.right - parseFloat(getComputedStyle(a).paddingRight);
           if (
             r.left < 0 ||
             r.right > innerWidth + 1 ||
-            (r.right > u.left && r.top < u.bottom && r.bottom > u.top)
+            (right > u.left && r.top < u.bottom && r.bottom > u.top)
           )
-            flags.push("navigation collision " + a.textContent);
+            flags.push("header collision " + a.textContent);
         }
       }
       for (const el of [
@@ -164,26 +165,24 @@ export async function authLayout(p, name) {
 }
 export async function workspaceLayout(p) {
   await inspect(p, "room", true);
-  for (const [hash, el] of [
-    ["overview", ".map"],
-    ["simulate", ".trace"],
-    ["server", ".meter"],
-    ["work", ".writer"],
-  ]) {
-    await p.locator('header nav a[href="#' + hash + '"]').click();
-    await p.locator(el).first().waitFor();
-    if (hash === "simulate") await button(p, "Chạy mô phỏng").click();
-    if (hash !== "work") await inspect(p, hash);
-    if (hash === "overview") {
-      await p.getByRole("link", { name: "Kết nối Gemini" }).click();
-      await p.locator(".hyBody input[type=password]").waitFor();
-      assert.equal(
-        await p.locator(".hyBody form select").first().inputValue(),
-        "gemini",
-      );
-      await p.keyboard.press("Escape");
-    }
-  }
+  const visit = (hash) => p.evaluate((h) => (location.hash = h), hash);
+  assert.equal(await p.locator("header a").count(), 0);
+  // Links saved before the header pages moved still work.
+  await visit("server");
+  await p.locator(".infraMeter").first().waitFor();
+  assert.equal(new URL(p.url()).hash, "#hybrid/infra");
+  await p.keyboard.press("Escape");
+  await visit("overview");
+  await p.locator("dialog[open]").waitFor({ state: "detached" });
+  await p.locator(".writer").waitFor();
+  assert.equal(new URL(p.url()).hash, "#work");
+  await visit("hybrid/accounts/gemini");
+  await p.locator(".hyBody input[type=password]").waitFor();
+  assert.equal(
+    await p.locator(".hyBody form select").first().inputValue(),
+    "gemini",
+  );
+  await p.keyboard.press("Escape");
   await button(p, "Trung tâm Hybrid").click();
   await p.locator(".hyTargets").waitFor();
   for (const [i, tab] of [
@@ -193,6 +192,7 @@ export async function workspaceLayout(p) {
     "files",
     "history",
     "share",
+    "infra",
   ].entries()) {
     await p.locator(".hyNav button").nth(i).click();
     await inspect(p, "hybrid-" + tab);

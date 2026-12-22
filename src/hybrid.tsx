@@ -37,6 +37,7 @@ import {
   type DeviceMirror,
   type MirrorState,
 } from "./mirror";
+import { InfraPanel } from "./infra";
 type Api = (action: string, args?: Record<string, unknown>) => Promise<any>;
 type Profile = {
   tag?: string;
@@ -129,6 +130,7 @@ const navigation = [
   ["files", "Đồng bộ tệp", FolderSync],
   ["history", "Hoạt động VPS", Activity],
   ["team", "Chia sẻ", Users],
+  ["infra", "Hạ tầng", Server],
 ] as const;
 function BusinessLogin() {
   return <details>
@@ -1719,7 +1721,8 @@ export function Hybrid({
         {error && <div role="alert">{error}</div>}
         {message && <div role="status">{message}</div>}
         <div className="hyBody" key={tab}>
-          {!shared && !error && <p>Đang kết nối Oracle…</p>}
+          {tab === "infra" && <InfraPanel />}
+          {!shared && !error && tab !== "infra" && <p>Đang kết nối Oracle…</p>}
           {shared && tab === "project" && (
             <Project {...shared} nav={nav} open={open} />
           )}

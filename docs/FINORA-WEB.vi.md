@@ -33,6 +33,8 @@ Bật xác minh hai bước trong **Bảo mật** trước khi vào **Thành vi�
 
 ## Phạm vi và bảo mật
 
+Thanh trên cùng không còn tab, mở web là vào thẳng phòng làm việc. RAM, ổ đĩa và thời gian hoạt động của VPS nằm trong **Trung tâm Hybrid → Hạ tầng**.
+
 Dịch vụ web dùng SQLite riêng. Mỗi người có kho ghi chú riêng, giới hạn 64 MiB bản mã. Dịch vụ web điều phối tác vụ đa Agent. Nhật ký làm việc và tệp dự án được mã hóa khi lưu, VPS có thể giải mã để xử lý. Hồ sơ nhà cung cấp tách theo người dùng. Đăng nhập Finora không tự đăng nhập nhà cung cấp. Không tự nhập lịch sử hoặc phiên riêng từ Hub Windows cũ. Cần chọn rõ dữ liệu muốn nhập qua giao diện.
 
 Mật khẩu được xử lý tại trình duyệt bằng PBKDF2 và HKDF. Máy chủ xác minh bằng scrypt trên giá trị đăng nhập riêng. Khi ghi nhớ máy, trình duyệt chỉ giữ khóa kho đã mã hóa, không giữ mật khẩu. Chìa mở bản đó nằm trên máy chủ và chỉ trả về khi có cả cookie HttpOnly lẫn mã phiên còn hiệu lực, nên thu hồi phiên cũng vô hiệu bản lưu trên máy. Trình duyệt mã hóa khóa kho, khóa chia sẻ và từng ghi chú bằng AES-GCM. Bản chia sẻ dùng ECDH P-256. Máy chủ vẫn thấy email, nhóm, trạng thái, thiết bị, người gửi, người nhận, thời gian, kích thước và phiên bản. Máy chủ cung cấp mã JavaScript và danh bạ khóa công khai, nên phải bảo vệ máy chủ, DNS và quy trình phát hành. Chưa có xác minh khóa công khai ngoài kênh hoặc đánh giá an toàn độc lập.

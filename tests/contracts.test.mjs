@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scenarioFor } from "../src/simulation.ts";
 import { valid, decode, ids } from "../server/schema.mjs";
 const sample = () => ({
   at: Date.now(),
@@ -55,20 +54,3 @@ test("reject malformed timestamps or missing sources", () => {
   v.at = Date.now();
   assert.equal(valid(v), false);
 });
-
-for (const id of ids)
-  test("synthetic normalized cases · " + id, () => {
-    for (const [scenario, status] of Object.entries({
-      success: "verified",
-      denied: "blocked",
-      stopped: "cancelled",
-    })) {
-      const events = scenarioFor(id, scenario);
-      assert.equal(events.at(-1).state, status);
-      assert(events.every((e) => e.source === id && e.mode === "simulated"));
-      assert.deepEqual(
-        events.map((e) => e.seq),
-        [1, 2, 3],
-      );
-    }
-  });

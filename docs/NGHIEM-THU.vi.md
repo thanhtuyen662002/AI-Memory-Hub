@@ -136,7 +136,7 @@ npm.cmd audit --omit=dev
 ```
 
 - Bộ 33 kiểm thử Node trước bản 1.1 đã đạt. Các trường hợp gồm 100 sự kiện qua sự cố mất phản hồi sau 37 mục, xung đột tiến độ, tranh quyền chạy, dấu xóa, 3 bộ đọc trình duyệt trên dữ liệu mô phỏng, vòng lặp hàng chờ và lọc nhãn **Cần tránh**.
-- 18 lượt ở màn **Mô phỏng** thuộc 6 nguồn và 3 trạng thái. Các kịch bản giao diện nằm ở `tests/browser.mjs`, `tests/studio.mjs`, `tests/library.mjs` và `tests/responsive.mjs`.
+- Trước 22/12/2026 có thêm 18 lượt ở màn **Mô phỏng**. Màn này đã được gỡ. Các kịch bản giao diện nằm ở `tests/browser.mjs`, `tests/studio.mjs`, `tests/library.mjs` và `tests/responsive.mjs`.
 - Tìm kiếm trả tài liệu mong đợi trong 5 kết quả đầu cho cả 20 truy vấn mẫu tiếng Việt. Cả hai chế độ so sánh đều đạt 20/20. Cần thêm dữ liệu thực tế để kết luận về lợi ích của cách xếp hạng mới.
 - Vite có cảnh báo chỉ thị cấp mô-đun của thư viện biểu tượng. Bản dựng và kiểm thử trình duyệt đều hoàn tất.
 

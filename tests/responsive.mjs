@@ -133,15 +133,16 @@ try {
           [box(".projectLine"), box(".workTabs")].every(
             (b) => b.bottom === box(".roomhead").bottom,
           );
+        const signal = document.querySelector("header .signal");
+        const end =
+          box("header .signal").right -
+          parseFloat(getComputedStyle(signal).paddingRight);
         return (
-          (aligned &&
-            document.documentElement.scrollWidth <= innerWidth &&
-            Math.round(box(".studio").bottom) === innerHeight &&
-            box("nav").right <= box(".profileButton").left + 1) ||
-          (aligned &&
-            innerWidth <= 780 &&
-            innerHeight > 480 &&
-            document.documentElement.scrollWidth <= innerWidth)
+          aligned &&
+          document.documentElement.scrollWidth <= innerWidth &&
+          Math.round(box(".studio").bottom) === innerHeight &&
+          box("header .brand").right <= box("header .signal").left + 1 &&
+          end <= box(".profileButton").left
         );
       }),
       "overflow " + width,

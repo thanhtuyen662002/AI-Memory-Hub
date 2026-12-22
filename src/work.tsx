@@ -301,6 +301,7 @@ const panels: Record<string, string> = {
   search: "Tìm trong nội dung",
 };
 export function workPanel(route: string) {
+  if (route === "#hybrid/infra") return "hybrid";
   if (
     hosted &&
     /^#hybrid\/accounts(?:\/(codex|antigravity|claudecode|gemini))?$/.test(
@@ -974,9 +975,9 @@ export function Work({
           Mở <strong>Open-Hub.vbs</strong> trong thư mục AI-Memory-Hub trên máy
           đã ghép để xác thực trình duyệt này.
         </p>
-        <a className="btn" href="#overview">
-          Xem kết nối
-        </a>
+        <button className="btn" onClick={() => location.reload()}>
+          Thử lại
+        </button>
       </section>
     );
   const tasks =
