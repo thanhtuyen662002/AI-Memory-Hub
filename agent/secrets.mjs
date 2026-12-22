@@ -54,8 +54,9 @@ const named = new RegExp(
   "dgi",
 );
 const byPerson = /^(?:pass|pwd|mk|identified|with|m[ậa]t|secret$)/i;
-// Google writes a password for programs as four times four letters.
-const fourFour = /^[a-z]{4}(?: [a-z]{4}){3}$/;
+// Google writes a password for programs as four times four letters. In a file
+// they often stand without the spaces.
+const fourFour = /^[a-z]{4}(?: [a-z]{4}){3}$/, sixteen = /^[a-z]{16}$/;
 
 // Program code: a variable, a property, a call, a pattern. After ( and [ stand
 // no signs that belong to a password.
@@ -88,7 +89,7 @@ const harmless = (name, value, quoted, before, setting) =>
   // A place to fill in, the name of a setting.
   /^(?:[$%#]\{[^}]*\}.*|\{\{.*\}\}|<.*>|[A-Z]+(?:_[A-Z]+)*_(?:KEY|SECRET|TOKEN|PASSWORD))$/.test(value) ||
   // A day, a version, the rules of a form.
-  /^(?:\d{4}-\d\d-\d\d|[\^~]\d+\.\d|v?\d+\.\d+\.\d+(?:-[\w.]+)?$|(?:required|nullable|sometimes|string|min:\d+|max:\d+)(?:\||$))/.test(value) ||
+  /^(?:\d{4}-\d\d-\d\d|(?:[\^~]|[<>]=?\s?)\d+\.\d|v?\d+\.\d+\.\d+(?:-[\w.]+)?$|(?:required|nullable|sometimes|string|min:\d+|max:\d+)(?:\||$))/.test(value) ||
   // One of two texts: password ? "…" : "…"
   /\s\?\s*["'`][^"'`\n]{0,80}$/.test(before) ||
   // PWD is also the folder one is in.
@@ -109,7 +110,7 @@ export function secretsIn(text) {
     // DB_PASSWORD=… stands in settings, where nothing is a variable.
     const setting = /^[A-Z]+=/.test(m[0]);
     let real;
-    if (fourFour.test(value)) real = person;
+    if (fourFour.test(value) || (sixteen.test(value) && (quoted || setting) && !telling.test(value))) real = person;
     else if (!person) real = (quoted && value.length > 7 && /key/i.test(name)) || (value.length > 11 && /\d:?[a-z]/i.test(value));
     else if (setting && /[a-z][A-Z]/.test(value)) real = true;
     // Beside the name only, or a word that also belongs to tests: it has to look like a password.
