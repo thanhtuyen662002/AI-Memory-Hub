@@ -46,7 +46,7 @@ Xong thì trang Hub Windows hiện "Đồng bộ máy này". Từ đó Hub tự 
 - **Đang ngoại tuyến:** cứ làm tiếp, Hub đồng bộ khi có mạng lại.
 
 ### Các lựa chọn khác trên máy
-- **Lưu hội thoại trên máy này** chép tin mới của Codex, Claude Code và Antigravity vào Hub. Bấm **Chọn ứng dụng và nơi lưu** để đổi.
+- **Lưu hội thoại trên máy này** chép tin mới của Codex, Claude Code và Antigravity vào Hub. Bấm **Chọn ứng dụng và nơi lưu** để đổi. Tin nói trong lúc công tắc tắt không được chép, kể cả khi bật lại.
 - **Nhận việc từ web** cho AI trên máy này đọc thư mục dự án để trả lời câu hỏi gửi từ web. AI không sửa tệp, và mục này tắt sẵn.
 - **Tắt một dự án trên máy:** mở **Cài đặt**, **Đồng bộ**, bấm dấu ba chấm của dự án rồi chọn **Tắt trên máy này**.
 - **Đổi thư mục hoặc dừng hẳn:** bấm dấu ba chấm cạnh thư mục đồng bộ, rồi chọn **Đổi thư mục** hoặc **Dừng đồng bộ trên máy này**.

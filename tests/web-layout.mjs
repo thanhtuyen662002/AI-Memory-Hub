@@ -773,7 +773,8 @@ async function trial(name) {
     if (!after.focus) bad(screen, "the keyboard is not in what " + c.name + " opens");
     await page.keyboard.press("Escape");
     await t.quiet();
-    const then = await page.evaluate((e) => ({ layers: window.see.layers().length, there: e.isConnected && e.checkVisibility(), on: document.activeElement === e, lost: document.activeElement === document.body }), e);
+    // After Send one writes on, so the message box has the keyboard.
+    const then = await page.evaluate((e) => ({ layers: window.see.layers().length, there: e.isConnected && e.checkVisibility(), on: document.activeElement === e || (e.matches(".send") && document.activeElement.matches(".composer textarea")), lost: document.activeElement === document.body }), e);
     if (then.layers !== before.layers) bad(screen, "Escape does not close what " + c.name + " opens");
     else if (then.there ? !then.on : then.lost) bad(screen, "the keyboard does not come back to " + c.name);
   }

@@ -76,7 +76,13 @@ async function sources({ world, visit }) {
   assert.equal(stored(shop).length, 8);
   await on.click();
   await toast("Đang lưu tiếp Codex.");
-  await until(() => stored(shop).length === 10, "what came meanwhile");
+  // What was said meanwhile stays out, and what comes now is taken.
+  await hub.inbox.tick();
+  assert.equal(stored(shop).length, 8);
+  talk(pc.home, uid(6), "Tin sau khi bật lại");
+  await hub.inbox.tick();
+  await until(() => stored(shop).length === 10, "what came afterwards");
+  assert(!stored(shop).some((e) => e.text === "Tin sau khi tắt"));
   // A site is asked in the same way, its window and the extension apart.
   const site = p.getByRole("switch", { name: "Lưu hội thoại ChatGPT" });
   await site.click();

@@ -414,7 +414,9 @@ export async function visit(browser, url, suite) {
     // Opens a section of the settings by its name in the list.
     async settings(name) {
       const nav = p.getByRole("navigation", { name: "Các mục cài đặt" });
-      if (!(await nav.count())) await p.getByRole("button", { name: /^Cài đặt/ }).first().click();
+      // After a reload the settings open by themselves, a moment later.
+      if (new URL(p.url()).hash.startsWith("#settings")) await nav.waitFor();
+      else await p.getByRole("button", { name: /^Cài đặt/ }).first().click();
       await button(name, nav).click();
     },
     async file(press) {

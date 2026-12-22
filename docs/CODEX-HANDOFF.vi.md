@@ -126,6 +126,7 @@ Bản web trước có nhiều màn hình chồng nhau: Trung tâm Hybrid, cây 
 - Claude được làm tới 20 bước trong một lượt. Với khóa API trả phí, một lượt có thể tốn hơn trước.
 - Tài khoản "Dự phòng khi hết hạn mức", kể cả loại trả phí, chỉ trả lời khi không ai được gọi tên và mọi tài khoản khác đều hết hạn mức. Kết quả ghi rõ điều đó.
 - Đổi hoặc dừng thư mục đồng bộ thì "Nhận việc từ web" cũng tắt. Người dùng phải bật lại.
+- Tắt "Lưu hội thoại" rồi bật lại thì những gì nói trong lúc tắt không được chép vào Hub.
 - "Đồng bộ ngay" trên web đợi các máy hỏi lại, tối đa 25 giây. Chỉ gỡ được máy đang tắt khỏi danh sách.
 - Chỉ quản trị viên đã bật xác minh hai bước cập nhật được các chương trình AI trên VPS.
 - Cửa sổ của tiện ích trình duyệt được làm gọn. Ai đang dùng cần tải lại tiện ích một lần.
