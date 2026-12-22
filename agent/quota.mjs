@@ -83,7 +83,7 @@ async function read(id) {
   } catch {
     item.message = item.installed
       ? "Không đọc được hạn mức. Kiểm tra mạng và đăng nhập."
-      : "Chưa cài CLI.";
+      : "Chưa cài trên máy này.";
   }
   return item;
 }

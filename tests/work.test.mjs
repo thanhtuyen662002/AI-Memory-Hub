@@ -26,7 +26,7 @@ import {
   checkpoint,
 } from "../agent/memory.mjs";
 import { ask, find } from "../agent/words.mjs";
-import { resultOfTest, parseEvent, revision } from "../agent/runner.mjs";
+import { locate, resultOfTest, parseEvent, revision } from "../agent/runner.mjs";
 function create() {
   const root = mkdtempSync(join(tmpdir(), "hub-test-"));
   const folder = () => mkdtempSync(join(root, "db-"));
@@ -139,6 +139,13 @@ test("T05 exit 0, denied, no tests or stale revision never verifies", () => {
     undefined,
   );
 });
+test("a program that is not on this PC is named, with the place to install it", (t) => {
+  const before = process.env.LOCALAPPDATA;
+  t.after(() => (process.env.LOCALAPPDATA = before));
+  process.env.LOCALAPPDATA = join(tmpdir(), "nothing-here");
+  assert.throws(() => locate("antigravity"), /^Error: Antigravity chưa cài trên máy này\. Mở Cài đặt/);
+});
+
 test("status text explains a CLI notice and never shows a raw step type", () => {
   const item = (item, type = "item.completed") => parseEvent("codex", { type, item });
   const notice = item({ type: "error", message: "Model metadata not found" });

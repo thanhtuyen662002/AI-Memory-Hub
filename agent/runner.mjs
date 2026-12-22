@@ -18,8 +18,10 @@ export function locate(id) {
   const file = managed(id);
   if (file) return file;
   if (id === "claudecode" && existsSync(claudePath)) return claudePath;
-  if (id === "antigravity")
-    return join(process.env.LOCALAPPDATA, "agy", "bin", "agy.exe");
+  if (id === "antigravity") {
+    const file = join(process.env.LOCALAPPDATA, "agy", "bin", "agy.exe");
+    if (existsSync(file)) return file;
+  }
   if (id === "codex") {
     const app = join(process.env.ProgramFiles, "WindowsApps");
     const file = (process.env.PATH || "")
@@ -46,7 +48,7 @@ export function locate(id) {
     if (folder.startsWith(join(app, "OpenAI.Codex_")))
       return join(folder, "app", "resources", "codex.exe");
   }
-  throw Error("Chưa tìm thấy CLI cho nguồn này.");
+  throw Error(({ codex: "Codex", claudecode: "Claude", antigravity: "Antigravity" }[id] || "Chương trình này") + " chưa cài trên máy này. Mở Cài đặt → Công cụ AI trên máy để cài, hoặc chọn AI khác.");
 }
 // The CLIs add step types over time. Never show a raw one as the status, and
 // no command either: whoever reads it wants to know what goes on.
