@@ -324,6 +324,13 @@ export async function perform(opts, job, prompt) {
         job.steps.push(job.step);
         if (job.steps.length > 60) job.steps.shift();
       }
+      // Kept in the service log only, with secrets hidden and on one line.
+      if (v.note)
+        console.warn(
+          "CLI notice",
+          id,
+          clean(v.note).replace(/[\s\p{Cc}]+/gu, " ").slice(0, 300),
+        );
       if (v.delta) {
         partial += v.delta;
         job.partial = clean(partial).slice(-3000);

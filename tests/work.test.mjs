@@ -109,6 +109,25 @@ test("T05 exit 0, denied, no tests or stale revision never verifies", () => {
     undefined,
   );
 });
+test("status text explains a CLI notice and never shows a raw step type", () => {
+  const item = (item, type = "item.completed") => parseEvent("codex", { type, item });
+  const notice = item({ type: "error", message: "Model metadata not found" });
+  assert.equal(notice.step, "Codex có lưu ý, vẫn đang chạy");
+  assert.equal(notice.note, "Model metadata not found");
+  assert.equal(notice.problem, undefined);
+  assert.equal(notice.done, undefined);
+  // A real failure still counts as one.
+  assert.equal(parseEvent("codex", { type: "turn.failed", error: { message: "limit" } }).problem, "limit");
+  assert.equal(parseEvent("codex", { type: "error", message: "down" }).problem, "down");
+  assert.equal(item({ type: "command_execution", command: "ls" }).step, "Xong · Lệnh · ls");
+  for (const type of ["new_kind", "constructor"]) {
+    assert.equal(item({ type }, "item.started").step, "Đang xử lý · Bước xử lý");
+    assert.equal(
+      parseEvent("antigravity", { event: "step_update", step_update: { step_type: type, state: "DONE" } }).step,
+      "Xong · Bước xử lý",
+    );
+  }
+});
 test("T06 + T07 + T08 · isolated evidence and rejected knowledge", () => {
   const { a, task } = create();
   a.add(uuid(), {

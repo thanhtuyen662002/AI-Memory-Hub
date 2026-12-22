@@ -53,21 +53,32 @@ export function locate(id) {
   }
   throw Error("Chưa tìm thấy CLI cho nguồn này.");
 }
+// The CLIs add step types over time. Never show a raw one as the status.
+const labels = {
+  tool_call: "Công cụ",
+  command_execution: "Lệnh",
+  file_change: "Thay đổi tệp",
+  mcp_tool_call: "MCP",
+  image_generation: "Tạo ảnh",
+  web_search: "Tìm trên web",
+  todo_list: "Danh sách việc",
+};
+const labelOf = (type) =>
+  Object.hasOwn(labels, type) ? labels[type] : "Bước xử lý";
 export function parseEvent(id, e) {
   if (id === "codex") {
     if (e.type === "thread.started") return { step: "Đã mở phiên Codex" };
     if (e.type === "item.completed" && e.item?.type === "agent_message")
       return { answer: e.item.text };
     if (e.item?.type === "reasoning") return {};
+    // An error item is a warning. A failed turn arrives as its own event below.
+    if (e.item?.type === "error")
+      return {
+        step: "Codex có lưu ý, vẫn đang chạy",
+        note: String(e.item.message || ""),
+      };
     if (e.item?.type) {
-      const label =
-        {
-          tool_call: "Công cụ",
-          command_execution: "Lệnh",
-          file_change: "Thay đổi tệp",
-          mcp_tool_call: "MCP",
-          image_generation: "Tạo ảnh",
-        }[e.item.type] || e.item.type;
+      const label = labelOf(e.item.type);
       const detail = e.item.command || e.item.tool || "";
       return {
         step:
@@ -91,7 +102,7 @@ export function parseEvent(id, e) {
           step:
             u.step_type === "user_input"
               ? "Đã nhận yêu cầu"
-              : "Xong · " + u.step_type,
+              : "Xong · " + labelOf(u.step_type),
         };
     }
     if (e.event === "result")
