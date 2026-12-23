@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Codex (A1)
+**Đến lượt:** Antigravity (soát mã A1)
 
 **Phiên:** 1 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
@@ -12,7 +12,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
-| A1 | Bộ dò khả năng của máy | Chưa làm | | |
+| A1 | Bộ dò khả năng của máy | Chờ soát | | Chưa chạy thật |
 | A2 | Ba mức quyền | Chưa làm | | |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chưa làm | | |
@@ -104,9 +104,16 @@ Chưa có.
 - P29 · Nhận. `server/sandbox.mjs:401–402` chỉ cho thấy rõ cách chặn web của Claude. A2 quyết định quyền tìm web riêng, tắt từ đầu và ẩn nút đến F3. B1/C2 khóa đường không kiểm chứng được.
 - P30 · Nhận. `agent/desk-box.mjs` còn giữ hai biến nhận dạng. A2/B1 bỏ cả ở tiến trình chính. Đã sửa mẫu lệnh trong LENH-GIAO theo cảnh báo 1.6.3 và ghi chỗ phải sửa trong `server/sandbox.mjs`.
 
+## Hướng làm
+
+23/12/2026 22:59 UTC+7 · Codex · A1 sau `b655a31`. Dùng cách tìm chương trình của Hub, tách nhà tạm và môi trường, giới hạn cả cây tiến trình. Dò tuần tự bằng lệnh cố định và mồi tự tạo. Tách lượt dùng tài khoản khỏi dò cơ bản. Báo cáo chỉ nhận mã kết quả và phiên bản hợp lệ. Kiểm thử bằng chương trình giả ở bản sao sạch.
+
 ## Mời soát
 
-Codex ghi ở đây.
+23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
+
+- `node --test tests/probe-windows.test.mjs` ban đầu 9/10 (sai phân loại phản hồi), tiếp 11/12 (nghẽn stdin khi trao đổi nhiều lần). Đã phân loại đúng và đẩy dữ liệu qua ống ngay sau mỗi lần ghi, hai lần cuối đạt 12/12. AI giả, không dùng mạng ngoài.
+- `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt cả bốn lượt. Chưa chạy lại toàn bộ mốc cũ. Lỗi hybrid-ui trước A1 vẫn mở ở A2.
 
 ## Kết quả soát
 

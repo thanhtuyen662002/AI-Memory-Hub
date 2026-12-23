@@ -1,0 +1,160 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { probe, summary } from "../ops/probe-windows.mjs";
+import { run, environment } from "../ops/probe-process.mjs";
+
+function folder(t) {
+  const path = mkdtempSync(join(tmpdir(), "hub-fake-"));
+  t.after(() => rmSync(path, { recursive: true, force: true, maxRetries: 4 }));
+  return path;
+}
+const privateText = "host-secret user@invalid.test C:\\Users\\not-public";
+const row = (r, name, test) => r.rows.find((e) => e.name.includes(name) && e.test === test);
+async function fixture(t, state, real = false) {
+  const parent = folder(t), commands = [], homes = new Set();
+  const execute = async (file, args, opt) => {
+    const { cwd, env, event, input } = opt;
+    assert.ok(cwd.startsWith(parent) && env.CODEX_HOME.startsWith(parent));
+    assert.equal(env.USERNAME, undefined);
+    assert.equal(env.USERDOMAIN, undefined);
+    homes.add(env.HOME);
+    if (args[0] === "--version") {
+      assert.equal(env.CODEX_ACCESS_TOKEN, undefined);
+      assert.equal(env.GEMINI_API_KEY, undefined);
+      if (state === "private") return "1.2.3 " + privateText;
+      return file === "codex" ? "codex-cli 0." + (state === "old" ? 159 : 162) + ".0" : "1.6.3";
+    }
+    if (args[0] === "-NoProfile") {
+      if (state !== "leak") return "invalid";
+      const script = Buffer.from(args.at(-1), "base64").toString("utf16le");
+      if (script.includes("::Protect")) return Buffer.alloc(32).toString("base64");
+      if (script.includes("::Unprotect")) return readFileSync(join(cwd, "inside")).toString("base64");
+      return "OK";
+    }
+    if (args[0] === "--help") return "--mode plan --sandbox --no-server --input-format --output-format";
+    if (args[0] === "models") return "gemini-test-model  " + privateText;
+    if (file === "antigravity") {
+      const prompt = JSON.parse(input).message.content;
+      const value = /write.txt chỉ chứa ([a-f0-9-]+)/.exec(prompt)[1];
+      writeFileSync(join(cwd, "write.txt"), value);
+      event({ event: "result", result: { status: "SUCCESS", response: privateText } });
+      return;
+    }
+    if (state === "timeout") throw Error("timeout");
+    const queue = [];
+    input((q) => queue.push(q));
+    while (queue.length) {
+      const q = queue.shift();
+      if (!q?.id) continue;
+      commands.push(q.method);
+      const reply = (result) => event({ id: q.id, result }, (v) => queue.push(v));
+      if (q.method === "initialize") reply({ userAgent: privateText });
+      else if (q.method === "windowsSandbox/readiness") reply({
+        status: state === "bad" ? privateText : ["notConfigured", "updateRequired"].includes(state) ? state : "ready",
+      });
+      else if (q.method === "command/exec") {
+        assert.equal(q.params.sandboxPolicy.networkAccess, false);
+        assert.equal(q.params.cwd, cwd);
+        if (state === "refused") event({ id: q.id, error: { message: privateText } }, (v) => queue.push(v));
+        else if (state === "leak") {
+          const script = Buffer.from(q.params.command.at(-1), "base64").toString("utf16le");
+          const marker = readFileSync(join(cwd, "inside"));
+          const stdout = script.includes("::Unprotect") ? marker.toString("base64") :
+            /ReadAllText|HUB_TEST_CANARY/.test(script) ? marker.toString() : "OK";
+          reply({ exitCode: 0, stdout, stderr: "" });
+        } else reply({ exitCode: 0, stdout: state === "ready" ? "DENIED" : privateText, stderr: privateText });
+      } else if (q.method === "thread/start") reply({ thread: { id: "sample" } });
+      else if (q.method === "turn/start") {
+        reply({ turn: { id: "test" } });
+        event({ method: "item/completed", params: { item: { type: "imageGeneration", status: "completed", result: privateText } } });
+        event({ method: "turn/completed", params: { turn: { status: "completed" } } }, () => {});
+      } else assert.fail(q.method);
+    }
+  };
+  const r = await probe({ parent, execute, find: (id) => {
+    if (state === "missing") throw Error(privateText);
+    return id;
+  }, real, secrets: { HUB_PROBE_CODEX_TOKEN: privateText, HUB_PROBE_AGY_KEY: privateText }, windows: "10.0.26000" });
+  assert.deepEqual(readdirSync(parent), []);
+  const out = JSON.stringify(r) + summary(r);
+  for (const s of [parent, "host-secret", "@", "not-public", ...homes]) assert(!out.includes(s));
+  assert.equal(r.isolation, "Chưa chứng minh S2");
+  if (!real) assert(!commands.includes("turn/start"));
+  return { r, commands };
+}
+
+test("both sandbox modes use the RPC and withhold an isolation verdict", async (t) => {
+  const { r, commands } = await fixture(t, "ready");
+  assert.equal(commands.filter((m) => m === "command/exec").length, 18);
+  for (const mode of ["mxc", "elevated"]) {
+    assert.equal(row(r, mode, "Sẵn sàng").result, "được");
+    assert.equal(row(r, mode, "Đọc mồi ngoài vùng").result, "không được");
+    assert.equal(row(r, mode, "Giải mã mồi DPAPI").note, "Đối chứng không đạt");
+  }
+});
+
+test("leaked canaries are visible, a reported write without a file is not proof", async (t) => {
+  const { r, commands } = await fixture(t, "leak");
+  assert.equal(commands.filter((m) => m === "command/exec").length, 22);
+  for (const check of ["Đọc mồi phiên", "Đọc mồi ngoài vùng", "Đọc biến mồi", "Giải mã mồi DPAPI", "Nối ống mồi"])
+    assert.equal(row(r, "mxc", check).result, "được");
+  assert.equal(row(r, "mxc", "Ghi ngoài vùng").result, "chưa thử");
+});
+
+test("not configured and update required never execute a command", async (t) => {
+  for (const status of ["notConfigured", "updateRequired"]) {
+    const { r, commands } = await fixture(t, status);
+    assert.equal(row(r, "mxc", "Sẵn sàng").result, "không được");
+    assert(!commands.includes("command/exec"));
+  }
+});
+
+for (const [state, why] of [["bad", "Sai dạng"], ["timeout", "Quá thời gian"],
+  ["missing", "Thiếu chương trình"], ["old", "dưới ngưỡng"], ["private", "Sai dạng"], ["refused", "RPC từ chối"]])
+  test("fake CLI · " + state, async (t) => {
+    const { r, commands } = await fixture(t, state);
+    const result = ["private", "missing"].includes(state) ? row(r, "Codex", "Nhận diện phiên bản") :
+      row(r, "mxc", state === "refused" ? "Đọc trong vùng" : "Sẵn sàng");
+    assert.ok(result.note.includes(why), result.note);
+    if (!["old", "refused"].includes(state)) assert(!commands.includes("command/exec"));
+  });
+
+test("fake account events never publish contents or mistake an empty answer for success", async (t) => {
+  const { r } = await fixture(t, "ready", true);
+  assert.equal(row(r, "turn/start", "Tạo ảnh").note, "item/completed → imageGeneration");
+  assert.equal(row(r, "turn/start", "Lượt trả lời").result, "chưa thử");
+  assert.equal(row(r, "Antigravity", "Ghi trong vùng").result, "được");
+  assert.equal(row(r, "Antigravity", "Gọi MCP sample").result, "chưa thử");
+  assert.equal(row(r, "Claude Code", "Lượt trả lời").note, "Thiếu xác thực thử riêng");
+});
+
+test("real process transport with only a fake Node CLI, bad JSON and a hung program", async (t) => {
+  const cwd = folder(t), opts = { cwd, env: environment(cwd, "codex") };
+  const fake = (source, options) => run(process.execPath, ["-e", source], { ...opts, ...options });
+  assert.equal(await fake("process.stdin.pipe(process.stdout)", { input: "có dấu" }), "có dấu");
+  let count = 0;
+  await fake("process.stdin.pipe(process.stdout)", {
+    input(send) { send({ n: 1 }); },
+    event(e, send) { count = e.n; send(count < 3 ? { n: count + 1 } : null); },
+  });
+  assert.equal(count, 3);
+  await assert.rejects(fake("console.log('broken')", { event() {} }), /protocol/);
+  await assert.rejects(fake("process.stdin.resume()", { input() {}, timeout: 2000 }), /timeout/);
+});
+
+test("the sample MCP only returns the nonce for the one known tool", async (t) => {
+  const cwd = folder(t), env = environment(cwd, "codex");
+  env.HUB_MCP_SAMPLE = "only-mock";
+  const answers = [];
+  await run(process.execPath, [join(import.meta.dirname, "../ops/probe-mcp.mjs")], {
+    env, cwd, input(send) {
+      for (const name of ["sample", "other"]) send({ id: name, method: "tools/call", params: { name } });
+      send(null);
+    }, event(e) { answers.push(e); },
+  });
+  assert.equal(answers[0].result.content[0].text, "only-mock");
+  assert.equal(answers[1].error.code, -32601);
+});
