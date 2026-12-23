@@ -1,8 +1,8 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Antigravity (Lệnh 1, phản biện kế hoạch)
+**Đến lượt:** Codex (A1)
 
-**Phiên:** 1 · **Chặng:** 1 · **Nhánh:** `nang-cap`, chưa tạo · **Điểm bắt đầu:** `711edea`
+**Phiên:** 1 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
 Quy tắc ghi: thêm mục mới vào cuối từng phần, ghi ngày giờ và tên AI. Không xóa hay sửa ý của bên khác. Không ghi khóa, email, tên máy, đường dẫn riêng hay nội dung hội thoại, vì kho này công khai.
 
@@ -44,15 +44,65 @@ Chưa có.
 
 ## Mốc kiểm thử trước khi sửa
 
-Codex ghi ở đây.
+23/12/2026 22:31 UTC+7 · Codex. Cây sạch. Dùng bản xuất Git riêng ở `6029c87`, Node 24.22.1, phụ thuộc sẵn có, dữ liệu mẫu, không dùng thư mục dữ liệu của bản đang chạy.
+
+- `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt.
+- `node --test tests/*.test.mjs` có 521 đạt, 0 lỗi, 1 bỏ qua theo điều kiện có sẵn của bài E5 vì thiếu model.
+- Lần gọi qua trình chạy tạm của Codex tách sai đối số đơn cho bản dựng web, local và web-layout. Node tìm mô-đun e hoặc t và thoát 1 trước khi chạy các tệp đó. Đã sửa trình chạy ngoài kho. Một lần chạy nhầm nhóm còn báo thiếu bài A1 chưa tạo. Không sửa bài cũ.
+- `node tests/finora-windows-ui.mjs` chạy lần lượt với `connect`, `update`, `stay` đều đạt.
+- **Lỗi có từ trước**. `node tests/local.mjs` đạt browser, studio, library, responsive rồi hỏng hybrid-ui ở `tests/hybrid-ui.mjs:359`. Chạy riêng `node tests/hybrid-ui.mjs work` với dữ liệu giả cũng hỏng. Đổi Máy này sang VPS, đóng Cài đặt rồi gửi ngay. Sau 15 giây không có câu trả lời. Ảnh thử cho thấy tin còn trong ô soạn và cảnh báo nơi chạy đã đổi (`agent/hub.mjs:1132`). Cần xử lý khi làm A2, giữ kiểm tra chống gửi sai nơi và bài hiện có.
+
+- 22:37 UTC+7 · Codex. `node tests/local.mjs` chạy riêng từng nhóm còn lại peers-ui, mirror-ui, desk-ui, merge-ui, switch-ui đều đạt. `node tests/web-layout.mjs` đạt 16/16 nhóm. Không tính lần trình chạy đặt biến ONLY rỗng làm cả 16 nhóm xem 0 màn hình. Kết quả lấy khi gỡ hẳn biến lọc.
 
 ## Phản biện kế hoạch
 
-Antigravity ghi ở đây.
+23/12/2026 22:37 UTC+7 · Codex. Lần 01, agy 1.6.3 từ chối ghép Neon XHigh với effort high (thoát 1, không có phản biện). Lần 02 dùng xhigh. CLI cảnh báo `--disable-slash-commands` vô hiệu hóa `--mode plan`. Đã yêu cầu chỉ đọc, bật sandbox và kiểm tra Git không đổi. Lần sau bỏ cờ xung đột để giữ plan.
+
+23/12/2026 22:47 UTC+7 · Antigravity · [Nguyên văn vòng 1](soat/02-KH.md) · **Cần sửa**. P01–P25 nêu giới hạn bị thiếu, xung đột thứ tự, cách ly tài khoản, quyền, đồng bộ, lưu và bằng chứng thử thật.
+
+23/12/2026 22:55 UTC+7 · Antigravity · [Nguyên văn vòng 2](soat/03-KH.md) · **Cần sửa**. P26–P30 làm rõ Git ở B1, mồi Windows, quy tắc dự án, quyền tìm web, biến môi trường và cờ CLI. Phiên này dùng plan, không có cảnh báo xung đột. Git không đổi.
+
+23/12/2026 22:58 UTC+7 · Antigravity · [Nguyên văn vòng 3](soat/04-KH.md) · **Đồng ý**. Khép P01–P30, không nêu lỗi mới. Git không đổi.
 
 ## Trả lời phản biện
 
-Codex ghi ở đây.
+23/12/2026 22:50 UTC+7 · Codex · Vòng 1. Căn cứ mã ở `6029c87`. Giữ Q1–Q5 và S1–S10.
+
+| Ý | Trả lời và căn cứ |
+| --- | --- |
+| P01 | Nhận. `server/engine.mjs:771–774` chỉ mở đăng nhập cho hai hãng. H34 và C3 ghi Claude qua API khi được gọi rõ. |
+| P02 | Nhận. `agent/desk.mjs` và `agent/hybrid.mjs` có đường xử lý khác nhau. H35–36, B2 và D4/D6 tách lưu trên đĩa và kênh Desk. |
+| P03 | Nhận. H37–38 ghi trần theo `agent/log.mjs:190`, `enterprise/rooms.mjs:176`, `agent/update.mjs:15`. B4, E1 tách kho và kiểm tra gói. |
+| P04 | Nhận. `server/files.mjs:21,33,55` và đầu vào chữ ở `server/codex-live.mjs` dẫn tới H39, A1, B2–B4. |
+| P05 | Nhận các thiếu sót và lỗi hybrid-ui, giao A2 xử lý. Không nhận đổi số dòng khi bản đang mở xác nhận `src/composer.tsx:71,82`, `server/codex-live.mjs:75,132`, `server/brief.mjs:97`. Đã dùng vị trí thật cho các mục còn lại. |
+| P06 | Nhận. Nhà tạm trống theo `agent/desk-box.mjs`. A1 tách nguồn xác thực thử, máy, lệnh và lượt AI, ghi riêng ca chưa thử. |
+| P07 | Nhận. `agent/finora.mjs` chưa có xác nhận tương đương web. A2 thêm biên nhận, chặn khi ngoại tuyến, khóa mức chưa hỗ trợ, bao gồm runner cũ. |
+| P08 | Nhận vấn đề vì `server/files.mjs` loại .git. Không nhận bỏ bài git log của B1. Đọc lịch sử đã lọc qua Hub, Git đầy đủ ở F1. |
+| P09 | Nhận. `server/draft.mjs` cần biết từng lỗi. C4 dùng bản sao, báo cáo từng bài và trình cài do Hub quản lý. |
+| P10 | Nhận. `agent/mirror.mjs:35` giữ ngưỡng 25. C5–6 gắn bằng chứng đồng bộ, khóa tệp nhạy cảm, soát lại, thử tranh lưu và giới hạn hoàn tác. |
+| P11 | Nhận. `agent/team-work.mjs` giới hạn nơi thao tác. D4/D6 dùng chung kênh, cần chuyển đủ trước khi máy tắt. |
+| P12 | Nhận. F2 gọi D5/E1. Đã sửa thứ tự và V2–V4, đưa công cụ tối thiểu vào B1/C2. |
+| P13 | Nhận. LIFE ở `server/codex-live.mjs:8` là 2 giờ, lease ở `server/ledger.mjs:10` là 15 phút. Bổ sung cách đo D1–3, tiêu chí lưu E1, công cụ E2, bàn giao C3, kiểm tra phiên và tương thích H1. |
+| P14 | Nhận đánh giá khả thi trước G1. Không nhận hạ điều kiện chặn vì Q5 và G1 yêu cầu duyệt từng lần. Không chứng minh được thì tắt. |
+| P15 | Nhận. `agent/keep.mjs` dựa vào danh tính Windows. A2/C1 tách quyền hệ điều hành, khóa, đường ống và bản nháp. |
+| P16 | Nhận. `agent/desk-box.mjs` đưa biến phiên vào CLI. Dò bằng mồi, không truy cập kho thật, C2 tách môi trường con. |
+| P17 | Nhận. F3 thêm cách ly riêng cho từng MCP, giới hạn quyền thực tế theo S2–S3. |
+| P18 | Nhận. Kiểm tra tên ở `server/files.mjs` không đủ bảo vệ lúc lưu. Bổ sung C1, C4–C5 và F1. |
+| P19 | Nhận. S3–S5 cần kiểm tra DNS, nguồn tin và thẻ duyệt. C2, D5, E1, F2 ghi rõ từng lớp. |
+| P20 | Nhận. `agent/desk-box.mjs` giữ biến nhận dạng. A1/C2 bỏ khỏi môi trường thử và lệnh, lọc trước khi cắt. |
+| P21 | Nhận cách tiết kiệm chỗ. Không nhận dùng chung thư mục ghi khi chạy song song vì C1.3 yêu cầu cách ly từng người và xử lý xung đột. |
+| P22 | Nhận trình chạy chung và cài qua Hub. Giữ khả năng mở theo tên miền của S3 chỉ khi kiểm chứng được giới hạn. |
+| P23 | Nhận. D5 ưu tiên stdio, D6 chuyển khác biệt và phần thiếu trước khi tắt như P11. |
+| P24 | Nhận. Cảnh báo agy thực tế cho thấy phải dò tổ hợp cờ. A1 kiểm tra theo phiên bản, B1/C2 có công cụ Hub, F2 tách máy chủ thử. Chưa xác nhận hành vi sandbox trên laptop. |
+| P25 | Nhận. `agent/desk.mjs:202–212` và `server/engine.mjs:251` kiểm tra lúc đăng nhập. H1 thêm kiểm tra trước lượt. A1 ghi riêng cờ, phiên, ảnh, tài liệu, model, web và MCP. |
+
+23/12/2026 22:56 UTC+7 · Codex · Vòng 2
+
+- P26 · Nhận phương án b. B1.1 bỏ lệnh Git trong bản sao thiếu .git theo `server/files.mjs`. B1 giữ công cụ lịch sử riêng có cách ly, cấu hình sạch, lọc và báo thiếu. Giải quyết P08, P18.
+- P27 · Nhận. `agent/keep.mjs` dùng DPAPI và `agent/finora.mjs` dùng ống điều khiển. A1 thử hai mồi độc lập có đối chứng. A2/C1 bảo vệ ống. Giải quyết P06, P15.
+- P28 · Nhận. `server/files.mjs:33` nhận Markdown. Chặn tự nạp quy tắc chưa duyệt từ B1, kể cả khi viết, theo S4.
+- P29 · Nhận. `server/sandbox.mjs:401–402` chỉ cho thấy rõ cách chặn web của Claude. A2 quyết định quyền tìm web riêng, tắt từ đầu và ẩn nút đến F3. B1/C2 khóa đường không kiểm chứng được.
+- P30 · Nhận. `agent/desk-box.mjs` còn giữ hai biến nhận dạng. A2/B1 bỏ cả ở tiến trình chính. Đã sửa mẫu lệnh trong LENH-GIAO theo cảnh báo 1.6.3 và ghi chỗ phải sửa trong `server/sandbox.mjs`.
 
 ## Mời soát
 

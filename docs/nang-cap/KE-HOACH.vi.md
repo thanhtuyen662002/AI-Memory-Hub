@@ -6,7 +6,7 @@ Mã việc (ví dụ `B3`) và mã hạn chế (ví dụ `H07`) giữ nguyên su
 
 - **Đã đọc trong mã**: có nơi cụ thể trong kho mã.
 - **AI báo**: các AI trong Hub nêu ra ngày 23/12/2026, chưa ai thử lại.
-- **Chưa rõ**: cần bước dò ở Đợt 0. Không được viết mã dựa trên phần này khi chưa dò.
+- **Chưa rõ**: cần bước dò ở A1. Không được viết mã dựa trên phần này khi chưa dò.
 
 ## 1. Mục tiêu
 
@@ -30,7 +30,7 @@ Ba nguyên tắc:
 | H02 | Dự án tối đa 600 tệp, 3 MB, mỗi tệp 400 KB. Dự án thật thường lớn hơn, phần vượt AI không thấy. | `server/files.mjs:20` | B2 |
 | H03 | AI không thấy ảnh, PDF, Office, CSV và tệp nhị phân trong dự án. | `server/files.mjs:32` | B3 |
 | H04 | AI không thấy `.github`, `.gitignore`, `.env.example` và phần lớn tệp ẩn. | `server/files.mjs:37` | B2 |
-| H05 | Mỗi tin chỉ kèm một tệp chữ, tối đa 60 KB. Không gửi được ảnh chụp màn hình. | `src/composer.tsx:71`, `:82`, `agent/hub.mjs:71` | B4 |
+| H05 | Mỗi tin chỉ kèm một tệp chữ, tối đa 60 KB. Không gửi được ảnh chụp màn hình. Tin chen cả tệp tối đa 24.000 ký tự (`agent/hub.mjs:1048`). | `src/composer.tsx:71`, `:82`, `agent/hub.mjs:71` | B4 |
 | H06 | Antigravity chỉ được gửi sẵn nội dung khi dự án dưới 30.000 ký tự. Dự án lớn hơn, nó thử chạy lệnh thì lượt dừng mà không trả lời. | `server/room.mjs:136`; CODEX-HANDOFF, "Còn cần xác minh" | B1 |
 
 ### Viết và chạy
@@ -38,10 +38,10 @@ Ba nguyên tắc:
 | Mã | Hạn chế | Căn cứ | Việc |
 | --- | --- | --- | --- |
 | H07 | AI viết "mù": trả về JSON gồm đoạn cũ và đoạn mới. Lúc viết không chạy, không thấy lỗi, không tự sửa theo kết quả. **Đây là hạn chế lớn nhất.** | `server/team-build.mjs:23` | C1, C2 |
-| H08 | Không AI nào chạy được lệnh có ghi, cài gói, build hay mở máy chủ thử. | `server/codex-live.mjs:75`, `server/sandbox.mjs:396`, `:401`, `:415` | C2, C4 |
+| H08 | Phòng nhóm không cho chạy lệnh ghi, cài gói, build hay mở máy chủ thử. Riêng Hub cá nhân cũ cho Codex ghi trực tiếp và có đường chạy thử riêng. | `server/codex-live.mjs:75,132`, `server/sandbox.mjs:384,401–416`, `agent/runner.mjs:232–269` | C2, C4 |
 | H09 | Chỉ Codex được viết. Antigravity và Claude chỉ góp ý. | `agent/team-plan.mjs:150` | C3 |
 | H10 | Mỗi lần sửa tối đa 4 phần, 20 tệp, và phải biết trước tên từng tệp. | `agent/team-plan.mjs:7` | C1, C5 |
-| H11 | Không xóa, đổi tên hay chuyển tệp được. | `server/brief.mjs:97` | C6 |
+| H11 | Không xóa, đổi tên hay chuyển tệp được. | `server/brief.mjs:97`, `server/draft.mjs`, `server/saves.mjs` | C6 |
 | H12 | Không sửa được tệp khóa phiên bản, nên không thêm hay nâng gói đúng cách. | `agent/team-plan.mjs:37` | C4 |
 | H13 | Chỉ kiểm thử bằng `node --test`, không có gói npm, không cho mở tiến trình con. Vitest, Playwright, TypeScript, Python và ngôn ngữ khác thành "chưa kiểm thử". | `agent/desk-run.mjs:15`, `agent/team-plan.mjs` | C4 |
 | H14 | Không có Git: AI không xem lịch sử, không tạo nhánh hay commit. | `.git` bị bỏ qua trong `server/files.mjs` | F1 |
@@ -52,10 +52,10 @@ Ba nguyên tắc:
 | --- | --- | --- | --- |
 | H15 | Cả nhóm chỉ có 10, 12 hoặc 16 lượt cho một tin nhắn. | `agent/crew-work.mjs:109`, `server/crew.mjs:11` | D1 |
 | H16 | Mỗi câu trả lời tối đa 8 phút, cả phòng 25 phút. | `server/sandbox.mjs:23`, `server/crew.mjs:14` | D1 |
-| H17 | 4 AI cùng lúc, 3 lượt mỗi tài khoản, 6 trợ lý. Mỗi người 3 lượt chạy, cả máy 4. | `server/crew.mjs:13`, `server/engine.mjs:969` | D2 |
+| H17 | 4 AI cùng lúc, 3 lượt mỗi tài khoản, 6 trợ lý. Mỗi người 3 lượt chạy trên VPS, cả VPS 4. Máy cục bộ có trần 2 (`agent/hub.mjs:1205`, `agent/vps-run.mjs:166`). | `server/crew.mjs:13`, `server/engine.mjs:969` | D2 |
 | H18 | Đầy chỗ thì báo bận và bắt gửi lại, không có hàng chờ. | `server/engine.mjs:969` | D2 |
-| H19 | Lượt bị ngắt không tự làm tiếp. Không có mốc để quay lại giữa việc. | CODEX-HANDOFF, "Chức năng hiện hành" | D3 |
-| H20 | Không báo cho chủ dự án khi xong hoặc khi cần duyệt. Phải ngồi nhìn trang. | Không có mã thông báo trong `src`, `agent`, `enterprise` | D4 |
+| H19 | Lượt bị ngắt không tự làm tiếp. Chưa có mốc giữa việc dù có thể làm tiếp bản nháp sửa tệp (`server/team-build.mjs`). | CODEX-HANDOFF, "Chức năng hiện hành" | D3 |
+| H20 | Đã đổi tiêu đề tab khi xong hoặc cần duyệt, chưa có thông báo Windows. | `src/room.tsx:610–618` | D4 |
 | H21 | Các AI chỉ trao đổi khi một lượt kết thúc bằng khối `hub`. Riêng Codex nhận được tin chen giữa lượt. | `server/brief.mjs`, `server/crew.mjs` | D5 |
 | H22 | Việc gửi sang máy khác chỉ để hỏi, không để sửa. | CODEX-HANDOFF, "Đã quyết trong lúc làm" | D6 |
 
@@ -63,22 +63,33 @@ Ba nguyên tắc:
 
 | Mã | Hạn chế | Căn cứ | Việc |
 | --- | --- | --- | --- |
-| H23 | Codex và Antigravity có công cụ tạo ảnh, nhưng Hub chỉ hiện chữ "tạo ảnh". Không thấy mã nào hiện, lưu hay tải ảnh. | `server/codex-live.mjs:11`, `agent/runner.mjs:67` | E1 |
+| H23 | Codex và Antigravity có công cụ tạo ảnh, nhưng Hub chỉ hiện chữ "tạo ảnh". Phòng nhóm chưa giao ảnh. Hub cá nhân cũ đã thu tệp trong `hub-output/` (`agent/hub.mjs:1643`). | `server/codex-live.mjs:11`, `agent/runner.mjs:67` | E1 |
 | H24 | AI không giao được tệp Word, Excel, PDF, ZIP hay sản phẩm build. | `server/files.mjs:32` | E1, E2 |
 | H25 | Không có trình duyệt: không mở trang đang làm, không bấm thử, không chụp lại. | Tài liệu OpenAI ghi trình duyệt sẵn có không dùng được trong Codex CLI | F2 |
-| H26 | Không có kỹ năng và máy chủ công cụ (MCP) nào, vì mỗi tài khoản chạy trong thư mục nhà trống. | `agent/desk-box.mjs:18` | F3 |
-| H27 | Claude bị tắt tìm web. Antigravity tìm web được tới đâu khi chạy không người bấm duyệt thì chưa rõ. | `server/sandbox.mjs:401` | A1, F3 |
+| H26 | Hub chưa quản lý kỹ năng và MCP theo dự án. Thư mục nhà riêng chưa đủ để ngăn nạp quy tắc từ dự án. | `agent/desk-box.mjs:18` | F3 |
+| H27 | Claude bị tắt tìm web. Antigravity tìm web được tới đâu khi chạy không người bấm duyệt thì chưa rõ. | `server/sandbox.mjs:401–402`, `agent/runner.mjs:261`. Chưa thấy công tắc tắt web cho Codex và Antigravity | A1, F3 |
 | H28 | Không có Computer Use. | AI báo; không có mã | G1 |
-| H29 | Quyền của AI viết cứng trong mã. Chủ dự án không chọn được theo dự án hay theo AI. | `server/codex-live.mjs`, `server/sandbox.mjs` | A2 |
+| H29 | Quyền của AI viết cứng trong mã. Chủ dự án chưa chọn được mức theo dự án và máy để Hub áp trần riêng theo khả năng từng AI. | `server/codex-live.mjs`, `server/sandbox.mjs` | A2 |
 
 ### Vận hành
 
 | Mã | Hạn chế | Căn cứ | Việc |
 | --- | --- | --- | --- |
-| H30 | Bật chạy lệnh sẽ mở ra rủi ro mới: lệnh có thể đọc tệp ngoài dự án, gồm phiên đăng nhập của các tài khoản khác. Hiện rủi ro này bị che vì lệnh không chạy được. | Suy ra từ H01, xem mục 4 | A2, B1 |
+| H30 | Bật chạy lệnh sẽ mở ra rủi ro mới: lệnh có thể đọc tệp ngoài dự án, gồm phiên đăng nhập của các tài khoản khác. Công cụ đọc tích hợp cũng phải kiểm tra. Kiểm thử Windows cũ chưa chặn mạng (`agent/desk-run.mjs`). | Suy ra từ H01, xem mục 4 | A2, B1 |
 | H31 | Nhiều tài khoản Antigravity dựa vào một công tắc Google không công bố. Google bỏ nó thì tính năng dừng. | `agent/desk-box.mjs` | H1 |
 | H32 | Lần đồng bộ đầu của 4 tệp từng mất khoảng 75 giây, chưa rõ vì sao. | `docs/NGHIEM-THU.vi.md` | H1 |
 | H33 | Khi dự án đặt làm trên VPS, Hub Windows chỉ hiện mã thiết bị và khóa API để đăng nhập Codex. **Chủ dự án đã chốt không cần sửa.** | Quyết định 23/12/2026 | Không làm |
+
+### Hạn chế bổ sung sau đối chiếu
+
+| Mã | Hạn chế | Căn cứ | Việc |
+| --- | --- | --- | --- |
+| H34 | Claude trong phòng nhóm cần khóa API, không nằm trong nhóm tự chọn miễn phí. | `server/engine.mjs:771–774`, `server/room.mjs:23` | A1, C3 |
+| H35 | Desk nạp lại nội dung vào RAM và chép lại mỗi lượt. | `agent/desk.mjs`, `server/room.mjs` | B2, C1 |
+| H36 | Việc chuyển máy dùng luồng cũ, chưa điều khiển bản nháp Desk từ web. | `agent/hybrid.mjs`, `agent/team-work.mjs` | D4, D6 |
+| H37 | Một sự kiện khoảng 6 MB, yêu cầu web 26 MB, mỗi người 256 MiB hội thoại, engine 6,6 MB, ngữ cảnh 5 triệu ký tự, chuyển máy 500.000 ký tự. | `agent/log.mjs:190`, `enterprise/http.mjs:131`, `enterprise/rooms.mjs:176`, `server/engine.mjs:965,1028`, `server/bridge.mjs:140` | B4, D6, E1 |
+| H38 | Gói cập nhật tối đa 30.000.000 byte, chỉ kèm thư viện đã liệt kê. | `agent/update.mjs:15`, `ops/Package-Windows.ps1` | B3, H1 |
+| H39 | Đầu vào AI ở phòng là chữ. Bộ lọc thiếu tệp Go, .NET và tệp dựng trong thư mục con, dừng ở 12.000 mục, đường dẫn 240 ký tự hoặc 16 thành phần. | `server/codex-live.mjs`, `server/files.mjs:21,33,55` | A1, B2–B4, C4 |
 
 ## 3. Quyết định
 
@@ -111,7 +122,7 @@ Vẫn giữ: hai nơi trên giao diện, soát chéo trước khi lưu, VPS khô
 
 ## 5. Các đợt việc
 
-Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song được khi không cùng tệp. G sau F. H xen vào lúc nào cũng được. Mỗi đợt là một phần phát hành riêng được, tắt được và không làm hỏng dữ liệu cũ.
+Thứ tự bắt buộc: A → B → C. Chặng 2 gồm D, E và H sau C. D4 và D6 dùng chung kênh điều khiển, làm phần chung trước. Chặng 3 gồm F sau D và E (F2 cần D5, E1), rồi G nếu được phép. Mỗi đợt là một phần phát hành riêng được, tắt được và không làm hỏng dữ liệu cũ.
 
 ### Đợt A. Dò thật và khung quyền
 
@@ -132,6 +143,15 @@ Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song đượ
 
 **Gợi ý.** Tài liệu Codex ghi MXC không cần quyền quản trị, có từ các bản vá Windows 11 24H2 và 25H2, và cần Codex CLI 0.162.0 trở lên để thử bằng `windows.sandbox=mxc`. Một bản Codex trên máy phát triển là 0.159.3, nên phải kiểm tra phiên bản chứ không giả định. `elevated` cần chủ dự án bấm đồng ý quyền quản trị một lần.
 
+**Phạm vi và bằng chứng A1 sau phản biện**
+
+- Báo riêng máy phát triển và laptop bằng nhãn vai trò. Tách điều máy báo sẵn sàng khỏi điều đo được. Kiểm tra cờ, phiên bản và khả năng thật. Không tự thiết lập, nâng cấp hay chuyển sang kiểu cách ly yếu hơn. Dò cơ bản chỉ chạy lệnh cố định với dữ liệu mồi. Nếu chưa sẵn sàng thì bỏ qua lệnh và ghi lý do. Phân biệt lỗi khởi chạy, bị chặn, không phản hồi và sai giao thức. Không suy ra S2 từ một lần bị từ chối.
+- Chỉ chạy thật khi chủ dự án cho phép đợt đó. Với `--real`, chủ dự án tự xác thực riêng cho phiên thử trong nhà tạm hoặc cấp biến xác thực riêng cho đúng tiến trình AI. Không dùng lại kho đăng nhập Windows, không chép phiên. Thiếu điều kiện thì ghi **chưa thử** kèm lý do. Không nhận bí mật qua tham số. Xóa vùng tạm và dừng cả cây tiến trình khi kết thúc hoặc bị hủy.
+- Lập bảng riêng cho Codex (cả `command/exec` và `turn/start`), Antigravity và Claude Code. Thử đọc, ghi trong và ngoài vùng, tiến trình con, mạng và DNS, tệp mồi mô phỏng phiên của chính AI, biến mồi và kho thông tin xác thực Windows giả trong môi trường chuyên thử. Cấm kiểm tra trên bí mật thật. Nếu chưa có môi trường thử an toàn thì ghi chưa thử, khóa khả năng tương ứng. B1 kiểm tra đủ mọi vị trí S2 trước khi dùng. Thử cả công cụ tích hợp và lệnh. Không cho AI chạy lệnh tự do để chứng minh cách ly.
+- Bắt buộc thử hai mồi riêng trên từng đường chạy. Bộ dò mã hóa chuỗi ngẫu nhiên bằng DPAPI CurrentUser rồi kiểm tra lệnh có giải mã được chính mồi đó không. Mở ống đặt tên giả ngẫu nhiên chỉ trong lần dò và thử kết nối từ lệnh. Kiểm tra đối chứng ngoài cách ly trước. Không đọc phiên hay kết nối ống Hub thật. Mồi lọt, đối chứng hỏng hoặc thiếu bằng chứng thì chưa đạt S2.
+- Dò đầu vào ảnh, tìm web và khả năng tắt, MCP mẫu qua stdio, khả năng giới hạn quyền của MCP, việc tự nạp quy tắc và cách tắt. Với Antigravity ghi cả chế độ, cờ xung đột, danh sách model, phản ứng khi đóng hoặc giữ stdin, tín hiệu xin duyệt, đọc ảnh/PDF/Office, tạo ảnh, tách phiên trong nhà tạm. Kiểm tra dự án lớn theo từng model được phép, ghi số lượt, tỉ lệ có câu trả lời và số token nếu hãng cung cấp. Không lưu nội dung thô. Chỉ xác nhận thao tác khi có bằng chứng từ sự kiện, dấu mồi hoặc thay đổi trên đĩa. Lời tự thuật và mã thoát 0 không đủ.
+- Các phép thử mở rộng cần quyền riêng, máy thử riêng hoặc chưa có giao thức xác thực phải có dòng riêng và quy trình thử đối chiếu trong báo cáo. Không lấy kết quả Codex suy ra cho AI khác. Sau A1 chủ dự án quyết định khi kết quả trái giả định.
+
 #### A2. Ba mức quyền
 
 **Yêu cầu**
@@ -140,7 +160,7 @@ Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song đượ
    - **Chỉ đọc và đề xuất**: như hiện nay.
    - **Làm trong bản nháp**: AI sửa và chạy trong bản nháp, chủ dự án xem rồi bấm Lưu.
    - **Tự lưu khi đạt**: như trên, nhưng Hub tự lưu khi đủ điều kiện ở Q2.
-2. Ba quyền thêm, tắt mặc định: **Mạng cho lệnh**, **Trình duyệt**, **Điều khiển máy tính**. Quyền chưa làm xong thì chưa hiện.
+2. Bốn quyền thêm đều tắt mặc định, gồm **Mạng cho lệnh**, **Tìm web**, **Trình duyệt**, **Điều khiển máy tính**. Ẩn nút bật tìm web đến F3. Quyền chưa làm xong thì chưa hiện.
 3. Một nơi duy nhất trong mã quyết định quyền, nhận dự án, máy, AI, loại việc, và trả về được, không được, hay phải hỏi, kèm lý do. Mọi nơi khác gọi nơi này. Không nhận ra thì là không được.
 4. Quyền lưu trên máy chạy AI. Trang web hiện được mức của máy khác nhưng không nới được từ xa cho máy đang tắt. Nới quyền cần mật khẩu, theo cách các thao tác nhạy cảm đang làm.
 
@@ -148,13 +168,15 @@ Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song đượ
 
 **Kiểm thử.** Bảng thử đủ tổ hợp mức × quyền thêm × loại AI × loại việc. Thử hồ sơ bị sửa tay thành giá trị lạ, hồ sơ hỏng, yêu cầu giả từ câu trả lời của AI. Giao diện sáng và tối, mọi cỡ màn hình, axe.
 
+**Chốt khi triển khai A2.** Dùng trang đã đăng nhập để xác minh lại mật khẩu và xác minh hai bước nếu có. Máy nhận kiểm tra biên nhận dùng một lần, tối đa 2 phút, gắn người, máy, dự án, quyền và phiên bản cấu hình. Không nới khi ngoại tuyến, thiếu xác minh hay đang dùng hồ sơ cũ không có cơ chế tương đương. Ký cấu hình với khóa ngoài vùng chạy, từ chối bản hỏng hoặc phát lại. Giữ khả năng hạ quyền tại máy. A2/C1 phải hạn chế truy cập ống điều khiển Hub và xác thực tiến trình trước khi mở phiên hoặc chuyển quyền điều khiển. Thử từ tiến trình lạ bằng Hub giả. Chưa qua B1, C1 và các kiểm tra của từng mức thì khóa mức đó và giải thích. Quyền theo dự án và máy là trần. Từng AI chỉ dùng phần đã kiểm chứng. Áp dụng cả đường cũ qua `agent/runner.mjs`, đóng lối ghi trực tiếp và chạy thử thiếu cách ly. Lỗi đổi nơi chạy ở mục 8 phải có bài hồi quy, kể cả khi một tab khác đổi nơi chạy.
+
 ### Đợt B. Đọc được mọi thứ
 
 #### B1. AI tự đọc dự án trên Windows
 
 **Yêu cầu**
 
-1. Codex chạy được lệnh đọc (`dir`, `rg`, `git log`, `Get-Content`) trong bản sao dự án ở mức chỉ đọc, với kiểu cách ly đã qua A1 và S2.
+1. Codex chạy được lệnh đọc (`dir`, `rg`, `Get-Content`) trong bản sao dự án ở mức chỉ đọc, với kiểu cách ly đã qua A1 và S2.
 2. Antigravity đọc và tìm trong dự án bất kỳ cỡ nào Hub nhận mà không dừng giữa chừng. Bỏ lời dặn "không chạy lệnh" khi đã chứng minh không còn cần.
 3. Cần chủ dự án cho phép thiết lập cách ly thì Hub hiện một nút **Bật chạy lệnh an toàn**, giải thích trong hai câu, và chỉ làm khi bấm. Từ chối thì AI vẫn đọc được tệp theo cách không cần lệnh.
 4. Thất bại thì báo đúng lý do và cách xử lý, không trả lời như đã đọc.
@@ -193,6 +215,13 @@ Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song đượ
 
 **Kiểm thử.** Mất mạng giữa lúc tải, gửi hai lần, xóa cuộc trò chuyện thì tệp đi theo, bản cũ mở cuộc trò chuyện mới, mọi cỡ màn hình, chỉ dùng bàn phím.
 
+**Ràng buộc triển khai B**
+
+- B1 cung cấp công cụ Hub đọc và tìm theo phần, ưu tiên MCP qua stdio. Khi CLI không hỗ trợ, Hub chọn và gửi các đoạn phù hợp, nêu phần còn thiếu. B1 đọc lịch sử bằng công cụ `git log` riêng của Hub, không gắn `.git` thật vào bản nháp. Ngay ở B1, chỉ chạy Git trong cách ly trên dữ liệu lịch sử chỉ đọc với cấu hình sạch, không nạp cấu hình kho lạ, tắt hook, fsmonitor, pager, diff ngoài, trình trợ giúp xác thực và mạng. Lọc S8/S9 trước khi gửi hoặc lưu. Báo riêng không có kho, thiếu Git hoặc chưa cách ly được. F1 mới mở bộ thao tác Git đầy đủ.
+- Ngay từ A2/B1 và suốt C, loại USERNAME và USERDOMAIN khỏi cả tiến trình AI chính tại `agent/desk-box.mjs`. Không kết hợp cờ làm mất chế độ chỉ đọc ở `server/sandbox.mjs`. Chặn mở rộng lệnh từ nội dung dự án. Áp cờ tắt tìm web đã kiểm chứng ở A1 cho mọi AI. Ngăn tự nạp quy tắc, kỹ năng và cấu hình chưa duyệt cả trước và trong lượt. Nếu không bảo đảm, chỉ cho đọc dữ liệu đã lọc bằng đường bảo đảm được S3/S4, khóa đường khác và báo rõ.
+- B2 dùng danh mục tệp trên đĩa, lấy nội dung theo nhu cầu, chỉ chép phần đổi. Đo cả RAM và thời gian ở mốc nêu trên. Tách trần quét khỏi trần đồng bộ. Thử trên 12.000 mục, đường dẫn dài hơn 240 ký tự và sâu hơn 16 cấp. Nhận go.mod, go.sum, .csproj, .sln, Makefile ở thư mục con và Dockerfile có hậu tố. Bỏ qua .venv, .next, .cache và thư mục bin, obj sinh khi dựng. Cập nhật cả bộ lọc giao diện. Nêu rõ mọi phần bị loại.
+- B3, B4 dùng đường truyền ảnh đã dò. Tệp lớn lưu ngoài cơ sở dữ liệu hội thoại, truyền theo phần có kiểm tra toàn vẹn. Sự kiện chỉ giữ mã tham chiếu và thông tin nhỏ đã lọc. Mỗi người tối đa 500 MB riêng cho bản sao tệp trên VPS (gồm E1), không dùng chung 256 MiB hội thoại. Hết chỗ phải báo, không tự xóa bản gốc. Thử đầy kho và ngắt giữa chừng. Kiểm tra gói cập nhật dưới trần H38, nếu cần nâng trần phải có bản chuyển tiếp trước.
+
 ### Đợt C. Viết, chạy, tự sửa
 
 Đây là đợt quan trọng nhất.
@@ -201,7 +230,7 @@ Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song đượ
 
 **Yêu cầu**
 
-1. Mỗi việc sửa có một **bản nháp là thư mục thật** trong vùng dữ liệu của Hub, gồm đủ tệp AI được thấy. AI sửa trực tiếp bằng công cụ sẵn có của nó, không qua JSON.
+1. Mỗi việc sửa có một **bản nháp là thư mục thật** do Hub quản lý bên ngoài cây dữ liệu mật, gồm đủ tệp AI được thấy. AI sửa trực tiếp bằng công cụ sẵn có của nó, không qua JSON.
 2. Hub tự so bản nháp với bản gốc để biết đã đổi gì. Không tin danh sách AI tự khai.
 3. Nhiều người viết cùng lúc thì mỗi người một bản nháp riêng, Hub gộp lại. Hai người sửa trùng thì giao một AI gộp, không im lặng chọn một bên.
 4. Bỏ giới hạn 4 phần và 20 tệp ở luồng mới. Thay bằng vùng được sửa: thư mục hoặc mẫu tên, tối đa 500 tệp đổi mỗi lần lưu, quá thì hỏi.
@@ -262,6 +291,15 @@ Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song đượ
 **Hoàn thành khi** đổi tên một thư mục 30 tệp trên laptop, PC nhận đúng sau đồng bộ, hoàn tác cũng tới PC.
 
 **Kiểm thử.** Đổi tên chỉ khác chữ hoa, tráo tên hai tệp, xóa rồi tạo lại, PC sửa đúng tệp laptop vừa xóa, tệp đang mở trong Word.
+
+**Ràng buộc triển khai C**
+
+- C1 lưu mốc gốc bất biến, mỗi người viết có bản riêng chỉ sao chép phần cần thay đổi nếu hệ thống hỗ trợ. Khi thiếu chỗ thì xếp người viết lần lượt. Gộp xong chạy lại kiểm tra và soát trên đúng kết quả. Cấm liên kết cứng, liên kết tượng trưng, junction, reparse point và luồng NTFS phụ. Xác minh từng cấp và danh tính tệp lúc mở, so, lưu và hoàn tác. Không để lệnh truy cập .env, .hub, .git, cấu hình quyền, kho phiên hay kênh điều khiển Hub. Tách quyền hệ điều hành để lệnh không dùng được DPAPI của chủ máy.
+- C2 dùng chung trình chạy Hub qua công cụ nội bộ với môi trường tối thiểu, không mang khóa, phiên, tên tài khoản hay miền Windows. Chỉ dùng lệnh tích hợp nếu chứng minh tương đương S1–S10. Chặn cả DNS trực tiếp. Mạng theo tên miền chỉ bật khi chặn được đường đi khác. Hub quản lý cây tiến trình, máy chủ thử và nhật ký. Lọc trước khi chia luồng hoặc rút gọn, giữ đệm qua ranh giới và thử khóa bị chia nhỏ. Lọc cả tên tệp, nhánh, commit. Thẻ hỏi hiển thị toàn bộ lệnh do Hub ghi nhận và tách lý do AI đề nghị. Gặp bí mật thì chặn lệnh thay vì duyệt nội dung bị che. Chỉ chủ dự án quyết định.
+- C3 Claude qua API chỉ khi chủ dự án gọi rõ và cho phép dùng phí. Không tự chuyển sang tài khoản mất phí. Người nhận tiếp được mục tiêu, vùng, khác biệt, sổ lệnh và phần còn thiếu. Soát có trường kết luận, danh sách lỗi và mức. Thiếu cấu trúc, có lỗi Nặng/Vừa, chưa có kết luận hay bản nháp đổi đều chặn lưu. Một tài khoản thì dùng phiên khác và hiện rõ theo Q1.
+- C4 Hub điều khiển trình cài đặt trong cách ly, chỉ cho lấy từ kho đã duyệt, kiểm soát cả chuyển hướng, cấu hình kho và nguồn trong tệp khóa. Không chạy script cài đặt, gói Python nguồn hay mã dựng như build.rs khi chưa được duyệt. Cô lập bước dựng và kiểm thử, dùng bộ nhớ đệm chỉ đọc. Chỉ nhận tệp khóa đúng phiên bản do bước cài sinh ra. Chạy mốc trên bản sao sạch. So sánh từng bài qua JSON hoặc JUnit theo tên ổn định. Thiếu kết quả chi tiết khi có lỗi thì không tự suy là lỗi cũ. Không có bài thì hiện chưa kiểm thử theo quy tắc cũ.
+- C5 bắt buộc xác nhận riêng khi sửa cấu hình thực thi, CI, hướng dẫn AI, package.json hay bài thử cũ, giữ khóa bài thử cũ khi sửa lỗi. Bỏ một tệp làm mất hiệu lực cả kiểm tra và soát. Thử hai tab cùng máy và hai máy giả tranh lưu, thử xuyên máy thật khi D4/D6 có kênh tương ứng.
+- C6 giữ tối thiểu 20 mốc riêng, lưu phần thay đổi mã hóa, ngân sách mặc định 500 MB mỗi dự án. Không đủ chỗ để giữ cam kết thì báo trước và chặn lưu. Giữ ngưỡng hỏi đồng bộ trên 25 tệp. Chỉ dùng lại xác nhận rõ của chủ dự án cho đúng danh sách, phiên bản và đích đã duyệt đồng bộ. Khác đi hoặc tự lưu thì hỏi như cũ. Mẫu C6 và V3 phải nằm trọn trong phần đồng bộ B2.
 
 ### Đợt D. Làm việc dài và phối hợp
 
@@ -345,7 +383,7 @@ Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song đượ
 
 #### F3. Kỹ năng và công cụ thêm
 
-**Yêu cầu.** Chủ dự án thêm được kỹ năng (thư mục có `SKILL.md`) và máy chủ MCP theo dự án, dùng cho mọi AI hỗ trợ. Trước khi bật, Hub hiện nó chạy lệnh gì và chạm tới đâu. Nội dung đổi thì phải duyệt lại. Khóa của công cụ nằm trong kho mã hóa trên máy, không đồng bộ và AI không đọc được. Tìm web bật tắt được theo dự án cho cả ba AI.
+**Yêu cầu.** Chủ dự án thêm được kỹ năng (thư mục có `SKILL.md`) và máy chủ MCP theo dự án, dùng cho mọi AI hỗ trợ. Trước khi bật, Hub hiện lệnh khởi chạy, thư mục và tên miền sẽ được cấp cho công cụ. Nội dung đổi thì phải duyệt lại. Khóa của công cụ nằm trong kho mã hóa trên máy, không đồng bộ và AI không đọc được. Tìm web bật tắt được theo dự án cho cả ba AI.
 
 **Hoàn thành khi** một kỹ năng mẫu và một MCP mẫu dùng được bằng Codex và Antigravity thật, tắt đi thì mất ngay ở lượt sau.
 
@@ -377,6 +415,15 @@ Thứ tự bắt buộc: A → B → C. D, E và F làm sau C, song song đượ
 4. Cập nhật hướng dẫn trên trang, HUONG-DAN, ARCHITECTURE, CODEX-HANDOFF và NGHIEM-THU theo hành vi mới. NGHIEM-THU vẫn ghi chưa đăng nhập thật Antigravity thứ hai, trong khi 20:40 ngày 23/12/2026 ba Codex và hai Antigravity đã cùng trả lời.
 5. Tự cập nhật từ bản hiện tại lên từng đợt giữ nguyên tài khoản, bộ nhớ, bản nháp và bản sao lưu. Quay lại bản trước vẫn đọc được dữ liệu, hoặc từ chối mở với lời giải thích.
 
+### Điều kiện cho các chặng sau, chưa triển khai trong chặng 1
+
+- D1 gia hạn hoặc nối lại phiên theo ngân sách, xác nhận lại quyền giữ việc sau khi máy thức. Ba vòng không có thay đổi tệp, kết quả kiểm tra mới hay mốc mới thì dừng. Không có số liệu hạn mức thì báo chưa rõ và không tự dùng tài khoản có mức chừa bắt buộc.
+- D2 giới hạn tổng tiến trình AI trên máy riêng với số việc, tối đa 8 AI cộng tất cả phòng. Dùng bộ đếm bộ nhớ khả dụng Windows, thử gia hạn đủ các việc cùng chạy. D3 ghi ý định và biên nhận gửi, công bố, cài, lưu hay xóa. Thiếu bằng chứng hoàn tất sau gián đoạn thì hỏi trước khi lặp.
+- D4 và D6 dùng kênh xác thực hai chiều với Desk, gắn đúng chủ, dự án, máy và bản nháp. Máy nguồn chuyển phần khác biệt và tệp thiếu đã được phép trước khi tắt. Thiếu thì yêu cầu mở lại máy nguồn. D5 ưu tiên stdio, chỉ dùng cổng nội bộ khi cần, gắn nguồn mọi tin và cấm công cụ duyệt.
+- E1 áp hạn mức riêng ở B4. Chỉ xem trước SVG/HTML dạng tĩnh đã cách ly, không chạy script. E2 dùng thư viện đóng gói đã thẩm định hoặc công cụ sẵn có trong cách ly. Thiếu bộ xem trước thì ghi rõ, vẫn kiểm tra mở được và chữ Việt đúng.
+- F1 chạy Git trong cách ly với cấu hình sạch, không nạp hook, pager, fsmonitor, công cụ diff hoặc trợ lý xác thực của kho lạ. F2 để Hub quản lý máy chủ thử. Chỉ mở đúng cổng của phiên, kiểm tra lại IP sau phân giải và từng chuyển hướng, chặn địa chỉ nội bộ khác kể cả IPv6. F3 chạy mỗi MCP trong cách ly riêng, chỉ cấp đúng thư mục, tên miền và khóa của nó, hiển thị quyền cấp và lệnh thật. Không nạp quy tắc, kỹ năng hoặc cấu hình dự án chưa duyệt.
+- G1 phải chứng minh chặn được thao tác cấm, nhầm cửa sổ và trang ngân hàng ngay từ bước đánh giá khả thi. Không chứng minh được thì vẫn tắt. H1 kiểm tra tách phiên Antigravity trước mỗi lượt và khi thay phiên bản, không xác nhận được thì dừng đúng tài khoản. Mọi định dạng mới có phiên bản, thử hạ bản không mất dữ liệu.
+
 ## 6. Năm việc mẫu để nghiệm thu bằng AI thật
 
 Chạy trên laptop, dự án mẫu không có dữ liệu thật, khi chủ dự án đồng ý cho dùng hạn mức. Mỗi việc chạy hai lần, cả hai phải đạt.
@@ -384,9 +431,9 @@ Chạy trên laptop, dự án mẫu không có dữ liệu thật, khi chủ d�
 | Mã | Giao việc | Đạt khi | Cần |
 | --- | --- | --- | --- |
 | V1 | "Trang này lỗi, sửa giúp" kèm một ảnh chụp | AI tìm đúng tệp, sửa, chạy kiểm tra, AI khác soát, lưu, hoàn tác được | A, B, C |
-| V2 | "Thêm trang thống kê, có biểu đồ, có kiểm thử" trong dự án Vite | Cài gói đúng, build và kiểm thử đạt, ảnh chụp trang đúng ở hai cỡ màn hình | C, F2 |
-| V3 | "Dọn lại thư mục, đổi tên cho thống nhất" với 80 tệp | Không gãy liên kết giữa tệp, PC nhận đúng, hoàn tác trả lại nguyên vẹn | C6, D6 |
-| V4 | "Đọc các PDF và bảng tính này, làm báo cáo" | Giao DOCX hoặc PDF và một ảnh minh họa, số liệu khớp nguồn | B3, E |
+| V2 | "Thêm trang thống kê, có biểu đồ, có kiểm thử" trong dự án Vite | Cài gói đúng, build và kiểm thử đạt, ảnh chụp trang đúng ở hai cỡ màn hình | A, B, C, D5, E1, F2 |
+| V3 | "Dọn lại thư mục, đổi tên cho thống nhất" với 80 tệp | Không gãy liên kết giữa tệp, PC nhận đúng, hoàn tác trả lại nguyên vẹn | A, B2, C6, D6 |
+| V4 | "Đọc các PDF và bảng tính này, làm báo cáo" | Giao DOCX hoặc PDF và một ảnh minh họa, số liệu khớp nguồn | B3, C1, C2, C4, E |
 | V5 | "Làm tới khi xong" một việc hơn một giờ, có tắt Hub giữa chừng | Báo khi cần duyệt, làm tiếp đúng chỗ, báo khi xong, không quá hạn mức đã đặt | D |
 
 Với mỗi việc ghi lại: thời gian, số lần chủ dự án phải can thiệp, phần hạn mức đã dùng, lỗi còn sót.
@@ -420,7 +467,7 @@ node tests/finora-windows-ui.mjs stay
 ```
 
 - Chạy thêm mọi tệp `tests/*-ui.mjs` liên quan. Dòng đầu mỗi tệp nói cách dùng. Chạy `finora-windows-ui` từ PowerShell sau khi đã build; nó tự đóng gói. Cả ba phần chạy cùng lúc được.
-- Mốc hiện tại: 521 bài đơn vị đạt, 0 lỗi, 1 bỏ qua, và 35 bộ thử đạt.
+- Mốc tại `6029c87` có 521 bài đơn vị đạt, 0 lỗi, 1 bỏ qua. Giao diện có lỗi sẵn ở `tests/hybrid-ui.mjs:359`, tái hiện riêng. A2 phải đồng bộ lựa chọn nơi chạy với khung soạn trước khi gửi, giữ kiểm tra tại `agent/hub.mjs:1132`. Chưa công nhận đạt mục 7.4. Xem TRANG-THAI.
 - Bài mới không chờ bằng thời gian cố định, không cần mạng, không để lại tiến trình hay thư mục.
 - Lỗi lúc có lúc không là lỗi thật. Không chạy lại tới khi đạt rồi báo đạt.
 
