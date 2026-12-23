@@ -155,6 +155,7 @@ export type Running = {
   approval?: Approval;
 };
 export type Machine = {
+  rights?: "read";
   id: string;
   name: string;
   live: boolean;
@@ -181,7 +182,8 @@ export type View = {
   accounts?: Account[];
   models?: Models;
   autoModel?: boolean;
-  rights?: { level: "read"; blocked: string; canRevoke?: boolean };
+  selected?: string;
+  rights?: { level: "read"; blocked: string; canRevoke?: boolean; simulated?: boolean };
   target?: string;
   // The AIs work on this very PC, with accounts of its own.
   here?: boolean;

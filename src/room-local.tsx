@@ -9,7 +9,7 @@ import { Check, IconButton, Popover, Segmented, ask } from "./ui";
 export type Plan = { write: boolean; test: boolean; repair: boolean; after: "review" | "do" };
 export const noPlan: Plan = { write: false, test: false, repair: false, after: "review" };
 
-export function LocalTools({ plan, change }: { plan: Plan; change: (p: Plan) => void }) {
+export function LocalTools({ plan, change, locked }: { locked?:string; plan: Plan; change: (p: Plan) => void }) {
   const [open, show] = useState(false),
     button = useRef<HTMLButtonElement>(null);
   const set = (next: Partial<Plan>) => change({ ...plan, ...next });
@@ -50,11 +50,13 @@ export function LocalTools({ plan, change }: { plan: Plan; change: (p: Plan) => 
           <p className="faint">
             {plan.after === "review" ? "AI đi sau xem lại câu trả lời của AI trước." : "AI đi sau làm thêm từ câu trả lời của AI trước."}
           </p>
+          {locked ? <p className="faint">{locked}</p> : <>
           <Check checked={plan.write} onChange={(write) => set({ write })} label="Cho Codex sửa tệp trong thư mục" />
           <Check checked={plan.test} onChange={(test) => set({ test })} label="Chạy kiểm thử ở bước cuối" />
           {plan.write && plan.test && (
             <Check checked={plan.repair} onChange={(repair) => set({ repair })} label="Tự sửa khi kiểm thử lỗi" hint="Tối đa 2 vòng" />
           )}
+          </>}
         </Popover>
       )}
     </>

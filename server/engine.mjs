@@ -209,7 +209,7 @@ export class Engine {
       p.agent === "codex"
         ? ["login", p.method === "api" ? "--with-api-key" : "--device-auth"]
         : ["login", "--no-browser"];
-    const child = this.launch({ ...this.options(s, p, work), params, timeout: 300000 });
+    const child = this.launch({ ...this.options(s, p, work), operation:"login", params, timeout: 300000 });
     const session = {
       child,
       actor: s.actor,
@@ -299,7 +299,7 @@ export class Engine {
   // One AI at work on a draft. Codex stays open between two questions, the
   // others start once for each.
   seat(s, j, p, member, work) {
-    const opts = this.options(s, p, work);
+    const opts = { ...this.options(s, p, work), project:j.project };
     const desk = {
       steps: [],
       get step() { return member.step; },
@@ -374,7 +374,7 @@ export class Engine {
           j.step = "Đang chạy · " + p.name;
           j.speaker = p.name;
           j.profile = p.id;
-          const opts = this.options(s, p, work);
+          const opts = { ...this.options(s, p, work), project:j.project };
           opts.models = assignedModels(a.models,p,p.agent===a.agent ? a.tuning : undefined);
           if (test) opts.home = join(root, "test");
           const prompt = p.agent === "gemini" ? a.prompt + "\n\n" + paste(files, a.prompt) : a.prompt;
@@ -412,7 +412,7 @@ export class Engine {
           accounts: () => this.accounts(s, j.project).filter((p) => p.enabled && p.state === "ready"),
           start: (p, member, work) => this.seat(s, j, p, member, work),
           // Node only, without an account or a network.
-          test: (work, seat, force) => this.perform({ ...this.options(s, { id: "test", agent: "test" }, work), home: work + "-home", force }, seat, ""),
+          test: (work, seat, force) => this.perform({ ...this.options(s, { id: "test", agent: "test" }, work), home: work + "-home", project:j.project, force }, seat, ""),
           // For a day nobody tries it again, neither here nor in the room.
           refused: (p, model) => {
             p.refused = { ...p.refused, [model]: Date.now() + 86400000 };

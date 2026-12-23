@@ -291,7 +291,9 @@ export function Composer({
         submit();
       }}
     >
-      {data?.rights && <div className="boxNote" title={data.rights.blocked}>Chỉ đọc và đề xuất</div>}
+      {((data?.rights && (data.here || data.target==="local")) ||
+        data?.machines?.some(d=>d.id===data.target && d.rights==="read")) &&
+        <div className="boxNote">Chỉ đọc và đề xuất</div>}
       {pc?.note && (
         <div className="boxNote">
           <Monitor aria-hidden="true" />

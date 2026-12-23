@@ -92,15 +92,15 @@ function within(job, ms) {
 const thread = ({ id, title, at, state, version, imported, machine, vps, needsApproval, remoteStep, remoteAgent }) => ({
   id, title, at, state, version, imported, machine, vps, needsApproval, remoteStep, remoteAgent,
 });
-const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], mirror = [] }) => ({
-  id, name, live, projects,
+const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], mirror = [], rights }) => ({
+  id, name, live, projects, rights,
   files: mirror.reduce((n, m) => n + m.files, 0),
   waiting: mirror.reduce((n, m) => n + m.waiting, 0),
   issue: mirror.find((m) => m.issue)?.issue,
   at: at - (at % 60000),
 });
 // About the whole project, whatever conversation is open.
-const wide = new Set("view note search project models hybrid settings semantic sync backup preview discard import".split(" "));
+const wide = new Set("view destination lowerRights note search project models hybrid settings semantic sync backup preview discard import".split(" "));
 // Nothing of this begins while Hub Windows changes places with a newer one.
 const begins = new Set("run say grant resume undo installModel".split(" "));
 function overlaps(a, b) {
@@ -398,7 +398,8 @@ export class Hub {
       device: this.log.device.slice(0, 8),
       companion: this.companion || undefined,
       target,
-      ...(!this.hosted && { rights: this.connector.rights(project) }),
+      selected:this.connector.target(project),
+      ...(!this.hosted && { rights: { ...this.connector.rights(project), simulated: this.program !== runLocal } }),
       here: here || undefined,
       targetName: cfg.targetNames?.[key] || null,
       models: cfg.models?.[key] || {},
@@ -1120,10 +1121,17 @@ export class Hub {
       }
       case "lowerRights":
         check(!this.hosted && !cli && !peer, "Chỉ hạ quyền tại máy.");
+        check(Object.keys(a).every(k => ["op","project","task"].includes(k)), "Yêu cầu không hợp lệ.");
         return this.connector.rights(project,true);
-      case "destination":
+      case "destination": {
         check(!cli && !peer, "Cần thao tác trên Hub.");
-        return { target: this.connector.here(project) ? "cloud" : this.connector.target(project) };
+        const selected = this.connector.target(project), here = this.connector.here(project);
+        const target = here ? "cloud" : selected;
+        const accounts = a.roster && target === "cloud" ?
+          (await this.connector.ai("info",{ project, rosterOnly:true })).profiles : [];
+        check(selected === this.connector.target(project), "Nơi chạy vừa đổi ở cửa sổ khác.");
+        return { target, selected, here, accounts };
+      }
       case "run": {
         check(!this.installing, "Đang cài công cụ AI. Đợi cài xong rồi gửi lại.");
         const { cfg: set } = this.connector, key = projectId(project),
@@ -1135,7 +1143,7 @@ export class Hub {
         check(!this.hosted || target !== "local", "Cần chọn VPS hoặc máy đã ghép.");
         if (!peer && a.target !== undefined)
           check(
-            a.target === target &&
+            a.target === target && (a.selected === undefined || a.selected === this.connector.target(project)) &&
               (target !== "local" || a.folder === (cfg?.folder || "")),
             "Nơi chạy hoặc thư mục đã đổi. Kiểm tra lại trước khi gửi.",
           );
@@ -1213,7 +1221,7 @@ export class Hub {
         check([...this.runs.values()].filter((r) => !r.cloud).length < 2,
           "Đang có 2 lượt chạy trên máy này. Đợi một lượt xong rồi gửi lại.");
         if (this.program === runLocal) for (const ai of a.flow)
-          requireRight({ project, machine:this.log.device, ai, action:a.write ? "write" : ai==="gemini" ? "read" : "cli" });
+          requireRight({ project, machine:this.log.device, ai, action:a.write ? "write" : ai==="gemini" ? "read" : ai==="test" ? "test" : "cli" });
         const folder = cfg?.folder || "";
         if (folder)
           check(
@@ -1441,6 +1449,9 @@ export class Hub {
           onDelta: () => {},
         });
         delegated = validatePlan(result.text, allowed, auto);
+        if (this.program === runLocal) for (const step of delegated)
+          requireRight({project, machine:this.log.device, ai:step.source,
+            action:step.write ? "write" : step.source==="test" ? "test" : step.source==="gemini" ? "read" : "cli"});
         if (ticked && delegated.at(-1).source !== "test") delegated.push({ source: "test", review: false, write: false });
         flow = delegated.map((s) => s.source);
         write = delegated.some((s) => s.write);

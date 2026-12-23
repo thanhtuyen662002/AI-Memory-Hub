@@ -157,16 +157,18 @@ export function Popover({
       el.style.minWidth = fit ? Math.min(a.width, innerWidth - edge * 2) + "px" : "";
       el.style.maxWidth = a.width > 260 ? el.style.minWidth : "";
       el.style.maxHeight = "";
-      const { width, height } = el.getBoundingClientRect();
+      const { height } = el.getBoundingClientRect();
       const below = innerHeight - a.bottom - gap - edge,
         above = a.top - gap - edge;
       const wants = place.startsWith("top") ? "top" : "bottom";
       const up = wants === "top" ? above >= height || above > below : below < height && above > below;
-      el.style.maxHeight = Math.max(120, up ? above : below) + "px";
-      const tall = Math.min(height, up ? above : below);
-      const left = place.endsWith("end") ? a.right - width : a.left;
-      el.style.left = Math.max(edge, Math.min(left, innerWidth - width - edge)) + "px";
-      el.style.top = (up ? a.top - gap - tall : a.bottom + gap) + "px";
+      el.style.maxHeight = Math.min(innerHeight - 2 * edge, Math.max(120, up ? above : below)) + "px";
+      // A scrollbar can change the width after the height is limited.
+      const {width: finalWidth, height: tall} = el.getBoundingClientRect();
+      const left = place.endsWith("end") ? a.right - finalWidth : a.left;
+      el.style.left = Math.max(edge, Math.min(left, innerWidth - finalWidth - edge)) + "px";
+      const top = up ? a.top - gap - tall : a.bottom + gap;
+      el.style.top = Math.max(edge, Math.min(top, innerHeight - tall - edge)) + "px";
     };
     settle();
     const outside = (e: Event) => {

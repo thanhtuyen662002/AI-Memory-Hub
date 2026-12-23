@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { world } from "./pair-world.mjs";
+import * as policy from "../agent/permissions.mjs";
+const project = "Quán";
+const source = path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+test("R21 · local revocation counter independent of a replayed connector; old profiles locked",async t=>{
+  const {hub}= (await world(t)).machine("pc");
+  const c=hub.connector;
+  hub.rightsKey=randomBytes(32);
+  const old=structuredClone(c.cfg);
+  assert.equal(c.rights(project,true).version,1);
+  c.cfg=old;
+  assert.equal(c.rights(project).version,1);
+  c.cfg.rights="bad";
+  assert.equal(c.rights(project).level,"read");
+  hub.member="";
+  assert.equal(c.rights(project).legacy,true);
+});
+test("R22 · authenticate listener before sending anything, including install identity",()=>{
+  const key=randomBytes(32), nonce=policy.challenge();
+  assert.equal(policy.serverTrusted(key,{nonce}),false);
+  const hello=policy.welcome(key);
+  assert.equal(policy.serverTrusted(key,hello),true);
+  assert.equal(policy.serverTrusted(randomBytes(32),hello),false);
+  assert.equal(policy.serverTrusted(key,{...hello,pid:0}),false);
+});
+test("R23 · a missing operation cannot start a Windows program",async t=>{
+  const {hub}= (await world(t)).machine("pc");
+  // No executable name or lookup possible. Reject before creating any home.
+  assert.throws(()=>hub.connector.desk.launch({id:"bad"}),/thao tác|nhận ra/i);
+});
+test("R24 · selecting the companion keeps raw destination separate from the room protocol",async t=>{
+  const {hub}= (await world(t)).machine("pc");
+  const a = target => hub.dispatch({op:"hybrid",project,action:"configure",target});
+  await a("cloud");
+  const result=await a("local");
+  const destination=await hub.dispatch({op:"destination",project});
+  assert.equal(result.target,destination.target);
+  assert.equal(destination.selected,"local");
+  assert.equal(destination.target,hub.state(project).target);
+});
+test("R25 · native radios and tooltip-only descriptions are not allowed",()=>{
+  assert.equal(source("src/settings-files.tsx").includes('<input type="radio"'),false);
+  assert.doesNotMatch(source("src/composer.tsx"),/title=\{data.rights/);
+  assert.match(source("src/room-local.tsx"),/locked/);
+});
+test("R26 · no privilege request by CLI, peers or generated responses",async t=>{
+  const {hub}= (await world(t)).machine("pc");
+  const request={op:"lowerRights",project,level:"auto",approved:true};
+  await assert.rejects(hub.dispatch(request,true),/chỉ hạ/i);
+  await assert.rejects(hub.dispatch(request,false,{from:"outsider"}),/chỉ hạ/i);
+  await assert.rejects(hub.dispatch(request),/không hợp lệ/i);
+  assert.equal(hub.connector.rights(project).level,"read");
+});

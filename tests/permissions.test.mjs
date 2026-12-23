@@ -61,5 +61,5 @@ test("A2 · no legacy writes, CLI tools or project scripts before isolation",asy
   const desk=new Desk({dir,log:{key:randomBytes(32),device:"A"}});
   t.after(()=>desk.close());
   for(const id of ["test","codex","antigravity","claudecode"])
-    assert.throws(()=>desk.launch({work:dir,id,operation:"cli"}),/S2/);
+    assert.throws(()=>desk.launch({work:dir,project:scope.project,id,operation:"cli"}),/S2/);
 });

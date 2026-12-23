@@ -23,7 +23,7 @@ import { Lost } from "./settings-accounts";
 import { Group, Line, Lines } from "./settings-parts";
 import { Upload, choose, dropped, names } from "./settings-upload";
 import { hosted } from "./transport";
-import { Button, Check, Dialog, Empty, Fold, Input, Menu, Notice, SearchBox, Select, Waiting, ask, cx, toast } from "./ui";
+import { Button, Check, Dialog, Empty, Fold, Input, Menu, Notice, SearchBox, Segmented, Select, Waiting, ask, cx, toast } from "./ui";
 import { said, useAct, weight, type Vps, type VpsState } from "./vps";
 import { pack } from "./zip";
 
@@ -34,16 +34,16 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
       <Projects room={room} />
       {!hosted && room.data?.rights && (
         <Group title="Quyền AI trên máy này" hint={room.data.rights.blocked}>
-          <fieldset>
-            <legend>Mức quyền của dự án</legend>
-            {["Chỉ đọc và đề xuất", "Làm trong bản nháp", "Tự lưu khi đạt"].map((name,i) =>
-              <div key={name}><label><input type="radio" name="rights" checked={i===0} disabled /> {name}</label></div>)}
-          </fieldset>
+          <Segmented cards label="Mức quyền của dự án" value="read" onChange={() => {}} disabled
+            options={[{ value:"read", label:"Chỉ đọc và đề xuất" }, { value:"draft", label:"Làm trong bản nháp" },
+              { value:"auto", label:"Tự lưu khi đạt" }]} />
           {room.data.rights.canRevoke && <Button onClick={() => void room.act(() => room.call("lowerRights"))}>
             Hủy quyền đã cấp trước đây
           </Button>}
         </Group>
       )}
+      {data?.devices.filter(d => d.rights==="read" && d.id!==data.local.device && d.projects.includes(data.local.id))
+        .map(d => <Group key={d.id} title={"Quyền AI trên " + d.name}><p>Chỉ đọc và đề xuất</p></Group>)}
       {!data ? (
         error ? <Lost error={error} /> : <Waiting lines={5} />
       ) : data.offline ? (

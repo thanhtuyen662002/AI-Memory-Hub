@@ -257,7 +257,9 @@ export async function world({ answer = async () => ({ text: "Đã xem." }) } = {
       hub.connector.cfg.name = name;
       const did = [];
       hub.installed = (id) => programs.includes(id);
-      const { program } = hub;
+      const { sampleNode } = await import("./sample-node.mjs");
+      const program = (o) => sampleNode(hub.connector.binding(o.project),"gia.test.mjs",
+        'import test from "node:test";\ntest("giá trên ' + name + '", () => {});\n')(o);
       hub.program = async (o) => {
         did.push(o.id + (o.write ? " writes" : ""));
         // The second one is what really runs a test of the project.

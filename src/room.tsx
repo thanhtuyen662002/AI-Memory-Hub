@@ -169,10 +169,10 @@ export function Room({ room, me, go, memory }: Props) {
       people = roster.filter((p) => p.tag === say).map((p) => p.id);
       if (!(await agreed(people, roster))) throw Error("Bạn chưa đồng ý dùng tài khoản tính phí.");
     }
-    const paid = costly(people, room.data?.accounts).length;
+    const paid = m.paid || (say && costly(people, room.data?.accounts).length);
     return room.call("run", {
       task: m.task || undefined,
-      ...(!hosted && { target: m.target }),
+      target:m.target, selected:m.selected,
       id: m.id,
       ...(m.fresh && { new: true }),
       text: m.text,
@@ -182,23 +182,31 @@ export function Room({ room, me, go, memory }: Props) {
     });
   }, []);
   // `typed`: it comes from the box, which is free again for the next one.
+  const checking = useRef(false);
   const post = useCallback(async (m: Outgoing, typed = false) => {
     const { room } = now.current;
     const { data, project, task } = room;
-    let target = data?.target;
-    if (!hosted) {
-      try { target = await room.destination(); }
-      catch (error) { room.fail((error as Error).message); return; }
-      if (room.key !== now.current.room.key || (typed && room.draft !== now.current.room.draft)) return;
-    }
+    if (checking.current) return;
+    checking.current = true;
+    const id = crypto.randomUUID(), { key, draft } = room;
+    const restore = () => {
+      if (typed) room.unsend({ id, task, project, text:draft.text, file:m.file, people:m.people, at:Date.now(), fresh:!task });
+    };
+    if (typed) room.write({ text:"", file:undefined, people:undefined },key);
+    let destination;
+    try {
+      destination = await room.destination(m.people.length > 0);
+      if (!(await agreed(m.people, destination.accounts)) || room.key !== now.current.room.key) return restore();
+    } catch (error) {
+      restore();
+      room.fail((error as Error).message);
+      return;
+    } finally { checking.current = false; }
+    const {target, selected, accounts} = destination;
     const local = data && target === "local";
-    if (!(await agreed(m.people, data?.accounts))) return;
     follow.current = true;
     stay.current = now.current.older;
-    const id = crypto.randomUUID();
-    const { key, draft } = room;
-    if (typed) room.write({ text: "", file: undefined, people: undefined }, key);
-    const sent: Sent = { id, task, project, target, text: m.text, file: m.file, at: Date.now(), people: m.people, fresh: !task };
+    const sent: Sent = { id, task, project, target, selected, paid:!!costly(m.people,accounts).length, text: m.text, file: m.file, at: Date.now(), people: m.people, fresh: !task };
     if (local) {
       let went = false;
       await room.act(async () => {
@@ -211,7 +219,7 @@ export function Room({ room, me, go, memory }: Props) {
       if (typed && !went) room.unsend({ ...sent, text: draft.text });
       return;
     }
-    const say = target === data?.target && data?.running?.canSay ? m.to || true : undefined;
+    const say = selected === data?.selected && target === data?.target && data?.running?.canSay ? m.to || true : undefined;
     void room.send({ ...sent, task: task || crypto.randomUUID(), say }, deliver);
   }, []);
   const settings = useCallback((at: string) => now.current.go("#settings/" + at), []);
@@ -564,7 +572,7 @@ export function Room({ room, me, go, memory }: Props) {
                     }
                   : cloud
                     ? undefined
-                    : { ordered: "Codex làm, Antigravity phản biện nếu máy này có.", tools: <LocalTools plan={plan} change={setPlan} /> }
+                    : { ordered: "Codex làm, Antigravity phản biện nếu máy này có.", tools: <LocalTools locked={data?.rights?.simulated ? undefined : data?.rights?.blocked} plan={plan} change={setPlan} /> }
               }
             />
           </div>

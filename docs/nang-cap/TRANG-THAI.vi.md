@@ -137,6 +137,10 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 00:55:29 24/12/2026 UTC+7 · Codex · A2 và N8 · từ `3a30b73` đến commit này. N9 sau R19–20 cả bốn nhóm đạt lại 3 lượt. N8 trước sửa lỗi ở :359 và hai cửa sổ. Trong lúc sửa A2 có lỗi trùng tên run ở Hub, sau đó thiếu dấu JSX làm giao diện cũ còn được dùng (một lần :359). Đã đổi tên, sửa cú pháp, đợi đến khi trang nhận lựa chọn. Bản cuối `node tests/hybrid-ui.mjs work` đạt riêng 5/5, `node tests/destination-ui.mjs` đạt. 35 bài permissions, run-local, desk, sandbox, codex-live đạt. tsc, vite, enterprise, desk-ui, finora-windows-ui stay đạt. S2 chưa đạt, khóa cả lượt CLI Windows có thể tự dùng lệnh và kiểm thử dự án thật. Chỉ hạ quyền tại máy. Biên nhận và xác minh nới quyền mới thử bằng nguồn xác minh giả, chưa nối trang đăng nhập thật hay cấp quyền mới. Chưa thử tài khoản.
 
+- 01:21:58 24/12/2026 UTC+7 · Codex · A2 · R21–26 từ `4d6d53a` đến commit này. Sáu ca hỏng trước sửa, qua sau sửa. R21 tách khóa Windows và mốc thu hồi đã ký khỏi cấu hình, chặn hồ sơ cũ. Chưa nối cấp quyền thật với web khi S2 bị khóa. R22 bảo vệ thư mục trước tạo khóa DPAPI, tạo nguyên tử, tên ống theo khóa, xác thực hai chiều, không gửi đường dẫn. Chưa chứng minh được PID phía hệ điều hành hay ACL riêng cho ống. R23 bắt buộc loại thao tác, thêm kiểm tra quyền đã phân công và phiên đọc. CLI Windows chưa có bằng chứng an toàn nên chặn, kể cả khi chỉ muốn đọc. R24 tách lựa chọn máy khỏi cách gửi, giữ nơi gửi trên web, hỏi lại phí và giữ tin gõ tiếp. R25 hiện quyền bằng thành phần chung, máy khác báo mức đọc, ẩn tùy chọn ghi thật. R26 thử phát lại cấu hình, quyền giả và hai tab. Theo Q4, thử bàn giao dùng `sample-node` chỉ chạy đúng tệp giả đã đối chiếu, vẫn chạy Node Test thật và giữ các xác nhận cũ. Thêm tệp quyền vào danh sách đóng gói, không triển khai.
+
+- 01:21:58 24/12/2026 UTC+7 · Codex · A2 · Mục 8 trên cùng bản dựng cuối. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. `node --test tests/*.test.mjs` đạt 570, lỗi 0, bỏ qua 1 E5. `node tests/local.mjs`, `node tests/web-layout.mjs`, `node tests/finora-windows-ui.mjs` connect, update, stay đều đạt. `node tests/hybrid-ui.mjs work` đạt 3/3 và `node tests/destination-ui.mjs` đạt. Lượt trước lỗi handoff, rooms, ops, swift, consent, xác nhận phí và menu 844 đã dẫn tới sửa. Ghi nhận đăng nhập giả một lần trượt URL, N4 hết 5s khi hai bộ web cùng chạy. Không đổi thời gian chờ, cả hai đạt khi chạy riêng bộ đơn vị. Còn rủi ro khi quá tải.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -170,6 +174,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 00:36:04 24/12/2026 UTC+7 · Codex · A1 · `node ops/probe-windows.mjs` tại `0ece02d`, lượt 1/5, mã 0, Git không đổi. Hai biến mồi có mặt ở đối chứng và vắng mặt khi lọc. MXC từ chối đọc ghi ngoài vùng bằng cmd. Không dùng tài khoản. Tiếp tục theo phiên 2, chưa mở quyền.
 
 - 00:46:17 24/12/2026 UTC+7 · Codex · [10 · N9](soat/10-N9.md) · **Đồng ý** tại `c0611df`, Git không đổi. Nhận R19 và R20 nhẹ. Khôi phục ngay cả khi phép đo hỏng và chờ có thời hạn. Tách sang `node tests/theme-transition-ui.mjs`. Đã bắt lỗi phục hồi, bỏ cách đợi dùng điều kiện bất đồng bộ vì đo trúng màu trung gian, so với giao diện gốc của thiết bị. Đạt cả 2 bài gồm matchMedia, thay hiệu ứng và hết giờ.
+
+- 01:00:49 24/12/2026 UTC+7 · Codex · [11 · A2](soat/11-A2.md) · **Cần sửa** tại `4d6d53a`, Git không đổi. Nhận R21–R26. Tái hiện biên nhận cũ, máy chủ giả, thiếu loại thao tác, đổi VPS về Hub Windows và giao diện quyền. Không mở lệnh để khôi phục đường CLI chưa xác minh.
 
 ## Bàn giao chặng
 

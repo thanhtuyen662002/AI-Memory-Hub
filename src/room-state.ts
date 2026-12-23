@@ -18,6 +18,8 @@ export type Sent = {
   people: string[];
   fresh: boolean;
   target?: string;
+  selected?: string;
+  paid?: boolean;
   // For the AIs that are at work: all of them, or only the one with this tag.
   say?: string | true;
   problem?: string;
@@ -125,27 +127,28 @@ export function useRoom() {
     choices.current.set(project, selection);
     try {
       const result = await saved;
-      if (result.target !== undefined && result.target !== target) throw Error("Nơi chạy đã đổi.");
+      if ((result.selected ?? result.target ?? target) !== target) throw Error("Nơi chạy đã đổi.");
     } catch (e) {
       if (choices.current.get(project) === selection) choices.current.delete(project);
       throw e;
     }
   }, [project]);
-  const destination = useCallback(async () => {
-    if (hosted) return data?.target;
+  const destination = useCallback(async (roster: boolean) => {
     const selection = choices.current.get(project);
     if (selection) await selection.saved;
-    const { target } = await rpc("destination", { project });
-    if (target !== (selection?.target ?? data?.target)) {
+    if (hosted && !selection)
+      return { target:data?.target, selected:data?.selected, accounts:data?.accounts };
+    const current = await rpc("destination", { project, roster });
+    if (current.selected !== (selection?.target ?? data?.selected ?? data?.target)) {
       if (choices.current.get(project) === selection) choices.current.delete(project);
       throw Error("Nơi chạy vừa đổi ở cửa sổ khác. Kiểm tra lại trước khi gửi.");
     }
-    return target as string;
-  }, [project, data?.target]);
+    return current as Pick<View, "target" | "selected" | "accounts">;
+  }, [project, data]);
 
   useEffect(() => {
-    if (data?.target && choices.current.get(project)?.target === data.target) choices.current.delete(project);
-  }, [project, data?.target]);
+    if (data?.selected && choices.current.get(project)?.target === data.selected) choices.current.delete(project);
+  }, [project, data?.selected]);
 
   const take = useCallback((d: View, from: { project: string; task: string }) => {
     // The address names a conversation of another project.

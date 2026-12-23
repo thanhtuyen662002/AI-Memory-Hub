@@ -12,11 +12,26 @@ await parts("destination-ui", { async tabs({ world, visit }) {
   const box = b.label("Tin nhắn");
   await box.fill("Tin trong cửa sổ kia");
   await a.settings("Dự án & tệp");
+  const pending = Promise.withResolvers(), release = Promise.withResolvers();
+  let checks = 0;
+  await b.p.route("**/hub/action",async route=>{
+    if (route.request().postDataJSON().op==="destination") {
+      checks++;
+      pending.resolve();
+      await release.promise;
+    }
+    await route.continue();
+  });
+  await box.press("Enter");
+  await pending.promise;
+  await box.press("Enter");
   await choose(a.dialog(), "Nơi AI làm việc", "VPS");
   await until(() => pc.hub.connector.target(project) === "cloud", "VPS");
-  await box.press("Enter");
-  await until(() => pc.hub.log.all.some(e=>e.text==="Tin trong cửa sổ kia") ||
-    b.p.getByText(/Nơi chạy vừa đổi ở cửa sổ khác/).count(), "target synchronized or change shown");
+  release.resolve();
+  await b.p.getByText(/Nơi chạy vừa đổi ở cửa sổ khác/).first().waitFor();
+  assert.equal(checks,1);
+  assert.equal(await box.inputValue(),"Tin trong cửa sổ kia");
+  assert.ok(!pc.hub.log.all.some(e=>e.text==="Tin trong cửa sổ kia"));
   assert.deepEqual(pc.did, []);
   await assert.rejects(pc.hub.dispatch({ op:"run",project,target:"local",folder:"",text:"Cũ" }), /Nơi chạy hoặc thư mục đã đổi/);
 } });

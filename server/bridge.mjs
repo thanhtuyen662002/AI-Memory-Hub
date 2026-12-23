@@ -75,7 +75,7 @@ export class Bridge {
           a.projects.every(uuid),
       );
       const old = devices.get(me),
-        d = { id: me, name: str(a.name, 48), at: now, projects: a.projects, mirror: summary(a.mirror), build: Number.isSafeInteger(a.build) && a.build >= 0 ? a.build : undefined };
+        d = { id: me, name: str(a.name, 48), at: now, projects: a.projects, ...(a.rights==="read" && {rights:"read"}), mirror: summary(a.mirror), build: Number.isSafeInteger(a.build) && a.build >= 0 ? a.build : undefined };
       if (!old && devices.size >= 32) {
         // The one that has been away longest makes room.
         const [away] = [...devices.values()].filter((x) => !live(x)).sort((x, y) => x.at - y.at);

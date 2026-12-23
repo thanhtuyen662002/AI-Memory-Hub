@@ -10,7 +10,7 @@ import {
 import { createInterface } from "node:readline";
 import { names, current, helpersOf } from "./arm.mjs";
 import { guard } from "./files.mjs";
-import { modeFor } from "../agent/permissions.mjs";
+import { readerMode } from "../agent/permissions.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 import { preferences, modelArgs, reportedModel } from "../agent/models.mjs";
 import { tokens, codexLimits, agyLimits } from "../agent/meter.mjs";
@@ -292,12 +292,12 @@ export async function cloudLimits(opts, launch = box) {
   const { id } = opts;
   if (id === "antigravity") {
     const { out } = await execute(
-      launch({ ...opts, params: ["usage", "--json"], timeout: 20000 }),
+      launch({ ...opts, operation:"limits", params: ["usage", "--json"], timeout: 20000 }),
     );
     return agyLimits(JSON.parse(out));
   }
   if (id !== "codex") return [];
-  const p = launch({ ...opts, params: ["app-server"], timeout: 22000 });
+  const p = launch({ ...opts, operation:"limits", params: ["app-server"], timeout: 22000 });
   const send = (x) =>
     p.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...x }) + "\n");
   let limits = [], rejected = false;
@@ -372,7 +372,7 @@ export async function perform(opts, job, prompt, launch = box) {
   const { id } = opts;
   const models = preferences(opts.models);
   const flags = modelArgs(id, models);
-  if (id !== "test") modeFor(id);
+  const mode = id === "test" ? undefined : readerMode(opts);
   const cmd =
     id === "codex"
       ? [
@@ -383,7 +383,7 @@ export async function perform(opts, job, prompt, launch = box) {
           "--ephemeral",
           "--skip-git-repo-check",
           "--sandbox",
-          modeFor(id),
+          mode,
           "-",
         ]
       : id === "claudecode"
@@ -395,7 +395,7 @@ export async function perform(opts, job, prompt, launch = box) {
             "stream-json",
             "--include-partial-messages",
             "--permission-mode",
-            modeFor(id),
+            mode,
             "--max-turns",
             "20",
             "--setting-sources",
@@ -413,7 +413,7 @@ export async function perform(opts, job, prompt, launch = box) {
               "--output-format",
               "stream-json",
               "--mode",
-              modeFor(id),
+              mode,
               "--sandbox",
               "--print-timeout",
               "8m",

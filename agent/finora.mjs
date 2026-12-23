@@ -13,7 +13,7 @@ import { hostname } from "node:os";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { challenge, reply, accept } from "./permissions.mjs";
+import { welcome, serverTrusted, wakeResult, reply, accept } from "./permissions.mjs";
 import { prepare } from "./first.mjs";
 import { Hub } from "./hub.mjs";
 import { Semantic } from "./semantic.mjs";
@@ -127,12 +127,13 @@ for (const dir of ["agent", "server", "src"])
   for (const name of readdirSync(join(root, dir)).filter((x) => x.endsWith(".mjs")).sort())
     files.update(readFileSync(join(root, dir, name)));
 // A release may differ in its pages only.
-const me = root + "|" + files.digest("hex").slice(0, 16) + "|" + (release(root)?.at || "");
+const me = createHash("sha256").update(root + "|" + files.digest("hex") + "|" + (release(root)?.at || "")).digest("hex");
+prepare(home);
 const wakeKey = controlKey(home);
 const pipe =
   "\\\\.\\pipe\\finora-" +
   createHash("sha256")
-    .update(process.env.LOCALAPPDATA.toLowerCase())
+    .update(process.env.LOCALAPPDATA.toLowerCase()).update(wakeKey)
     .digest("hex")
     .slice(0, 32);
 let current,
@@ -141,12 +142,12 @@ let current,
 const claim = () =>
   new Promise((ok) => {
     const only = listen((c) => {
-      const nonce = challenge();
+      const hello = welcome(wakeKey), {nonce} = hello;
       let asked = "", used = false;
       c.setEncoding("utf8");
       c.setTimeout(3000, () => c.destroy());
       c.on("error", () => {});
-      c.write(nonce + "\n");
+      c.write(JSON.stringify(hello) + "\n");
       c.on("data", (t) => {
         if (used) return c.destroy();
         asked += t;
@@ -162,7 +163,7 @@ const claim = () =>
           return c.destroy();
         }
         if (from !== me && handOver()) return c.end();
-        c.end(current ? "1" : "");
+        c.end(wakeResult(wakeKey, nonce, !!current));
         if (current && !quiet) {
           again();
           openPage(current);
@@ -175,18 +176,21 @@ const claim = () =>
 const wake = () =>
   new Promise((ok) => {
     let shown = false;
-    let input = "", sent = false;
+    let input = "", expected = "";
     const c = connect(pipe);
     c.setEncoding("utf8");
     c.setTimeout(3000, () => c.destroy());
     c.on("data", chunk => {
-      if (sent) { shown = chunk === "1"; return; }
       input += chunk;
-      if (input.length > 65) return c.destroy();
+      if (input.length > 256) return c.destroy();
+      if (expected) { shown = input === expected; return; }
       if (!input.endsWith("\n")) return;
-      if (!/^[a-f0-9]{64}\n$/.test(input)) return c.destroy();
-      sent = true;
-      c.write(JSON.stringify(reply(wakeKey, input.trim(), me, background)) + "\n");
+      let hello;
+      try { hello = JSON.parse(input); } catch { return c.destroy(); }
+      if (!serverTrusted(wakeKey, hello)) return c.destroy();
+      input = "";
+      expected = wakeResult(wakeKey, hello.nonce, true);
+      c.write(JSON.stringify(reply(wakeKey, hello.nonce, me, background)) + "\n");
     });
     c.on("error", () => ok(false));
     c.on("close", () => ok(shown));
@@ -251,6 +255,7 @@ async function start(s) {
   hub.token = resume.token || secret();
   hub.clientToken = secret();
   hub.member = s.id;
+  hub.rightsKey = createHash("sha256").update("rights/v1").update(wakeKey).digest();
   hub.semantic = new Semantic(hub.log);
   // A kept device works on its own. Otherwise it waits for its page to open.
   hub.canReceive = () => (granted || !!s.keep) && !closed && !hub.updating;

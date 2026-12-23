@@ -12,6 +12,7 @@ import {
   readFileSync,
 } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
+import { sampleNode } from "./sample-node.mjs";
 import { Hub } from "../agent/hub.mjs";
 import { Connector } from "../agent/hybrid.mjs";
 import { seal } from "../agent/log.mjs";
@@ -116,6 +117,10 @@ async function pair(t) {
       'import test from "node:test"; test("sample ' + name + '",()=>{});',
     );
     const hub = new Hub(base, call);
+    // Q4: production cannot execute project code until S2 is proven. Keep the
+    // two real approval flows and run only this fixture's own Node test.
+    hub.program = sampleNode(folder,"smoke.test.mjs",
+      'import test from "node:test"; test("sample ' + name + '",()=>{});');
     devices.push(hub);
     await hub.sync();
     await hub.dispatch({ op: "bind", project, folder });

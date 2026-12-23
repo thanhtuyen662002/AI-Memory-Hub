@@ -1,4 +1,4 @@
-import { modeFor } from "../agent/permissions.mjs";
+import { readerMode } from "../agent/permissions.mjs";
 import { box, execute, failure, empty, late, shown, painter, RAW, TURN } from "./sandbox.mjs";
 import { clean } from "../agent/log.mjs";
 import { tokens, codexLimits } from "../agent/meter.mjs";
@@ -28,6 +28,7 @@ export class CodexSession {
   time = TURN;
   constructor(opts, seat, launch = box) {
     this.opts = opts;
+    this.mode = readerMode({ ...opts, id:"codex" });
     // The box on the VPS shows the work folder under a name of its own.
     this.cwd = launch === box ? "/work" : opts.work;
     this.seat = seat;
@@ -130,7 +131,7 @@ export class CodexSession {
     await this.call("initialize", { clientInfo: { name: "memory_hub", version: "2.0.0" } });
     this.write({ method: "initialized" });
     const { thread, model, reasoningEffort, serviceTier } = await this.call("thread/start", {
-      cwd: this.cwd, sandbox: modeFor("codex"), approvalPolicy: "never", ephemeral: true,
+      cwd: this.cwd, sandbox: this.mode, approvalPolicy: "never", ephemeral: true,
       // The Hub calls helpers itself, so each one is visible and counted.
       config: { agents: { enabled: false }, features: { multi_agent: false, multi_agent_v2: false, goals: false } },
     });

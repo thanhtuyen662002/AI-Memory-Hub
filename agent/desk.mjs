@@ -22,9 +22,11 @@ const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài 
 export class Desk extends Engine {
   where = "Hub Windows";
   launch = opts => {
-    if (opts.operation || opts.id === "test")
-      requireRight({ ai:opts.id, action: opts.id === "test" ? "test" : "cli",
-        project: opts.work, machine:this.hub.log.device });
+    if (!["login","limits","cli","test"].includes(opts.operation)) throw Error("Không nhận ra thao tác.");
+    const service = opts.operation==="login" || opts.operation==="limits";
+    if (service && !["app-server","usage","login"].includes(opts.params?.[0])) throw Error("Không nhận ra thao tác.");
+    requireRight({ ai:opts.id, action: service ? "account" : opts.operation,
+      project:service ? "account" : opts.project, machine:this.hub.log.device });
     return deskBox(opts);
   };
   live = true;
@@ -123,7 +125,7 @@ export class Desk extends Engine {
   // The page of ChatGPT opens in the browser of this PC and answers to Codex,
   // which keeps the sign-in in the home of this account.
   byBrowser(s, p) {
-    const work = mkdtempSync(join(s.root, "auth-")), child = this.launch({ ...this.options(s, p, work), params: ["app-server"], timeout: 600000 });
+    const work = mkdtempSync(join(s.root, "auth-")), child = this.launch({ ...this.options(s, p, work), operation:"login", params: ["app-server"], timeout: 600000 });
     const session = { child, actor: s.actor, at: Date.now(), url: "", code: "" };
     this.logins.get(p.id)?.child.kill("SIGKILL");
     this.logins.set(p.id, session);
@@ -161,7 +163,7 @@ export class Desk extends Engine {
   async accepts(token) {
     const home = mkdtempSync(join(this.dir, "check-"));
     try {
-      return (await execute(this.launch({ id: "codex", home, work: home, params: ["login", "--with-access-token"], timeout: 23000 }), { input: token + "\n" })).code === 0;
+      return (await execute(this.launch({ id: "codex", home, work: home, operation:"login", params: ["login", "--with-access-token"], timeout: 23000 }), { input: token + "\n" })).code === 0;
     } finally {
       discard(home);
     }
@@ -178,7 +180,7 @@ export class Desk extends Engine {
     }
   }
   options(s, p, work) {
-    return { ...super.options(s, p, work), apart: p.apart };
+    return { ...super.options(s, p, work), machine:this.hub.log.device, apart: p.apart };
   }
   // Google's sign-in lies in a store of Windows, one for the whole PC. The first
   // account uses the one that is there, and asks for a new one only without it.
@@ -218,7 +220,7 @@ export class Desk extends Engine {
   }
   async signedIn(s, p, opts = this.options(s, p, this.dir)) {
     try {
-      const { code, out } = await execute(this.launch({ ...opts, params: ["usage", "--json"], timeout: 20000 }));
+      const { code, out } = await execute(this.launch({ ...opts, operation:"limits", params: ["usage", "--json"], timeout: 20000 }));
       return code === 0 && !!JSON.parse(out);
     } catch {
       return false;

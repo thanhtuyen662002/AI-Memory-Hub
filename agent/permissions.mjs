@@ -4,7 +4,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const levels = ["read", "draft", "auto"];
 export const extras = ["network", "web", "browser", "computer"];
-export const locked = "Chưa xác minh cách ly S2 cho phiên AI trên máy này. Hub chỉ cho đọc dữ liệu đã lọc và đề xuất.";
+export const locked = "Máy chưa chứng minh được lệnh của AI chỉ đọc trong bản nháp. Hub đang khóa chạy lệnh.";
 const modes = new Map([["codex","read-only"],["claudecode","plan"],["antigravity","plan"],["gemini","text"]]);
 export function modeFor(ai) {
   if (!modes.has(ai)) throw Error("Không nhận ra AI.");
@@ -14,16 +14,20 @@ export function decide({ project, machine, ai, action, level = "read" } = {}) {
   const deny = reason => ({ decision: "deny", reason });
   if (![project,machine].every(x=>typeof x==="string" && x.trim()) || !levels.includes(level) ||
       !(modes.has(ai) || ai === "test")) return deny("Không xác minh được quyền.");
-  if (["read","suggest"].includes(action) && ai !== "test")
+  if (["read","suggest","account"].includes(action) && ai !== "test")
     return { decision:"allow", reason:"Chỉ đọc và đề xuất" };
   if (action === "saveProposal" && ai !== "test")
     return { decision:"ask", reason:"Chủ dự án cần duyệt thay đổi." };
   if (["cli","write","command","test","autoSave", ...extras].includes(action)) return deny(locked);
   return deny("Thao tác chưa được cấp quyền.");
 }
+export function readerMode(opts) {
+  requireRight({project:opts.project ?? "session", machine:opts.machine ?? "vps", ai:opts.id, action:"read"});
+  return modeFor(opts.id);
+}
 export function requireRight(request) {
   const answer = decide(request);
-  if (answer.decision !== "allow") throw Error(answer.reason);
+  if (answer.decision !== "allow") throw Error(answer.reason + (answer.reason === locked ? " (S2)" : ""));
 }
 export function ceiling(project,machine) {
   const {reason} = decide({project,machine,ai:"codex",action:"command"});
@@ -38,7 +42,7 @@ const id = () => randomBytes(32).toString("hex");
 export function authority(key, identity, clock = Date.now) {
   if (!Buffer.isBuffer(key) || key.length<32) throw Error("Thiếu khóa của máy.");
   const {owner,machine,project} = identity;
-  const scope = [owner,machine,project];
+  const scope = [owner,machine,project, ...extras.map(k=>k+"=off")];
   if (!scope.every(x=>typeof x==="string" && x.trim())) throw Error("Thiếu phạm vi.");
   const pending = new Set();
   const valid = v => Number.isSafeInteger(v) && v>=0;
@@ -74,6 +78,17 @@ export function authority(key, identity, clock = Date.now) {
 }
 
 export const challenge = id;
+export function welcome(key) {
+  const nonce = id(), pid = process.pid;
+  return { pid, nonce, tag:sign(key,"listener",[pid,nonce]) };
+}
+export function serverTrusted(key, msg) {
+  return Number.isSafeInteger(msg?.pid) && msg.pid>0 && /^[a-f0-9]{64}$/.test(msg.nonce)
+    && matches(msg.tag,sign(key,"listener",[msg.pid,msg.nonce]));
+}
+export function wakeResult(key, nonce, shown) {
+  return sign(key, "result", [nonce, shown]);
+}
 export function reply(key, nonce, from, quiet) {
   if (!/^[a-f0-9]{64}$/.test(nonce) || typeof from!=="string" || typeof quiet!=="boolean") throw Error("Sai yêu cầu.");
   return { from, quiet, tag:sign(key,"wake",[nonce,from,quiet]) };

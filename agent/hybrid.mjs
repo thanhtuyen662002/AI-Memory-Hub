@@ -1,5 +1,5 @@
 import { stable, open, seal, clean } from "./log.mjs";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { authority, ceiling } from "./permissions.mjs";
 import { join } from "node:path";
 import { hostname } from "node:os";
@@ -91,19 +91,23 @@ export class Connector {
   }
   rights(project, lower = false) {
     const k = projectId(project), machine = this.me;
-    const owner = this.hub.member || machine;
-    const key = createHmac("sha256", this.hub.log.key).update("local-rights/v1").digest();
+    const owner = this.hub.member, key = this.hub.rightsKey;
+    const status = ceiling(k,machine);
+    if (!owner || !Buffer.isBuffer(key)) return { ...status, legacy:true };
     const auth = authority(key, { owner, machine, project:k });
+    const counter = "access-" + digest(k) + ".json";
+    const last = readState(this.hub,counter);
     const record = this.cfg.rights?.[k];
-    const version = Number.isSafeInteger(record?.version) && record.version >= 0 &&
-      record.version < Number.MAX_SAFE_INTEGER ? record.version : 0;
+    let version = Number.isSafeInteger(last?.version) && last.version>0 && last.version<Number.MAX_SAFE_INTEGER
+      && last.tag===auth.lower(last.version-1).tag ? last.version : 0;
     if (lower) {
-      this.cfg.rights = { ...this.cfg.rights, [k]:auth.lower(version) };
+      const revoked = auth.lower(version);
+      replaceFile(this.hub.dir, counter, JSON.stringify(revoked));
+      version = revoked.version;
+      this.cfg.rights = { ...this.cfg.rights, [k]:revoked };
       this.save();
     }
-    // This build can only revoke. Even an older signed approval never
-    // increases effective access without a fresh, trusted machine counter.
-    return { ...ceiling(k,machine), canRevoke: !lower && auth.read(record,version)!=="read" };
+    return { ...status, version, canRevoke: !lower && version>0 && auth.read(record,version)!=="read" };
   }
   binding(p) {
     return this.hub.bindings[projectId(p)]?.folder || "";
@@ -232,6 +236,7 @@ export class Connector {
       const { item } = await this.rpc("pulse", {
         name: this.cfg.name,
         projects,
+        rights: "read",
         mirror: this.mirror.report(),
         build,
       });
@@ -254,6 +259,7 @@ export class Connector {
       const current = await this.rpc("pulse", {
         name: this.cfg.name,
         projects,
+        rights: "read",
         mirror: this.mirror.report(),
         build,
       });
@@ -840,7 +846,7 @@ export class Connector {
         this.advertise = true;
         void this.pulse(true).catch(() => {});
       }
-      return { ok: true, ...(target !== undefined && { target }) };
+      return { ok: true, ...(target !== undefined && { target:this.here(project) ? "cloud" : target, selected:target }) };
     }
     if (action === "forgetMachine") {
       const { devices } = await this.rpc("devices", { forget: a.id });

@@ -60,7 +60,7 @@ function sharedEncoder(folder) {
 }
 
 const allowed = new Set(
-  "view models project sync backup semantic tree branch share search context preview discard import note feedback review release grant decline changes undo resume dropDraft stop say delete rename checkpoint reject artifact run hybrid".split(
+  "view destination models project sync backup semantic tree branch share search context preview discard import note feedback review release grant decline changes undo resume dropDraft stop say delete rename checkpoint reject artifact run hybrid".split(
     " ",
   ),
 );
@@ -289,7 +289,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     if (a.op === "run" && Array.isArray(a.members)) {
       const { project, task, id, text, members, file, context } = a;
       guard(task && id && members.length <= 4 && members.every((m) => typeof m === "string" && m.length <= 60));
-      a = { op: "run", project, task, id, new: a.new === true, text, members, paid: a.paid === true, file, context };
+      a = { op: "run", project, task, id, new: a.new === true, text, members, paid: a.paid === true, file, context, ...(a.selected !== undefined && {target:a.target, selected:a.selected}) };
     } else if (a.op === "run") {
       guard(a.target === "cloud" || uuid(a.target));
       guard(typeof a.write === "boolean" && typeof a.approved === "boolean");
