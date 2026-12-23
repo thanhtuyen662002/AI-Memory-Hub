@@ -426,6 +426,7 @@ export async function perform(opts, job, prompt, launch = box) {
     problem = "";
   const paint = painter(() => { job.partial = job.whole ? shown(partial) : clean(partial).slice(-3000); });
   const draw = (t) => {
+    if (t) job.wrote ||= Date.now();
     partial = t;
     paint.ask();
   };

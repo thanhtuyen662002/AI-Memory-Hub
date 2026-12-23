@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alive, compared, decisions, large, lookedAgain, machine, moment, overall, placed, syncing } from "../src/sync-words.ts";
+import { alive, compared, decisions, edition, large, lookedAgain, machine, moment, overall, placed, syncing } from "../src/sync-words.ts";
 
 const now = new Date(2026, 11, 22, 14, 30).getTime(),
   minute = 60000,
@@ -154,6 +154,18 @@ test("another machine tells what is wrong there, also when it is off", () => {
   // An older VPS does not say who is on.
   assert.equal(alive({ at: now - 20000 }, now), true);
   assert.equal(alive({ at: now - 40000 }, now), false);
+});
+
+test("a machine with an old Hub is named, and nothing is said without knowing", () => {
+  const at = new Date(2026, 11, 23, 17, 13).getTime();
+  assert.deepEqual(edition(at, at), { text: "Hub Windows mới nhất", old: false });
+  assert.deepEqual(edition(at + 1, at), { text: "Hub Windows mới nhất", old: false });
+  const old = edition(at, at + 1);
+  assert.equal(old.old, true);
+  assert.match(old.text, /17:13.*23\/12.*đang có bản mới hơn/);
+  assert.deepEqual(edition(undefined, at), { text: "", old: true });
+  // Started from the source, or a website without a package.
+  assert.deepEqual([edition(0, at), edition(at, undefined), edition(undefined, undefined)], [null, null, null]);
 });
 
 test("the button waits until every machine that is on has looked again", () => {

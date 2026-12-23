@@ -208,12 +208,15 @@ export class Connector {
     const quiet = !projects.length && !this.mirror.report().length;
     if (!force && quiet && !this.advertise) return;
     this.busy = true;
+    // Which release runs here. 0: it was started from the source.
+    const build = this.hub.companion ? this.update?.own?.at || 0 : undefined;
     try {
       this.advertise = false;
       const { item } = await this.rpc("pulse", {
         name: this.cfg.name,
         projects,
         mirror: this.mirror.report(),
+        build,
       });
       if (!item) return;
       const { id, from, to, body } = item;
@@ -235,6 +238,7 @@ export class Connector {
         name: this.cfg.name,
         projects,
         mirror: this.mirror.report(),
+        build,
       });
       if (current.item?.id !== id || current.item.body !== body) return;
       let result;

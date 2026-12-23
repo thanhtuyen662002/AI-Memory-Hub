@@ -473,6 +473,30 @@ test("Other devices see counts, never paths", (t) => {
   assert.deepEqual(bridge.peers(actor, { op: "devices", device }).devices[0].mirror, []);
 });
 
+test("The list knows which release each machine runs, also after a restart", (t) => {
+  const db = new DatabaseSync(":memory:"), actor = randomUUID(), [old, now, source] = [1, 2, 3].map(() => randomUUID());
+  t.after(() => db.close());
+  // A service from before made the table of machines, and may come back.
+  db.exec("CREATE TABLE computers(actor TEXT,id TEXT,name TEXT,at INTEGER,mirror TEXT,PRIMARY KEY(actor,id))");
+  let bridge = new Bridge({ db }, "k");
+  const pulse = (device, name, build) => bridge.peers(actor, { op: "pulse", device, name, projects: [], build });
+  const list = () => bridge.peers(actor, { op: "devices", device: now }).devices.map((d) => [d.name, d.build]);
+  pulse(old, "A");
+  pulse(now, "B", 1700000000000);
+  pulse(source, "C", 0);
+  assert.deepEqual(list(), [["A", undefined], ["B", 1700000000000], ["C", 0]]);
+  // It updates itself within the minute in which nothing else is written down.
+  pulse(now, "B", 1800000000000);
+  pulse(old, "A", "<b>");
+  bridge = new Bridge({ db }, "k");
+  assert.deepEqual(list(), [["A", undefined], ["B", 1800000000000], ["C", 0]]);
+  // Somebody went back to an older package that says nothing.
+  pulse(now, "B");
+  bridge = new Bridge({ db }, "k");
+  assert.deepEqual(list()[1], ["B", undefined]);
+  db.exec("INSERT OR REPLACE INTO computers VALUES('a','b','c',1,'[]')");
+});
+
 test("Machines with wrong clocks keep the lease, the order and a way to reconcile", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hub-clock-"));
   const ledger = new Ledger(dir),

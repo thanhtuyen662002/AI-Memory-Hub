@@ -319,6 +319,17 @@ test("model, time and tokens wait behind a button, unless another model answered
   ]) assert.equal(facts({ tuning, reported }), line);
 });
 
+test("the details say where the time of an answer went", () => {
+  const draw = (more, took = 12000) => read(...turn(exchanges([
+    row("u", "user", { text: "Hỏi" }), row("a", "answer", { text: "Đáp", tuning: { model: "x" }, reported: "y", ...more }), row("e", "finish", { run: "u", state: "done", took }),
+  ])[0]));
+  assert.match(draw({ pace: { open: 1500, think: 7000, write: 2300 } }), /12 giây.*Hub chuẩn bị 1,2 giây · mở AI 1,5 giây · AI suy nghĩ 7 giây · AI viết 2,3 giây/);
+  // Without news from the program there is one part less, and older answers have none.
+  assert.match(draw({ pace: { open: 0, think: 11000, write: 0 } }), /Hub chuẩn bị 1 giây · AI suy nghĩ 11 giây/);
+  assert.doesNotMatch(draw({ pace: { open: 0, think: 11000, write: 0 } }), /mở AI|AI viết/);
+  assert.doesNotMatch(draw({}), /chuẩn bị/);
+});
+
 test("a long note shows its first lines without the signs of Markdown", () => {
   assert.equal(gist("## Giá\n\n**Theo đồng**, không dùng `float`.\n\n| Món | Giá |\n|---|---:|\n| Trà | 9 |\n\n- Một\n- Hai\n\n```js\nconst a = 1;\n```"), "Giá\nTheo đồng, không dùng float.\nMón · Giá\nTrà · 9\nMột\nHai\nconst a = 1;");
   assert.equal(gist("Giá luôn lưu bằng số nguyên."), "Giá luôn lưu bằng số nguyên.");

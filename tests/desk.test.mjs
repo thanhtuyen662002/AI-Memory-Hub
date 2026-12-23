@@ -86,7 +86,9 @@ test("Codex opens its session in the copy of the project, and only reads there",
   await pc.go();
   await laptop.go();
   for (const x of [pc, laptop]) {
-    const { reported, tuning } = x.hub.log.rows(task).findLast((e) => e.type === "answer");
+    const { reported, tuning, pace } = x.hub.log.rows(task).findLast((e) => e.type === "answer"), { took } = x.hub.log.rows(task).findLast((e) => e.type === "finish");
+    const parts = [pace.open, pace.think, pace.write];
+    assert.ok(parts.every((ms) => Number.isInteger(ms) && ms >= 0) && parts.reduce((a, b) => a + b) <= took, JSON.stringify([pace, took]));
     assert.deepEqual([reported, tuning], ["gpt-6.2-sol", { model: "gpt-6.2-sol", effort: "medium", speed: "standard" }]);
   }
 });

@@ -4,7 +4,10 @@ import { web } from "./http.mjs";
 import { rooms, engineCall } from "./rooms.mjs";
 const dir = process.env.STATE_DIRECTORY;
 if (!dir) throw Error("Missing state directory");
-let workspace;
+let workspace, newest;
+try {
+  newest = JSON.parse(readFileSync("public/Finora-Windows.json", "utf8")).at;
+} catch {} // A website without a package for Windows.
 const portal = createPortal(
   dir,
   readFileSync(process.env.CREDENTIALS_DIRECTORY + "/key"),
@@ -23,6 +26,7 @@ const portal = createPortal(
         ? "/opt/finora-web/model"
         : undefined,
       () => existsSync("/opt/finora-web/updating"),
+      newest,
     )),
 );
 const seed = process.env.CREDENTIALS_DIRECTORY + "/initial";

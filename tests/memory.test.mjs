@@ -236,6 +236,21 @@ test("a room is told all rules, what fits, other conversations, and this one fro
   assert(collect(log, project, task, text).filter((e) => e.source === "Quy tắc").length >= 9);
 });
 
+test("a long question brings what it is about, not every talk with the same usual words", (t) => {
+  const { talk, context } = start(t);
+  // One project with all kinds of things, as "Cá nhân" is.
+  talk("Đồng bộ bộ nhớ giữa laptop và PC đang chậm, xem giúp vì sao", "Đồng bộ chậm vì đường truyền tới laptop đứng giữa chừng. Hub đã thử lại sớm hơn. LAPTOP-OK");
+  talk("Thiết kế phần mềm cho xưởng may, có đơn hàng, kho vải và công nợ", "Hiện tại hệ thống cần cải thiện tốc độ báo cáo công nợ. Nhiều máy khác nhau cùng làm việc qua một máy chủ. Ưu điểm là dễ mở rộng, nhược điểm là phải chuyển dữ liệu cũ. XUONG-MAY");
+  talk("Triển khai trang giới thiệu studio lên máy chủ thuê", "Tốc độ phản hồi hiện tại 1,2 giây. Cần cải thiện ảnh nền, có thể mở rộng thêm để khách ở nhiều nơi khác nhau truy cập trơn tru hơn. TRANG-STUDIO");
+  const told = (text) => ["LAPTOP-OK", "XUONG-MAY", "TRANG-STUDIO"].filter((mark) => context(uuid(), text).memory.includes(mark));
+  const asked = "Đánh giá hiện tại ưu điểm, nhược điểm của việc đồng bộ bộ nhớ giữa nhiều máy khác nhau như laptop và PC, cần cải thiện và mở rộng gì để làm việc trơn tru, tốc độ phản hồi nhanh hơn?";
+  assert.deepEqual(told(asked), ["LAPTOP-OK"]);
+  assert.deepEqual(told("Công nợ của xưởng may cần thêm cột nào?"), ["XUONG-MAY"]);
+  assert.deepEqual(told("Đánh giá ưu điểm, nhược điểm của việc học tiếng Anh, cần cải thiện gì để làm việc hiệu quả và mở rộng cơ hội hiện tại?"), []);
+  // Such words are the subject when nothing else is said.
+  assert(told("Cải thiện tốc độ phản hồi hiện tại").includes("TRANG-STUDIO"));
+});
+
 test("a conversation moves up for what was said, and is called what the owner calls it", async (t) => {
   const { log, add, talk, act, hub } = start(t);
   const old = Date.now() - 86400000;

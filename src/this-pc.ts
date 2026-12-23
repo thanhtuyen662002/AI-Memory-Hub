@@ -90,6 +90,8 @@ export type SyncData = {
   offline?: boolean;
   devices: Device[];
   noPeers?: boolean;
+  // The release of Hub Windows that the website hands out.
+  newest?: number;
   local: {
     device: string;
     name: string;

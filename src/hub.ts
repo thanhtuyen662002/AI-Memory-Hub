@@ -34,6 +34,8 @@ export type Row = {
   failed?: boolean;
   report?: { passed: number; failed: number; exit?: number; output?: string };
   usage?: Usage;
+  // Milliseconds until the AI was open, until its first word, and until its last.
+  pace?: { open: number; think: number; write: number };
   tuning?: Tuning;
   reported?: string;
   live?: boolean;
@@ -297,6 +299,17 @@ export function relative(at: number) {
 export function lasted(ms: number) {
   const s = Math.max(1, Math.round(ms / 1000));
   return s < 60 ? s + " giây" : Math.floor(s / 60) + " phút" + (s % 60 ? " " + (s % 60) + " giây" : "");
+}
+// "0,4 giây": small parts of a time.
+const brief = (ms: number) =>
+  ms < 9950 ? Math.max(0.1, ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " giây" : lasted(ms);
+// Where the time of an answer went. `took`: from the message to the end.
+export function paced(pace: NonNullable<Row["pace"]>, took = 0) {
+  const { open, think, write } = pace, rest = took - open - think - write;
+  return ([["Hub chuẩn bị", rest], ["mở AI", open], ["AI suy nghĩ", think], ["AI viết", write]] as const)
+    .filter(([, ms]) => ms >= 50)
+    .map(([what, ms]) => what + " " + brief(ms))
+    .join(" · ");
 }
 export const kilo = (n: number) =>
   n < 1000 ? String(n) : (n / 1000).toLocaleString("vi-VN", { maximumFractionDigits: n < 100000 ? 1 : 0 }) + "k";

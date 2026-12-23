@@ -534,7 +534,7 @@ function recent(rows, limit) {
 // subject of its conversation.
 function question(text, rows) {
   const last = text.length < 80 && said(rows).findLast(mine);
-  return ask(text, last ? titleOf(rows) + " " + last.text.slice(0, 300) : "");
+  return ask(text, last ? titleOf(rows) + " " + last.text.slice(0, 300) : "", true);
 }
 function relevant(notes, q, near) {
   return find(notes, q, near)

@@ -440,11 +440,15 @@ export class Crew {
     let said = "";
     // Whoever becomes the lead meanwhile is briefed again.
     actor.briefed = s;
+    const { seat } = actor, from = Date.now();
+    seat.opened = seat.wrote = 0;
     try {
       const result = await s.ask(text, actor.tuning, again);
       said = result.text;
       s.warm = false;
-      return result;
+      // Where the time of this turn went, in milliseconds.
+      const to = Date.now(), opened = seat.opened || from, wrote = seat.wrote || to;
+      return Object.assign(result, { pace: { open: opened - from, think: wrote - opened, write: to - wrote } });
     } catch (e) {
       if (e.kind === "empty") said = " ";
       else actor.briefed = null;
@@ -677,7 +681,7 @@ export class Crew {
       kind: "say", from: this.card(actor), to: out.map((x) => ({ tag: x.to.tag, name: x.to.name, ...(x.fresh && { task: x.to.name }) })),
       text: reply.text || (out.length ? "Đã giao việc cho " + out.map((x) => "@" + x.to.tag).join(", ") + "." : this.edit ? this.edit.summary : early && "Đã có kế hoạch sửa, đang đợi các phần khác."),
       asks: out.map((x) => ({ tag: x.to.tag, text: x.text, tuning: this.auto ? suggested(x.to.profile.agent, x.pick) : {} })),
-      usage: result.usage, reported: result.reported, tuning: result.tuning || actor.tuning, turn: actor.turn, ...(result.cut && { cut: true }),
+      usage: result.usage, reported: result.reported, pace: result.pace, tuning: result.tuning || actor.tuning, turn: actor.turn, ...(result.cut && { cut: true }),
       // The lead has already concluded, so nobody but the user reads this one.
       ...(this.result && !lead && !again && reply.text && !out.length && owed.has(USER) && { told: true }),
     };

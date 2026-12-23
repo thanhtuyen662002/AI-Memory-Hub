@@ -94,6 +94,7 @@ export class CodexSession {
     if (e.method === "turn/started") turn.id ||= v.turn?.id;
     else if (e.method === "item/agentMessage/delta") {
       if (turn.aside) return;
+      this.seat.wrote ||= Date.now();
       this.text += v.delta;
       this.paint.ask();
     } else if (e.method === "item/started" || e.method === "item/completed") {
@@ -138,6 +139,7 @@ export class CodexSession {
   }
   async ask(text, { model, effort, speed } = {}) {
     await this.ready;
+    this.seat.opened = Date.now();
     const { own } = this, fits = !model || efforts("codex", model).includes(own.effort);
     // A choice stays for all later turns. So each one says what it runs on.
     const on = { model: model || own.model, effort: effort || (fits ? own.effort : "medium") }, tier = speed ? (speed === "fast" ? "fast" : "default") : own.tier;

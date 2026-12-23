@@ -511,6 +511,10 @@ button.attached:hover,
   height: 28px;
   color: var(--faint);
 }
+.answerFoot small {
+  display: block;
+  font-size: inherit;
+}
 .answerFoot .iconBtn:is(.kept, .on) {
   color: var(--link);
 }

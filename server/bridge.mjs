@@ -39,20 +39,22 @@ export class Bridge {
     accounts.db.exec(
       "CREATE TABLE IF NOT EXISTS computers(actor TEXT,id TEXT,name TEXT,at INTEGER,mirror TEXT,PRIMARY KEY(actor,id))",
     );
+    // Kept apart from the machines, so the release before this one still runs.
+    accounts.db.exec("CREATE TABLE IF NOT EXISTS computer_builds(actor TEXT,id TEXT,build INTEGER,PRIMARY KEY(actor,id))");
   }
   // Machines that are off stay in the list, also after a restart of the service.
   known(actor) {
     const user = { devices: new Map(), requests: new Map() };
-    for (const { id, name, at, mirror } of this.accounts.db
-      .prepare("SELECT * FROM computers WHERE actor=?")
+    for (const { id, name, at, mirror, build } of this.accounts.db
+      .prepare("SELECT c.*,b.build FROM computers c LEFT JOIN computer_builds b ON b.actor=c.actor AND b.id=c.id WHERE c.actor=?")
       .all(actor))
-      user.devices.set(id, { id, name, at, projects: [], mirror: JSON.parse(mirror) });
+      user.devices.set(id, { id, name, at, projects: [], mirror: JSON.parse(mirror), build: build ?? undefined });
     this.users.set(actor, user);
     return user;
   }
   forget(actor, devices, id) {
     devices.delete(id);
-    this.accounts.db.prepare("DELETE FROM computers WHERE actor=? AND id=?").run(actor, id);
+    for (const table of ["computers", "computer_builds"]) this.accounts.db.prepare("DELETE FROM " + table + " WHERE actor=? AND id=?").run(actor, id);
   }
   peers(actor, a) {
     guard(uuid(a.device));
@@ -73,7 +75,7 @@ export class Bridge {
           a.projects.every(uuid),
       );
       const old = devices.get(me),
-        d = { id: me, name: str(a.name, 48), at: now, projects: a.projects, mirror: summary(a.mirror) };
+        d = { id: me, name: str(a.name, 48), at: now, projects: a.projects, mirror: summary(a.mirror), build: Number.isSafeInteger(a.build) && a.build >= 0 ? a.build : undefined };
       if (!old && devices.size >= 32) {
         // The one that has been away longest makes room.
         const [away] = [...devices.values()].filter((x) => !live(x)).sort((x, y) => x.at - y.at);
@@ -84,6 +86,10 @@ export class Bridge {
       const fresh = now - (old?.kept || 0) < 60000;
       d.kept = fresh ? old.kept : now;
       devices.set(me, d);
+      if (!old || old.build !== d.build) {
+        if (d.build === undefined) this.accounts.db.prepare("DELETE FROM computer_builds WHERE actor=? AND id=?").run(actor, me);
+        else this.accounts.db.prepare("INSERT OR REPLACE INTO computer_builds VALUES(?,?,?)").run(actor, me, d.build);
+      }
       if (!fresh)
         this.accounts.db
           .prepare("INSERT OR REPLACE INTO computers VALUES(?,?,?,?,?)")

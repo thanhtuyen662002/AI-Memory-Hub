@@ -85,6 +85,25 @@ const kin = new Map();
   for (const words of group.split("|").map((p) => scan(p)))
     kin.set(words[0], [...(kin.get(words[0]) || []), { words, group: -1 - i }]);
 });
+// How people ask about anything at all. A long question is full of these, and so
+// is every long answer, whatever it is about.
+const usual = new Map();
+for (const words of (
+  "đánh giá|nhận xét|ưu điểm|nhược điểm|hạn chế|điểm mạnh|điểm yếu|cải thiện|cải tiến|tối ưu|nâng cấp|mở rộng|phát triển|bổ sung|hiện tại|hiện có|" +
+  "hiện nay|sắp tới|tiếp theo|tương lai|làm việc|công việc|thực hiện|hoạt động|sử dụng|khác nhau|với nhau|cùng nhau|trơn tru|ổn định|hiệu quả|" +
+  "tốc độ|phản hồi|nhanh hơn|tốt hơn|đơn giản|kiểm tra|xem xét|phân tích|đề xuất|gợi ý|giải pháp|nguyên nhân|vấn đề|cụ thể|chi tiết|đầy đủ|rõ ràng|" +
+  "chú ý|lưu ý|quan trọng|ưu tiên|kết quả|các bước|lần trước|lần sau|bao nhiêu|dự kiến|thời gian|có thể|không bị|tất cả|toàn bộ|mọi thứ|người dùng|" +
+  "nhiều|giữa|sửa|trả lời|câu hỏi|kinh nghiệm|chất lượng"
+).split("|").map((p) => scan(p)))
+  usual.set(words[0], [...(usual.get(words[0]) || []), words]);
+// The words of a question that say what it is about, by their place in `list`.
+function subject(list) {
+  const out = list.map(() => true);
+  list.forEach((n, i) => {
+    for (const words of usual.get(n) || []) if (words.every((w, j) => list[i + j] === w)) words.forEach((_, j) => (out[i + j] = false));
+  });
+  return out;
+}
 function numbers(text) {
   const list = scan(text), groups = new Set();
   for (let i = 0; i < list.length; i++)
@@ -101,8 +120,9 @@ function numbered(row) {
 const most = 4000;
 const pair = (a, b) => (a + 1) * most + b;
 // A question ready to be looked up. `hint` is what a short one is about, for
-// example the subject of its conversation.
-export function ask(text, hint = "") {
+// example the subject of its conversation. `about`: only what the question is about
+// counts, not how it is asked.
+export function ask(text, hint = "", about = false) {
   const terms = new Map(), weight = new Map(), side = new Set();
   for (const source of [text, hint]) {
     // Without accents filler words look like others, so they only count less.
@@ -113,7 +133,12 @@ export function ask(text, hint = "") {
       if (source === hint) side.add(k);
     };
     let last = -1;
-    for (const n of numbers(source)) {
+    const list = numbers(source), says = about ? subject(list) : [];
+    for (const [at, n] of list.entries()) {
+      if (says[at] === false) {
+        last = -1;
+        continue;
+      }
       if (!terms.has(n) && terms.size === most) break;
       if (!terms.has(n)) terms.set(n, terms.size);
       const i = terms.get(n);
@@ -122,7 +147,8 @@ export function ask(text, hint = "") {
       last = i;
     }
   }
-  return { terms, weight, side };
+  // Nothing else in it ("cải thiện tốc độ phản hồi"): then that is the subject.
+  return about && !terms.size ? ask(text, hint) : { terms, weight, side };
 }
 // The rows that fit a question, best first. `held` is how much of the question
 // the best piece of a row holds, from 0 to 1, and `hits` how many of its words and

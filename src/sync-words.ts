@@ -55,7 +55,19 @@ export type Device = {
   // Where it accepts work.
   projects: string[];
   mirror?: { files: number; waiting: number; at: number; state?: string; issue?: string }[];
+  // The release of Hub Windows it runs. 0: started from the source. A Hub from
+  // before it was told sends none.
+  build?: number;
 };
+// What to say about that release. `newest`: the one the website hands out.
+export function edition(build: number | undefined, newest?: number): { text: string; old: boolean } | null {
+  if (!newest || build === 0) return null;
+  if (!build) return { text: "", old: true };
+  const d = new Date(build);
+  return build < newest
+    ? { text: "Hub Windows bản " + hour(build) + " ngày " + two(d.getDate()) + "/" + two(d.getMonth() + 1) + ", đang có bản mới hơn", old: true }
+    : { text: "Hub Windows mới nhất", old: false };
+}
 // "busy" goes on by itself, "off" is calm: nothing is wrong and nothing moves.
 export type Say = { text: string; hint?: string; tone: Tone | "busy" | "off" };
 

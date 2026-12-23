@@ -37,6 +37,7 @@ import {
   syncing,
   undecided,
   unsent,
+  edition,
   type Device,
   type MirrorState,
   type Place,
@@ -128,7 +129,8 @@ export const Problem = ({ room: { data } }: { room: Room }) =>
 const named = (name: string) => <span className="machineName">{name}</span>;
 function MachineLine({ d, sync }: { d: Device; sync: Sync }) {
   const say = machine(d),
-    on = alive(d);
+    on = alive(d),
+    runs = edition(d.build, sync.data?.newest);
   async function forget() {
     const lost =
       "Nếu máy bị mất hoặc đã cho người khác, hãy " +
@@ -149,9 +151,14 @@ function MachineLine({ d, sync }: { d: Device; sync: Sync }) {
     <Line
       icon={<Monitor />}
       title={named(d.name)}
-      badge={on && <Badge tone="good">Trực tuyến</Badge>}
+      badge={
+        <>
+          {on && <Badge tone="good">Trực tuyến</Badge>}
+          {runs?.old && <Badge tone="warn">Bản cũ</Badge>}
+        </>
+      }
       tone={tint(say.tone)}
-      hint={say.text + (say.hint ? ". " + say.hint : "")}
+      hint={[say.text + (say.hint ? ". " + say.hint : ""), runs?.text].filter(Boolean).join(" · ")}
     >
       {/* A machine that is on would come back to the list by itself. */}
       {(hosted || !on) && (
@@ -196,7 +203,7 @@ function Machines({ sync, data }: { sync: Sync; data: SyncData }) {
     >
       {noPeers && !offline && lostPeers}
       <Lines label="Các máy của bạn">
-        <Line icon={<Monitor />} title={named(local.name)} badge={<Badge>Máy này</Badge>}>
+        <Line icon={<Monitor />} title={named(local.name)} badge={<Badge>Máy này</Badge>} hint={local.update && edition(local.update.at, data.newest)?.text}>
           <Button size="s" onClick={() => name(true)}>
             Đổi tên
           </Button>

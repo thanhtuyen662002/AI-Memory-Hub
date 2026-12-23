@@ -153,7 +153,7 @@ export class Room extends Run {
     const { from } = e, by = { source: from.agent, alias: from.account || from.name };
     if (!["say", "error"].includes(e.kind)) return this.add("n" + e.n, { type: "step", ...by, text: from.name + " · " + e.text });
     this.add("n" + e.n, {
-      type: "answer", ...by, text: e.text, to: e.to, asks: e.asks, tuning: e.tuning, reported: e.reported, usage: e.usage, teamTurn: e.turn,
+      type: "answer", ...by, text: e.text, to: e.to, asks: e.asks, tuning: e.tuning, reported: e.reported, usage: e.usage, pace: e.pace, teamTurn: e.turn,
       helper: from.role === "helper" ? { tag: from.tag, name: from.name, parent: from.parent } : undefined,
       mentionLabels: this.ask.mentionLabels,
       ...(e.conclusion && { conclusion: true }),

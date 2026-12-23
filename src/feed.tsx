@@ -25,7 +25,7 @@ import { AgentName, MentionText, highlightMentions, type TagLabel } from "./agen
 import { Mark, title } from "./marks";
 import { scanTags } from "./mentions.mjs";
 import { describe } from "./models";
-import { clock, kilo, lasted, type Account, type Row } from "./hub";
+import { clock, kilo, lasted, paced, type Account, type Row } from "./hub";
 import { Badge, Button, Fold, IconButton, Notice, cx, toast } from "./ui";
 
 export type Exchange = {
@@ -242,6 +242,7 @@ const speaker = (e: Row) =>
 
 const Answer = memo(function Answer({ e, took, accounts, acts, notes }: Shared & { e: Row; took?: number }) {
   const line = facts(e, took),
+    parts = took && e.pace ? paced(e.pace, took) : "",
     note = notes.get(noteText(e)),
     asked = e.tuning?.model;
   // Another model than the one asked for is news.
@@ -285,7 +286,12 @@ const Answer = memo(function Answer({ e, took, accounts, acts, notes }: Shared &
               <Info />
             </IconButton>
           )}
-          {more && <span>{line}</span>}
+          {more && (
+            <span>
+              {line}
+              {parts && <small>{parts}</small>}
+            </span>
+          )}
         </div>
       </div>
     </article>

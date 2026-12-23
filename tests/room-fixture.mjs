@@ -92,7 +92,7 @@ export async function world({ profiles, files = {}, answer }) {
       const { stale, kind, account } = e;
       return Response.json({ error: e.message, stale, kind, account }, { status: 400 });
     }
-  })));
+  }, undefined, undefined, 1800000000000)));
   Object.defineProperty(engine, "known", { get: () => scope.load("profiles", []) });
   portal.bootstrap(email, digest(ticket));
   const srv = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
@@ -115,7 +115,8 @@ export async function world({ profiles, files = {}, answer }) {
     // A PC that is on and takes questions. It hands back what waits for it.
     pulse: (name, projects = [SHOP]) => hub.peers.peers(own().id, {
       op: "pulse", device: stable(name), name, projects: projects.map((p) => stable("workspace:" + p)),
-      mirror: [{ project: stable("workspace:" + SHOP), files: 2, waiting: 0, at: Date.now() }],
+      mirror: [{ project: stable("workspace:" + SHOP), files: 2, waiting: 0, at: Date.now(), state: "ok" }],
+      build: 1798013153980,
     }),
     async close() {
       srv.closeAllConnections();

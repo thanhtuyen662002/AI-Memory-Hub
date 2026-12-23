@@ -90,7 +90,8 @@ export function engineCall(key) {
       signal: AbortSignal.timeout(40000),
     });
 }
-export function rooms(dir, key, db, execute, model, updating = () => false) {
+// `newest`: when the release of Hub Windows was packed that this website hands out.
+export function rooms(dir, key, db, execute, model, updating = () => false, newest) {
   let draining = false,
     closing = false;
   const unsent = "Hub đang cập nhật. Yêu cầu chưa được gửi. Vui lòng thử lại sau ít giây.";
@@ -214,7 +215,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       guard(path === "/api/hybrid");
       const u = user(email);
       guard(u || a.op === "stop", "Tài khoản đã khóa.");
-      if (peerOps.has(a.op)) return Response.json(peers.peers(id, a));
+      if (peerOps.has(a.op)) return Response.json({ ...peers.peers(id, a), ...(a.op === "devices" && { newest }) });
       if (["teamSend", "teamDelete", "teamList"].includes(a.op))
         return Response.json(team(u, a));
       guard(engineOps.has(a.op));
