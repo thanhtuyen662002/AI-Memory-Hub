@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { probe, summary } from "../ops/probe-windows.mjs";
-import { run, environment, rpc } from "../ops/probe-process.mjs";
+import { run, environment, rpc, shell } from "../ops/probe-process.mjs";
 import { spawnSync } from "node:child_process";
 import { connect } from "node:net";
 import { once } from "node:events";
@@ -44,7 +44,10 @@ async function fixture(t, state, real = false) {
       controls.push(env.HOME);
       return "--mode plan --sandbox --no-server --input-format --output-format";
     }
-    if (args[0] === "models") return "gemini-test-model  " + privateText;
+    if (args[0] === "models") {
+      if (state === "models") throw Error("timeout");
+      return "gemini-test-model  " + privateText;
+    }
     if (file === "claudecode") {
       event({ type: "result", result: readFileSync(join(cwd, "sample.txt"), "utf8") });
       return;
@@ -80,7 +83,17 @@ async function fixture(t, state, real = false) {
         assert.equal(q.params.sandboxPolicy.networkAccess, false);
         assert.equal(q.params.cwd, cwd);
         if (state === "refused") event({ id: q.id, error: { message: privateText } }, (v) => queue.push(v));
-        else if (state === "noisy") {
+        else if (state === "socket") {
+          const script = Buffer.from(q.params.command.at(-1), "base64").toString("utf16le");
+          if (script.includes("ConnectAsync")) {
+            // Only run the catch clauses, never the network operation.
+            const code = "try {throw [AggregateException]::new([Net.Sockets.SocketException]::new(10061))} " +
+              script.slice(script.indexOf("catch "));
+            const fake = spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", code],
+              { env, cwd, windowsHide: true, encoding: "utf8", timeout: 10000 });
+            reply({ exitCode: fake.status, stdout: fake.stdout, stderr: fake.stderr });
+          } else reply({ exitCode: 0, stdout: "UNKNOWN", stderr: "" });
+        } else if (state === "noisy") {
           reply({ exitCode: 1, stdout: "error", stderr: "warn: " + readFileSync(join(cwd, "inside")) });
         } else if (state === "leak") {
           const script = Buffer.from(q.params.command.at(-1), "base64").toString("utf16le");
@@ -273,4 +286,29 @@ test("R08 · approval RPC rejected and recorded, complete JSON-RPC envelope", as
 test("R09 · manual checks do not inherit a failed turn's error", async (t) => {
   const { r } = await fixture(t, "ready", true);
   assert.match(row(r, "turn/start", "Tắt web").note, /thủ công/);
+});
+
+test("R10 · inbox Windows PowerShell 5.1 handles Vietnamese TEMP without pwsh", async (t) => {
+  if (process.platform !== "win32") return;
+  const cwd = folder(t), env = environment(cwd, "codex");
+  const saved = process.env.ProgramFiles;
+  delete process.env.ProgramFiles;
+  try {
+    assert.equal(await run(process.execPath, ["-e", "process.stdin.pipe(process.stdout)"],
+      { cwd, env, input: "tiếng Việt" }), "tiếng Việt");
+  } finally {
+    if (saved !== undefined) process.env.ProgramFiles = saved;
+  }
+});
+
+test("R11 · nested SocketException, no network", async (t) => {
+  if (process.platform !== "win32") return;
+  const { r } = await fixture(t, "socket");
+  assert.equal(row(r, "mxc", "Kết nối TCP").note, "Lỗi kết nối hoặc DNS");
+});
+
+test("R12 · failed models call does not overwrite evidence from the turn", async (t) => {
+  const { r } = await fixture(t, "models", true);
+  assert.equal(row(r, "Antigravity", "Danh sách model").note, "Quá thời gian");
+  assert.equal(row(r, "Antigravity", "Gọi MCP sample").note, "Thiếu bằng chứng");
 });

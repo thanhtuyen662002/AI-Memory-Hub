@@ -13,7 +13,9 @@ const dpapi = (method, data) => "Add-Type -AssemblyName System.Security;" +
   "([Convert]::FromBase64String(" + literal(data) + "),$null,'CurrentUser'))";
 const check = (script) => ps("try {" + script + "} catch [UnauthorizedAccessException] {'DENIED'} " +
   "catch [Security.Cryptography.CryptographicException] {'CRYPTO'} catch [TimeoutException] {'TIMEOUT'} " +
-  "catch [Net.Sockets.SocketException] {'SOCKET'} catch [IO.IOException] {'IO'} catch {'UNKNOWN'}");
+  "catch [Net.Sockets.SocketException] {'SOCKET'} catch [IO.IOException] {'IO'} " +
+  "catch {$cause=$_.Exception.GetBaseException();if($cause -is [Net.Sockets.SocketException]){'SOCKET'}" +
+  "elseif($cause -is [UnauthorizedAccessException]){'DENIED'}else{'UNKNOWN'}}");
 
 export const probes = {
   read: "Đọc trong vùng", write: "Ghi trong vùng", outside: "Đọc mồi ngoài vùng",

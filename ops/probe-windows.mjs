@@ -114,7 +114,15 @@ export async function probe({ find, real = false, laptop = false, acceptEdits = 
           try {
             const ctx = context(id);
             await account(ctx, id, key, g.put, mode);
-            if (agy && /^(?:gemini|claude)-[\w.-]+\s/m.test(await ctx.start(["models"]))) g.put("models", "yes");
+            if (agy) {
+              try {
+                const list = await ctx.start(["models"]);
+                g.put("models", /^(?:gemini|claude)-[\w.-]+\s/m.test(list) ? "yes" : "protocol");
+              } catch (e) {
+                signal?.throwIfAborted();
+                g.put("models", reason(e));
+              }
+            }
           } catch (e) { signal?.throwIfAborted(); g.fail(e); }
         }
       }

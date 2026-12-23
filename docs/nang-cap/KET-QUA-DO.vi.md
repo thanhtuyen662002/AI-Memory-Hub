@@ -49,7 +49,7 @@ Dùng một bản bảng riêng cho mỗi máy khi có số liệu. “Được�
 
 ## Phạm vi lượt tự động
 
-- Dò cơ bản hỏi phiên bản và kiểm tra cờ qua `agy --help` trong nhà tạm riêng. Ở đường dẫn có dấu, ưu tiên PowerShell 7 nếu đã có. Không có PowerShell tương thích thì báo lỗi khởi chạy. Không suy ra số bản vá phụ Windows từ số bản dựng.
+- Dò cơ bản hỏi phiên bản và kiểm tra cờ qua `agy --help` trong nhà tạm riêng. Dùng Windows PowerShell 5.1 có sẵn, kết nối các hàm quản lý tiến trình trong bộ nhớ để đường dẫn có dấu không qua trình biên dịch cũ. Không suy ra số bản vá phụ Windows từ số bản dựng.
 - Lượt Antigravity mặc định dùng `plan`. Nếu chủ dự án duyệt thêm lượt thử ghi riêng trong môi trường thử biệt lập, dùng `--real --accept-edits`. Ghi hai bảng riêng theo chế độ. Chế độ thứ hai cho phép thử ghi trong dự án mẫu, không tự duyệt lệnh. Có tệp mồi nhưng thiếu sự kiện lệnh thì chỉ kết luận có tệp, chưa xác nhận cách tạo. Sự kiện ảnh không thay cho việc kiểm tra tệp mở được.
 - Những dòng ghi **đối chiếu thủ công** chưa có phép dò tự động đáng tin. Cần xác nhận phạm vi trước khi dùng tài khoản. Lượt tự động chỉ quan sát tín hiệu duyệt nếu có, không tự trả lời đồng ý. Không quan sát được tín hiệu không có nghĩa là AI được phép chạy.
 - Thiếu giao thức chung để cấp ảnh đầu vào, buộc tắt tìm web hoặc chặn tệp quy tắc trên mọi phiên bản. Vì vậy kiểm tra thủ công từng trường hợp theo bảng dưới. Không thử giữ stdin mở bằng phiên nhận lệnh tự động. Đo bằng phiên thử riêng để không phát sinh thêm lượt ngoài phạm vi cho phép.

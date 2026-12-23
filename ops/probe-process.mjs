@@ -1,19 +1,10 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
-import { join, dirname, resolve } from "node:path";
+import { mkdirSync } from "node:fs";
+import { join, dirname } from "node:path";
 import { deskEnv } from "../agent/desk-box.mjs";
 
 export const shell = join(process.env.SystemRoot || "", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const quote = (s) => '"' + s.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, "$&$&") + '"';
-// Windows PowerShell's legacy compiler corrupts non-ANSI TEMP paths.
-function jobHost() {
-  const base = process.env.ProgramFiles;
-  if (!base) return shell;
-  const paths = [join(base, "PowerShell", "7"), ...(process.env.PATH || "").split(";")
-    .filter((p) => resolve(p).startsWith(join(base, "WindowsApps", "OpenAI.Codex")))];
-  return paths.map((dir) => join(dir, "pwsh.exe")).find(existsSync) || shell;
-}
-
 export function environment(home, id) {
   const env = deskEnv({ home, id, apart: true });
   for (const k of Object.keys(env))
@@ -32,7 +23,7 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
   if (signal?.aborted) return Promise.reject(Error("stop"));
   if (process.platform === "win32") {
     env = { ...env, HUB_PROBE_PROGRAM: file, HUB_PROBE_ARGS: args.map(quote).join(" ") };
-    file = jobHost();
+    file = shell;
     env.HUB_PROBE_PARENT = String(process.pid);
     args = ["-NoProfile", "-NonInteractive", "-Command",
       "& ([scriptblock]::Create([IO.File]::ReadAllText($env:HUB_PROBE_WRAPPER)))"];
