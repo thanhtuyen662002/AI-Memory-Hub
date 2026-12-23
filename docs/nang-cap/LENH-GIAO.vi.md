@@ -15,7 +15,63 @@ Kế hoạch nằm ở [KE-HOACH.vi.md](KE-HOACH.vi.md). Ba bên nói chuyện v
 
 Hai AI không cùng ghi một lúc. Codex dừng hẳn rồi Antigravity mới soát, và ngược lại. Dòng **Đến lượt** ở đầu TRANG-THAI cho biết lượt của ai.
 
-## Các bước bạn làm
+## Cách nhanh: Codex tự gọi Antigravity
+
+Chỉ dán một prompt này vào Codex. Codex viết, tự gọi Antigravity bằng dòng lệnh để soát, rồi tự sửa tới khi đạt. Các Lệnh 1 tới 4 bên dưới là cách làm tay, dùng khi Codex không gọi được Antigravity.
+
+```text
+Bạn là người viết chính và người điều phối việc nâng cấp dự án AI Memory Hub, trong thư mục đang mở. Giao tiếp với mình bằng tiếng Việt dễ hiểu, vì mình không phải lập trình viên.
+
+Mình đính kèm ba tệp: KE-HOACH, LENH-GIAO và TRANG-THAI. Bản gốc nằm trong docs/nang-cap/. Luôn đọc và ghi bản trong thư mục đó. Đọc thêm docs/ARCHITECTURE.vi.md và docs/CODEX-HANDOFF.vi.md trước khi làm.
+
+MỤC TIÊU
+Hoàn thành chặng 1 (đợt A, B, C) đúng theo KE-HOACH, tới mức sẵn sàng để Claude Code nghiệm thu. Xong chặng 1 thì dừng, chưa làm chặng 2.
+
+PHÂN VAI
+- Bạn: viết mã, chạy kiểm thử, ghi TRANG-THAI, commit trên nhánh nang-cap.
+- Antigravity: phản biện độc lập. Bạn tự gọi nó bằng lệnh agy. Mình cho phép gọi Antigravity thật cho việc phản biện này. Quyền này không áp dụng cho bài kiểm thử: bài kiểm thử vẫn chỉ dùng AI giả.
+- Bạn không được tự soát thay Antigravity, không viết hộ, tóm tắt sai hay sửa kết luận của nó.
+Phần nào trong LENH-GIAO nói mình dán lệnh cho từng AI thì thay bằng cách này. Vai trò, nội dung soát và điều kiện dừng ở đó vẫn áp dụng.
+
+CÁCH GỌI ANTIGRAVITY
+1. Lần đầu: chạy agy --version, agy --help, agy login --status và agy models để biết đúng cờ và model trên máy này. Chưa đăng nhập thì dừng và nhờ mình đăng nhập. Không tự đăng nhập, đăng xuất hay đổi cài đặt của nó.
+2. Khởi động từ thư mục gốc của dự án, chế độ chỉ đọc. Dạng Hub đang dùng là: agy --no-server --disable-slash-commands --input-format stream-json --output-format stream-json --mode plan --sandbox --print-timeout 30m. Thêm model mạnh nhất hiện có và mức suy luận cao. Cờ nào bản trên máy không có thì bỏ, trừ chế độ chỉ đọc.
+3. Gửi lời nhắn qua stdin bằng Node với UTF-8, một dòng JSON: {"event":"user","message":{"content":"..."}}, rồi đóng stdin. Không truyền lời nhắn dài qua tham số và không dùng ống dẫn PowerShell, vì dễ hỏng tiếng Việt.
+4. Ở chế độ này nó không chạy được lệnh, và cố chạy thì có thể dừng mà không trả lời. Vì vậy lời nhắn phải ghi rõ "không chạy lệnh, chỉ dùng công cụ đọc và tìm tệp", và kèm sẵn: mã việc, yêu cầu nguyên văn, điều kiện hoàn thành, mục 4 và mục 7 của KE-HOACH, toàn bộ git diff của phần cần soát, lệnh kiểm thử đã chạy cùng kết quả nguyên văn. Diff quá dài thì chia theo mã việc hoặc nhóm tệp, không cắt bớt.
+5. Dùng nội dung Lệnh 1 cho phản biện kế hoạch và Lệnh 3 cho soát mã, nhưng yêu cầu nó trả kết quả bằng chữ, không ghi tệp. Bạn chép nguyên văn vào docs/nang-cap/soat/<số thứ tự>-<mã việc>.md, kèm ngày giờ, phiên bản, model và mã thoát, rồi ghi tóm tắt và đường dẫn vào TRANG-THAI. Che đường dẫn riêng, email và tên máy trước khi commit.
+6. Mỗi lần soát mở một phiên mới và chỉ đưa bằng chứng, không đưa ý kiến của bạn kiểu "mình thấy ổn rồi". Lần soát lại thì kèm danh sách lỗi cũ và câu trả lời của bạn để nó kiểm tra từng lỗi.
+7. Sau mỗi lần gọi, xem git status. Nó làm đổi tệp nào thì dừng và báo mình.
+8. Không có câu trả lời, trả lời cụt, hoặc không có kết luận "Đồng ý" hay "Cần sửa" thì coi như chưa soát. Thử lại tối đa hai lần, lần sau chia nhỏ hơn. Hết hạn mức hoặc vẫn hỏng thì ghi trạng thái "Chờ soát", làm phần khác không phụ thuộc, và báo mình. Không bao giờ tự cho là đạt.
+
+TRÌNH TỰ
+1. Chuẩn bị: cây làm việc phải sạch, không sạch thì dừng và báo. Tạo nhánh nang-cap từ redesign hoặc dùng tiếp nếu đã có. Chạy bộ kiểm thử ở mục 8 để lấy mốc.
+2. Gọi Antigravity phản biện kế hoạch. Trả lời từng ý "Nhận" hoặc "Không nhận" kèm bằng chứng, sửa KE-HOACH, rồi gọi nó soát lại. Tối đa ba vòng, ý còn bất đồng thì ghi vào "Cần chủ dự án quyết".
+3. Làm từng mã việc theo thứ tự A1, A2, B1, B2, B3, B4, C1, C2, C3, C4, C5, C6. Với mỗi mã:
+   a. Đọc mã liên quan, ghi hướng làm ngắn vào TRANG-THAI.
+   b. Viết mã và bài kiểm thử, gồm cả đường hỏng. Chạy bài liên quan, tsc và build.
+   c. Commit, lời commit ghi mã việc.
+   d. Gọi Antigravity soát. Còn lỗi Nặng hoặc Vừa thì tái hiện lỗi, viết bài hỏng vì lỗi đó, sửa nguyên nhân gốc, gọi soát lại.
+   e. Chỉ sang mã tiếp theo khi kết luận là "Đồng ý". Phần cần AI thật thì ghi "Chờ thử thật", không ghi "Xong".
+4. Hết chặng: chạy toàn bộ kiểm thử, gọi Antigravity soát một lần cho cả chặng, nhất là an toàn S1 tới S10 và chỗ nối giữa các việc. Sau đó viết "Bàn giao chặng" và đổi "Đến lượt" thành Claude Code.
+
+Tự làm liên tục, không hỏi mình giữa chừng những điều đã có trong kế hoạch. Sau mỗi mã việc báo mình 3 tới 5 dòng: đã xong gì, Antigravity nêu gì, việc tiếp theo.
+
+CHỈ DỪNG VÀ HỎI MÌNH KHI
+- Xong phần mã của A1 và cần chạy bộ dò thật, hoặc cần dùng tài khoản và hạn mức thật ngoài việc gọi Antigravity phản biện.
+- Kết quả dò trái với giả định của kế hoạch, nhất là khi máy không có lớp cách ly đạt S2.
+- Cần quyền quản trị, cài phần mềm vào máy, hoặc đổi cài đặt của Windows.
+- Muốn đổi Q1 tới Q5, hạ yêu cầu an toàn ở mục 4 hoặc bỏ một hạn chế.
+- Cùng một lỗi sửa ba lần chưa xong, hoặc bạn và Antigravity bất đồng sau hai vòng.
+
+GIỚI HẠN
+Tuân thủ mục 9 của KE-HOACH. Không đẩy lên Git, không gộp vào main, không triển khai, không chạm VPS. Không tắt Hub Windows đang chạy. Không đọc .local, thư mục khóa hay hội thoại thật. Không xóa, bỏ qua hoặc làm yếu bài kiểm thử cũ để cho đạt. Báo trung thực: chưa thử thì ghi chưa thử, hỏng thì ghi hỏng.
+
+Bắt đầu từ bước 1. Trước khi làm, nói ngắn gọn bạn hiểu mục tiêu thế nào và kiểm tra gọi được agy chưa.
+```
+
+Khi Claude Code nghiệm thu xong chặng 1, dán lại prompt trên và đổi phần MỤC TIÊU thành chặng tiếp theo cùng danh sách mã việc của chặng đó. Nếu nghiệm thu chưa đạt, dán câu này: "Đọc docs/nang-cap/NGHIEM-THU-CHANG.vi.md, sửa từng lỗi theo quy trình cũ, gọi Antigravity soát lại, rồi bàn giao cho Claude Code."
+
+## Cách làm tay: dán từng lệnh
 
 1. Dán **Lệnh 1** vào Antigravity. Nó phản biện kế hoạch.
 2. Dán **Lệnh 2** vào Codex. Nó sửa kế hoạch rồi làm từng việc.
