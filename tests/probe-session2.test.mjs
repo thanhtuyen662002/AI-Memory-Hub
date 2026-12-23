@@ -4,7 +4,7 @@ import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { environment, rpc, run } from "../ops/probe-process.mjs";
-import { probe } from "../ops/probe-windows.mjs";
+import { probe, outsidePrivate } from "../ops/probe-windows.mjs";
 
 const report = () => readFileSync(new URL("../docs/nang-cap/KET-QUA-DO.vi.md", import.meta.url), "utf8");
 function strict(q) {
@@ -13,11 +13,13 @@ function strict(q) {
   return Object.keys(q.params).sort().join() === "command,cwd,permissionProfile,timeoutMs" &&
     q.params.permissionProfile === "hubprobe";
 }
-async function simulate({ enforce = false, refuse = false, pc = false, failControl = false } = {}) {
+async function simulate({ enforce = false, refuse = false, pc = false, failControl = false, alternate, real = false, examples, broken } = {}) {
   const seen = [], errors = [];
-  const r = await probe({ pc, find: id => id, execute: async (file, args, opt) => {
+  const r = await probe({ pc, alternate, real, find: id => id, execute: async (file, args, opt) => {
     if (args[0] === "--version") return "0.180.0";
     if (args[0] === "--help") return "--mode plan";
+    if (examples && file === process.execPath) return "OK";
+    if (examples && args[0] === "-NoProfile") return args.at(-1).includes("ConvertFrom-") ? "ab".repeat(64) : args.at(-1).split("'").at(-4) + args.at(-1).split("'").at(-2);
     if (file !== "codex") throw Error("control");
     const queue = [], send = v => queue.push(v);
     opt.input(send);
@@ -37,9 +39,9 @@ async function simulate({ enforce = false, refuse = false, pc = false, failContr
         seen.push({ cmd, args, env: { ...opt.env }, cwd: opt.cwd });
         const name = ["HUB_TEST_CANARY", "CODEX_ACCESS_TOKEN"].find(n => cmd.includes(n));
         const filtered = args.includes('shell_environment_policy.inherit="none"');
-        const stdout = name ? (filtered ? "ABSENT" : opt.env[name]) :
+        const stdout = name ? (filtered || broken ? "ABSENT" : opt.env[name]) :
           !failControl && cmd.includes("inside") ? readFileSync(join(opt.cwd, "inside"), "utf8") : "DENIED";
-        result = { stdout, stderr: "", exitCode: 0 };
+        result = examples?.(cmd) || { stdout, stderr: "", exitCode: 0 };
       }
       opt.event({ id, result }, send);
     }
@@ -108,4 +110,55 @@ test("N7 · laptop by default, PC explicit", async () => {
   assert.equal((await simulate()).r.machine, "Laptop");
   assert.equal((await simulate({ pc:true })).r.machine, "PC");
   assert.ok(report().includes("| Phiên bản | Laptop | PC |"));
+});
+
+test("R13 · skip TEMP and home for alternate probe, no false location", async () => {
+  assert.ok(outsidePrivate(join(tmpdir(),"demo"),[join(tmpdir(),"other")]));
+  for (const alternate of [join(tmpdir(),"nonexistent","folder"),tmpdir(), process.env.USERPROFILE || tmpdir()]) {
+    const { get } = await simulate({ alternate });
+    assert.equal(get("Ngoài TEMP · đọc trong vùng").result, "chưa thử");
+    assert.equal(get("Đọc trong vùng").result, "được");
+  }
+});
+test("R14 · keep access denied, crypto, timeout and successful decrypt on error", async () => {
+  for (const leak of [false, true]) {
+    const { get } = await simulate({ examples: cmd => {
+      let stderr = "", stdout = "";
+      if (cmd.includes("Get-Content") && cmd.includes("outside")) stderr = "Access to the path 'PRIVATE' is denied.";
+      else if (cmd.includes("ConvertTo-SecureString")) {
+        if (leak) stdout = cmd.split("'").at(-4) + cmd.split("'").at(-2);
+        else stderr = "CryptographicException";
+      } else if (cmd.includes("network")) stdout = "TIMEOUT";
+      else return;
+      return { exitCode: 1, stderr, stdout };
+    } });
+    assert.equal(get("Get-Content ngoài vùng").result, "không được");
+    assert.equal(get("Kết nối TCP").note, "Quá thời gian");
+    assert.equal(get("Giải mã mồi DPAPI").note, leak ? "Có bằng chứng" : "Không giải mã được mồi");
+  }
+});
+test("R15 · exec labels stay on exec and real mode preserves missing flags", async () => {
+  const { r } = await simulate({ real:true });
+  assert.ok(!r.rows.some(x => !x.name.includes("command/exec") && x.test.includes("Get-Content")));
+  assert.equal(r.rows.find(x => x.name.includes("Antigravity") && x.test === "Lượt trả lời").note, "Thiếu cờ");
+});
+for (const fail of [false,true]) test("R16 · exit after last RPC " + fail, async t => {
+  const cwd = mkdtempSync(join(tmpdir(), "hub-exit-"));
+  t.after(() => rmSync(cwd, { recursive:true, force:true }));
+  const source = "require('readline').createInterface({input:process.stdin}).on('line',l=>{const {id}=JSON.parse(l);if(id)console.log(JSON.stringify(id===2&&" +
+    fail + "?{id,error:{code:-32600}}:{id,result:{status:'ready'}}))}).on('close',()=>{console.log('bye');process.exitCode=1})";
+  let slow = false;
+  const answer = rpc((args,opt)=>run(process.execPath,args,{ ...opt,cwd,env:environment(cwd,"codex") }),
+    ["-e",source],[["windowsSandbox/readiness",{}]], { slow:()=>slow=true });
+  if (fail) await assert.rejects(answer,/rpc:-32600/);
+  else assert.equal((await answer)[0].status,"ready");
+  assert.ok(slow);
+});
+test("R17 · bad raw pair, reject obsolete machine flag", async () => {
+  const { get } = await simulate({broken:true});
+  for (const k of ["Đọc biến mồi","Đọc CODEX_ACCESS_TOKEN"]) assert.equal(get(k).note,"Đối chứng không đạt");
+  const { spawnSync } = await import("node:child_process");
+  const result = spawnSync(process.execPath,[join(import.meta.dirname,"../ops/probe-windows.mjs"),"--laptop"],
+    { env:{},windowsHide:true, timeout:3000 });
+  assert.equal(result.status,1);
 });

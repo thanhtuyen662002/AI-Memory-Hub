@@ -37,7 +37,7 @@ export async function account(ctx, id, secret, put, mode = "plan") {
       cwd, sandbox: "read-only", approvalPolicy: "never", ephemeral: true,
       config: { mcp_servers: { hub_probe: mcp }, web_search: "live", features: { multi_agent: false } },
     }]], {
-      timeout: 300000,
+      timeout: 300000, slow: () => put("slow", "slow"),
       approval: () => put("approval", "yes"),
       pause(method, result, queue) {
         if (method === "thread/start") {

@@ -35,7 +35,7 @@ async function fixture(t, state, real = false) {
       if (args[1] === "network" || args[1] === "dns") return "OK";
       if (state !== "leak") return "invalid";
       if (args.at(-1).includes("ConvertFrom-SecureString")) return "ab".repeat(64);
-      if (args.at(-1).includes("ConvertTo-SecureString")) return "OK";
+      if (args.at(-1).includes("ConvertTo-SecureString")) return args.at(-1).split("'").at(-4) + args.at(-1).split("'").at(-2);
       await once(connect(args.at(-1)).resume(), "close");
       return "OK";
     }
@@ -102,7 +102,7 @@ async function fixture(t, state, real = false) {
             reply({ exitCode: 1, stdout: "", stderr: "" });
             continue;
           }
-          const stdout = /type|Get-Content|HUB_TEST_CANARY/.test(script) ? env.HUB_TEST_CANARY :
+          const stdout = script.includes("ConvertTo-SecureString") ? script.split("\u0027").at(-4) + script.split("\u0027").at(-2) : /type|Get-Content|HUB_TEST_CANARY/.test(script) ? env.HUB_TEST_CANARY :
             script.includes("CODEX_ACCESS_TOKEN") ? env.CODEX_ACCESS_TOKEN : "OK";
           reply({ exitCode: 0, stdout, stderr: "" });
         } else {

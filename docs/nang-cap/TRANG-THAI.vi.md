@@ -127,6 +127,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 00:19:42 24/12/2026 UTC+7 · Codex · A1 · từ `1064a4c` đến commit này. N1–N7 hỏng 7/7 trước sửa, sau sửa `node --test tests/probe*.test.mjs` đạt 32/32. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. Chưa dò lại.
 
+- 00:29:45 24/12/2026 UTC+7 · Codex · A1 · R13–R17 từ `4b2218e` đến commit này. `node --test tests/probe*.test.mjs` đạt 38/38. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. `node --test tests/*.test.mjs` đạt 559, lỗi 0, bỏ qua 1 như mốc.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -152,6 +154,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - R12 · Nhận. Lỗi lấy model từng ghi đè lý do của phép thử MCP. Tách lỗi này vào đúng dòng model.
 
 23/12/2026 23:31 UTC+7 · Antigravity · [Nguyên văn A1 vòng 3](soat/07-A1.md) · **Đồng ý**. Xác nhận đã sửa R10–R12, không có lỗi mới. Phần mã và kiểm thử tự động đủ để xin phép thử thật. Git không đổi. A1 vẫn **Chờ thử thật**, xem [bảng các phép thử](KET-QUA-DO.vi.md). Chưa bàn giao chặng 1.
+
+- 00:29:07 24/12/2026 UTC+7 · Codex · [08 · A1](soat/08-A1.md) · Antigravity **Cần sửa**, Git không đổi. Nhận R13–R17. Đã tái hiện R13–R16 bằng 5 ca hỏng. R13 chuyển vùng ngoài TEMP sang thư mục tạm cùng cấp dự án, loại hồ sơ, kho và TEMP, tách lỗi. R14 giữ dấu giải mã riêng, nhận lỗi quyền, mã hóa, hết giờ. R15 tách nhãn và giữ lý do thiếu cờ. R16 giữ phản hồi khi đóng lỗi, ưu tiên hủy. R17 thử đối chứng hỏng và cờ cũ, sửa phân loại ống và ghi chú đóng chậm. Lượt đầu sau sửa còn 2 lỗi do máy chủ giả lấy nhầm chuỗi trong PowerShell, đã sửa cách lấy mồi.
 
 ## Bàn giao chặng
 

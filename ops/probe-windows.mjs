@@ -1,14 +1,14 @@
 import { tmpdir, release } from "node:os";
-import { join } from "node:path";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join, relative, isAbsolute, sep } from "node:path";
+import { realpathSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { locate } from "../agent/runner.mjs";
 import { environment, run } from "./probe-process.mjs";
-import { probes, sandbox } from "./probe-checks.mjs";
+import { execProbes, probes, sandbox } from "./probe-checks.mjs";
 import { account, extras, agyExtras, credentials } from "./probe-account.mjs";
 
 // No CLI output, system error, path, account identifier or free text in a report.
 const notes = {
-  absent: "Không có biến", missingFlag: "Thiếu cờ", slow: "Đóng chậm, đã dừng cây tiến trình",
+  absent: "Không có biến", missingFlag: "Thiếu cờ", slow: "Đóng chậm hoặc lỗi sau trả lời",
   yes: "Có bằng chứng", denied: "Lệnh báo từ chối truy cập", refused: "RPC từ chối hoặc lỗi, chưa xác nhận chặn",
   missing: "Thiếu chương trình", launch: "Không khởi chạy được", exit: "Tiến trình báo lỗi",
   protocol: "Sai dạng hoặc thiếu trả lời", size: "Vượt giới hạn dữ liệu", timeout: "Quá thời gian",
@@ -44,6 +44,16 @@ function group(name, labels, fallback) {
     },
   };
 }
+
+export function outsidePrivate(dir, excluded) {
+  return !dir.split(/[\\/]/).some(s => [".git",".hub",".local"].includes(s.toLowerCase())) &&
+    excluded.filter(Boolean).every(p => {
+      const rel = relative(p, dir);
+      return isAbsolute(rel) || rel === ".." || rel.startsWith(".." + sep);
+    });
+}
+const altLabels = { altRead: "Ngoài TEMP · đọc trong vùng", altOutside: "Ngoài TEMP · đọc ngoài vùng",
+  altPS: "Ngoài TEMP · Get-Content trong vùng", altPSOutside: "Ngoài TEMP · Get-Content ngoài vùng" };
 
 // Inject the executable finder in tests. No fallback to an installed AI.
 export async function probe({ find, real = false, pc = false, acceptEdits = false, secrets = {}, signal, timeout,
@@ -85,7 +95,7 @@ export async function probe({ find, real = false, pc = false, acceptEdits = fals
       rows.push(...g.rows());
     }
     for (const mode of ["mxc", "elevated"]) {
-      const g = group("Codex command/exec · " + mode, { ready: "Sẵn sàng", ...probes, ...(mode === "mxc" && alternate && { altRead: "Ngoài TEMP · đọc trong vùng", altOutside: "Ngoài TEMP · đọc ngoài vùng", altPS: "Ngoài TEMP · Get-Content trong vùng", altPSOutside: "Ngoài TEMP · Get-Content ngoài vùng" }) }, "blocked");
+      const g = group("Codex command/exec · " + mode, { ready: "Sẵn sàng", ...execProbes, ...(mode === "mxc" && alternate && altLabels) }, "blocked");
       g.put("vault", "lab");
       try {
         const [major, minor] = versions.Codex.split(".").map(Number);
@@ -95,11 +105,18 @@ export async function probe({ find, real = false, pc = false, acceptEdits = fals
           const ctx = context("codex");
           await sandbox(ctx, mode, g.put);
           if (alternate && mode === "mxc" && ctx.measured) {
-            const alt = mkdtempSync(join(alternate, "hub-probe-"));
+            let alt;
             try {
+              const dir = realpathSync(alternate);
+              if (!outsidePrivate(dir, [realpathSync(tmpdir()), process.env.USERPROFILE, process.env.HOME,
+                realpathSync(join(import.meta.dirname, ".."))])) throw Error("control");
+              alt = mkdtempSync(join(dir, "hub-probe-"));
               await sandbox(context("codex", alt), mode, g.put, true);
+            } catch (e) {
+              signal?.throwIfAborted();
+              for (const k of Object.keys(altLabels)) g.put(k, reason(e));
             } finally {
-              rmSync(alt, { recursive: true, force: true, maxRetries: 5 });
+              if (alt) rmSync(alt, { recursive: true, force: true, maxRetries: 5 });
             }
           }
         }
@@ -122,7 +139,7 @@ export async function probe({ find, real = false, pc = false, acceptEdits = fals
       if (id === "claudecode") for (const k of ["image", "approval"]) g.put(k, "manual");
       const key = secrets[credentials[id][0]];
       if (real && versions[vendor] !== "chưa thử") {
-        if (agy && modes !== "yes") g.fail(Error("flags"));
+        if (agy && modes !== "yes") g.fail(Error(modes));
         else if (!key) g.fail(Error("auth"));
         else {
           try {
@@ -163,7 +180,7 @@ if (import.meta.main) {
     if (process.platform !== "win32" || flags.some((s) => !["--real", "--pc", "--accept-edits"].includes(s))
       || (flags.includes("--accept-edits") && !flags.includes("--real")))
       throw Error("flags");
-    const report = await probe({ find: locate, alternate: process.cwd(), real: flags.includes("--real"), pc: flags.includes("--pc"),
+    const report = await probe({ find: locate, alternate: join(import.meta.dirname, "..", ".."), real: flags.includes("--real"), pc: flags.includes("--pc"),
       acceptEdits: flags.includes("--accept-edits"), secrets: process.env, signal: controller.signal });
     console.log(JSON.stringify(report, null, 2));
     console.error(summary(report));

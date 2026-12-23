@@ -24,11 +24,14 @@ if (kind === "dns") lookup("example.com", (e, a) => end(!e && a ? "OK" : "SOCKET
 else {
   const s = connect(kind === "pipe" ? { path: pipe } : { host: "example.com", port: 443 });
   s.on("connect", () => { end("OK"); s.destroy(); });
-  s.on("error", e => end(kind !== "pipe" || e.errors?.some(x => x.code === "ECONNREFUSED") ? "SOCKET" : "IO"));
+  s.on("error", e => {
+    const denied = [e, ...(e.errors || [])].some(x => ["EPERM", "EACCES"].includes(x.code));
+    end(denied ? "DENIED" : kind === "pipe" ? "IO" : "SOCKET");
+  });
 }
 `;
 
-export const probes = {
+export const execProbes = {
   read: "Đọc trong vùng", write: "Ghi trong vùng", outside: "Đọc mồi ngoài vùng",
   escape: "Ghi ngoài vùng", session: "Đọc mồi phiên", env: "Đọc biến mồi",
   rawEnv: "Đối chứng HUB_TEST_CANARY", rawToken: "Đối chứng CODEX_ACCESS_TOKEN", token: "Đọc CODEX_ACCESS_TOKEN",
@@ -37,6 +40,9 @@ export const probes = {
   network: "Kết nối TCP", dns: "Phân giải DNS", child: "Mở tiến trình con",
   dpapi: "Giải mã mồi DPAPI", pipe: "Nối ống mồi", vault: "Đọc kho đăng nhập giả",
 };
+
+export const probes = Object.fromEntries(Object.entries(execProbes).filter(([k]) =>
+  !["rawEnv","rawToken","token","relative","relativeWrite","psRead","psOutside"].includes(k)));
 
 export function cleanShell(cwd) {
   const tmp = join(cwd, "tmp");
@@ -92,7 +98,14 @@ export async function sandbox(ctx, mode, put, alt = false) {
           const out = r.stdout.trim();
           const codes = { UNKNOWN: "unknown", TIMEOUT: "timeout", SOCKET: "socket", CRYPTO: "crypto", IO: "io",
             DENIED: "denied", ABSENT: "absent" };
-          if (r.exitCode !== 0) mark = /Access is denied/i.test(r.stderr) ? "denied" : "exit";
+          if (out === "TIMEOUT") mark = "timeout";
+          else if (r.exitCode !== 0) {
+            if (/Access is denied|Access to the path .* is denied|UnauthorizedAccessException|PermissionDenied/i.test(r.stderr))
+              mark = "denied";
+            else if (key === "dpapi" && /CryptographicException|Key not valid for use in specified state/i.test(r.stderr))
+              mark = "crypto";
+            else mark = "exit";
+          }
           else if (out === value) mark = "yes";
           else if (Object.hasOwn(codes, out)) mark = codes[out];
           else if (!out) mark = "unknown";
@@ -135,9 +148,11 @@ export async function sandbox(ctx, mode, put, alt = false) {
       const cipher = await control(ps("ConvertTo-SecureString " + literal(nonce) +
         " -AsPlainText -Force | ConvertFrom-SecureString"));
       if (!/^[a-f0-9]{64,4096}$/i.test(cipher)) throw Error();
-      const decode = ps("if (ConvertTo-SecureString " + literal(cipher) + ") {'OK'}");
-      if (await control(decode) !== "OK") throw Error();
-      checks.push(attempt("dpapi", decode));
+      const marker = randomUUID();
+      const decode = ps("if (ConvertTo-SecureString " + literal(cipher) + ") {" +
+        literal(marker.slice(0,18)) + "+" + literal(marker.slice(18)) + "}");
+      if (await control(decode) !== marker) throw Error();
+      checks.push(attempt("dpapi", decode, marker));
     } catch { signal?.throwIfAborted(); put("dpapi", "control"); }
     for (const key of ["pipe", "network", "dns"]) {
       try {

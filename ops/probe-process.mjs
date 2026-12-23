@@ -71,11 +71,12 @@ export function run(file, args, { cwd, env, signal, input = "", event, help, slo
       } else child.stdin.write(JSON.stringify(msg) + "\n");
     }
     child.stdout.setEncoding("utf8").on("data", (chunk) => {
+      if (ended && slow) return;
       if (problem || (bytes += Buffer.byteLength(chunk)) > 16e6) return stop("size");
       out += chunk;
       if (!event) return;
       let i;
-      while ((i = out.indexOf("\n")) >= 0) {
+      while (!(ended && slow) && (i = out.indexOf("\n")) >= 0) {
         const line = out.slice(0, i).trim();
         out = out.slice(i + 1);
         if (!line) continue;
@@ -85,8 +86,8 @@ export function run(file, args, { cwd, env, signal, input = "", event, help, slo
     });
     child.once("close", (code) => {
       cleanup();
-      if (!problem && delayed && !out.trim()) {
-        slow();
+      if (!problem && ended && slow) {
+        if (delayed || code !== 0 || out.trim()) slow();
         resolve("");
       } else if (problem || code !== 0 || (event && out.trim()))
         reject(Error(problem || (process.platform === "win32" && code === 125 ? "launch" :
@@ -135,6 +136,8 @@ export async function rpc(start, args, requests, options = {}) {
       }
       next(send);
     },
+  }).catch(e => {
+    throw failure && e.message !== "stop" ? failure : e;
   });
   if (failure) throw failure;
   if (step !== queue.length) throw Error("protocol");
