@@ -436,3 +436,59 @@
 .importFound > p {
   color: var(--muted);
 }
+
+/* The user guide */
+.guide > .line {
+  padding: 4px;
+}
+.guide .foldHead {
+  width: 100%;
+  min-height: 42px;
+  margin: 0;
+  padding: 6px 10px;
+  gap: 10px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 550;
+}
+.guide .foldBody {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  max-width: 66ch;
+  padding: 8px 12px 14px 35px;
+}
+.guide .signSteps {
+  gap: 11px;
+}
+.guideTips {
+  display: grid;
+  gap: 8px;
+}
+.guideTips li {
+  position: relative;
+  padding-left: 34px;
+  color: var(--muted);
+}
+.guideTips li::before {
+  content: "";
+  position: absolute;
+  top: 0.68em;
+  left: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.guideTips b {
+  color: var(--text);
+}
+.guide b {
+  font-weight: 600;
+}
+@media (max-width: 600px) {
+  .guide .foldBody {
+    padding-left: 12px;
+  }
+}

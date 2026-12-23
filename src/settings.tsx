@@ -1,10 +1,11 @@
 // One dialog for everything that is not a conversation.
 import { useEffect, useRef, type ReactNode } from "react";
-import { ChevronDown, FolderOpen, FolderSync, MessagesSquare, Server as ServerIcon, SunMoon, UsersRound } from "lucide-react";
+import { BookOpen, ChevronDown, FolderOpen, FolderSync, MessagesSquare, Server as ServerIcon, SunMoon, UsersRound } from "lucide-react";
 import type { Me } from "./hub";
 import type { Room } from "./room-state";
 import { Accounts } from "./settings-accounts";
 import { Files } from "./settings-files";
+import { Guide } from "./settings-guide";
 import { Import } from "./settings-import";
 import { localSections } from "./settings-local";
 import { Look } from "./settings-look";
@@ -36,7 +37,7 @@ export function Settings({ at, go, close, room, me }: SettingsProps) {
   const parts = me?.parts || [],
     local = localSections({ room, me });
   // These sections do not show anything that the VPS has to tell.
-  const vps = useVps(room, !["sync", "import", "look", ...[...parts, ...local].map((s) => s.value)].includes(name));
+  const vps = useVps(room, !["sync", "import", "look", "guide", ...[...parts, ...local].map((s) => s.value)].includes(name));
   const sections: Section[] = [
     {
       value: "accounts",
@@ -54,6 +55,8 @@ export function Settings({ at, go, close, room, me }: SettingsProps) {
       ? []
       : [{ value: "server", label: "Máy chủ", icon: <ServerIcon />, body: <Server vps={vps} me={me} go={go} /> }]),
     ...local,
+    // It is about the website. The Hub on a computer has other screens.
+    ...(hosted ? [{ value: "guide", label: "Hướng dẫn", icon: <BookOpen />, body: <Guide has={parts.map((s) => s.value)} go={go} /> }] : []),
   ];
   const page = useRef<HTMLDivElement>(null);
   const now = sections.find((s) => s.value === name) || sections[0];

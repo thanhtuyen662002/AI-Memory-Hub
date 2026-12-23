@@ -193,6 +193,8 @@ npm.cmd run test:web
 
 ## Còn cần xác minh
 
+Hướng dẫn trên trang nằm ở `src/guide-words.ts`. Đổi tên nút hay cách làm thì sửa cả tệp này; `tests/guide.test.mjs` báo lỗi khi một tên nút không còn trên trang.
+
 Lượt thử với AI thật ngày 23/12/2026 nằm trong [NGHIEM-THU.vi.md](NGHIEM-THU.vi.md). Còn hai việc:
 
 - Antigravity không được chạy lệnh khi làm việc không có người bấm duyệt. Nó thử chạy thì bị từ chối và dừng mà không trả lời. Không mở quyền đó. Hub gửi sẵn tệp khi phản biện và khi trò chuyện trong dự án nhỏ (tới 30.000 ký tự), kèm lời dặn không chạy lệnh. Mỗi trường hợp mới thử một lần với AI thật, cả hai đều trả lời ngay lần đầu. Dự án lớn hơn chỉ có lời dặn, chưa thử với AI thật.

@@ -10,7 +10,7 @@
 4. AI muốn sửa tệp thì Hub hỏi bạn. Đọc danh sách tệp, rồi bấm **Duyệt và làm** hoặc **Không làm**.
 5. Bấm **Xem thay đổi** để xem kết quả. Không ưng thì bấm **Hoàn tác**.
 
-Lần sau mở [memory.finora.io.vn](https://memory.finora.io.vn) và đăng nhập bằng email cùng mật khẩu. Cách dùng đầy đủ nằm ở [Finora trên web](FINORA-WEB.vi.md).
+Lần sau mở [memory.finora.io.vn](https://memory.finora.io.vn) và đăng nhập bằng email cùng mật khẩu. Cần xem lại cách làm thì mở **Cài đặt**, rồi mở **Hướng dẫn** ngay trên trang. Cách dùng đầy đủ nằm ở [Finora trên web](FINORA-WEB.vi.md).
 
 ## Phần 2. Đồng bộ tệp bằng Hub Windows
 Hub Windows giữ một thư mục giống nhau trên các máy của bạn và trên VPS, nơi các AI làm việc.

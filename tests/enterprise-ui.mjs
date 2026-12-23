@@ -255,6 +255,13 @@ async function members(browser) {
     await settings(c, "Bảo mật");
     const list = c.getByRole("navigation", { name: "Các mục cài đặt" });
     for (const name of ["Thành viên", "Máy chủ"]) assert.equal(await list.getByRole("button", { name, exact: true }).count(), 0);
+    // The guide leaves out what this person cannot do, and leads to the rest.
+    await list.getByRole("button", { name: "Hướng dẫn", exact: true }).click();
+    await c.getByRole("button", { name: "Bắt đầu trong 5 bước", expanded: true }).waitFor();
+    assert.equal(await c.getByRole("button", { name: "Mời và quản lý thành viên" }).count(), 0);
+    await label(c, "Tìm trong hướng dẫn").fill("mat may tinh");
+    await click(c, "Mở Bảo mật");
+    await list.locator("[aria-current=page]", { hasText: "Bảo mật" }).waitFor();
 
     // One device ends the session of another.
     await line(c, "Trình duyệt này").waitFor();

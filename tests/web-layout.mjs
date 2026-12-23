@@ -496,6 +496,10 @@ const parts = (running) => ({
     settings("import"),
     settings("import read", "import", { part: ".x, .lines", answers: { preview: { key: "k", total: 2, duplicates: 0, missing: 1 } }, go: async (t) => { await t.page.locator(".fileDrop input").setInputFiles({ name: "chat.md", mimeType: "text/markdown", buffer: Buffer.from("# Kế hoạch\n\n**User:** Xin chào\n\n**Assistant:** Chào bạn\n") }); await t.page.locator(".importFound").waitFor(); } }),
     settings("look"),
+    settings("guide"),
+    settings("guide searched", "guide", { go: async (t) => { await t.label("Tìm trong hướng dẫn").fill("hoan tac"); await t.page.locator(".guide .fold.open").nth(1).waitFor(); if (await t.page.locator(".guide .fold:not(.open)").count() || !(await t.page.locator(".guide .foldHead").first().innerText()).includes("hoàn tác")) throw Error("what was found is closed or in a wrong order"); } }),
+    settings("guide without a match", "guide", { go: async (t) => { await t.label("Tìm trong hướng dẫn").fill("zzz"); await t.page.getByText("Chưa có mục nào về điều này").waitFor(); } }),
+    { ...settings("guide on a phone", "guide"), part: ".settings", at: [390, 844], small: true },
   ],
   ask: [
     room("plan to approve", 5),
