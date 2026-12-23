@@ -122,7 +122,7 @@ Vẫn giữ: hai nơi trên giao diện, soát chéo trước khi lưu, VPS khô
 
 ## 5. Các đợt việc
 
-Thứ tự bắt buộc: A → B → C. Chặng 2 gồm D, E và H sau C. D4 và D6 dùng chung kênh điều khiển, làm phần chung trước. Chặng 3 gồm F sau D và E (F2 cần D5, E1), rồi G nếu được phép. Mỗi đợt là một phần phát hành riêng được, tắt được và không làm hỏng dữ liệu cũ.
+Thứ tự bắt buộc: A → B → C. Riêng trong chặng 1, từ phiên 2 làm theo mục "Đổi thứ tự làm" ở [NGHIEM-THU-CHANG](NGHIEM-THU-CHANG.vi.md), để việc không cần chạy lệnh không phải chờ kết quả dò. Chặng 2 gồm D, E và H sau C. D4 và D6 dùng chung kênh điều khiển, làm phần chung trước. Chặng 3 gồm F sau D và E (F2 cần D5, E1), rồi G nếu được phép. Mỗi đợt là một phần phát hành riêng được, tắt được và không làm hỏng dữ liệu cũ.
 
 ### Đợt A. Dò thật và khung quyền
 

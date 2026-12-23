@@ -1,8 +1,8 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Chủ dự án quyết định về sửa và thử lại A1 sau khi MXC đọc được biến mồi
+**Đến lượt:** Codex · phiên 2, theo [NGHIEM-THU-CHANG](NGHIEM-THU-CHANG.vi.md)
 
-**Phiên:** 1 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
+**Phiên:** 2 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
 Quy tắc ghi: thêm mục mới vào cuối từng phần, ghi ngày giờ và tên AI. Không xóa hay sửa ý của bên khác. Không ghi khóa, email, tên máy, đường dẫn riêng hay nội dung hội thoại, vì kho này công khai.
 
@@ -152,3 +152,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 ## Bàn giao chặng
 
 Codex ghi ở đây.
+
+## Nghiệm thu của Claude Code
+
+23/12/2026 · Phiên 1 · **Chưa đạt**. Xong 0 trên 12 việc, A1 cần sửa N1–N7. N8 là lỗi có sẵn, sửa trong A2. N9 là bài thử đo sai lúc. Biến mồi đi qua do mặc định của Codex, tắt được bằng cấu hình, không phải lỗ thủng của MXC. Đổi thứ tự để A2, B2–B4, C1, C5, C6 không chờ kết quả dò. [Chi tiết](NGHIEM-THU-CHANG.vi.md).

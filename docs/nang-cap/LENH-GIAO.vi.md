@@ -69,7 +69,27 @@ Tuân thủ mục 9 của KE-HOACH. Không đẩy lên Git, không gộp vào ma
 Bắt đầu từ bước 1. Trước khi làm, nói ngắn gọn bạn hiểu mục tiêu thế nào và kiểm tra gọi được agy chưa.
 ```
 
-Khi Claude Code nghiệm thu xong chặng 1, dán lại prompt trên và đổi phần MỤC TIÊU thành chặng tiếp theo cùng danh sách mã việc của chặng đó. Nếu nghiệm thu chưa đạt, dán câu này: "Đọc docs/nang-cap/NGHIEM-THU-CHANG.vi.md, sửa từng lỗi theo quy trình cũ, gọi Antigravity soát lại, rồi bàn giao cho Claude Code."
+Khi Claude Code nghiệm thu xong chặng 1, dán lại prompt trên và đổi phần MỤC TIÊU thành chặng tiếp theo cùng danh sách mã việc của chặng đó. Nếu nghiệm thu chưa đạt, dán lời nhắn phiên tiếp theo ở dưới.
+
+### Lời nhắn phiên 2
+
+```text
+Claude Code đã nghiệm thu: chặng 1 chưa đạt. Bắt đầu phiên 2.
+
+Đọc docs/nang-cap/NGHIEM-THU-CHANG.vi.md trước, rồi TRANG-THAI và KE-HOACH. Vai trò, cách gọi Antigravity, quy trình từng việc và giới hạn giữ như lời nhắn đầu. Chỗ nào khác thì theo lời nhắn này.
+
+LÀM THEO THỨ TỰ
+1. Sửa A1 theo N1 tới N7. Với từng lỗi, viết bài thử hỏng trước rồi mới sửa. Không mở rộng A1 thêm. Gọi Antigravity soát.
+2. Chạy lại bộ dò cơ bản trên máy này. Mình cho phép: chỉ lệnh node ops/probe-windows.mjs, không tài khoản, không hạn mức, chỉ mồi giả, không cài gì, không đổi Windows, không quyền quản trị. Được chạy lại sau mỗi lần sửa bộ dò, tối đa năm lần. Cập nhật KET-QUA-DO.
+3. Sửa N9, rồi làm A2 (kèm N8), B2, B3, B4, C1, C6, C5 tới hết, dù bước 2 ra kết quả gì.
+4. Làm B1, C2, C3, C4. S2 chưa đo đạt thì viết và thử bằng AI giả, khóa phần chạy lệnh, ghi rõ lý do. Không tự mở khóa.
+5. Chạy toàn bộ kiểm thử, gọi Antigravity soát cả chặng, viết mục "Bàn giao chặng", rồi đổi "Đến lượt" thành Claude Code.
+
+ĐỪNG DỪNG GIỮA CHỪNG
+Một việc bị kẹt thì ghi lý do vào TRANG-THAI và làm việc tiếp theo không phụ thuộc nó. Gom các câu hỏi lại, hỏi mình một lần khi không còn việc nào làm được. Chỉ dừng ngay khi: cần quyền quản trị, cài phần mềm, đổi cài đặt Windows, dùng tài khoản hay hạn mức thật ngoài việc gọi Antigravity soát, hạ yêu cầu an toàn, hoặc Antigravity làm đổi tệp.
+
+Chưa viết xong "Bàn giao chặng" thì chưa mời nghiệm thu. Bắt đầu từ N1.
+```
 
 ## Cách làm tay: dán từng lệnh
 
