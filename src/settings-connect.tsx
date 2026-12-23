@@ -32,8 +32,9 @@ const Out = ({ href, children }: { href: string; children: ReactNode }) => (
   </a>
 );
 
-// Empty for a new account, or its AI. Otherwise sign in again, or replace the token.
-export type Start = { agent?: string; id?: string; token?: boolean };
+// Empty for a new account, or its AI. `link` and `name`: an account that another
+// machine has. Otherwise sign in again, or replace the token.
+export type Start = { agent?: string; id?: string; token?: boolean; link?: string; name?: string };
 type Way = "" | "page" | "code" | "browser" | "token" | "key";
 // On a PC the browser beside it answers to Codex itself, so nobody copies a code.
 const shortest = (agent: string, here?: boolean): Way =>
@@ -67,6 +68,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     turn = useRef(0),
     login = useRef<{ stop: () => void }>(undefined);
   const p = profiles.find((x) => x.id === id);
+  const name = () => (start.name && !profiles.some((x) => x.agent === agent && x.name === start.name) ? start.name : freeName(agent, profiles));
   const forget = (except = "") => {
     turn.current++;
     login.current?.stop();
@@ -101,7 +103,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     if (now?.state === "pending" && (!here || now.method === method)) return hold(now.id);
     await attempt(async () => {
       if (again) return (await vps.ask("retry", { id: again, method })).id;
-      const made = await vps.ask("add", { name: freeName(agent, profiles), agent, method });
+      const made = await vps.ask("add", { name: start.link ? name() : freeName(agent, profiles), agent, method, link: start.link });
       if (mine !== turn.current) return unwanted(made.id);
       fresh.current = made.id;
       return made.id;
@@ -135,7 +137,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     if (!p) return;
     if (p.state === "ready") {
       fresh.current = "";
-      if (!old) return finish(p);
+      if (!old && !start.link) return finish(p);
       toast("Đã đăng nhập " + p.name + ".");
       close();
     } else if (p.state !== "pending" && way === "key") {
@@ -273,7 +275,11 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
           </p>
         ) : (
           <>
-            <p>Đăng nhập trên trang ChatGPT, xong là Hub tự nhận. Trang này dùng tài khoản đang mở trong trình duyệt. Muốn thêm tài khoản khác thì đổi tài khoản ở đó trước.</p>
+            {start.name ? (
+              <p>Đăng nhập đúng tài khoản ChatGPT bạn đã đặt tên là <b>{start.name}</b>. Trình duyệt đang mở tài khoản khác thì đổi ở chatgpt.com trước.</p>
+            ) : (
+              <p>Đăng nhập trên trang ChatGPT, xong là Hub tự nhận. Trang này dùng tài khoản đang mở trong trình duyệt. Muốn thêm tài khoản khác thì đổi tài khoản ở đó trước.</p>
+            )}
             <Button kind="primary" wide autoFocus icon={<ExternalLink />} onClick={() => (open(p.url!), mark(true))}>
               Mở trang ChatGPT
             </Button>
@@ -383,6 +389,8 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
       title={
         old
           ? (start.token ? "Thay token của " : "Đăng nhập ") + old.name
+          : start.name
+          ? "Đăng nhập " + start.name
           : agent
             ? "Kết nối " + title[agent]
             : "Kết nối tài khoản AI"
@@ -390,9 +398,9 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
       close={leave}
       locked={working || !!secret}
       foot={
-        (go || (way && !old)) && (
+        (go || (way && !old && (step || !start.link))) && (
           <>
-            {way && !old && (
+            {way && !old && (step || !start.link) && (
               <Button className="footLeft" kind="quiet" icon={<ArrowLeft />} onClick={() => (step ? pick(step) : to("", ""))}>
                 {step ? "Quay lại" : "Chọn AI khác"}
               </Button>

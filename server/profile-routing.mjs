@@ -76,3 +76,26 @@ export function pickRoute(agent,route,profileId) {
   // Never substitute a fallback for a specifically named account.
   return {primary:profileId};
 }
+
+// The accounts somebody signs in to, told to the other machines: which AI, and
+// the name the owner gave. Never a sign-in, a key or an address.
+// A machine that said nothing for so long is gone.
+export const STALE = 90 * 86400000;
+const key = (p) => p.link || p.id;
+export const signIns = (profiles) =>
+  profiles.filter((p) => !["api", "token"].includes(p.method) && ["ready", "login"].includes(p.state))
+    .map((p) => ({ key: key(p), agent: p.agent, name: p.name }));
+// One account, also when it was given the same name on both machines by hand.
+const equal = (a, b) => a.key === b.key || (a.agent === b.agent && a.name.toLowerCase() === b.name.toLowerCase());
+// What other places have and this one lacks. `places`: [{ name, accounts }]
+export function elsewhere(profiles, places) {
+  const own = profiles.map((p) => ({ key: key(p), agent: p.agent, name: p.name })), out = [];
+  for (const { name, accounts } of places)
+    for (const a of accounts) {
+      if (own.some((p) => equal(p, a))) continue;
+      const known = out.find((p) => equal(p, a));
+      if (!known) out.push({ key: a.key, agent: a.agent, name: a.name, at: [name] });
+      else if (!known.at.includes(name)) known.at.push(name);
+    }
+  return out;
+}

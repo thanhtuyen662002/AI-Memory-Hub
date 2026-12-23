@@ -32,6 +32,8 @@ export type Vps = {
   here?: boolean;
   admin?: boolean;
   profiles: Profile[];
+  // Accounts that other machines of this person have and this place lacks. `at`: where.
+  elsewhere?: { key: string; agent: string; name: string; at: string[] }[];
   routes: Record<string, { primary: string; backup: string }>;
   files: { path: string; bytes: number; hash: string }[];
   revision: string;

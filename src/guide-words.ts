@@ -113,6 +113,7 @@ export const topics: Topic[] = [
     ],
     tips: [
       "Thiếu chương trình AI trên máy thì cài ở **Công cụ AI trên máy**.",
+      "Tài khoản đã có ở máy khác hiện sẵn tên trong mục **Chưa đăng nhập trên máy này**. Bấm **Đăng nhập** một lần là dùng được.",
       "Có nhiều tài khoản Codex thì bấm **Kết nối tài khoản** cho từng cái. Trước mỗi lần, đổi sang tài khoản đó trên chatgpt.com.",
       "Antigravity dùng tài khoản Google đang đăng nhập trên Windows, nên mỗi máy chỉ có một. Tài khoản thứ hai để ở máy khác hoặc trên VPS.",
       "Tắt máy giữa lượt thì lượt đó dừng. Việc cần chạy lâu thì đổi **Nơi AI làm việc** sang VPS.",

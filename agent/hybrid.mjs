@@ -141,6 +141,28 @@ export class Connector {
     this.save();
     if (this.advertise) void this.pulse().catch(() => {});
   }
+  // Tells the VPS which AI accounts are signed in here, and hears which ones the
+  // other machines have. At once after a change, otherwise every few minutes.
+  async roster(soon = false) {
+    if (!this.desk || !this.hub.member || this.telling || this.hub.suspended || this.hub.canReceive?.() === false) return;
+    const mine = { name: this.cfg.name, accounts: this.desk.roster() }, told = JSON.stringify(mine), now = Date.now();
+    if (told === this.told ? now < this.nextRoster - (soon ? 285000 : 0) : now < (this.failedRoster || 0)) return;
+    this.telling = true;
+    try {
+      const { places } = await this.rpc("roster", mine);
+      if (!Array.isArray(places)) return;
+      const news = JSON.stringify(places) !== JSON.stringify(this.desk.others || []);
+      this.desk.others = places;
+      this.told = told;
+      this.nextRoster = now + 300000;
+      if (news) this.hub.renew("accounts");
+    } catch {
+      // Without a network, or a VPS from before. The rest works as ever.
+      this.failedRoster = this.nextRoster = now + 60000;
+    } finally {
+      this.telling = false;
+    }
+  }
   async rpc(op, args = {}) {
     guard(!this.hub.suspended, "Phiên máy đã bị khóa.");
     let r, v;
@@ -719,6 +741,7 @@ export class Connector {
       return { folder: await choosePath(this.root ? "sync" : "folder") };
     if (action === "state") {
       const here = this.here(project);
+      if (here) void this.roster(true);
       const [server, peers, own] = await Promise.allSettled([
         this.rpc("info", { project }),
         this.rpc("devices"),
@@ -801,6 +824,7 @@ export class Connector {
     if (action === "forgetMachine") {
       const { devices } = await this.rpc("devices", { forget: a.id });
       guard(!devices.some((d) => d.id === a.id), "Máy chủ chưa hỗ trợ gỡ máy. Cập nhật VPS rồi thử lại.");
+      await this.rpc("roster", { forget: a.id }).catch(() => {});
       return { devices };
     }
     if (action === "share") {

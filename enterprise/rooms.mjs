@@ -70,7 +70,7 @@ const hybrid = new Set(
   ),
 );
 const engineOps = new Set(
-  "info account add finishLogin retry drop limits route versions upgrade stop poll heads download upload start say checkPlan changes undo dropDraft".split(
+  "info account roster add finishLogin retry drop limits route versions upgrade stop poll heads download upload start say checkPlan changes undo dropDraft".split(
     " ",
   ),
 );
@@ -417,6 +417,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false) {
       if (data.op === "info" || data.op === "versions") v.admin = false;
       // The open pages show which machines are on and what they are waiting for.
       if (data.op === "pulse") r.hub.renew("machines");
+      if (data.op === "roster" && v.changed) r.hub.renew("accounts");
       return v;
     } finally {
       if (!waits) r.busy--;

@@ -50,6 +50,8 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
   const { here } = data;
   const at = here ? "máy này" : "VPS";
   const list = providers.flatMap((agent) => data.profiles.filter((p) => p.agent === agent));
+  // Windows keeps one Google sign-in for the whole PC.
+  const google = !!here && data.profiles.some((p) => p.agent === "antigravity" && !paid(p));
   const { main, spare, spares, several, fits, routes } = lineup(data);
   const send = async (first: Profile, backup?: Profile) => {
     for (const r of routes(first, backup)) await call("route", r);
@@ -85,8 +87,34 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
     void act("", () => call("account", { id: p.id, ...values }));
   };
 
+  // Known by name from another machine. First of all on a machine without any.
+  const missing = !!data.elsewhere?.length && (
+    <Group title={here ? "Chưa đăng nhập trên máy này" : "Chưa đăng nhập trên VPS"} hint="Tài khoản bạn đã có ở nơi khác. Đăng nhập một lần ở đây là dùng được.">
+      <Lines label={"Tài khoản chưa đăng nhập trên " + at}>
+        {data.elsewhere.map((x) => {
+          const full = google && x.agent === "antigravity";
+          return (
+            <Line
+              key={x.key}
+              icon={<Mark id={x.agent} />}
+              title={<AgentName name={x.name} />}
+              hint={full ? "Có trên " + x.at.join(", ") + ". Windows chỉ giữ một tài khoản Google, máy này đã có." : title[x.agent] + " · Có trên " + x.at.join(", ")}
+            >
+              {!full && (
+                <Button size="s" icon={<LogIn />} aria-label={"Đăng nhập " + x.name} onClick={() => connect({ agent: x.agent, name: x.name, link: x.key })}>
+                  Đăng nhập
+                </Button>
+              )}
+            </Line>
+          );
+        })}
+      </Lines>
+    </Group>
+  );
+
   return (
     <>
+      {!list.length && missing}
       <Group
         title={here ? "Tài khoản AI trên máy này" : "Tài khoản AI"}
         hint={
@@ -193,6 +221,8 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
           <Offers pick={(agent) => connect({ agent })} />
         )}
       </Group>
+
+      {!!list.length && missing}
 
       {main && !!spares.length && (
         <Group

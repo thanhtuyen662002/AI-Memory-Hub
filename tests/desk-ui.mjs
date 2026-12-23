@@ -95,6 +95,24 @@ try {
   await button("Xong").click();
   await settings.getByText("Đăng nhập chỉ nằm ở máy này.").waitFor();
   assert.equal((await laptop.act("state", {}, project)).profiles.length, 0, "a sign-in left the PC");
+  // The laptop knows their names, and one press signs in there.
+  await pc.hub.connector.roster();
+  const l = laptop.p;
+  await laptop.visit();
+  await laptop.button("Trò chuyện với AI trên máy này").click();
+  await choose(l, "Dự án", project);
+  await l.evaluate(() => { window.open = () => {}; location.hash = "#settings/accounts"; });
+  const missing = l.getByRole("list", { name: "Tài khoản chưa đăng nhập trên máy này" });
+  await missing.getByText("Codex · Có trên MÁY-BÀN").first().waitFor();
+  await tidy(l, "desk-accounts-elsewhere");
+  l.signing = true;
+  await laptop.button("Đăng nhập Mây").click();
+  await l.getByText("Đăng nhập đúng tài khoản ChatGPT").waitFor();
+  await tidy(l, "desk-sign-in-elsewhere");
+  await l.getByText("Đã đăng nhập Mây.").waitFor();
+  await missing.getByText("Mây").waitFor({ state: "detached" });
+  l.signing = false;
+  assert.deepEqual((await laptop.act("state", {}, project)).profiles.map((p) => [p.name, p.state]), [["Mây", "ready"]]);
   await button("Tùy chọn cho Mây").click();
   await p.getByRole("menuitem", { name: "Gỡ khỏi máy này" }).waitFor();
   await p.keyboard.press("Escape");
@@ -125,9 +143,8 @@ try {
   console.log("PASS · a plan approved on the PC changes the folder there and on the laptop");
 
   // The laptop shows the same conversation. What the PC did is undone on the PC.
-  await laptop.visit();
-  await laptop.button("Trò chuyện với AI trên máy này").click();
-  await choose(laptop.p, "Dự án", project);
+  await laptop.p.keyboard.press("Escape");
+  await laptop.p.getByRole("dialog").first().waitFor({ state: "detached" });
   await laptop.p.getByRole("navigation", { name: "Các cuộc trò chuyện" }).getByRole("button", { name: /Tăng giá cà phê/ }).first().click();
   await laptop.p.getByText(/Đã lưu 1 tệp/).first().waitFor();
   await laptop.button(/^Hoàn tác/).click();

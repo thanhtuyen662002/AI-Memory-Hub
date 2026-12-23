@@ -29,8 +29,9 @@ const run = {
   approved: true,
   base: 0,
 };
+// It waits for programs of their own, which are slow on a busy computer.
 async function until(check) {
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 1500; i++) {
     if (await check()) return;
     await delay(20);
   }

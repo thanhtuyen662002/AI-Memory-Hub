@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { Engine, safeError, told } from "../server/engine.mjs";
 import { TokenLogin } from "../server/codex-token.mjs";
 import { digest, discard, guard, scan } from "../server/files.mjs";
+import { signIns } from "../server/profile-routing.mjs";
 import { drafts } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
 import { deskBox } from "./desk-box.mjs";
@@ -72,6 +73,13 @@ export class Desk extends Engine {
       this.warm.stored(actor, id, data);
     };
     return s;
+  }
+  // Names only. The sign-ins stay on this PC.
+  roster() {
+    return this.actor ? signIns(this.scope(this.actor).load("profiles", [])) : [];
+  }
+  places() {
+    return this.others || [];
   }
   place(id) {
     const project = this.names.get(id), folder = project && this.hub.connector.binding(project);

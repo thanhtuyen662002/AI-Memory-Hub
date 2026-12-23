@@ -27,7 +27,7 @@ import { roomPool, runRoom } from "./room.mjs";
 import { paste } from "./brief.mjs";
 import { Warm } from "./warm.mjs";
 import { CodexSession } from "./codex-live.mjs";
-import { forProject, retainTags, editAccount, assignedModels, pickRoute } from "./profile-routing.mjs";
+import { elsewhere, forProject, retainTags, editAccount, assignedModels, pickRoute, signIns, STALE } from "./profile-routing.mjs";
 import {
   digest,
   discard,
@@ -454,6 +454,10 @@ export class Engine {
       }
     }
   }
+  // The places of this person that have accounts, other than this one.
+  places(s) {
+    return Object.values(s.load("places", {})).filter((x) => Date.now() - x.at < STALE);
+  }
   accounts(s, project) {
     return forProject(s.load("profiles", []), s.load("accountSettings", {})[project]);
   }
@@ -622,6 +626,7 @@ export class Engine {
             : {}),
         };
       }),
+      elsewhere: elsewhere(profiles, this.places(s)),
       admin: actor === "owner",
       // A Hub released before takes the main account of a route for a usable one.
       routes: Object.fromEntries(Object.entries(routes[project] || {}).filter(([, r]) =>
@@ -648,6 +653,32 @@ export class Engine {
         }
         this.warm.end((e) => e.actor === actor);
         return { ok: true };
+      // A machine tells which accounts it has, and hears about those of the others.
+      case "roster": {
+        const places = s.load("places", {});
+        if (a.forget !== undefined) {
+          if (validId(a.forget) && Object.hasOwn(places, a.forget)) {
+            delete places[a.forget];
+            s.save("places", places);
+          }
+          return { ok: true };
+        }
+        guard(validId(a.device) && Array.isArray(a.accounts) && a.accounts.length <= 30);
+        const accounts = a.accounts.map((x) => {
+          const name = text(x?.name, 45);
+          guard(validId(x.key) && ["codex", "antigravity"].includes(x.agent) && clean(name) === name);
+          return { key: x.key, agent: x.agent, name };
+        });
+        const next = { name: clean(text(a.name, 48)), accounts }, { at = 0, ...old } = places[a.device] || {},
+          changed = JSON.stringify(old) !== JSON.stringify(next);
+        if (changed || Date.now() - at > 86400000) {
+          places[a.device] = { ...next, at: Date.now() };
+          const kept = Object.entries(places).filter(([, x]) => Date.now() - x.at < STALE).toSorted((x, y) => y[1].at - x[1].at).slice(0, 20);
+          s.save("places", Object.fromEntries(kept));
+        }
+        const others = Object.entries(s.load("places", {})).filter(([id]) => id !== a.device).map(([, x]) => ({ name: x.name, accounts: x.accounts }));
+        return { changed, places: [{ name: "VPS", accounts: signIns(profiles) }, ...others].filter((x) => x.accounts.length) };
+      }
       case "codexToken":
         return this.tokenLogin.handle(this, s, a);
       case "codexBrowser":
@@ -720,6 +751,8 @@ export class Engine {
           created: Date.now(),
           method: a.method,
           state: "pending",
+          // The same account on another machine, whatever it is called later.
+          ...(validId(a.link) && !["api", "token"].includes(a.method) && { link: a.link }),
         };
         if (item.method === "api") {
           item.key = text(a.key, 512);
