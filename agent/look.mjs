@@ -9,7 +9,7 @@ export const light = `
   --control: #a5a5b5;
   --text: #1a1a23;
   --muted: #565668;
-  --faint: #696980;
+  --faint: #67677e;
   --accent: #5b45d6;
   --accent-hover: #4a35bd;
   --on-accent: #ffffff;
