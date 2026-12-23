@@ -165,6 +165,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 00:36:04 24/12/2026 UTC+7 · Codex · A1 · `node ops/probe-windows.mjs` tại `0ece02d`, lượt 1/5, mã 0, Git không đổi. Hai biến mồi có mặt ở đối chứng và vắng mặt khi lọc. MXC từ chối đọc ghi ngoài vùng bằng cmd. Không dùng tài khoản. Tiếp tục theo phiên 2, chưa mở quyền.
 
+- 00:46:17 24/12/2026 UTC+7 · Codex · [10 · N9](soat/10-N9.md) · **Đồng ý** tại `c0611df`, Git không đổi. Nhận R19 và R20 nhẹ. Khôi phục ngay cả khi phép đo hỏng và chờ có thời hạn. Tách sang `node tests/theme-transition-ui.mjs`. Đã bắt lỗi phục hồi, bỏ cách đợi dùng điều kiện bất đồng bộ vì đo trúng màu trung gian, so với giao diện gốc của thiết bị. Đạt cả 2 bài gồm matchMedia, thay hiệu ứng và hết giờ.
+
 ## Bàn giao chặng
 
 Codex ghi ở đây.
