@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Chủ dự án quyết định có chẩn đoán thêm A1 khi chưa xác nhận được S2
+**Đến lượt:** Chủ dự án quyết định về sửa và thử lại A1 sau khi MXC đọc được biến mồi
 
 **Phiên:** 1 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
@@ -12,7 +12,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
-| A1 | Bộ dò khả năng của máy | Chờ thử thật | `c1c1dd3`, `880c7af`, `034bbec` | [Đồng ý phần mã](soat/07-A1.md). [Dò cơ bản lần 1](KET-QUA-DO.vi.md) chưa chứng minh S2. Chưa dùng tài khoản. |
+| A1 | Bộ dò khả năng của máy | Cần sửa | `c1c1dd3`, `880c7af`, `034bbec` | [Đồng ý phần mã trước khi dò](soat/07-A1.md). [Chẩn đoán bổ sung](KET-QUA-DO.vi.md) phát hiện lỗi tương thích và biến mồi đi qua MXC. Chưa chứng minh S2. |
 | A2 | Ba mức quyền | Chưa làm | | |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chưa làm | | |
@@ -43,6 +43,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 23/12/2026 23:31 UTC+7 · Codex. Xin phép chạy riêng `node ops/probe-windows.mjs` trên máy đang mở. Lệnh không dùng tài khoản hay hạn mức. Chỉ thử bằng mồi tạm, gồm kết nối TCP và phân giải DNS đến example.com nếu cách ly báo sẵn sàng. Không thiết lập Windows. Chưa chạy `--real` hoặc `--accept-edits`. Cần xin phép riêng cho từng đợt đó. Dừng trước A2.
 
 23/12/2026 23:33 UTC+7 · Codex. Chủ dự án đã cho phép dò cơ bản trên máy này, chưa cho dùng tài khoản AI thật. Đã chạy `node ops/probe-windows.mjs` tại `1ec1f88`, mã thoát 0, Git không đổi. [Kết quả](KET-QUA-DO.vi.md) và [JSON](soat/A1-co-ban-01.json). MXC báo sẵn sàng nhưng cả 11 yêu cầu đều trả lỗi RPC hoặc bị từ chối. Elevated quá thời gian. Chưa xác nhận cờ Antigravity. Dừng trước A2 vì chưa chứng minh được S2. Xin quyết định về lượt chẩn đoán bổ sung không tài khoản, không cài đặt, không đổi Windows. Chưa có căn cứ để đề nghị nâng cấp hoặc cấp quyền quản trị.
+
+23/12/2026 23:38 UTC+7 · Codex. Đã được phép chẩn đoán sâu không tài khoản, không cài đặt, không thay đổi Windows, không dùng quyền quản trị. Đối chiếu trợ giúp Antigravity, lược đồ app-server và lệnh cố định trong vùng tạm ở `c543184`. MXC từ chối trường cũ với mã -32600. Thử hồ sơ quyền tạm mới, lệnh con đọc được biến mồi của tiến trình cha. Elevated trả updateRequired. [Chi tiết và giới hạn phép đo](KET-QUA-DO.vi.md). Dừng theo A1, chưa mở A2. Đề xuất sửa bộ dò và kiểm tra lại với môi trường lệnh con tối thiểu. Chưa dùng tài khoản hay gọi phản biện mới.
 
 ## Mốc kiểm thử trước khi sửa
 

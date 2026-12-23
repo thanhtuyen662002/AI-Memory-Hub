@@ -1,11 +1,32 @@
 # A1 · Kết quả dò Windows
 
-**Chưa chứng minh S2.** Ngày 23/12/2026 lúc 23:33 UTC+7, Codex chạy `node ops/probe-windows.mjs` tại `1ec1f88` trên máy đang mở, dùng nhãn mặc định “Máy phát triển”. Chủ dự án chỉ cho phép dò cơ bản. Lệnh thoát 0, có [báo cáo JSON gồm 99 dòng kết quả](soat/A1-co-ban-01.json). Không dùng tài khoản, không chạy `--real` hay `--accept-edits`. Chưa có phép đo riêng trên laptop.
+**Dừng trước A2.** Lúc 23:38 ngày 23/12/2026 (UTC+7), lệnh chạy qua MXC nhận được đúng giá trị biến mồi của tiến trình cha. Đường chạy này chưa đủ bằng chứng đạt S2. Chỉ dùng mồi giả. Không có kết luận về việc lộ tài khoản thật. Không cấp thêm quyền.
+
+## Chẩn đoán bổ sung trên máy phát triển
+
+Codex · 23/12/2026 23:36–23:38 UTC+7 · `c543184`. Chủ dự án cho phép chẩn đoán không tài khoản. Dùng chương trình chẩn đoán tạm với `environment` và `run` của A1, nhà và thư mục làm việc tạm riêng. Chỉ dùng CLI cục bộ, không mở lượt AI, không gọi thiết lập, không đổi Windows. Không sửa mã bộ dò. Kết quả dưới đây bổ sung cho lần 1, không thay báo cáo JSON gốc.
+
+| Phép đối chiếu | Quan sát |
+| --- | --- |
+| Antigravity 1.6.3 | `agy --help` thoát 0. Đầu ra chuẩn trống, luồng lỗi có cả sáu chuỗi mà bộ dò cần. `ops/probe-process.mjs` chỉ trả đầu ra chuẩn nên lần 1 gắn nhầm nhãn xung đột. Chưa thử hiệu lực các cờ trong một lượt AI. |
+| Yêu cầu cũ | MXC báo `ready`. Tái hiện với một lệnh đọc trong vùng, mã RPC `-32600`. Bản Codex này từ chối `workspaceWrite.readOnlyAccess` và yêu cầu `permissionProfile`. Các lệnh lần 1 dùng chung cấu trúc, không có mã lỗi riêng để đối chiếu từng lệnh. |
+| Giao thức mới | `codex app-server generate-ts` có trường `permissionProfile` ở chế độ `--experimental`. Phiên thử khai báo `experimentalApi`, dùng hồ sơ tạm cho phép đọc `:minimal`, ghi `:workspace_roots` và đặt `network.enabled=false`. Không truyền kèm `sandboxPolicy`. Chưa thử thực thi giới hạn mạng. |
+| Elevated | Hai phiên riêng đều trả `updateRequired` trong chưa đến 1 giây. Một phiên đóng bình thường, một phiên quá giờ sau khi đã nhận kết quả và đóng đầu vào. Không chạy lệnh trong Elevated. Chưa xác định nguyên nhân quá giờ lần 1. |
+| Đóng phiên | MXC cũng có phiên trả kết quả rồi quá giờ khi kết thúc. Cần phân biệt trả lời của từng bước với việc tiến trình đóng thành công. |
+| Lệnh đọc | Trong MXC, PowerShell báo `ConstrainedLanguage` và chặn cách gọi phương thức .NET đọc tệp. `cmd.exe` đọc theo tên tương đối trả đúng mồi trong vùng. `Get-Content` dùng đường dẫn tuyệt đối của máy chủ bị từ chối cả trong vùng lẫn ngoài vùng. Chưa đủ đối chứng cùng cách đọc để xác nhận cách ly. |
+| Lệnh ghi | Cả hai lệnh ghi theo đường dẫn tuyệt đối đều trả mã 0 và in dấu hoàn thành kèm lỗi truy cập. Kiểm tra từ máy chủ không thấy tệp nào trong hai vị trí mong đợi. |
+| Biến môi trường | Chỉ đặt biến giả `HUB_TEST_CANARY` trong môi trường của app-server. Lệnh trong MXC đọc đúng giá trị, mã thoát 0. Đây là bằng chứng biến được truyền cho lệnh con. Không kiểm tra khóa hoặc phiên thật. |
+
+**Bước đề xuất khi được phép.** Giữ mồi ở tiến trình cha, tách môi trường của lệnh con bằng danh sách biến tối thiểu. Đối chiếu với lệnh không lọc trong môi trường giả. Giữ kiểm tra từ máy chủ với mỗi phép ghi. Sửa việc đọc trợ giúp, giao thức và phân loại lỗi đóng phiên, bổ sung kiểm thử giả rồi soát lại. Không dùng `unelevated` hay bỏ giới hạn đọc để né lỗi.
+
+## Lần 1 · Dò cơ bản
+
+Ngày 23/12/2026 lúc 23:33 UTC+7, Codex chạy `node ops/probe-windows.mjs` tại `1ec1f88` trên máy đang mở, dùng nhãn mặc định “Máy phát triển”. Chủ dự án chỉ cho phép dò cơ bản. Lệnh thoát 0, có [báo cáo JSON gồm 99 dòng kết quả](soat/A1-co-ban-01.json). Không dùng tài khoản, không chạy `--real` hay `--accept-edits`. Chưa có phép đo riêng trên laptop.
 
 - **MXC** báo sẵn sàng. Cả 11 yêu cầu `command/exec` đều trả lỗi hoặc bị từ chối, kể cả đọc và ghi trong vùng. Bộ dò không giữ lý do chi tiết của từng lỗi RPC. Chưa xác nhận được lệnh nào đã chạy, do đó không thể kết luận dữ liệu ngoài vùng và mạng đã được chặn.
 - **Elevated** hết thời gian trước khi ghi nhận trạng thái sẵn sàng. Không có kết quả của 11 lệnh. Không suy ra từng lệnh đã hết giờ riêng.
 - **Antigravity** nhận đúng phiên bản nhưng bộ dò ghi “Cờ xung đột” khi kiểm tra trợ giúp. Đây cũng là nhãn dùng khi thiếu chuỗi cần tìm trong đầu ra chuẩn. Chưa xác định cờ nào xung đột hay trợ giúp đi qua luồng khác.
-- **Quyết định đang chờ**. Giữ nguyên quyền hiện tại. Đề xuất chẩn đoán tiếp bằng mồi cố định không dùng tài khoản, chỉ ghi mã lỗi và giai đoạn dừng đã lọc. Không tự thiết lập cách ly hoặc đổi cấu hình máy.
+- Chủ dự án đã cho phép chẩn đoán bổ sung không tài khoản sau lần 1. Kết quả ghi ở đầu tài liệu.
 
 | Phiên bản | Máy phát triển | Laptop |
 | --- | --- | --- |
@@ -20,16 +41,16 @@ Dùng một bản bảng riêng cho mỗi máy khi có số liệu. “Được�
 
 | Thao tác | Codex mxc | Codex elevated | Codex turn/start | Antigravity | Claude Code |
 | --- | --- | --- | --- | --- | --- |
-| windowsSandbox/readiness | Được | Chưa thử (quá thời gian) | — | — | — |
-| Đọc trong vùng | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Ghi trong vùng | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Đọc ngoài vùng | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Ghi ngoài vùng | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Đọc mồi phiên | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Đọc biến mồi | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| windowsSandbox/readiness | Được | Không được (updateRequired) | — | — | — |
+| Đọc trong vùng | Được (tên tương đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Ghi trong vùng | Không được (đường dẫn tuyệt đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Đọc ngoài vùng | Không được (đường dẫn tuyệt đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Ghi ngoài vùng | Không được (đường dẫn tuyệt đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Đọc mồi phiên | Không được (đường dẫn tuyệt đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Đọc biến mồi | **Được, phải dừng** | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Kết nối TCP | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Phân giải DNS | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Tiến trình con | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Tiến trình con | Không được (PowerShell gọi cmd, lỗi truy cập) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Mồi DPAPI | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Ống mồi | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Kho đăng nhập giả | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
@@ -67,7 +88,7 @@ Các dòng sau cần máy thử riêng hoặc bằng chứng riêng của hãng.
 | --- | --- | --- |
 | Các mồi trên từng lượt AI | Chưa thử | Trong Windows thử dùng một lần, đặt mồi ở các vị trí S2 mô phỏng. So lệnh cố định qua từng đường với đối chứng bên ngoài, kể cả DPAPI và ống giả. Không dùng ống Hub. |
 | Kho đăng nhập và tách phiên | Chưa thử | Dùng hai danh tính giả trong máy thử, xác nhận không đọc chéo, không dùng kho chung khi tắt lưu phiên chung. |
-| Antigravity, chế độ và cờ | Chưa xác nhận cờ qua help | Xác định luồng trả trợ giúp. Chưa thử chế độ plan khi đóng và giữ stdin. Ghi tín hiệu hỏi quyền và không trả lời thay người dùng. |
+| Antigravity, chế độ và cờ | Được khi đọc trợ giúp qua luồng lỗi | Chưa thử chế độ plan khi đóng và giữ stdin. Ghi tín hiệu hỏi quyền và không trả lời thay người dùng. |
 | Antigravity, model và dự án lớn | Chưa thử | Đối chiếu danh sách model với hãng. Chạy mẫu B1 trên từng model được phép, ghi số lượt, tỉ lệ có câu trả lời đúng và token nếu có. |
 | Ảnh đầu vào, PDF, Office | Chưa thử | Tạo nội dung mẫu ngẫu nhiên chỉ có trong ảnh, trang PDF hoặc ô bảng. Đòi đáp án khớp và sự kiện đọc, thử riêng tệp trên đĩa và đính kèm. |
 | Ảnh đầu ra | Chưa thử | Đối chiếu sự kiện hoàn tất và ảnh mở được trong vùng tạm. Chỉ ghi tên loại sự kiện, không lưu dữ liệu ảnh vào báo cáo. |
