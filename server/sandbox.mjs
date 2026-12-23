@@ -475,6 +475,7 @@ export async function perform(opts, job, prompt, launch = box) {
     // The provider's own words come first. The program's log is full of warnings,
     // so after a normal end without a word it only counts when it names the account.
     const silent = code === 0 && !said && !problem && !["quota", "login", "model"].includes(warned?.kind);
+    if (silent) console.warn("CLI notice", id, "ended without an answer.", clean(log).replace(/[\s\p{Cc}]+/gu, " ").slice(-300));
     const error = /print.?timeout|deadline/i.test(problem) || (code === null && Date.now() - began >= TURN) ? late()
       : silent ? empty() : failure(problem, { token }) || warned || wrong("lost", "AI dừng giữa chừng.");
     if (!job.whole || !said || !["lost", "busy"].includes(error.kind)) throw error;

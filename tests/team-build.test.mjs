@@ -510,6 +510,28 @@ test("Trouble on the way is tried once more, a refused model falls back to the u
   assert.deepEqual([slow.result.applied, slow.result.error, slow.result.text], [false, "lost", "Chưa lưu: Mây chưa trả lời kịp."]);
 });
 
+test("Antigravity that says nothing gets the files and the light model, then somebody else looks", async (t) => {
+  const silent = () => { throw Object.assign(Error("AI không trả lời."), { kind: "empty" }); };
+  const run = async (says, raw = one, more) => {
+    const r = await build(t, raw, (c) => c.kind !== "review" ? edit("sum.mjs", "a + b", "b + a") : says(c), { ...bare, ...more });
+    return { ...r, looks: r.calls.filter((c) => c.kind === "review") };
+  };
+  const twice = await run((c) => c.prompt.includes("Tệp của dự án (dữ liệu") ? agree : silent());
+  assert(twice.result.applied, twice.result.text);
+  assert.deepEqual(twice.looks.map((c) => [c.who, c.tuning.model]), [["Mochi", undefined], ["Mochi", "gemini-4-hydrogen"]]);
+  assert(twice.looks[1].prompt.includes("b + a"));
+  const other = await run((c) => c.who === "Mochi" ? silent() : agree);
+  assert(other.result.applied, other.result.text);
+  assert.deepEqual(other.looks.map((c) => c.who), ["Mochi", "Mochi", "Bơ"]);
+  assert.match(other.result.text, /Mochi không trả lời được nên Bơ làm thay\.$/);
+  // Whoever wrote the draft never judges it. Then it stays a draft, as before.
+  const alone = await run(silent, one, { accounts: [people[0], people[2]] });
+  assert.deepEqual([alone.result.applied, alone.looks.length, alone.same], [false, 2, true]);
+  // The model the owner pinned stays.
+  const h = await run((c) => c.prompt.includes("Tệp của dự án (dữ liệu") ? agree : silent(), { ...one, reviews: [{ ...one.reviews[0], model: "gemini-4-carbon", effort: "high" }] });
+  assert.deepEqual(h.looks.map((c) => c.tuning.model), ["gemini-4-carbon", "gemini-4-hydrogen"]);
+});
+
 test("A seat keeps its Codex session, and a refused model is not asked for again", async (t) => {
   const h = await hub(t), about = /Người dùng đã duyệt kế hoạch/;
   const { apps, launch } = codexApp(({ text, tuning }) => tuning.model ? { error: { message: "", codexErrorInfo: "modelNotFound" } }

@@ -176,10 +176,19 @@ const lift = () => (tree: { children: { type: string; depth?: number }[] }) => {
   const top = Math.min(...heads.map((h) => h.depth));
   for (const h of heads) h.depth = Math.min(6, h.depth - top + 2);
 };
+// A line the AI ended stays a line, as in every chat. Markdown would join them.
+type Node = { type: string; value?: string; children?: Node[] };
+const lines = () =>
+  function split(tree: Node) {
+    tree.children = tree.children?.flatMap((n) => {
+      if (n.type !== "text") return split(n), n;
+      return n.value!.split("\n").flatMap((value, i) => [...(i ? [{ type: "break" }] : []), ...(value ? [{ type: "text", value }] : [])]);
+    });
+  };
 export const Prose = memo(function Prose({ text, labels }: { text: string; labels: TagLabel[] }) {
   return (
     <Markdown
-      remarkPlugins={[gfm, lift]}
+      remarkPlugins={[gfm, lift, lines]}
       rehypePlugins={[highlightMentions(labels)]}
       components={{
         img: () => null,

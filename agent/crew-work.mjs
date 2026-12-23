@@ -3,7 +3,7 @@
 // conversation as it happens. Nobody changes a file here. An answer may come
 // with a plan for that, which then waits for the owner.
 import { clean, stable } from "./log.mjs";
-import { clock } from "./words.mjs";
+import { clock, low } from "./words.mjs";
 import { notesOf, roomContext, suggest } from "./memory.mjs";
 import { decision, earlier, inWords, pending, planRow } from "./approval.mjs";
 import { Run, check, paid, place, ready, settled, trouble } from "./vps-run.mjs";
@@ -29,7 +29,7 @@ function named({ profiles = [] }, ids, agreed) {
   });
 }
 // Nobody was named. The one who led here last goes on, then the project's own
-// choice. A backup account may be a paid one: choosing it was the owner's yes.
+// choice, then the first who still has enough. A backup account may be a paid one: choosing it was the owner's yes.
 function chosen(rows, { profiles = [], routes = {} }) {
   const able = profiles.filter((p) => ready(p) && !((p.blockedUntil || p.blocked) > Date.now())),
     free = able.filter((p) => !paid(p)),
@@ -39,6 +39,7 @@ function chosen(rows, { profiles = [], routes = {} }) {
     free.find((p) => p.id === last) ||
     free.find((p) => p.id === routes.codex?.primary) ||
     free.find((p) => set.some((r) => r.primary === p.id)) ||
+    free.find((p) => !low(p)) ||
     free[0] ||
     able.find((p) => set.some((r) => r.backup === p.id));
   if (lead) return lead;

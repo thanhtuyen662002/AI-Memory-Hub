@@ -234,3 +234,6 @@ export function cutAt(text, at, length = 160) {
   if (more) cut = cut.replace(/\s+\S*$/, "");
   return (from ? "…" : "") + cut.replace(/(?<!\S)#+(?=\s)|[*`>|]+/g, "").replace(/\s+/g, " ").trim() + (more ? "…" : "");
 }
+// Nearly out of quota. Such an account does not lead by itself. Antigravity also
+// tells what is left for Claude, which the Hub does not use there.
+export const low = (p) => (p.limits || []).some((l) => !l.extra && !/^Claude/.test(l.name) && Number.isFinite(l.remaining) && l.remaining <= 20 && !(l.reset && l.reset <= Date.now()));

@@ -124,6 +124,9 @@ test("Without a name the Hub picks the lead in a fixed order and never a paid on
   assert.deepEqual(lead([a, { ...b, ...blocked }, c, api], routes), ["c"]);
   assert.deepEqual(lead([a, { ...b, enabled: false }, { ...c, state: "login" }, api], routes, "api"), ["a"]);
   assert.deepEqual(lead([a, b], undefined, "gone"), ["a"]);
+  // Hardly anything left: somebody with more leads, unless the owner chose this one or it leads already.
+  const few = { ...a, limits: [{ name: "5 giờ", remaining: 16, reset: Date.now() + 9e6 }] };
+  assert.deepEqual([lead([few, b]), lead([few]), lead([few, b], undefined, "a"), lead([few, b], { antigravity: { primary: "a" } })], [["b"], ["a"], ["a"], ["a"]]);
   assert.deepEqual(roomPool([a, b, c, api], routes, ["c", "api"]).pool.map((x) => x.id), ["c", "api", "a", "b"]);
   assert(!roomPool([a, b, api], routes, []).pool.includes(api));
   assert.throws(() => roomPool([a, { ...b, state: "login" }], routes, ["b"]), /không còn khả dụng/);

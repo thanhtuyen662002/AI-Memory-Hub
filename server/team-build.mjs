@@ -194,7 +194,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     projectMap(original, hidden),
   );
   // One answer. Trouble on the way is tried once more, and an account that ran
-  // out hands its seat to another free one, in the open.
+  // out or stays silent hands its seat to another free one, in the open.
   const turn = async (seat, question, extra) => {
     const { member } = seat;
     room.used++;
@@ -205,11 +205,15 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         seat.session = start(p, member, work);
         seat.known = undefined;
       }
+      // Antigravity often ends without a word after it has opened files, so the
+      // second time it gets them, and the light model (see server/room.mjs).
+      const light = p.agent === "antigravity" && (again || seat.silent);
       // An open session remembers what it was told.
       const prompt = [seat.known === undefined && about(seat), seat.known !== question && question, extra,
         // This one cannot open files by itself. It gets the changed ones first.
-        p.agent === "gemini" && paste(staged, changedPaths(original, staged).join("\n"))].filter(Boolean).join("\n\n");
-      const tuning = { ...assignedModels(a.models, p, seat.pick)[p.agent] };
+        (light || p.agent === "gemini") && paste(staged, changedPaths(original, staged).join("\n"))].filter(Boolean).join("\n\n");
+      let tuning = { ...assignedModels(a.models, p, seat.pick)[p.agent] };
+      if (light && !plan.fixed && !p.model) tuning = { model: "gemini-4-hydrogen", effort: "medium" };
       if (p.refused?.[tuning.model] > Date.now()) delete tuning.model;
       Object.assign(member, { state: "working", since: Date.now(), tuning });
       j.agent = p.agent;
@@ -230,22 +234,23 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
           j.steps.push(member.name + " không dùng được model " + tuning.model + ", chuyển sang mặc định");
         } else if (["busy", "lost", "empty"].includes(kind) && !again) {
           again = true;
+          seat.silent = kind === "empty";
           leave(seat);
           if (e.late && !plan.fixed && ["high", "xhigh", "max"].includes(tuning.effort)) seat.pick = { ...seat.pick, effort: "medium" };
           j.steps.push(member.name + " chưa trả lời được, đang thử lại");
           await delay(pause);
         } else {
-          const next = ["quota", "login"].includes(kind) && stand(seat);
+          const next = kind && kind !== "model" && !e.late && stand(seat);
           if (!next) {
             member.state = "failed";
             const why = kind === "quota" ? "đã hết hạn mức" : kind === "login" ? "cần đăng nhập lại"
               : e.late ? "chưa trả lời kịp" : "chưa trả lời được: " + e.message.replace(/\.$/, "");
             throw Object.assign(Error(member.name + " " + why + "."), { kind: kind || "lost", account: p.id });
           }
-          swapped.push(p.name + (kind === "quota" ? " hết hạn mức" : " cần đăng nhập lại") + " nên " + next.name + " làm thay.");
+          swapped.push(p.name + (kind === "quota" ? " hết hạn mức" : kind === "login" ? " cần đăng nhập lại" : " không trả lời được") + " nên " + next.name + " làm thay.");
           j.steps.push(swapped.at(-1));
           leave(seat);
-          again = false;
+          again = seat.silent = false;
           seat.profile = next;
           if (seat.paths) wrote.add(next.id);
           Object.assign(member, { tag: room.tag(next.tag, member), name: next.name, account: next.name, agent: next.agent });

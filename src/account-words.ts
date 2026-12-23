@@ -1,5 +1,6 @@
 // What an account can do right now, in the owner's words.
 // Only types are imported, so a test can load this file as it is.
+import { low as nearlyOut } from "../agent/words.mjs";
 import type { Tone } from "./ui";
 import type { Limit, Profile, Vps } from "./vps";
 
@@ -71,7 +72,7 @@ export function lineup({ profiles, routes }: Pick<Vps, "profiles" | "routes">) {
   const own = profiles.filter((p) => usable(p) && !paid(p)),
     payers = profiles.filter((p) => usable(p) && paid(p)),
     kept = [routes.codex, ...Object.values(routes)].filter(Boolean);
-  const main = kept.map((r) => own.find((p) => p.id === r.primary)).find(Boolean) || own[0],
+  const main = kept.map((r) => own.find((p) => p.id === r.primary)).find(Boolean) || own.find((p) => !nearlyOut(p)) || own[0],
     spare = kept.map((r) => payers.find((p) => p.id === r.backup)).find(Boolean);
   // The account whose provider can hold this backup while `first` leads.
   const holder = (first: Profile, backup: Profile) => {

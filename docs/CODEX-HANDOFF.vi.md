@@ -62,7 +62,7 @@ Không hỏi lại những lựa chọn đã chốt trong tài liệu này. Ch�
 
 ## Phòng nhiều AI
 
-- Gõ `@` để gọi tối đa 4 AI. Người đầu tiên phụ trách. Không gọi ai thì Hub giữ người phụ trách của tin trước, hoặc chọn một tài khoản đang rảnh.
+- Gõ `@` để gọi tối đa 4 AI. Người đầu tiên phụ trách. Không gọi ai thì Hub giữ người phụ trách của tin trước, hoặc chọn một tài khoản đang rảnh và còn trên 20% hạn mức.
 - Trong phòng, mọi AI chỉ đọc. Các AI bắt đầu cùng lúc, trừ khi câu của người dùng nói rõ ai làm sau ai (`server/order.mjs`). Chúng nhắn cho nhau và gọi thêm trợ lý. Người dùng nhắn được cho bất kỳ AI nào đang làm.
 - Người phụ trách luôn đọc hết câu trả lời của các AI khác trước khi kết luận. Tin gửi riêng cho một AI được trả lời riêng.
 - Codex trên VPS chạy bằng `codex app-server` nên tin nhắn chen được vào lượt đang chạy. Antigravity và Claude chạy một tiến trình cho mỗi lượt. Gemini chạy qua API.

@@ -170,6 +170,19 @@ async function swift({ world, enter }) {
   assert(Date.now() - start < 7000, "the message waited " + (Date.now() - start) + " ms");
 }
 
+// ---- Who is nearly out of quota does not lead by itself. The lines of an answer stay lines.
+async function spared({ world, enter }) {
+  const few = (p, remaining) => ({ ...p, limits: [{ name: "5 giờ", remaining, reset: Date.now() + 9e6 }] });
+  const all = crew(), google = all.find((p) => p.agent === "antigravity"), codex = all.find((p) => p.agent === "codex");
+  const w = await world({ profiles: [few(google, 16), few(codex, 65)], answer: async (c) => ({ text: c.who + "\nTrà sen: 35.000đ\nTrà đào: 30.000đ" }) });
+  const t = await enter(w), { p, say } = t;
+  await say("Đề xuất giá");
+  await quiet(t);
+  const lines = (await p.locator(".feed .prose p").last().innerText()).split("\n");
+  assert.deepEqual(lines, [codex.name, "Trà sen: 35.000đ", "Trà đào: 30.000đ"]);
+  await t.shot("spared");
+}
+
 // ---- A lead with helpers. A reload, a second tab and a word to each of them.
 async function helpers({ world, enter }) {
   const one = gate(), two = gate();
@@ -956,4 +969,4 @@ async function away({ world, enter }) {
   await other.p.close();
 }
 
-await stories({ talk, swift, aside, away, helpers, edit, draft, trouble, files, memory, find });
+await stories({ talk, swift, spared, aside, away, helpers, edit, draft, trouble, files, memory, find });

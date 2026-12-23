@@ -831,6 +831,7 @@ button.attached:hover,
 }
 .planSteps p {
   color: var(--muted);
+  white-space: pre-line;
 }
 .planSteps small {
   color: var(--faint);
@@ -1055,6 +1056,7 @@ p.paths {
 .part > p > span {
   flex-basis: 100%;
   color: var(--muted);
+  white-space: pre-line;
 }
 .part .agentLogo {
   width: 17px;
