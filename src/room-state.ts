@@ -17,6 +17,7 @@ export type Sent = {
   at: number;
   people: string[];
   fresh: boolean;
+  target?: string;
   // For the AIs that are at work: all of them, or only the one with this tag.
   say?: string | true;
   problem?: string;
@@ -114,6 +115,37 @@ export function useRoom() {
     if (replace) history.replaceState(null, "", hash);
     else if (hash !== location.hash) history.pushState(null, "", hash);
   }, []);
+
+  // The settings panel can unmount before the long poll returns. A choice
+  // belongs to this tab and project, never to a message from an AI.
+  const choices = useRef(new Map<string, { target: string; saved: Promise<unknown> }>());
+  const chooseTarget = useCallback(async (target: string) => {
+    const saved = rpc("hybrid", { project, action: "configure", target });
+    const selection = { target, saved };
+    choices.current.set(project, selection);
+    try {
+      const result = await saved;
+      if (result.target !== undefined && result.target !== target) throw Error("Nơi chạy đã đổi.");
+    } catch (e) {
+      if (choices.current.get(project) === selection) choices.current.delete(project);
+      throw e;
+    }
+  }, [project]);
+  const destination = useCallback(async () => {
+    if (hosted) return data?.target;
+    const selection = choices.current.get(project);
+    if (selection) await selection.saved;
+    const { target } = await rpc("destination", { project });
+    if (target !== (selection?.target ?? data?.target)) {
+      if (choices.current.get(project) === selection) choices.current.delete(project);
+      throw Error("Nơi chạy vừa đổi ở cửa sổ khác. Kiểm tra lại trước khi gửi.");
+    }
+    return target as string;
+  }, [project, data?.target]);
+
+  useEffect(() => {
+    if (data?.target && choices.current.get(project)?.target === data.target) choices.current.delete(project);
+  }, [project, data?.target]);
 
   const take = useCallback((d: View, from: { project: string; task: string }) => {
     // The address names a conversation of another project.
@@ -327,7 +359,7 @@ export function useRoom() {
   const jotDown = useCallback((id: string, next?: Jot) => setJots((all) => ({ ...all, [project + "/" + id]: next })), [project]);
   return {
     project, task, data, error, fail, lost, locked, busy, act, call, pick, land, change,
-    draft, write, key, send, unsend, recall, jotDown,
+    destination, chooseTarget, draft, write, key, send, unsend, recall, jotDown,
     jots: (id = "") => jots[project + "/" + id],
     // Only what belongs to the conversation on screen.
     sent: outbox.filter((m) => m.project === project && (m.task === task || (m.fresh && !task))),

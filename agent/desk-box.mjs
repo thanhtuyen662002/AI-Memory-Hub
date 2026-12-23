@@ -10,7 +10,7 @@ import { byKey, unseen } from "../server/sandbox.mjs";
 import { locate } from "./runner.mjs";
 
 const kept =
-  /^(?:path|pathext|systemroot|windir|systemdrive|comspec|programfiles|programfiles\(x86\)|programw6432|programdata|allusersprofile|psmodulepath|os|processor_architecture|number_of_processors|username|userdomain)$/i;
+  /^(?:path|pathext|systemroot|windir|systemdrive|comspec|programfiles|programfiles\(x86\)|programw6432|programdata|allusersprofile|psmodulepath|os|processor_architecture|number_of_processors)$/i;
 const tests = fileURLToPath(new URL("./desk-run.mjs", import.meta.url));
 
 export function deskEnv({ id, home, key, accessToken, apart }, from = process.env) {

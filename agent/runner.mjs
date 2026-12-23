@@ -1,3 +1,4 @@
+import { modeFor, requireRight } from "./permissions.mjs";
 import { managed } from "./cli.mjs";
 import { tokens, recordClaude } from "./meter.mjs";
 import { spawn, execFile, execFileSync } from "node:child_process";
@@ -184,8 +185,9 @@ export async function run({
   signal,
   onStep,
   onDelta,
-  write = false,
+  write = false, project, machine,
 }) {
+  requireRight({ project, machine, ai:id, action:write ? "write" : id==="gemini" ? "read" : id==="test" ? "test" : "cli" });
   const flags = modelArgs(id, models);
   if (id === "gemini") {
     const token = process.env.GEMINI_API_KEY;
@@ -229,7 +231,7 @@ export async function run({
           "--skip-git-repo-check",
           "--ephemeral",
           "--sandbox",
-          write ? "workspace-write" : "read-only",
+          modeFor(id),
           "-",
         ]
       : id === "antigravity"
@@ -240,7 +242,7 @@ export async function run({
             "--output-format",
             "stream-json",
             "--mode",
-            "plan",
+            modeFor(id),
             "--sandbox",
             "--print-timeout",
             "5m",
@@ -254,7 +256,7 @@ export async function run({
               "--output-format",
               "stream-json",
               "--permission-mode",
-              "plan",
+              modeFor(id),
               "--max-turns",
               "6",
               "--disallowedTools",
@@ -265,7 +267,7 @@ export async function run({
     throw Error("Chỉ chạy kiểm thử trong dự án Node đã chọn.");
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([k]) =>
-      /^(path|systemroot|windir|localappdata|appdata|programfiles|programfiles\(x86\)|temp|tmp|userprofile|homedrive|homepath|pathext|psmodulepath|codex_home|comspec|username|userdomain|os|processor_architecture|lang|term|systemdrive|allusersprofile|programdata|home)$/i.test(
+      /^(path|systemroot|windir|localappdata|appdata|programfiles|programfiles\(x86\)|temp|tmp|userprofile|homedrive|homepath|pathext|psmodulepath|codex_home|comspec|os|processor_architecture|lang|term|systemdrive|allusersprofile|programdata|home)$/i.test(
         k,
       ),
     ),

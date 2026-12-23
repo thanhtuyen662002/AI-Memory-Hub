@@ -172,6 +172,7 @@ export function Room({ room, me, go, memory }: Props) {
     const paid = costly(people, room.data?.accounts).length;
     return room.call("run", {
       task: m.task || undefined,
+      ...(!hosted && { target: m.target }),
       id: m.id,
       ...(m.fresh && { new: true }),
       text: m.text,
@@ -184,18 +185,24 @@ export function Room({ room, me, go, memory }: Props) {
   const post = useCallback(async (m: Outgoing, typed = false) => {
     const { room } = now.current;
     const { data, project, task } = room;
-    const local = !!data?.target && data.target === "local";
+    let target = data?.target;
+    if (!hosted) {
+      try { target = await room.destination(); }
+      catch (error) { room.fail((error as Error).message); return; }
+      if (room.key !== now.current.room.key || (typed && room.draft !== now.current.room.draft)) return;
+    }
+    const local = data && target === "local";
     if (!(await agreed(m.people, data?.accounts))) return;
     follow.current = true;
     stay.current = now.current.older;
     const id = crypto.randomUUID();
     const { key, draft } = room;
     if (typed) room.write({ text: "", file: undefined, people: undefined }, key);
-    const sent: Sent = { id, task, project, text: m.text, file: m.file, at: Date.now(), people: m.people, fresh: !task };
+    const sent: Sent = { id, task, project, target, text: m.text, file: m.file, at: Date.now(), people: m.people, fresh: !task };
     if (local) {
       let went = false;
       await room.act(async () => {
-        const args = await localRun(m, now.current.plan, data, id);
+        const args = await localRun(m, now.current.plan, { ...data, target }, id);
         if (!args) return;
         const v = await room.call("run", { ...args, base: data.tasks.find((t) => t.id === task)?.version || 0 });
         went = true;
@@ -204,7 +211,7 @@ export function Room({ room, me, go, memory }: Props) {
       if (typed && !went) room.unsend({ ...sent, text: draft.text });
       return;
     }
-    const say = data?.running?.canSay ? m.to || true : undefined;
+    const say = target === data?.target && data?.running?.canSay ? m.to || true : undefined;
     void room.send({ ...sent, task: task || crypto.randomUUID(), say }, deliver);
   }, []);
   const settings = useCallback((at: string) => now.current.go("#settings/" + at), []);
@@ -539,7 +546,7 @@ export function Room({ room, me, go, memory }: Props) {
                             kind="quiet"
                             busy={room.busy}
                             onClick={async () => {
-                              if (await act(() => call("hybrid", { action: "configure", target: "cloud" })))
+                              if (await act(() => room.chooseTarget("cloud")))
                                 toast("VPS trả lời trong " + project);
                             }}
                           >

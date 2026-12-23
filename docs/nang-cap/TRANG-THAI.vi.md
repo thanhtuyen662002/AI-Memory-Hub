@@ -116,6 +116,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 00:36:05 24/12/2026 UTC+7 · Codex · N9 · Chờ trình duyệt cập nhật màu và kết thúc CSSTransition trong hàm chung trước khi đo. Giữ nguyên axe. Chạy ba lượt liên tiếp account, panes, crew và nhóm files.
 
+- 00:46:36 24/12/2026 UTC+7 · Codex · A2 và N8 · Lấy nơi chạy hiện tại trước khi tạo tin, giữ kiểm tra phía Hub, thử cả hai tab. Dùng quyết định chung cho các mức, giữ khóa khi thiếu bằng chứng. Kiểm tra quyền tại máy, xác thực kênh điều khiển bằng thử thách một lần. N8 đã hỏng tại dòng 359 trên `c0611df` trước sửa.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -132,6 +134,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 00:29:45 24/12/2026 UTC+7 · Codex · A1 · R13–R17 từ `4b2218e` đến commit này. `node --test tests/probe*.test.mjs` đạt 38/38. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. `node --test tests/*.test.mjs` đạt 559, lỗi 0, bỏ qua 1 như mốc.
 
 - 00:38:41 24/12/2026 UTC+7 · Codex · N9 · từ `2f09d8a` đến commit này. `node --test tests/theme-transition.test.mjs` hỏng trước sửa (trắng thay vì đen), đạt sau sửa. tsc, vite, enterprise đạt. `node tests/account-ui.mjs`, `node tests/panes-ui.mjs`, `node tests/crew-ui.mjs`, `node tests/web-layout.mjs files` mỗi bộ 3/3 lượt đạt. Account tự ghi SKIP helper do bản sao không có Finora-Codex.exe, không sửa điều kiện này.
+
+- 00:55:29 24/12/2026 UTC+7 · Codex · A2 và N8 · từ `3a30b73` đến commit này. N9 sau R19–20 cả bốn nhóm đạt lại 3 lượt. N8 trước sửa lỗi ở :359 và hai cửa sổ. Trong lúc sửa A2 có lỗi trùng tên run ở Hub, sau đó thiếu dấu JSX làm giao diện cũ còn được dùng (một lần :359). Đã đổi tên, sửa cú pháp, đợi đến khi trang nhận lựa chọn. Bản cuối `node tests/hybrid-ui.mjs work` đạt riêng 5/5, `node tests/destination-ui.mjs` đạt. 35 bài permissions, run-local, desk, sandbox, codex-live đạt. tsc, vite, enterprise, desk-ui, finora-windows-ui stay đạt. S2 chưa đạt, khóa cả lượt CLI Windows có thể tự dùng lệnh và kiểm thử dự án thật. Chỉ hạ quyền tại máy. Biên nhận và xác minh nới quyền mới thử bằng nguồn xác minh giả, chưa nối trang đăng nhập thật hay cấp quyền mới. Chưa thử tài khoản.
 
 ## Kết quả soát
 

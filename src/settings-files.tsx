@@ -32,6 +32,18 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
   return (
     <>
       <Projects room={room} />
+      {!hosted && room.data?.rights && (
+        <Group title="Quyền AI trên máy này" hint={room.data.rights.blocked}>
+          <fieldset>
+            <legend>Mức quyền của dự án</legend>
+            {["Chỉ đọc và đề xuất", "Làm trong bản nháp", "Tự lưu khi đạt"].map((name,i) =>
+              <div key={name}><label><input type="radio" name="rights" checked={i===0} disabled /> {name}</label></div>)}
+          </fieldset>
+          {room.data.rights.canRevoke && <Button onClick={() => void room.act(() => room.call("lowerRights"))}>
+            Hủy quyền đã cấp trước đây
+          </Button>}
+        </Group>
+      )}
       {!data ? (
         error ? <Lost error={error} /> : <Waiting lines={5} />
       ) : data.offline ? (
@@ -199,7 +211,7 @@ function Place({ data, room, vps }: { data: Vps; room: Room; vps: VpsState }) {
         disabled={!!busy}
         value={target}
         options={spots}
-        onChange={(target) => void act("place", () => vps.ask("configure", { target }))}
+        onChange={(target) => void act("place", () => room.chooseTarget(target))}
       />
     </Group>
   );

@@ -1,5 +1,6 @@
 import { stable, open, seal, clean } from "./log.mjs";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
+import { authority, ceiling } from "./permissions.mjs";
 import { join } from "node:path";
 import { hostname } from "node:os";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
@@ -87,6 +88,22 @@ export class Connector {
   save() {
     replaceFile(this.hub.dir, "connector.json", JSON.stringify(this.cfg));
     this.hub.ping();
+  }
+  rights(project, lower = false) {
+    const k = projectId(project), machine = this.me;
+    const owner = this.hub.member || machine;
+    const key = createHmac("sha256", this.hub.log.key).update("local-rights/v1").digest();
+    const auth = authority(key, { owner, machine, project:k });
+    const record = this.cfg.rights?.[k];
+    const version = Number.isSafeInteger(record?.version) && record.version >= 0 &&
+      record.version < Number.MAX_SAFE_INTEGER ? record.version : 0;
+    if (lower) {
+      this.cfg.rights = { ...this.cfg.rights, [k]:auth.lower(version) };
+      this.save();
+    }
+    // This build can only revoke. Even an older signed approval never
+    // increases effective access without a fresh, trusted machine counter.
+    return { ...ceiling(k,machine), canRevoke: !lower && auth.read(record,version)!=="read" };
   }
   binding(p) {
     return this.hub.bindings[projectId(p)]?.folder || "";
@@ -823,7 +840,7 @@ export class Connector {
         this.advertise = true;
         void this.pulse(true).catch(() => {});
       }
-      return { ok: true };
+      return { ok: true, ...(target !== undefined && { target }) };
     }
     if (action === "forgetMachine") {
       const { devices } = await this.rpc("devices", { forget: a.id });

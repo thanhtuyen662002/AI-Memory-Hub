@@ -10,6 +10,7 @@ import {
 import { createInterface } from "node:readline";
 import { names, current, helpersOf } from "./arm.mjs";
 import { guard } from "./files.mjs";
+import { modeFor } from "../agent/permissions.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 import { preferences, modelArgs, reportedModel } from "../agent/models.mjs";
 import { tokens, codexLimits, agyLimits } from "../agent/meter.mjs";
@@ -371,6 +372,7 @@ export async function perform(opts, job, prompt, launch = box) {
   const { id } = opts;
   const models = preferences(opts.models);
   const flags = modelArgs(id, models);
+  if (id !== "test") modeFor(id);
   const cmd =
     id === "codex"
       ? [
@@ -381,7 +383,7 @@ export async function perform(opts, job, prompt, launch = box) {
           "--ephemeral",
           "--skip-git-repo-check",
           "--sandbox",
-          "read-only",
+          modeFor(id),
           "-",
         ]
       : id === "claudecode"
@@ -393,7 +395,7 @@ export async function perform(opts, job, prompt, launch = box) {
             "stream-json",
             "--include-partial-messages",
             "--permission-mode",
-            "plan",
+            modeFor(id),
             "--max-turns",
             "20",
             "--setting-sources",
@@ -406,13 +408,12 @@ export async function perform(opts, job, prompt, launch = box) {
               ...flags,
               // With its shared server it often stops without an answer.
               "--no-server",
-              "--disable-slash-commands",
               "--input-format",
               "stream-json",
               "--output-format",
               "stream-json",
               "--mode",
-              "plan",
+              modeFor(id),
               "--sandbox",
               "--print-timeout",
               "8m",
@@ -432,7 +433,7 @@ export async function perform(opts, job, prompt, launch = box) {
   };
   if (id === "gemini") return gemini(opts, job, prompt, models.gemini?.model || "gemini-3.5-flash", draw).finally(paint.stop);
   const began = Date.now();
-  const p = (job.child = launch({ ...opts, params: cmd, ...(id !== "test" && { timeout: TURN + 30000 }) }));
+  const p = (job.child = launch({ ...opts, operation: id === "test" ? "test" : "cli", params: cmd, ...(id !== "test" && { timeout: TURN + 30000 }) }));
   const { code, log, out } = await execute(p, {
     input:
       id === "test"

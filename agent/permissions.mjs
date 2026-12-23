@@ -1,0 +1,84 @@
+// A receipt authorizes a requested ceiling only. It never attests to isolation.
+// No client-provided flag, including a signed one, can enable commands.
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+export const levels = ["read", "draft", "auto"];
+export const extras = ["network", "web", "browser", "computer"];
+export const locked = "Chưa xác minh cách ly S2 cho phiên AI trên máy này. Hub chỉ cho đọc dữ liệu đã lọc và đề xuất.";
+const modes = new Map([["codex","read-only"],["claudecode","plan"],["antigravity","plan"],["gemini","text"]]);
+export function modeFor(ai) {
+  if (!modes.has(ai)) throw Error("Không nhận ra AI.");
+  return modes.get(ai);
+}
+export function decide({ project, machine, ai, action, level = "read" } = {}) {
+  const deny = reason => ({ decision: "deny", reason });
+  if (![project,machine].every(x=>typeof x==="string" && x.trim()) || !levels.includes(level) ||
+      !(modes.has(ai) || ai === "test")) return deny("Không xác minh được quyền.");
+  if (["read","suggest"].includes(action) && ai !== "test")
+    return { decision:"allow", reason:"Chỉ đọc và đề xuất" };
+  if (action === "saveProposal" && ai !== "test")
+    return { decision:"ask", reason:"Chủ dự án cần duyệt thay đổi." };
+  if (["cli","write","command","test","autoSave", ...extras].includes(action)) return deny(locked);
+  return deny("Thao tác chưa được cấp quyền.");
+}
+export function requireRight(request) {
+  const answer = decide(request);
+  if (answer.decision !== "allow") throw Error(answer.reason);
+}
+export function ceiling(project,machine) {
+  const {reason} = decide({project,machine,ai:"codex",action:"command"});
+  return { level:"read", blocked:reason, extras:Object.fromEntries(extras.map(k=>[k,false])) };
+}
+const sign = (key, label, fields) => createHmac("sha256", key).update(JSON.stringify([label,...fields])).digest("hex");
+const matches = (a,b) => typeof a==="string" && /^[0-9a-f]{64}$/.test(a) && timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const id = () => randomBytes(32).toString("hex");
+
+// One authority per authenticated session. Closing it invalidates all pending
+// receipts. The machine's trusted counter is kept separately from the profile.
+export function authority(key, identity, clock = Date.now) {
+  if (!Buffer.isBuffer(key) || key.length<32) throw Error("Thiếu khóa của máy.");
+  const {owner,machine,project} = identity;
+  const scope = [owner,machine,project];
+  if (!scope.every(x=>typeof x==="string" && x.trim())) throw Error("Thiếu phạm vi.");
+  const pending = new Set();
+  const valid = v => Number.isSafeInteger(v) && v>=0;
+  return {
+    async issue(level, version, verify) {
+      if (!levels.includes(level) || !valid(version)) throw Error("Quyền không hợp lệ.");
+      const proof = await verify();
+      if (proof?.owner !== owner || proof.password !== true || proof.online !== true ||
+          !(proof.twoFactor === "off" || proof.twoFactor === "verified")) throw Error("Cần xác minh lại trên trang đã đăng nhập.");
+      const nonce = id(), at = clock();
+      pending.clear();
+      pending.add(nonce);
+      return { nonce, at, tag:sign(key,"grant",[...scope,level,version,nonce,at]) };
+    },
+    consume(receipt, level, version, online) {
+      const {nonce,at,tag} = receipt || {};
+      if (online !== true || !pending.delete(nonce) || !valid(at) || !valid(version) || !levels.includes(level) ||
+          clock()<at || clock()-at>=120000 || !matches(tag,sign(key,"grant",[...scope,level,version,nonce,at])))
+        throw Error("Xác nhận sai, đã dùng hoặc hết hạn.");
+      return { level, version:version+1, tag:sign(key,"profile",[...scope,level,version+1]) };
+    },
+    lower(version) {
+      if (!valid(version)) throw Error("Phiên bản không hợp lệ.");
+      return { level:"read", version:version+1, tag:sign(key,"profile",[...scope,"read",version+1]) };
+    },
+    read(profile, version) {
+      const {level,tag} = profile || {};
+      if (!valid(version) || profile?.version!==version || !levels.includes(level) ||
+          !matches(tag,sign(key,"profile",[...scope,level,version]))) return "read";
+      return level;
+    },
+  };
+}
+
+export const challenge = id;
+export function reply(key, nonce, from, quiet) {
+  if (!/^[a-f0-9]{64}$/.test(nonce) || typeof from!=="string" || typeof quiet!=="boolean") throw Error("Sai yêu cầu.");
+  return { from, quiet, tag:sign(key,"wake",[nonce,from,quiet]) };
+}
+export function accept(key, nonce, message) {
+  try { return matches(message.tag,reply(key,nonce,message.from,message.quiet).tag); }
+  catch { return false; }
+}

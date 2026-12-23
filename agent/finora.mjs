@@ -13,6 +13,7 @@ import { hostname } from "node:os";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { challenge, reply, accept } from "./permissions.mjs";
 import { prepare } from "./first.mjs";
 import { Hub } from "./hub.mjs";
 import { Semantic } from "./semantic.mjs";
@@ -23,6 +24,7 @@ import { choosePath } from "./picker.mjs";
 import { dress } from "./look.mjs";
 import { awake, release, Update } from "./update.mjs";
 import {
+  controlKey,
   dropSession,
   listInStart,
   loadSession,
@@ -126,6 +128,7 @@ for (const dir of ["agent", "server", "src"])
     files.update(readFileSync(join(root, dir, name)));
 // A release may differ in its pages only.
 const me = root + "|" + files.digest("hex").slice(0, 16) + "|" + (release(root)?.at || "");
+const wakeKey = controlKey(home);
 const pipe =
   "\\\\.\\pipe\\finora-" +
   createHash("sha256")
@@ -138,17 +141,23 @@ let current,
 const claim = () =>
   new Promise((ok) => {
     const only = listen((c) => {
-      let asked = "";
+      const nonce = challenge();
+      let asked = "", used = false;
       c.setEncoding("utf8");
       c.setTimeout(3000, () => c.destroy());
       c.on("error", () => {});
+      c.write(nonce + "\n");
       c.on("data", (t) => {
+        if (used) return c.destroy();
         asked += t;
         if (asked.length > 2000) return c.destroy();
         if (!asked.endsWith("\n")) return;
         let from, quiet;
         try {
-          ({ from, quiet } = JSON.parse(asked));
+          used = true;
+          const message = JSON.parse(asked);
+          if (!accept(wakeKey, nonce, message)) return c.destroy();
+          ({ from, quiet } = message);
         } catch {
           return c.destroy();
         }
@@ -166,10 +175,19 @@ const claim = () =>
 const wake = () =>
   new Promise((ok) => {
     let shown = false;
-    const c = connect(pipe, () =>
-      c.write(JSON.stringify({ from: me, quiet: background }) + "\n"),
-    );
-    c.on("data", () => (shown = true));
+    let input = "", sent = false;
+    const c = connect(pipe);
+    c.setEncoding("utf8");
+    c.setTimeout(3000, () => c.destroy());
+    c.on("data", chunk => {
+      if (sent) { shown = chunk === "1"; return; }
+      input += chunk;
+      if (input.length > 65) return c.destroy();
+      if (!input.endsWith("\n")) return;
+      if (!/^[a-f0-9]{64}\n$/.test(input)) return c.destroy();
+      sent = true;
+      c.write(JSON.stringify(reply(wakeKey, input.trim(), me, background)) + "\n");
+    });
     c.on("error", () => ok(false));
     c.on("close", () => ok(shown));
   });

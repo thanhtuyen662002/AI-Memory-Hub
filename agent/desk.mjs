@@ -11,6 +11,7 @@ import { digest, discard, guard, scan } from "../server/files.mjs";
 import { signIns } from "../server/profile-routing.mjs";
 import { drafts } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
+import { requireRight } from "./permissions.mjs";
 import { deskBox } from "./desk-box.mjs";
 import { locate } from "./runner.mjs";
 
@@ -20,7 +21,12 @@ const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài 
 
 export class Desk extends Engine {
   where = "Hub Windows";
-  launch = deskBox;
+  launch = opts => {
+    if (opts.operation || opts.id === "test")
+      requireRight({ ai:opts.id, action: opts.id === "test" ? "test" : "cli",
+        project: opts.work, machine:this.hub.log.device });
+    return deskBox(opts);
+  };
   live = true;
   // The browser is on this PC too, so Codex hears by itself that somebody signed in.
   ways = ["device", "api", "browser"];

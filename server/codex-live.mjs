@@ -1,3 +1,4 @@
+import { modeFor } from "../agent/permissions.mjs";
 import { box, execute, failure, empty, late, shown, painter, RAW, TURN } from "./sandbox.mjs";
 import { clean } from "../agent/log.mjs";
 import { tokens, codexLimits } from "../agent/meter.mjs";
@@ -38,7 +39,7 @@ export class CodexSession {
     this.paint = painter(() => {
       if (this.turn) this.seat.partial = [...this.turn.said.map((t) => shown(t + "\n")), shown(this.text)].filter(Boolean).join("\n\n");
     });
-    this.child = launch({ ...opts, params: ["app-server"], timeout: LIFE });
+    this.child = launch({ ...opts, operation: "cli", params: ["app-server"], timeout: LIFE });
     execute(this.child, { interactive: true, meter: this.meter, onLine: (e) => this.receive(e) })
       .then(({ log }) => this.end(codexFailure({ message: log }, opts.accessToken)), (e) => this.end(e));
     // Signing in and opening the thread take seconds. Do that before the first question.
@@ -129,7 +130,7 @@ export class CodexSession {
     await this.call("initialize", { clientInfo: { name: "memory_hub", version: "2.0.0" } });
     this.write({ method: "initialized" });
     const { thread, model, reasoningEffort, serviceTier } = await this.call("thread/start", {
-      cwd: this.cwd, sandbox: "read-only", approvalPolicy: "never", ephemeral: true,
+      cwd: this.cwd, sandbox: modeFor("codex"), approvalPolicy: "never", ephemeral: true,
       // The Hub calls helpers itself, so each one is visible and counted.
       config: { agents: { enabled: false }, features: { multi_agent: false, multi_agent_v2: false, goals: false } },
     });
