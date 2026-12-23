@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { settledColors } from "./ui.mjs";
 import { chromium } from "playwright-core";
 import { SHOP, account, enter, gate, paid, world } from "./room-fixture.mjs";
 
@@ -728,6 +729,7 @@ async function trial(name) {
           if (theme === "light") for (const f of await page.evaluate(() => window.see.look())) seen(screen, width, f);
           if (shots) await page.screenshot({ path: join(shots, [name, screen.name.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 90), width, theme].join("-") + ".png"), animations: "disabled" });
           if (!read) continue;
+          await settledColors(page);
           await page.evaluate((code) => window.axe || (0, eval)(code), axe);
           const rules = theme === "light" ? undefined : { runOnly: { type: "rule", values: ["color-contrast"] } };
           const issues = await page.evaluate(async (rules) => (await axe.run(window.see.layers().findLast((e) => e.matches("dialog, aside")) || document, { resultTypes: ["violations"], ...rules })).violations.map((v) => v.id + " " + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(", ")), rules);

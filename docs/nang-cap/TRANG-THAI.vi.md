@@ -114,6 +114,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 00:16:36 24/12/2026 UTC+7 · Codex · A1 phiên 2 · Dựng N1–N7 bằng máy chủ giả và kiểm tra bảng cũ trước khi sửa. Tách đối chứng từng kiểu đường dẫn và biến mồi, thay giao thức, giữ mã lỗi và ghi riêng lúc đóng chậm. Chỉ đo cơ bản trên laptop sau soát.
 
+- 00:36:05 24/12/2026 UTC+7 · Codex · N9 · Chờ trình duyệt cập nhật màu và kết thúc CSSTransition trong hàm chung trước khi đo. Giữ nguyên axe. Chạy ba lượt liên tiếp account, panes, crew và nhóm files.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -128,6 +130,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 00:19:42 24/12/2026 UTC+7 · Codex · A1 · từ `1064a4c` đến commit này. N1–N7 hỏng 7/7 trước sửa, sau sửa `node --test tests/probe*.test.mjs` đạt 32/32. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. Chưa dò lại.
 
 - 00:29:45 24/12/2026 UTC+7 · Codex · A1 · R13–R17 từ `4b2218e` đến commit này. `node --test tests/probe*.test.mjs` đạt 38/38. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. `node --test tests/*.test.mjs` đạt 559, lỗi 0, bỏ qua 1 như mốc.
+
+- 00:38:41 24/12/2026 UTC+7 · Codex · N9 · từ `2f09d8a` đến commit này. `node --test tests/theme-transition.test.mjs` hỏng trước sửa (trắng thay vì đen), đạt sau sửa. tsc, vite, enterprise đạt. `node tests/account-ui.mjs`, `node tests/panes-ui.mjs`, `node tests/crew-ui.mjs`, `node tests/web-layout.mjs files` mỗi bộ 3/3 lượt đạt. Account tự ghi SKIP helper do bản sao không có Finora-Codex.exe, không sửa điều kiện này.
 
 ## Kết quả soát
 

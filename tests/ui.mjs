@@ -26,10 +26,27 @@ export async function fits(page, what = "") {
   assert.equal(wide, "", "wider than the window " + what);
 }
 
+// Let the media query and its change listener run. A canceled transition
+// can be replaced by another one, so check again before sampling.
+export async function settledColors(page) {
+  await page.evaluate(async () => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    await frame();
+    for (;;) {
+      await frame();
+      const active = document.getAnimations().filter(a =>
+        a instanceof CSSTransition && a.playState === "running");
+      if (!active.length) return;
+      await Promise.allSettled(active.map(a => a.finished));
+    }
+  });
+}
+
 // The same screen in both themes. Without a stored choice the page follows the device.
 export async function themes(page, look) {
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme });
+    await settledColors(page);
     await look(colorScheme);
   }
   await page.emulateMedia({ colorScheme: null });
