@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Antigravity (soát mã A1)
+**Đến lượt:** Chủ dự án quyết định cho chạy bộ dò cơ bản A1
 
 **Phiên:** 1 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
@@ -12,7 +12,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
-| A1 | Bộ dò khả năng của máy | Chờ soát | `c1c1dd3`, `880c7af` | Đã sửa theo vòng 2, chưa chạy thật |
+| A1 | Bộ dò khả năng của máy | Chờ thử thật | `c1c1dd3`, `880c7af`, `034bbec` | [Đồng ý phần mã](soat/07-A1.md). Chưa có kết quả máy thật hoặc xác nhận S2. |
 | A2 | Ba mức quyền | Chưa làm | | |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chưa làm | | |
@@ -40,7 +40,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 ## Cần chủ dự án quyết
 
-Chưa có.
+23/12/2026 23:31 UTC+7 · Codex. Xin phép chạy riêng `node ops/probe-windows.mjs` trên máy đang mở. Lệnh không dùng tài khoản hay hạn mức. Chỉ thử bằng mồi tạm, gồm kết nối TCP và phân giải DNS đến example.com nếu cách ly báo sẵn sàng. Không thiết lập Windows. Chưa chạy `--real` hoặc `--accept-edits`. Cần xin phép riêng cho từng đợt đó. Dừng trước A2.
 
 ## Mốc kiểm thử trước khi sửa
 
@@ -142,6 +142,8 @@ Chưa có.
 - R10 · Nhận. Đã tái hiện lỗi khởi chạy với TEMP có dấu trên Windows PowerShell 5.1. Liên kết ba hàm quản lý Job Object trong bộ nhớ, chuyển luồng qua PowerShell, bỏ phụ thuộc trình biên dịch ngoài và PowerShell 7.
 - R11 · Nhận. Ngoại lệ mạng lồng từng bị ghi thiếu bằng chứng. Kiểm tra nguyên nhân gốc, thử bằng ngoại lệ giả, không ra mạng.
 - R12 · Nhận. Lỗi lấy model từng ghi đè lý do của phép thử MCP. Tách lỗi này vào đúng dòng model.
+
+23/12/2026 23:31 UTC+7 · Antigravity · [Nguyên văn A1 vòng 3](soat/07-A1.md) · **Đồng ý**. Xác nhận đã sửa R10–R12, không có lỗi mới. Phần mã và kiểm thử tự động đủ để xin phép thử thật. Git không đổi. A1 vẫn **Chờ thử thật**, xem [bảng các phép thử](KET-QUA-DO.vi.md). Chưa bàn giao chặng 1.
 
 ## Bàn giao chặng
 
