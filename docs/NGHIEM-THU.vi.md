@@ -66,6 +66,8 @@ Sau đó Hub gửi sẵn tệp cho Antigravity ngay từ đầu và dặn không
 
 Mỗi trường hợp chỉ thử một lần. Việc sửa không còn dừng vì im lặng, nhưng chưa nhanh hơn lượt trước (33 giây).
 
+Vì vậy thay đổi ngắn chỉ gồm tệp `.md` hoặc `.txt` nay được phản biện ở mức Vừa thay cho mức Cao. Mã nguồn, thay đổi dài, tệp hướng dẫn AI như `AGENTS.md` và lần xem lại sau khi có lỗi vẫn giữ mức đã định. Phần này mới thử với AI giả, chưa đo thời gian với AI thật.
+
 Giới hạn đã biết:
 
 - Máy còn bản cũ chạy cạnh máy đã lên bản mới có thể đứng đồng bộ ở tệp có tên chỉ khác chữ hoa chữ thường. Nên cập nhật các máy gần như cùng lúc.
