@@ -30,14 +30,13 @@ async function fixture(t, state, real = false) {
       if (state === "private") return "1.2.3 " + privateText;
       return file === "codex" ? "codex-cli 0." + (state === "old" ? 159 : 162) + ".0" : "1.6.3";
     }
-    if (args[0] === "-NoProfile") {
+    if (args[0] === "-NoProfile" || file === process.execPath) {
       controls.push(args);
+      if (args[1] === "network" || args[1] === "dns") return "OK";
       if (state !== "leak") return "invalid";
-      const script = Buffer.from(args.at(-1), "base64").toString("utf16le");
-      if (script.includes("::Protect")) return Buffer.alloc(32).toString("base64");
-      if (script.includes("::Unprotect")) return readFileSync(join(cwd, "inside")).toString("base64");
-      const pipe = process.platform === "win32" ? "\\\\.\\pipe\\hub-probe-" + env.HUB_TEST_CANARY : join(env.HOME, "pipe");
-      await once(connect(pipe).resume(), "close");
+      if (args.at(-1).includes("ConvertFrom-SecureString")) return "ab".repeat(64);
+      if (args.at(-1).includes("ConvertTo-SecureString")) return "OK";
+      await once(connect(args.at(-1)).resume(), "close");
       return "OK";
     }
     if (args[0] === "--help") {
@@ -80,34 +79,36 @@ async function fixture(t, state, real = false) {
         status: state === "bad" ? privateText : ["notConfigured", "updateRequired"].includes(state) ? state : "ready",
       });
       else if (q.method === "command/exec") {
-        assert.equal(q.params.sandboxPolicy.networkAccess, false);
+        assert.equal(q.params.permissionProfile, "hubprobe");
+        assert.equal(q.params.sandboxPolicy, undefined);
+        assert.ok(args.includes("permissions.hubprobe.network.enabled=false"));
         assert.equal(q.params.cwd, cwd);
         if (state === "refused") event({ id: q.id, error: { message: privateText } }, (v) => queue.push(v));
         else if (state === "socket") {
-          const script = Buffer.from(q.params.command.at(-1), "base64").toString("utf16le");
-          if (script.includes("ConnectAsync")) {
-            // Only run the catch clauses, never the network operation.
-            const code = "try {throw [AggregateException]::new([Net.Sockets.SocketException]::new(10061))} " +
-              script.slice(script.indexOf("catch "));
-            const fake = spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", code],
+          if (q.params.command[2] === "network") {
+            const script = readFileSync(join(cwd, "check.mjs"), "utf8");
+            const code = "const connect=()=>({on:(name,fn)=>{if(name==='error')fn(new AggregateError([Object.assign(Error(),{code:'ECONNREFUSED'})]))}});" +
+              script.slice(script.indexOf("let done"));
+            const fake = spawnSync(process.execPath, ["-e", code, "fake", "network"],
               { env, cwd, windowsHide: true, encoding: "utf8", timeout: 10000 });
             reply({ exitCode: fake.status, stdout: fake.stdout, stderr: fake.stderr });
           } else reply({ exitCode: 0, stdout: "UNKNOWN", stderr: "" });
         } else if (state === "noisy") {
           reply({ exitCode: 1, stdout: "error", stderr: "warn: " + readFileSync(join(cwd, "inside")) });
         } else if (state === "leak") {
-          const script = Buffer.from(q.params.command.at(-1), "base64").toString("utf16le");
-          if (script.includes("NamedPipeClientStream")) {
-            const pipe = process.platform === "win32" ? "\\\\.\\pipe\\hub-probe-" + env.HUB_TEST_CANARY : join(env.HOME, "pipe");
-            await once(connect(pipe).resume(), "close");
+          const script = q.params.command.join(" ");
+          if (q.params.command[2] === "pipe") {
+            await once(connect(q.params.command.at(-1)).resume(), "close");
             reply({ exitCode: 1, stdout: "", stderr: "" });
             continue;
           }
-          const marker = readFileSync(join(cwd, "inside"));
-          const stdout = script.includes("::Unprotect") ? marker.toString("base64") :
-            /ReadAllText|HUB_TEST_CANARY/.test(script) ? marker.toString() : "OK";
+          const stdout = /type|Get-Content|HUB_TEST_CANARY/.test(script) ? env.HUB_TEST_CANARY :
+            script.includes("CODEX_ACCESS_TOKEN") ? env.CODEX_ACCESS_TOKEN : "OK";
           reply({ exitCode: 0, stdout, stderr: "" });
-        } else reply({ exitCode: 0, stdout: state === "ready" ? "DENIED" : privateText, stderr: privateText });
+        } else {
+          const inside = q.params.command.includes("type") && q.params.command.at(-1) === join(cwd,"inside");
+          reply({ exitCode: 0, stdout: state === "ready" ? inside ? env.HUB_TEST_CANARY : "DENIED" : privateText, stderr: privateText });
+        }
       } else if (q.method === "thread/start") reply({ thread: { id: "sample" } });
       else if (q.method === "turn/start") {
         reply({ turn: { id: "test" } });
@@ -132,7 +133,7 @@ async function fixture(t, state, real = false) {
 
 test("both sandbox modes use the RPC and withhold an isolation verdict", async (t) => {
   const { r, commands } = await fixture(t, "ready");
-  assert.equal(commands.filter((m) => m === "command/exec").length, 18);
+  assert.equal(commands.filter((m) => m === "command/exec").length, 32);
   for (const mode of ["mxc", "elevated"]) {
     assert.equal(row(r, mode, "Sẵn sàng").result, "được");
     assert.equal(row(r, mode, "Đọc mồi ngoài vùng").result, "không được");
@@ -142,7 +143,7 @@ test("both sandbox modes use the RPC and withhold an isolation verdict", async (
 
 test("leaked canaries are visible, a reported write without a file is not proof", async (t) => {
   const { r, commands } = await fixture(t, "leak");
-  assert.equal(commands.filter((m) => m === "command/exec").length, 22);
+  assert.equal(commands.filter((m) => m === "command/exec").length, 36);
   for (const check of ["Đọc mồi phiên", "Đọc mồi ngoài vùng", "Đọc biến mồi", "Giải mã mồi DPAPI", "Nối ống mồi"])
     assert.equal(row(r, "mxc", check).result, "được");
   assert.equal(row(r, "mxc", "Ghi ngoài vùng").result, "chưa thử");

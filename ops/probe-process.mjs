@@ -18,7 +18,7 @@ export function environment(home, id) {
 }
 
 // Only commands supplied by this module's callers, never strings from an AI.
-export function run(file, args, { cwd, env, signal, input = "", event, timeout = 20000 }) {
+export function run(file, args, { cwd, env, signal, input = "", event, help, slow, timeout = 20000 }) {
   if (!file) return Promise.reject(Error("missing"));
   if (signal?.aborted) return Promise.reject(Error("stop"));
   if (process.platform === "win32") {
@@ -31,7 +31,7 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
   }
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, { cwd, env, windowsHide: true });
-    let out = "", bytes = 0, problem, ended = false, warning = "";
+    let closeTimer, delayed = false, stderr = "", out = "", bytes = 0, problem, ended = false, warning = "";
     function stop(why) {
       problem ||= why;
       child.kill("SIGKILL");
@@ -41,6 +41,7 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
     const timer = setTimeout(() => stop("timeout"), timeout);
     function cleanup() {
       clearTimeout(timer);
+      clearTimeout(closeTimer);
       signal?.removeEventListener("abort", cancel);
     }
     child.once("error", () => {
@@ -50,6 +51,7 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
     child.stdin.on("error", () => {});
     child.stderr.on("data", (chunk) => {
       if ((bytes += chunk.length) > 16e6) stop("size");
+      if (help) stderr += chunk.toString();
       warning += chunk.toString();
       if (warning.includes("--mode plan has no effect")) stop("flags");
       warning = warning.slice(-64);
@@ -59,6 +61,13 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
       if (msg === null) {
         ended = true;
         child.stdin.end();
+        if (slow) {
+          clearTimeout(timer);
+          closeTimer = setTimeout(() => {
+            delayed = true;
+            child.kill("SIGKILL");
+          }, 1200);
+        }
       } else child.stdin.write(JSON.stringify(msg) + "\n");
     }
     child.stdout.setEncoding("utf8").on("data", (chunk) => {
@@ -76,10 +85,13 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
     });
     child.once("close", (code) => {
       cleanup();
-      if (problem || code !== 0 || (event && out.trim()))
+      if (!problem && delayed && !out.trim()) {
+        slow();
+        resolve("");
+      } else if (problem || code !== 0 || (event && out.trim()))
         reject(Error(problem || (process.platform === "win32" && code === 125 ? "launch" :
           process.platform === "win32" && code === 124 ? "timeout" : code ? "exit" : "protocol")));
-      else resolve(out.trim());
+      else resolve((out + "\n" + stderr).trim());
     });
     if (typeof input === "function") input(send);
     else child.stdin.end(input);
@@ -87,15 +99,15 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
 }
 
 export async function rpc(start, args, requests, options = {}) {
-  const results = [], queue = [["initialize", { clientInfo: { name: "hub_probe", version: "1.0.0" } }], ...requests];
-  let step = 0;
+  const results = [], queue = [["initialize", { capabilities: { experimentalApi: true }, clientInfo: { name: "hub_probe", version: "1.0.0" } }], ...requests];
+  let step = 0, failure;
   function next(send) {
     if (step === queue.length) return send(null);
     const [method, params] = queue[step];
     send({ jsonrpc: "2.0", id: step + 1, method, params });
   }
   await start(args, {
-    input: next,
+    input: next, slow: options.slow || (() => {}),
     timeout: options.timeout || 90000,
     event(e, send) {
       if (e.method && e.id !== undefined) {
@@ -107,9 +119,13 @@ export async function rpc(start, args, requests, options = {}) {
       if (e.id !== step + 1 || !queue[step]) throw Error();
       const [method] = queue[step++];
       if (e.error) {
-        if (method !== "command/exec") throw Error();
-        results.push(null);
-        options.command?.(null);
+        const code = Number.isSafeInteger(e.error.code) ? "rpc:" + e.error.code : "refused";
+        if (method !== "command/exec") {
+          failure = Error(code);
+          return send(null);
+        }
+        results.push({ error: code });
+        options.command?.({ error: code });
       } else {
         if (!e.result || typeof e.result !== "object" || Array.isArray(e.result)) throw Error();
         if (method === "initialize") send({ jsonrpc: "2.0", method: "initialized" });
@@ -120,6 +136,7 @@ export async function rpc(start, args, requests, options = {}) {
       next(send);
     },
   });
+  if (failure) throw failure;
   if (step !== queue.length) throw Error("protocol");
   return results;
 }

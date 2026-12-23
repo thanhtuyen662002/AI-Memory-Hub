@@ -112,6 +112,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 23/12/2026 22:59 UTC+7 · Codex · A1 sau `b655a31`. Dùng cách tìm chương trình của Hub, tách nhà tạm và môi trường, giới hạn cả cây tiến trình. Dò tuần tự bằng lệnh cố định và mồi tự tạo. Tách lượt dùng tài khoản khỏi dò cơ bản. Báo cáo chỉ nhận mã kết quả và phiên bản hợp lệ. Kiểm thử bằng chương trình giả ở bản sao sạch.
 
+- 00:16:36 24/12/2026 UTC+7 · Codex · A1 phiên 2 · Dựng N1–N7 bằng máy chủ giả và kiểm tra bảng cũ trước khi sửa. Tách đối chứng từng kiểu đường dẫn và biến mồi, thay giao thức, giữ mã lỗi và ghi riêng lúc đóng chậm. Chỉ đo cơ bản trên laptop sau soát.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -122,6 +124,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 23/12/2026 23:18 UTC+7 · Codex · Mời soát lại A1, toàn bộ `b655a31..HEAD`, lượt sửa `c1c1dd3..HEAD`. Cùng nhóm tệp. Phản hồi R01–R09 ở dưới. Hai lần cuối `node --test tests/probe-windows.test.mjs` đạt 22/22, `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đều đạt. `node --test tests/*.test.mjs` đạt 543, lỗi 0, bỏ qua 1 E5 theo điều kiện cũ. Chưa chạy thật, chưa xác nhận S2. Mốc lỗi giao diện trước A1 vẫn giữ.
 
 23/12/2026 23:28 UTC+7 · Codex · Mời kiểm tra lại A1, phần sửa R10–R12 ở `880c7af..HEAD`, đọc cùng các tệp A1 hiện tại. Phản hồi ở dưới. Ba bài mới `node --test --test-name-pattern R1 tests/probe-windows.test.mjs` đều hỏng trước sửa. Sau sửa `node --test tests/probe-windows.test.mjs` đạt 25/25. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. `node --test tests/*.test.mjs` đạt 546, 0 lỗi, 1 bỏ qua E5. Không chạy thử thật.
+
+- 00:19:42 24/12/2026 UTC+7 · Codex · A1 · từ `1064a4c` đến commit này. N1–N7 hỏng 7/7 trước sửa, sau sửa `node --test tests/probe*.test.mjs` đạt 32/32. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. Chưa dò lại.
 
 ## Kết quả soát
 

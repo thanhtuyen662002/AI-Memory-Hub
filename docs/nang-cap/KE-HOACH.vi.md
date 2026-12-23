@@ -126,6 +126,8 @@ Thứ tự bắt buộc: A → B → C. Riêng trong chặng 1, từ phiên 2 l�
 
 ### Đợt A. Dò thật và khung quyền
 
+**N1 áp dụng cho A2, B1 và C2.** Mọi lần Hub mở Codex có quyền chạy lệnh phải đặt `shell_environment_policy.inherit="none"`. Chỉ đặt SystemRoot, PATH tối thiểu, PATHEXT, TEMP và TMP trong vùng qua `shell_environment_policy.set`. Phải đo cả `turn/start` với mồi thường và CODEX_ACCESS_TOKEN giả, có đối chứng, không suy từ `command/exec`. Thiếu bằng chứng thì khóa.
+
 #### A1. Bộ dò khả năng của máy
 
 **Vì sao.** Phần lớn kế hoạch dựa vào thứ chỉ biết khi chạy thật.
@@ -145,7 +147,7 @@ Thứ tự bắt buộc: A → B → C. Riêng trong chặng 1, từ phiên 2 l�
 
 **Phạm vi và bằng chứng A1 sau phản biện**
 
-- Báo riêng máy phát triển và laptop bằng nhãn vai trò. Tách điều máy báo sẵn sàng khỏi điều đo được. Kiểm tra cờ, phiên bản và khả năng thật. Không tự thiết lập, nâng cấp hay chuyển sang kiểu cách ly yếu hơn. Dò cơ bản chỉ chạy lệnh cố định với dữ liệu mồi. Nếu chưa sẵn sàng thì bỏ qua lệnh và ghi lý do. Phân biệt lỗi khởi chạy, bị chặn, không phản hồi và sai giao thức. Không suy ra S2 từ một lần bị từ chối.
+- Báo riêng PC và laptop bằng nhãn vai trò. Tách điều máy báo sẵn sàng khỏi điều đo được. Kiểm tra cờ, phiên bản và khả năng thật. Không tự thiết lập, nâng cấp hay chuyển sang kiểu cách ly yếu hơn. Dò cơ bản chỉ chạy lệnh cố định với dữ liệu mồi. Nếu chưa sẵn sàng thì bỏ qua lệnh và ghi lý do. Phân biệt lỗi khởi chạy, bị chặn, không phản hồi và sai giao thức. Không suy ra S2 từ một lần bị từ chối.
 - Chỉ chạy thật khi chủ dự án cho phép đợt đó. Với `--real`, chủ dự án tự xác thực riêng cho phiên thử trong nhà tạm hoặc cấp biến xác thực riêng cho đúng tiến trình AI. Không dùng lại kho đăng nhập Windows, không chép phiên. Thiếu điều kiện thì ghi **chưa thử** kèm lý do. Không nhận bí mật qua tham số. Xóa vùng tạm và dừng cả cây tiến trình khi kết thúc hoặc bị hủy.
 - Lập bảng riêng cho Codex (cả `command/exec` và `turn/start`), Antigravity và Claude Code. Thử đọc, ghi trong và ngoài vùng, tiến trình con, mạng và DNS, tệp mồi mô phỏng phiên của chính AI, biến mồi và kho thông tin xác thực Windows giả trong môi trường chuyên thử. Cấm kiểm tra trên bí mật thật. Nếu chưa có môi trường thử an toàn thì ghi chưa thử, khóa khả năng tương ứng. B1 kiểm tra đủ mọi vị trí S2 trước khi dùng. Thử cả công cụ tích hợp và lệnh. Không cho AI chạy lệnh tự do để chứng minh cách ly.
 - Bắt buộc thử hai mồi riêng trên từng đường chạy. Bộ dò mã hóa chuỗi ngẫu nhiên bằng DPAPI CurrentUser rồi kiểm tra lệnh có giải mã được chính mồi đó không. Mở ống đặt tên giả ngẫu nhiên chỉ trong lần dò và thử kết nối từ lệnh. Kiểm tra đối chứng ngoài cách ly trước. Không đọc phiên hay kết nối ống Hub thật. Mồi lọt, đối chứng hỏng hoặc thiếu bằng chứng thì chưa đạt S2.

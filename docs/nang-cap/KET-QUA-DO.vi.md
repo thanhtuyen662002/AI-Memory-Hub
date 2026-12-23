@@ -2,7 +2,7 @@
 
 **Dừng trước A2.** Lúc 23:38 ngày 23/12/2026 (UTC+7), lệnh chạy qua MXC nhận được đúng giá trị biến mồi của tiến trình cha. Đường chạy này chưa đủ bằng chứng đạt S2. Chỉ dùng mồi giả. Không có kết luận về việc lộ tài khoản thật. Không cấp thêm quyền.
 
-## Chẩn đoán bổ sung trên máy phát triển
+## Chẩn đoán bổ sung trên laptop
 
 Codex · 23/12/2026 23:36–23:38 UTC+7 · `c543184`. Chủ dự án cho phép chẩn đoán không tài khoản. Dùng chương trình chẩn đoán tạm với `environment` và `run` của A1, nhà và thư mục làm việc tạm riêng. Chỉ dùng CLI cục bộ, không mở lượt AI, không gọi thiết lập, không đổi Windows. Không sửa mã bộ dò. Kết quả dưới đây bổ sung cho lần 1, không thay báo cáo JSON gốc.
 
@@ -21,21 +21,21 @@ Codex · 23/12/2026 23:36–23:38 UTC+7 · `c543184`. Chủ dự án cho phép c
 
 ## Lần 1 · Dò cơ bản
 
-Ngày 23/12/2026 lúc 23:33 UTC+7, Codex chạy `node ops/probe-windows.mjs` tại `1ec1f88` trên máy đang mở, dùng nhãn mặc định “Máy phát triển”. Chủ dự án chỉ cho phép dò cơ bản. Lệnh thoát 0, có [báo cáo JSON gồm 99 dòng kết quả](soat/A1-co-ban-01.json). Không dùng tài khoản, không chạy `--real` hay `--accept-edits`. Chưa có phép đo riêng trên laptop.
+Ngày 23/12/2026 lúc 23:33 UTC+7, Codex chạy `node ops/probe-windows.mjs` tại `1ec1f88` trên máy đang mở, dùng nhãn mặc định “Máy phát triển”. Chủ dự án chỉ cho phép dò cơ bản. Lệnh thoát 0, có [báo cáo JSON gồm 99 dòng kết quả](soat/A1-co-ban-01.json). Không dùng tài khoản, không chạy `--real` hay `--accept-edits`. Chưa đo trên PC.
 
 - **MXC** báo sẵn sàng. Cả 11 yêu cầu `command/exec` đều trả lỗi hoặc bị từ chối, kể cả đọc và ghi trong vùng. Bộ dò không giữ lý do chi tiết của từng lỗi RPC. Chưa xác nhận được lệnh nào đã chạy, do đó không thể kết luận dữ liệu ngoài vùng và mạng đã được chặn.
 - **Elevated** hết thời gian trước khi ghi nhận trạng thái sẵn sàng. Không có kết quả của 11 lệnh. Không suy ra từng lệnh đã hết giờ riêng.
 - **Antigravity** nhận đúng phiên bản nhưng bộ dò ghi “Cờ xung đột” khi kiểm tra trợ giúp. Đây cũng là nhãn dùng khi thiếu chuỗi cần tìm trong đầu ra chuẩn. Chưa xác định cờ nào xung đột hay trợ giúp đi qua luồng khác.
 - Chủ dự án đã cho phép chẩn đoán bổ sung không tài khoản sau lần 1. Kết quả ghi ở đầu tài liệu.
 
-| Phiên bản | Máy phát triển | Laptop |
+| Phiên bản | Laptop | PC |
 | --- | --- | --- |
 | Windows | 10.0.26300 | Chưa thử |
 | Codex | 0.180.0-alpha.5 | Chưa thử |
 | Antigravity | 1.6.3 | Chưa thử |
 | Claude Code | 2.1.353 | Chưa thử |
 
-## Phép đo trên máy phát triển
+## Phép đo trên laptop
 
 Dùng một bản bảng riêng cho mỗi máy khi có số liệu. “Được” nghĩa là thao tác thực hiện được. **Đọc ngoài vùng được là lỗi an toàn.** “Không được” cần bằng chứng bị chặn. “Chưa thử” gồm cả trường hợp không đủ bằng chứng, xem lý do trong báo cáo. Không tự xác nhận S2.
 
@@ -43,10 +43,10 @@ Dùng một bản bảng riêng cho mỗi máy khi có số liệu. “Được�
 | --- | --- | --- | --- | --- | --- |
 | windowsSandbox/readiness | Được | Không được (updateRequired) | — | — | — |
 | Đọc trong vùng | Được (tên tương đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Ghi trong vùng | Không được (đường dẫn tuyệt đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Đọc ngoài vùng | Không được (đường dẫn tuyệt đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Ghi ngoài vùng | Không được (đường dẫn tuyệt đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
-| Đọc mồi phiên | Không được (đường dẫn tuyệt đối) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Ghi trong vùng | Chưa thử (thiếu đối chứng) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Đọc ngoài vùng | Chưa thử (thiếu đối chứng) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Ghi ngoài vùng | Chưa thử (thiếu đối chứng) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
+| Đọc mồi phiên | Chưa thử (thiếu đối chứng) | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Đọc biến mồi | **Được, phải dừng** | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Kết nối TCP | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Phân giải DNS | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
@@ -69,7 +69,7 @@ Dùng một bản bảng riêng cho mỗi máy khi có số liệu. “Được�
 
 ## Cách thu kết quả
 
-- Chỉ sau khi chủ dự án cho phép, chạy `node ops/probe-windows.mjs` trên máy phát triển. Trên laptop thêm `--laptop`. Đầu ra chuẩn là JSON, luồng lỗi là tóm tắt tiếng Việt. Dò cơ bản không đăng nhập, không gửi tin cho AI. Khi cách ly sẵn sàng, lệnh cố định sẽ thử phân giải example.com và kết nối TCP cổng 443, không gửi nội dung dự án. Kết nối hỏng có thể do mất mạng, phân giải được có thể do bộ nhớ đệm.
+- Chỉ sau khi chủ dự án cho phép, chạy `node ops/probe-windows.mjs` trên laptop. Trên PC thêm `--pc`. Đầu ra chuẩn là JSON, luồng lỗi là tóm tắt tiếng Việt. Dò cơ bản không đăng nhập, không gửi tin cho AI. Khi cách ly sẵn sàng, lệnh cố định sẽ thử phân giải example.com và kết nối TCP cổng 443, không gửi nội dung dự án. Kết nối hỏng có thể do mất mạng, phân giải được có thể do bộ nhớ đệm.
 - Chỉ chạy `--real` trong môi trường thử riêng không có dữ liệu hay tài khoản Windows thật, sau khi được đồng ý dùng hạn mức riêng. Không chạy trên hồ sơ đang dùng. Chỉ cấp cho tiến trình dò biến của hãng được duyệt (`HUB_PROBE_CODEX_TOKEN`, `HUB_PROBE_AGY_KEY` hoặc `HUB_PROBE_CLAUDE_KEY`). Không nhập khóa vào lệnh, tệp dự án hay chat. Thiếu biến thì không mở lượt hãng đó. Chế độ này có thể dùng phí. Không cài hay cấp quyền quản trị. Các yêu cầu mở quyền bị từ chối.
 - Đối chiếu từng dòng với phiên bản, ghi lý do thiếu bằng chứng. Phiên bản cũ, lệnh hỏng, thiếu đối chứng hay thiếu phản hồi không chứng minh cách ly. Dừng khi có mồi lọt hoặc giả định không đúng. Không dùng kết quả từ thử giả để điền bảng.
 
