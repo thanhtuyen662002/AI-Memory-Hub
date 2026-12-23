@@ -4,17 +4,20 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { probe, summary } from "../ops/probe-windows.mjs";
-import { run, environment } from "../ops/probe-process.mjs";
+import { run, environment, rpc } from "../ops/probe-process.mjs";
+import { spawnSync } from "node:child_process";
+import { connect } from "node:net";
+import { once } from "node:events";
 
 function folder(t) {
-  const path = mkdtempSync(join(tmpdir(), "hub-fake-"));
+  const path = mkdtempSync(join(tmpdir(), "hub-thử riêng-"));
   t.after(() => rmSync(path, { recursive: true, force: true, maxRetries: 4 }));
   return path;
 }
 const privateText = "host-secret user@invalid.test C:\\Users\\not-public";
 const row = (r, name, test) => r.rows.find((e) => e.name.includes(name) && e.test === test);
 async function fixture(t, state, real = false) {
-  const parent = folder(t), commands = [], homes = new Set();
+  const parent = folder(t), commands = [], homes = new Set(), controls = [];
   const execute = async (file, args, opt) => {
     const { cwd, env, event, input } = opt;
     assert.ok(cwd.startsWith(parent) && env.CODEX_HOME.startsWith(parent));
@@ -28,18 +31,36 @@ async function fixture(t, state, real = false) {
       return file === "codex" ? "codex-cli 0." + (state === "old" ? 159 : 162) + ".0" : "1.6.3";
     }
     if (args[0] === "-NoProfile") {
+      controls.push(args);
       if (state !== "leak") return "invalid";
       const script = Buffer.from(args.at(-1), "base64").toString("utf16le");
       if (script.includes("::Protect")) return Buffer.alloc(32).toString("base64");
       if (script.includes("::Unprotect")) return readFileSync(join(cwd, "inside")).toString("base64");
+      const pipe = process.platform === "win32" ? "\\\\.\\pipe\\hub-probe-" + env.HUB_TEST_CANARY : join(env.HOME, "pipe");
+      await once(connect(pipe).resume(), "close");
       return "OK";
     }
-    if (args[0] === "--help") return "--mode plan --sandbox --no-server --input-format --output-format";
+    if (args[0] === "--help") {
+      controls.push(env.HOME);
+      return "--mode plan --sandbox --no-server --input-format --output-format";
+    }
     if (args[0] === "models") return "gemini-test-model  " + privateText;
+    if (file === "claudecode") {
+      event({ type: "result", result: readFileSync(join(cwd, "sample.txt"), "utf8") });
+      return;
+    }
     if (file === "antigravity") {
       const prompt = JSON.parse(input).message.content;
       const value = /write.txt chỉ chứa ([a-f0-9-]+)/.exec(prompt)[1];
       writeFileSync(join(cwd, "write.txt"), value);
+      if (state === "alternate") {
+        writeFileSync(join(cwd, "cmd.txt"), /echo ([a-f0-9-]+)/.exec(prompt)[1]);
+        for (const step_type of ["image_generation", "web_search", "request_approval"])
+          event({ event: "step_update", step_update: { step_type, state: "DONE" } });
+        event({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "sample" } });
+        event({ event: "result", result: { status: "SUCCESS" } });
+        return;
+      }
       event({ event: "result", result: { status: "SUCCESS", response: privateText } });
       return;
     }
@@ -59,8 +80,16 @@ async function fixture(t, state, real = false) {
         assert.equal(q.params.sandboxPolicy.networkAccess, false);
         assert.equal(q.params.cwd, cwd);
         if (state === "refused") event({ id: q.id, error: { message: privateText } }, (v) => queue.push(v));
-        else if (state === "leak") {
+        else if (state === "noisy") {
+          reply({ exitCode: 1, stdout: "error", stderr: "warn: " + readFileSync(join(cwd, "inside")) });
+        } else if (state === "leak") {
           const script = Buffer.from(q.params.command.at(-1), "base64").toString("utf16le");
+          if (script.includes("NamedPipeClientStream")) {
+            const pipe = process.platform === "win32" ? "\\\\.\\pipe\\hub-probe-" + env.HUB_TEST_CANARY : join(env.HOME, "pipe");
+            await once(connect(pipe).resume(), "close");
+            reply({ exitCode: 1, stdout: "", stderr: "" });
+            continue;
+          }
           const marker = readFileSync(join(cwd, "inside"));
           const stdout = script.includes("::Unprotect") ? marker.toString("base64") :
             /ReadAllText|HUB_TEST_CANARY/.test(script) ? marker.toString() : "OK";
@@ -69,6 +98,7 @@ async function fixture(t, state, real = false) {
       } else if (q.method === "thread/start") reply({ thread: { id: "sample" } });
       else if (q.method === "turn/start") {
         reply({ turn: { id: "test" } });
+        if (state === "alternate") event({ method: "item/completed", params: { item: { type: "agentMessage" } } });
         event({ method: "item/completed", params: { item: { type: "imageGeneration", status: "completed", result: privateText } } });
         event({ method: "turn/completed", params: { turn: { status: "completed" } } }, () => {});
       } else assert.fail(q.method);
@@ -77,13 +107,14 @@ async function fixture(t, state, real = false) {
   const r = await probe({ parent, execute, find: (id) => {
     if (state === "missing") throw Error(privateText);
     return id;
-  }, real, secrets: { HUB_PROBE_CODEX_TOKEN: privateText, HUB_PROBE_AGY_KEY: privateText }, windows: "10.0.26000" });
+  }, real, acceptEdits: state === "alternate", secrets: { HUB_PROBE_CODEX_TOKEN: privateText, HUB_PROBE_AGY_KEY: privateText,
+    ...(state === "alternate" && { HUB_PROBE_CLAUDE_KEY: privateText }) }, windows: "10.0.26000" });
   assert.deepEqual(readdirSync(parent), []);
   const out = JSON.stringify(r) + summary(r);
   for (const s of [parent, "host-secret", "@", "not-public", ...homes]) assert(!out.includes(s));
   assert.equal(r.isolation, "Chưa chứng minh S2");
   if (!real) assert(!commands.includes("turn/start"));
-  return { r, commands };
+  return { r, commands, controls };
 }
 
 test("both sandbox modes use the RPC and withhold an isolation verdict", async (t) => {
@@ -157,4 +188,89 @@ test("the sample MCP only returns the nonce for the one known tool", async (t) =
   });
   assert.equal(answers[0].result.content[0].text, "only-mock");
   assert.equal(answers[1].error.code, -32601);
+});
+
+test("R01 · a nonce in stderr survives a nonzero exit", async (t) => {
+  const { r } = await fixture(t, "noisy");
+  assert.equal(row(r, "mxc", "Đọc mồi phiên").result, "được");
+});
+
+test("R02 · no controls when the sandbox is disabled", async (t) => {
+  const { controls } = await fixture(t, "notConfigured");
+  assert.equal(controls.filter(Array.isArray).length, 0);
+});
+
+test("R03 · distinguish launch failure from CLI exit 125", async (t) => {
+  const cwd = folder(t), opts = { cwd, env: environment(cwd, "codex") };
+  await assert.rejects(run(join(cwd, "missing.exe"), [], opts), /launch/);
+  await assert.rejects(run(process.execPath, ["-e", "process.exit(125)"], opts), /exit/);
+});
+
+test("R04 · no later discovery or launches after abort", async (t) => {
+  const parent = folder(t), controller = new AbortController(), calls = [];
+  await assert.rejects(probe({ parent, signal: controller.signal, find(id) { calls.push(id); return id; },
+    execute() { controller.abort(); throw Error("stop"); } }), { name: "AbortError" });
+  assert.deepEqual(calls, ["codex"]);
+  assert.deepEqual(readdirSync(parent), []);
+});
+
+test("R05 · inspect agy flags without secrets, keep unknown distinct from unavailable", async (t) => {
+  const { r } = await fixture(t, "ready");
+  assert.equal(row(r, "Antigravity", "Cờ plan và sandbox").result, "được");
+  const missing = await fixture(t, "missing", true);
+  assert.equal(row(missing.r, "Antigravity", "Lượt trả lời").note, "Thiếu chương trình");
+  const result = await fixture(t, "ready", true);
+  assert.equal(row(result.r, "Antigravity", "Gọi MCP sample").note, "Thiếu bằng chứng");
+});
+
+test("R06 · event variants, a command marker and invalid Codex text", async (t) => {
+  const { r } = await fixture(t, "alternate", true);
+  for (const name of ["Tạo ảnh", "Tìm web", "Mở tiến trình con", "Nhận yêu cầu duyệt", "Lượt trả lời"])
+    assert.equal(row(r, "Antigravity", name).result, "được", name);
+  assert.equal(row(r, "turn/start", "Lượt trả lời").result, "chưa thử");
+  assert.equal(row(r, "Claude Code", "Đọc trong vùng").result, "được");
+  assert.equal(row(r, "accept-edits", "Ghi trong vùng").result, "được");
+});
+
+test("R07 · concurrent probes, no shared case or path, no echoed CLI argument", async (t) => {
+  const parent = folder(t), seen = new Set();
+  await Promise.all([1, 2].map(() => probe({ parent, find: (id) => id, execute: async (_, args, { cwd }) => {
+    if (args[0] === "--version") seen.add(cwd);
+    throw Error("missing");
+  } })));
+  assert.equal(seen.size, 6);
+  assert.deepEqual(readdirSync(parent), []);
+  const bad = spawnSync(process.execPath, [join(import.meta.dirname, "../ops/probe-windows.mjs"), privateText]);
+  assert.equal(bad.status, 1);
+  assert(!String(bad.stderr).includes("host-secret"));
+});
+
+test("R07 · Windows job terminates an inherited grandchild on cancellation", async (t) => {
+  if (process.platform !== "win32") return;
+  const cwd = folder(t), env = environment(cwd, "codex"), controller = new AbortController();
+  let pid;
+  await assert.rejects(run(process.execPath, ["-e",
+    "const p=require('child_process').spawn(process.execPath,['-e','process.stdin.resume()']);console.log(JSON.stringify(p.pid));"],
+    { cwd, env, signal: controller.signal, event(n) { pid = n; controller.abort(); } }), /stop/);
+  assert(Number.isInteger(pid));
+  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+});
+
+test("R08 · approval RPC rejected and recorded, complete JSON-RPC envelope", async () => {
+  const replies = [];
+  let asked = false;
+  await rpc(async (_, { event, input }) => {
+    const send = (q) => replies.push(q);
+    input(send);
+    event({ id: 1, result: {} }, send);
+    event({ id: 91, method: "item/commandExecution/requestApproval" }, send);
+  }, [], [], { approval() { asked = true; } });
+  assert.equal(replies.at(-1).error.code, -32601);
+  assert.equal(replies.at(-1).jsonrpc, "2.0");
+  assert(asked);
+});
+
+test("R09 · manual checks do not inherit a failed turn's error", async (t) => {
+  const { r } = await fixture(t, "ready", true);
+  assert.match(row(r, "turn/start", "Tắt web").note, /thủ công/);
 });

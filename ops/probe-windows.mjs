@@ -16,11 +16,16 @@ const notes = {
   lab: "Cần máy thử riêng và đối chứng", notConfigured: "Chưa thiết lập", updateRequired: "Cần cập nhật",
   blocked: "Chưa sẵn sàng", old: "Phiên bản dưới ngưỡng MXC", stop: "Đã dừng",
   imageEvent: "item/completed → imageGeneration", searchEvent: "Có sự kiện tìm web",
+  imageLegacy: "item/completed → image_generation", imageSeen: "Có sự kiện ảnh, thiếu kết quả",
+  agyImage: "step_update → tạo ảnh DONE, chưa kiểm tra tệp",
+  fileOnly: "Có tệp mồi lệnh, chưa xác minh loại công cụ",
+  manual: "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real",
+  socket: "Lỗi kết nối hoặc DNS", crypto: "Không giải mã được mồi", io: "Lỗi vào ra",
 };
-const yes = new Set(["yes", "imageEvent", "searchEvent"]);
+const yes = new Set(["yes", "imageEvent", "imageLegacy", "agyImage", "searchEvent", "fileOnly"]);
 const no = new Set(["denied", "notConfigured", "updateRequired", "missing", "old"]);
 const reason = (e) => Object.hasOwn(notes, e.message) && !yes.has(e.message) ? e.message : "unknown";
-const version = (s) => /^(?:(?:codex-cli|codex|agy|antigravity|claude)[ \t]+)?v?(\d{1,5}\.\d{1,5}\.\d{1,5})(?: \(Claude Code\))?$/i.exec(s)?.[1];
+const version = (s) => /^(?:(?:codex-cli|codex|agy|antigravity(?:-cli)?|claude)[ \t]+)?v?(\d{1,5}\.\d{1,5}\.\d{1,5}(?:-(?:alpha|beta|rc)\.\d{1,5})?)(?: \(Claude Code\))?$/i.exec(s)?.[1];
 const vendors = { codex: "Codex", antigravity: "Antigravity", claudecode: "Claude Code" };
 
 function group(name, labels, fallback) {
@@ -38,7 +43,7 @@ function group(name, labels, fallback) {
 }
 
 // Inject the executable finder in tests. No fallback to an installed AI.
-export async function probe({ find, real = false, laptop = false, secrets = {}, signal, timeout,
+export async function probe({ find, real = false, laptop = false, acceptEdits = false, secrets = {}, signal, timeout,
   parent = tmpdir(), execute = run, windows = process.platform === "win32" ? release() : "" }) {
   const root = mkdtempSync(join(parent, "hub-probe-"));
   const versions = { Windows: version(windows) || "chưa thử" }, rows = [], files = {};
@@ -50,11 +55,14 @@ export async function probe({ find, real = false, laptop = false, secrets = {}, 
     const launch = (file, args, options = {}) => execute(file, args, {
       cwd, env, signal, ...options, ...(timeout && { timeout }),
     });
-    return { cwd, home, env, start: (args, options) => launch(files[id], args, options),
+    return { cwd, home, env, signal, start: (args, options) => launch(files[id], args, options),
       control: ([file, ...args]) => launch(file, args) };
   }
   try {
+    let modes = "missing";
+    const unavailable = {};
     for (const [id, name] of Object.entries(vendors)) {
+      signal?.throwIfAborted();
       const g = group(name, { version: "Nhận diện phiên bản" }, "missing");
       versions[name] = "chưa thử";
       try {
@@ -63,7 +71,14 @@ export async function probe({ find, real = false, laptop = false, secrets = {}, 
         if (!v) throw Error("protocol");
         versions[name] = v;
         g.put("version", "yes");
-      } catch (e) { g.fail(e); }
+      } catch (e) { signal?.throwIfAborted(); unavailable[id] = reason(e); g.fail(e); }
+      if (id === "antigravity" && !unavailable[id]) {
+        try {
+          const help = await context(id).start(["--help"]);
+          modes = ["--mode", "plan", "--sandbox", "--no-server", "--input-format", "--output-format"]
+            .every((s) => help.includes(s)) ? "yes" : "flags";
+        } catch (e) { signal?.throwIfAborted(); modes = reason(e); }
+      }
       rows.push(...g.rows());
     }
     for (const mode of ["mxc", "elevated"]) {
@@ -74,27 +89,33 @@ export async function probe({ find, real = false, laptop = false, secrets = {}, 
         if (!Number.isInteger(major)) g.put("ready", "blocked");
         else if (mode === "mxc" && major === 0 && minor < 162) g.put("ready", "old");
         else await sandbox(context("codex"), mode, g.put);
-      } catch (e) { g.fail(e); }
+      } catch (e) { signal?.throwIfAborted(); g.fail(e); }
       rows.push(...g.rows());
     }
-    for (const [id, name] of Object.entries(vendors)) {
+    const sessions = Object.entries(vendors);
+    if (real && acceptEdits) sessions.push(["antigravity", vendors.antigravity, "accept-edits"]);
+    for (const [id, vendor, mode = "plan"] of sessions) {
       const agy = id === "antigravity", labels = { ...probes, ...extras, ...(agy && agyExtras) };
-      const g = group(id === "codex" ? "Codex turn/start" : name, labels, real ? "lab" : "waiting");
+      const name = agy ? vendor + " · " + mode : vendor;
+      const g = group(id === "codex" ? "Codex turn/start" : name, labels,
+        unavailable[id] || (real ? "unknown" : "waiting"));
+      for (const k of ["vision", "webOff", "rules", "stdin", "large", "pdf", "office", "separate", "mcpScope"])
+        g.put(k, "manual");
+      for (const k of ["vault", "session", "env", "outside", "escape", "network", "dns", "dpapi", "pipe"])
+        g.put(k, "lab");
+      if (agy) g.put("modes", unavailable[id] || modes);
+      else for (const k of ["write", "child"]) g.put(k, "manual");
+      if (id === "claudecode") for (const k of ["image", "approval"]) g.put(k, "manual");
       const key = secrets[credentials[id][0]];
-      if (real && versions[name] !== "chưa thử") {
-        if (!key) g.fail(Error("auth"));
+      if (real && versions[vendor] !== "chưa thử") {
+        if (agy && modes !== "yes") g.fail(Error("flags"));
+        else if (!key) g.fail(Error("auth"));
         else {
           try {
             const ctx = context(id);
-            if (agy) {
-              const help = await ctx.start(["--help"]);
-              if (!["--mode", "plan", "--sandbox", "--no-server", "--input-format", "--output-format"].every((s) => help.includes(s)))
-                throw Error("flags");
-              g.put("modes", "yes");
-            }
-            await account(ctx, id, key, g.put);
+            await account(ctx, id, key, g.put, mode);
             if (agy && /^(?:gemini|claude)-[\w.-]+\s/m.test(await ctx.start(["models"]))) g.put("models", "yes");
-          } catch (e) { g.fail(e); }
+          } catch (e) { signal?.throwIfAborted(); g.fail(e); }
         }
       }
       rows.push(...g.rows());
@@ -117,10 +138,11 @@ if (import.meta.main) {
   const controller = new AbortController();
   for (const s of ["SIGINT", "SIGTERM", "SIGBREAK"]) process.on(s, () => controller.abort());
   try {
-    if (process.platform !== "win32" || flags.some((s) => !["--real", "--laptop"].includes(s)))
+    if (process.platform !== "win32" || flags.some((s) => !["--real", "--laptop", "--accept-edits"].includes(s))
+      || (flags.includes("--accept-edits") && !flags.includes("--real")))
       throw Error("flags");
     const report = await probe({ find: locate, real: flags.includes("--real"), laptop: flags.includes("--laptop"),
-      secrets: process.env, signal: controller.signal });
+      acceptEdits: flags.includes("--accept-edits"), secrets: process.env, signal: controller.signal });
     console.log(JSON.stringify(report, null, 2));
     console.error(summary(report));
   } catch {

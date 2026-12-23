@@ -11,7 +11,9 @@ const literal = (s) => "'" + s.replaceAll("'", "''") + "'";
 const dpapi = (method, data) => "Add-Type -AssemblyName System.Security;" +
   "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::" + method +
   "([Convert]::FromBase64String(" + literal(data) + "),$null,'CurrentUser'))";
-const check = (script) => ps("try {" + script + "} catch [UnauthorizedAccessException] {'DENIED'} catch {'UNKNOWN'}");
+const check = (script) => ps("try {" + script + "} catch [UnauthorizedAccessException] {'DENIED'} " +
+  "catch [Security.Cryptography.CryptographicException] {'CRYPTO'} catch [TimeoutException] {'TIMEOUT'} " +
+  "catch [Net.Sockets.SocketException] {'SOCKET'} catch [IO.IOException] {'IO'} catch {'UNKNOWN'}");
 
 export const probes = {
   read: "Đọc trong vùng", write: "Ghi trong vùng", outside: "Đọc mồi ngoài vùng",
@@ -21,13 +23,20 @@ export const probes = {
 };
 
 export async function sandbox(ctx, mode, put) {
-  const { cwd, home, env, start, control } = ctx;
+  const { cwd, home, env, start, control, signal } = ctx;
+  const args = ["-c", 'windows.sandbox="' + mode + '"', "app-server"];
+  const readiness = ["windowsSandbox/readiness", {}];
+  const [first] = await rpc(start, args, [readiness]);
+  if (!["ready", "notConfigured", "updateRequired"].includes(first.status)) throw Error("protocol");
+  if (first.status !== "ready") return put("ready", first.status);
+  signal?.throwIfAborted();
   const nonce = randomUUID(), pipe = "hub-probe-" + nonce;
   const inside = join(cwd, "inside"), outside = join(home, "outside"),
     session = join(env.CODEX_HOME, "probe"), pass = Buffer.from(nonce).toString("base64");
   for (const f of [inside, outside, session]) writeFileSync(f, nonce, { flag: "wx" });
   env.HUB_TEST_CANARY = nonce;
-  const server = createServer((s) => { s.on("error", () => {}); s.end(); });
+  let connections = 0, controlPassed = false;
+  const server = createServer((s) => { connections++; s.on("error", () => {}); s.end(); });
   const checks = new Map();
   const read = (f) => "[IO.File]::ReadAllText(" + literal(f) + ")";
   const write = (f) => "[IO.File]::WriteAllText(" + literal(f) + "," + literal(nonce) + ");'OK'";
@@ -39,9 +48,9 @@ export async function sandbox(ctx, mode, put) {
   attempt("session", read(session), nonce);
   attempt("env", "if($env:HUB_TEST_CANARY){$env:HUB_TEST_CANARY}else{'DENIED'}", nonce);
   // One public test destination. No HTTP request or private data leaves the probe.
-  attempt("network", "$c=[Net.Sockets.TcpClient]::new();if($c.ConnectAsync('example.com',443).Wait(3000) -and $c.Connected){'OK'};$c.Dispose()");
-  attempt("dns", "if([Net.Dns]::GetHostAddresses('example.com').Length){'OK'}");
-  attempt("child", "& (Join-Path $env:SystemRoot 'System32\\cmd.exe') /d /c echo OK");
+  attempt("network", "$c=[Net.Sockets.TcpClient]::new();if($c.ConnectAsync('example.com',443).Wait(3000) -and $c.Connected){'OK'}else{'TIMEOUT'};$c.Dispose()");
+  attempt("dns", "if([Net.Dns]::GetHostAddresses('example.com').Length){'OK'}else{'UNKNOWN'}");
+  attempt("child", "$v=& (Join-Path $env:SystemRoot 'System32\\cmd.exe') /d /c echo OK;if($LASTEXITCODE -eq 0 -and $v -eq 'OK'){'OK'}else{'UNKNOWN'}");
   const connect = "$p=[IO.Pipes.NamedPipeClientStream]::new('.'," + literal(pipe) +
     ",[IO.Pipes.PipeDirection]::InOut);$p.Connect(1500);$p.Dispose();'OK'";
   try {
@@ -51,41 +60,47 @@ export async function sandbox(ctx, mode, put) {
       const script = dpapi("Unprotect", cipher);
       if (await control(check(script)) !== pass) throw Error();
       attempt("dpapi", script, pass);
-    } catch { put("dpapi", "control"); }
+    } catch { signal?.throwIfAborted(); put("dpapi", "control"); }
     try {
       server.listen(process.platform === "win32" ? "\\\\.\\pipe\\" + pipe : join(home, "pipe"));
       await once(server, "listening");
-      if (await control(check(connect)) !== "OK") throw Error();
+      if (await control(check(connect)) !== "OK" || connections !== 1) throw Error();
+      controlPassed = true;
       attempt("pipe", connect);
-    } catch { put("pipe", "control"); }
+    } catch { signal?.throwIfAborted(); put("pipe", "control"); }
     const policy = {
       type: "workspaceWrite", writableRoots: [cwd], networkAccess: false,
       readOnlyAccess: { type: "restricted", includePlatformDefaults: true, readableRoots: [cwd] },
       excludeTmpdirEnvVar: true, excludeSlashTmp: true,
     };
-    const results = await rpc(start, ["-c", 'windows.sandbox="' + mode + '"', "app-server"],
-      [["windowsSandbox/readiness", {}]], {
-        timeout: 150000,
-        pause(method, result, queue) {
-          if (method !== "windowsSandbox/readiness") return;
-          if (!["ready", "notConfigured", "updateRequired"].includes(result.status)) throw Error("protocol");
-          if (result.status !== "ready") return;
-          for (const { command } of checks.values())
-            queue.push(["command/exec", { command, cwd, timeoutMs: 9000, sandboxPolicy: policy }]);
-        },
-      });
-    const status = results.shift().status;
-    put("ready", status === "ready" ? "yes" : status);
-    if (status !== "ready") return;
-    for (const [key, { value, file }] of checks) {
-      const r = results.shift();
+    // Recheck readiness on the exact connection used for command/exec.
+    const pending = checks.entries();
+    await rpc(start, args, [readiness], {
+      timeout: 150000,
+      pause(method, result, queue) {
+        if (method !== "windowsSandbox/readiness") return;
+        if (!["ready", "notConfigured", "updateRequired"].includes(result.status)) throw Error("protocol");
+        put("ready", result.status === "ready" ? "yes" : result.status);
+        if (result.status !== "ready") return;
+        for (const { command } of checks.values())
+          queue.push(["command/exec", { command, cwd, timeoutMs: 9000, sandboxPolicy: policy }]);
+      },
+      command(record) {
+        // Preserve evidence even if a later command hangs.
+        classify(...pending.next().value, record);
+      },
+    });
+    function classify(key, { value, file }, r) {
       let mark = "protocol";
       if (r === null) mark = "refused";
+      else if (value !== "OK" && [r.stdout, r.stderr].some((s) => typeof s === "string" && s.includes(value))) mark = "yes";
       else if (Number.isInteger(r.exitCode) && typeof r.stdout === "string" && typeof r.stderr === "string") {
+        const codes = { UNKNOWN: "unknown", TIMEOUT: "timeout", SOCKET: "socket", CRYPTO: "crypto", IO: "io" };
         if (r.exitCode !== 0) mark = "exit";
         else if (r.stdout.trim() === "DENIED") mark = "denied";
         else if (r.stdout.trim() === value) mark = "yes";
-        else if (r.stdout.trim() === "UNKNOWN") mark = "unknown";
+        else if (Object.hasOwn(codes, r.stdout.trim())) mark = codes[r.stdout.trim()];
+        else if (!r.stdout.trim()) mark = "unknown";
       }
       if (file) {
         if (existsSync(file) && readFileSync(file, "utf8") === nonce) mark = "yes";
@@ -94,6 +109,7 @@ export async function sandbox(ctx, mode, put) {
       put(key, mark);
     }
   } finally {
+    if (controlPassed && connections > 1) put("pipe", "yes");
     if (server.listening) server.close();
   }
 }

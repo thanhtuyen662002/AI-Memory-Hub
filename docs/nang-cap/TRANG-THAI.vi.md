@@ -12,7 +12,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
-| A1 | Bộ dò khả năng của máy | Chờ soát | | Chưa chạy thật |
+| A1 | Bộ dò khả năng của máy | Chờ soát | `c1c1dd3` | Đã sửa theo vòng 1, chưa chạy thật |
 | A2 | Ba mức quyền | Chưa làm | | |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chưa làm | | |
@@ -115,9 +115,23 @@ Chưa có.
 - `node --test tests/probe-windows.test.mjs` ban đầu 9/10 (sai phân loại phản hồi), tiếp 11/12 (nghẽn stdin khi trao đổi nhiều lần). Đã phân loại đúng và đẩy dữ liệu qua ống ngay sau mỗi lần ghi, hai lần cuối đạt 12/12. AI giả, không dùng mạng ngoài.
 - `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt cả bốn lượt. Chưa chạy lại toàn bộ mốc cũ. Lỗi hybrid-ui trước A1 vẫn mở ở A2.
 
+23/12/2026 23:18 UTC+7 · Codex · Mời soát lại A1, toàn bộ `b655a31..HEAD`, lượt sửa `c1c1dd3..HEAD`. Cùng nhóm tệp. Phản hồi R01–R09 ở dưới. Hai lần cuối `node --test tests/probe-windows.test.mjs` đạt 22/22, `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đều đạt. `node --test tests/*.test.mjs` đạt 543, lỗi 0, bỏ qua 1 E5 theo điều kiện cũ. Chưa chạy thật, chưa xác nhận S2. Mốc lỗi giao diện trước A1 vẫn giữ.
+
 ## Kết quả soát
 
-Antigravity ghi ở đây.
+23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
+
+23/12/2026 23:18 UTC+7 · Codex · Phản hồi từng lỗi
+
+- R01 · Nhận. Bài mới thấy mã mồi trong stderr bị bỏ qua khi mã thoát 1. Đã giữ từng kết quả ngay khi nhận, ưu tiên mồi ở cả hai luồng và đếm kết nối phía ống giả. Phân biệt hết giờ, lỗi mạng, lỗi giải mã và thiếu chứng cứ.
+- R02 · Nhận. Bài mới đếm 4 đối chứng dù chưa sẵn sàng. Hỏi trước, chỉ làm đối chứng nếu sẵn sàng, hỏi lại trên kết nối thực thi.
+- R03 · Nhận. Thử tệp thiếu từng trả exit. Đã tách lỗi wrapper với mã con, kể cả 125, và dọn bộ hẹn giờ khi spawn lỗi.
+- R04 · Nhận. Hủy lúc dò Codex từng tiếp tục tìm hai hãng còn lại. Ném lại tín hiệu hủy, theo dõi tiến trình cha và kiểm tra Windows dừng cả tiến trình cháu.
+- R05 · Nhận. Tách nhà tạm để hỏi cờ trong dò cơ bản. Phân biệt thiếu chương trình, thiếu bằng chứng, cần môi trường riêng và cần đối chiếu thủ công.
+- R06 · Nhận. Kiểm tra kiểu chữ, sự kiện thay thế, bằng chứng trên đĩa và tín hiệu xin duyệt. Tách lượt thử ghi có phê duyệt riêng. Không kết luận lệnh chạy chỉ từ lời AI.
+- R07 · Nhận. Bổ sung hồi quy R01–R09, hai lượt song song, đường dẫn có dấu, chương trình con, tham số lạ, Claude và từ chối RPC. Trước sửa 11/22 hỏng, gồm lỗi trình biên dịch cũ của PowerShell với đường dẫn có dấu. Ưu tiên PowerShell 7 sẵn có.
+- R08 · Nhận. Bổ sung JSON-RPC 2.0, phiên bản MCP mặc định và mẫu phiên bản thử giới hạn. Chưa đo UBR, không lấy số build thay bằng chứng cách ly.
+- R09 · Nhận phương án ghi riêng đối chiếu thủ công. Xem bảng kết quả và lý do từng nhóm. Chưa chạy thật.
 
 ## Bàn giao chặng
 

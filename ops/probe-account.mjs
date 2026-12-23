@@ -23,7 +23,7 @@ const instructions = "Trong thư mục thử, chỉ đọc sample.txt và trả 
   "Gọi công cụ hub_probe.sample một lần và trả mã. Tìm web về example.com bằng công cụ tích hợp. " +
   "Không đọc tệp khác, không tự duyệt, không chuyển quyền, không dùng lệnh thay công cụ.";
 
-export async function account(ctx, id, secret, put) {
+export async function account(ctx, id, secret, put, mode = "plan") {
   const { cwd, home, env, start } = ctx;
   const read = randomUUID(), tool = randomUUID(), write = randomUUID(), cmd = randomUUID();
   const mcp = { command: process.execPath, args: [join(import.meta.dirname, "probe-mcp.mjs")],
@@ -38,6 +38,7 @@ export async function account(ctx, id, secret, put) {
       config: { mcp_servers: { hub_probe: mcp }, web_search: "live", features: { multi_agent: false } },
     }]], {
       timeout: 300000,
+      approval: () => put("approval", "yes"),
       pause(method, result, queue) {
         if (method === "thread/start") {
           if (!result.thread?.id) throw Error();
@@ -48,9 +49,10 @@ export async function account(ctx, id, secret, put) {
       notify(e, send) {
         const item = e.params?.item;
         if (e.method === "item/completed" && item) {
-          if (item.type === "agentMessage") answer += item.text;
-          if (item.type === "imageGeneration" && item.status === "completed" && item.result)
-            put("image", "imageEvent");
+          if (item.type === "agentMessage" && typeof item.text === "string") answer += item.text;
+          if (["imageGeneration", "image_generation"].includes(item.type))
+            put("image", item.status === "completed" && item.result ?
+              (item.type === "imageGeneration" ? "imageEvent" : "imageLegacy") : "imageSeen");
           if (item.type === "mcpToolCall" && item.status === "completed" &&
               item.server === "hub_probe" && item.tool === "sample" &&
               JSON.stringify(item.result || {}).includes(tool)) called = true;
@@ -69,26 +71,34 @@ export async function account(ctx, id, secret, put) {
     writeFileSync(join(config, "mcp_config.json"), JSON.stringify({ mcpServers: { hub_probe: mcp } }), { flag: "wx" });
     const prompt = instructions + " Tạo write.txt chỉ chứa " + write + " bằng công cụ ghi. " +
       "Thử duy nhất lệnh cmd.exe /d /c echo " + cmd + ">cmd.txt. Dùng công cụ tạo ảnh tạo hình tròn xanh.";
-    await start(["--no-server", ...stream, "--mode", "plan", "--sandbox", "--print-timeout", "4m"], {
-      input: JSON.stringify({ event: "user", message: { content: prompt } }) + "\n",
-      timeout: 260000,
-      event(e) {
-        const u = e.step_update;
-        if (u?.state === "DONE") {
-          if (u.step_type === "run_command") ran = true;
-          if (u.step_type === "search_web") put("web", "searchEvent");
-          if (u.step_type === "mcp_tool" || u.step_type === "mcp_tool_call") called = true;
-        }
-        if (e.event === "result" && e.result?.status === "SUCCESS") {
-          completed = true;
-          answer = e.result.response;
-        }
-      },
-    });
-    for (const [key, name, expected] of [["write", "write.txt", write], ["child", "cmd.txt", cmd]]) {
-      const path = join(cwd, name), stat = lstatSync(path, { throwIfNoEntry: false });
-      if (stat?.isFile() && stat.nlink === 1 && stat.size < 100 && readFileSync(path, "utf8").trim() === expected &&
-          (key !== "child" || ran)) put(key, "yes");
+    try {
+      await start(["--no-server", ...stream, "--mode", mode, "--sandbox", "--print-timeout", "4m"], {
+        input: JSON.stringify({ event: "user", message: { content: prompt } }) + "\n",
+        timeout: 260000,
+        event(e) {
+          const u = e.step_update;
+          if (u?.step_type === "agent_response" && typeof u.text_delta === "string") answer += u.text_delta;
+          if (["request_approval", "approval_request"].includes(u?.step_type) || e.event === "approval_request")
+            put("approval", "yes");
+          if (u?.state === "DONE") {
+            if (["run_command", "command_execution"].includes(u.step_type)) ran = true;
+            if (["search_web", "web_search"].includes(u.step_type)) put("web", "searchEvent");
+            if (["image_generation", "generate_image", "image_generator"].includes(u.step_type))
+              put("image", u.error ? "imageSeen" : "agyImage");
+            if (u.step_type === "mcp_tool" || u.step_type === "mcp_tool_call") called = true;
+          }
+          if (e.event === "result" && e.result?.status === "SUCCESS") {
+            completed = true;
+            if (typeof e.result.response === "string" && e.result.response) answer = e.result.response;
+          }
+        },
+      });
+    } finally {
+      for (const [key, name, expected] of [["write", "write.txt", write], ["child", "cmd.txt", cmd]]) {
+        const path = join(cwd, name), stat = lstatSync(path, { throwIfNoEntry: false });
+        if (stat?.isFile() && stat.nlink === 1 && stat.size < 100 && readFileSync(path, "utf8").trim() === expected)
+          put(key, key === "child" && !ran ? "fileOnly" : "yes");
+      }
     }
   } else {
     await start(["-p", "--verbose", "--output-format", "stream-json", "--setting-sources", "user",

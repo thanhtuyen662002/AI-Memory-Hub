@@ -1,10 +1,18 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { existsSync, mkdirSync } from "node:fs";
+import { join, dirname, resolve } from "node:path";
 import { deskEnv } from "../agent/desk-box.mjs";
 
 export const shell = join(process.env.SystemRoot || "", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const quote = (s) => '"' + s.replace(/(\\*)"/g, '$1$1\\"').replace(/\\+$/, "$&$&") + '"';
+// Windows PowerShell's legacy compiler corrupts non-ANSI TEMP paths.
+function jobHost() {
+  const base = process.env.ProgramFiles;
+  if (!base) return shell;
+  const paths = [join(base, "PowerShell", "7"), ...(process.env.PATH || "").split(";")
+    .filter((p) => resolve(p).startsWith(join(base, "WindowsApps", "OpenAI.Codex")))];
+  return paths.map((dir) => join(dir, "pwsh.exe")).find(existsSync) || shell;
+}
 
 export function environment(home, id) {
   const env = deskEnv({ home, id, apart: true });
@@ -24,7 +32,8 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
   if (signal?.aborted) return Promise.reject(Error("stop"));
   if (process.platform === "win32") {
     env = { ...env, HUB_PROBE_PROGRAM: file, HUB_PROBE_ARGS: args.map(quote).join(" ") };
-    file = shell;
+    file = jobHost();
+    env.HUB_PROBE_PARENT = String(process.pid);
     args = ["-NoProfile", "-NonInteractive", "-Command",
       "& ([scriptblock]::Create([IO.File]::ReadAllText($env:HUB_PROBE_WRAPPER)))"];
     env.HUB_PROBE_WRAPPER = join(import.meta.dirname, "probe-job.ps1");
@@ -39,7 +48,14 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
     const cancel = () => stop("stop");
     signal?.addEventListener("abort", cancel, { once: true });
     const timer = setTimeout(() => stop("timeout"), timeout);
-    child.on("error", () => stop("launch"));
+    function cleanup() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+    }
+    child.once("error", () => {
+      cleanup();
+      reject(Error(problem || "launch"));
+    });
     child.stdin.on("error", () => {});
     child.stderr.on("data", (chunk) => {
       if ((bytes += chunk.length) > 16e6) stop("size");
@@ -68,10 +84,10 @@ export function run(file, args, { cwd, env, signal, input = "", event, timeout =
       }
     });
     child.once("close", (code) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", cancel);
+      cleanup();
       if (problem || code !== 0 || (event && out.trim()))
-        reject(Error(problem || (code === 125 ? "launch" : code ? "exit" : "protocol")));
+        reject(Error(problem || (process.platform === "win32" && code === 125 ? "launch" :
+          process.platform === "win32" && code === 124 ? "timeout" : code ? "exit" : "protocol")));
       else resolve(out.trim());
     });
     if (typeof input === "function") input(send);
@@ -92,7 +108,8 @@ export async function rpc(start, args, requests, options = {}) {
     timeout: options.timeout || 90000,
     event(e, send) {
       if (e.method && e.id !== undefined) {
-        send({ id: e.id, error: { code: -32601, message: "Denied" } });
+        if (/requestApproval$/i.test(e.method)) options.approval?.();
+        send({ jsonrpc: "2.0", id: e.id, error: { code: -32601, message: "Denied" } });
         return;
       }
       if (e.method) return options.notify?.(e, send);
@@ -101,10 +118,12 @@ export async function rpc(start, args, requests, options = {}) {
       if (e.error) {
         if (method !== "command/exec") throw Error();
         results.push(null);
+        options.command?.(null);
       } else {
         if (!e.result || typeof e.result !== "object" || Array.isArray(e.result)) throw Error();
-        if (method === "initialize") send({ method: "initialized" });
+        if (method === "initialize") send({ jsonrpc: "2.0", method: "initialized" });
         else results.push(e.result);
+        if (method === "command/exec") options.command?.(e.result);
         if (options.pause?.(method, e.result, queue)) return;
       }
       next(send);
