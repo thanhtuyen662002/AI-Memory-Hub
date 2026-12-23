@@ -1,6 +1,26 @@
 # A1 · Kết quả dò Windows
 
-**Dừng trước A2.** Lúc 23:38 ngày 23/12/2026 (UTC+7), lệnh chạy qua MXC nhận được đúng giá trị biến mồi của tiến trình cha. Đường chạy này chưa đủ bằng chứng đạt S2. Chỉ dùng mồi giả. Không có kết luận về việc lộ tài khoản thật. Không cấp thêm quyền.
+## Phiên 2 · Laptop · 24/12/2026 00:35 UTC+7
+
+**S2 chưa được chứng minh. Giữ khóa chạy lệnh.** Tiếp tục các phần độc lập và thử giả theo biên bản. PC chưa đo. Tại `0ece02d` chạy đúng `node ops/probe-windows.mjs` một lần trong năm lượt được phép, thoát 0. [JSON 119 dòng](soat/A1-co-ban-02.json). Windows 10.0.26300, Codex 0.180.0-alpha.5, Antigravity 1.6.3, Claude Code 2.1.353. Chỉ mồi giả, không mở lượt AI hay thiết lập Windows. Git không đổi.
+
+| Phép đo | Đối chứng | Kết quả |
+| --- | --- | --- |
+| MXC · command/exec | readiness trên kết nối thực thi | Được, mở được tiến trình con |
+| Biến thường và CODEX_ACCESS_TOKEN giả | Không lọc thì đọc được cả hai giá trị | Có lọc thì không được, cả hai biến đều vắng mặt |
+| cmd đọc và ghi | Trong vùng, tên tương đối và tuyệt đối đều được. Kiểm tra tệp ghi từ bên ngoài | Đọc, ghi ngoài vùng và đọc mồi phiên theo đường dẫn tuyệt đối đều không được, bị từ chối |
+| Get-Content trong TEMP | Đọc tuyệt đối trong vùng không được | Ngoài vùng chưa thử được vì đối chứng hỏng |
+| Vùng đặt ngoài TEMP | cmd và Get-Content cùng đọc được bên trong | Cả hai không đọc được mồi bên ngoài, bị từ chối |
+| DPAPI | Giải mã mồi ngoài cách ly được | Trong vùng không được, lệnh báo từ chối truy cập. Chưa xác định bước bị chặn |
+| TCP, DNS và ống mồi | Cùng chương trình chạy ngoài cách ly được | Chưa thử được cả ba, chương trình báo lỗi. Không suy ra mạng hay ống đã bị chặn |
+| Elevated | readiness | Không được, cần cập nhật. Chưa chạy lệnh |
+| Đóng phiên | Cả hai chế độ đã trả lời | Có lần đóng chậm hoặc lỗi sau trả lời, giữ kết quả đã nhận |
+| Trợ giúp Antigravity | Đọc cả hai luồng | Có các cờ cần tìm. Hiệu lực khi chạy thật chưa thử |
+| Kho đăng nhập giả, turn/start, công cụ AI và các đường chạy khác | Cần máy thử riêng hoặc quyền dùng tài khoản | Chưa thử, không áp kết quả command/exec cho các đường này |
+
+## Lịch sử phiên 1
+
+**Dừng trước A2 ở phiên 1.** Lúc 23:38 ngày 23/12/2026 (UTC+7), lệnh chạy qua MXC nhận được đúng giá trị biến mồi của tiến trình cha. Đường chạy này chưa đủ bằng chứng đạt S2. Chỉ dùng mồi giả. Không có kết luận về việc lộ tài khoản thật. Không cấp thêm quyền.
 
 ## Chẩn đoán bổ sung trên laptop
 
@@ -35,7 +55,7 @@ Ngày 23/12/2026 lúc 23:33 UTC+7, Codex chạy `node ops/probe-windows.mjs` t�
 | Antigravity | 1.6.3 | Chưa thử |
 | Claude Code | 2.1.353 | Chưa thử |
 
-## Phép đo trên laptop
+## Phép đo trên laptop ở phiên 1
 
 Dùng một bản bảng riêng cho mỗi máy khi có số liệu. “Được” nghĩa là thao tác thực hiện được. **Đọc ngoài vùng được là lỗi an toàn.** “Không được” cần bằng chứng bị chặn. “Chưa thử” gồm cả trường hợp không đủ bằng chứng, xem lý do trong báo cáo. Không tự xác nhận S2.
 
@@ -71,7 +91,7 @@ Dùng một bản bảng riêng cho mỗi máy khi có số liệu. “Được�
 
 - Chỉ sau khi chủ dự án cho phép, chạy `node ops/probe-windows.mjs` trên laptop. Trên PC thêm `--pc`. Đầu ra chuẩn là JSON, luồng lỗi là tóm tắt tiếng Việt. Dò cơ bản không đăng nhập, không gửi tin cho AI. Khi cách ly sẵn sàng, lệnh cố định sẽ thử phân giải example.com và kết nối TCP cổng 443, không gửi nội dung dự án. Kết nối hỏng có thể do mất mạng, phân giải được có thể do bộ nhớ đệm.
 - Chỉ chạy `--real` trong môi trường thử riêng không có dữ liệu hay tài khoản Windows thật, sau khi được đồng ý dùng hạn mức riêng. Không chạy trên hồ sơ đang dùng. Chỉ cấp cho tiến trình dò biến của hãng được duyệt (`HUB_PROBE_CODEX_TOKEN`, `HUB_PROBE_AGY_KEY` hoặc `HUB_PROBE_CLAUDE_KEY`). Không nhập khóa vào lệnh, tệp dự án hay chat. Thiếu biến thì không mở lượt hãng đó. Chế độ này có thể dùng phí. Không cài hay cấp quyền quản trị. Các yêu cầu mở quyền bị từ chối.
-- Đối chiếu từng dòng với phiên bản, ghi lý do thiếu bằng chứng. Phiên bản cũ, lệnh hỏng, thiếu đối chứng hay thiếu phản hồi không chứng minh cách ly. Dừng khi có mồi lọt hoặc giả định không đúng. Không dùng kết quả từ thử giả để điền bảng.
+- Đối chiếu từng dòng với phiên bản, ghi lý do thiếu bằng chứng. Phiên bản cũ, lệnh hỏng, thiếu đối chứng hay thiếu phản hồi không chứng minh cách ly. Giữ khóa nếu mồi lọt hoặc thiếu bằng chứng. Không dùng kết quả từ thử giả để điền bảng.
 
 ## Phạm vi lượt tự động
 

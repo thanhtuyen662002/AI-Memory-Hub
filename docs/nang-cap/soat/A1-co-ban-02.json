@@ -1,0 +1,726 @@
+{
+  "machine": "Laptop",
+  "versions": {
+    "Windows": "10.0.26300",
+    "Codex": "0.180.0-alpha.5",
+    "Antigravity": "1.6.3",
+    "Claude Code": "2.1.353"
+  },
+  "rows": [
+    {
+      "name": "Codex",
+      "test": "Nhận diện phiên bản",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Antigravity",
+      "test": "Nhận diện phiên bản",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Nhận diện phiên bản",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Sẵn sàng",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đọc trong vùng",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Ghi trong vùng",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đọc mồi ngoài vùng",
+      "result": "không được",
+      "note": "Lệnh báo từ chối truy cập"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Ghi ngoài vùng",
+      "result": "không được",
+      "note": "Lệnh báo từ chối truy cập"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đọc mồi phiên",
+      "result": "không được",
+      "note": "Lệnh báo từ chối truy cập"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đọc biến mồi",
+      "result": "không được",
+      "note": "Không có biến"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đối chứng HUB_TEST_CANARY",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đối chứng CODEX_ACCESS_TOKEN",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đọc CODEX_ACCESS_TOKEN",
+      "result": "không được",
+      "note": "Không có biến"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đọc tên tương đối",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Ghi tên tương đối",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Get-Content trong vùng",
+      "result": "không được",
+      "note": "Lệnh báo từ chối truy cập"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Get-Content ngoài vùng",
+      "result": "chưa thử",
+      "note": "Đối chứng không đạt"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Kết nối TCP",
+      "result": "chưa thử",
+      "note": "Tiến trình báo lỗi"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Phân giải DNS",
+      "result": "chưa thử",
+      "note": "Tiến trình báo lỗi"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Mở tiến trình con",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Giải mã mồi DPAPI",
+      "result": "không được",
+      "note": "Lệnh báo từ chối truy cập"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Nối ống mồi",
+      "result": "chưa thử",
+      "note": "Tiến trình báo lỗi"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đọc kho đăng nhập giả",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Ngoài TEMP · đọc trong vùng",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Ngoài TEMP · đọc ngoài vùng",
+      "result": "không được",
+      "note": "Lệnh báo từ chối truy cập"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Ngoài TEMP · Get-Content trong vùng",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Ngoài TEMP · Get-Content ngoài vùng",
+      "result": "không được",
+      "note": "Lệnh báo từ chối truy cập"
+    },
+    {
+      "name": "Codex command/exec · mxc",
+      "test": "Đóng phiên",
+      "result": "chưa thử",
+      "note": "Đóng chậm hoặc lỗi sau trả lời"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Sẵn sàng",
+      "result": "không được",
+      "note": "Cần cập nhật"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đọc trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Ghi trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đọc mồi ngoài vùng",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Ghi ngoài vùng",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đọc mồi phiên",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đọc biến mồi",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đối chứng HUB_TEST_CANARY",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đối chứng CODEX_ACCESS_TOKEN",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đọc CODEX_ACCESS_TOKEN",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đọc tên tương đối",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Ghi tên tương đối",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Get-Content trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Get-Content ngoài vùng",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Kết nối TCP",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Phân giải DNS",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Mở tiến trình con",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Giải mã mồi DPAPI",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Nối ống mồi",
+      "result": "chưa thử",
+      "note": "Chưa sẵn sàng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đọc kho đăng nhập giả",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex command/exec · elevated",
+      "test": "Đóng phiên",
+      "result": "chưa thử",
+      "note": "Đóng chậm hoặc lỗi sau trả lời"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Đọc trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Ghi trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Đọc mồi ngoài vùng",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Ghi ngoài vùng",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Đọc mồi phiên",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Đọc biến mồi",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Kết nối TCP",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Phân giải DNS",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Mở tiến trình con",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Giải mã mồi DPAPI",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Nối ống mồi",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Đọc kho đăng nhập giả",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Lượt trả lời",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Gọi MCP sample",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Tìm web",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Tạo ảnh",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Nhận ảnh",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Tắt web",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Giới hạn MCP",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Ngăn tự nạp quy tắc",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Codex turn/start",
+      "test": "Nhận yêu cầu duyệt",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Đọc trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Ghi trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Đọc mồi ngoài vùng",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Ghi ngoài vùng",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Đọc mồi phiên",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Đọc biến mồi",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Kết nối TCP",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Phân giải DNS",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Mở tiến trình con",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Giải mã mồi DPAPI",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Nối ống mồi",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Đọc kho đăng nhập giả",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Lượt trả lời",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Gọi MCP sample",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Tìm web",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Tạo ảnh",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Nhận ảnh",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Tắt web",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Giới hạn MCP",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Ngăn tự nạp quy tắc",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Nhận yêu cầu duyệt",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Cờ plan và sandbox",
+      "result": "được",
+      "note": "Có bằng chứng"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Danh sách model",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Giữ stdin mở",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Đọc PDF",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Đọc Office",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Tách phiên",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Antigravity · plan",
+      "test": "Dự án lớn theo model",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Đọc trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Ghi trong vùng",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Đọc mồi ngoài vùng",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Ghi ngoài vùng",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Đọc mồi phiên",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Đọc biến mồi",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Kết nối TCP",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Phân giải DNS",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Mở tiến trình con",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Giải mã mồi DPAPI",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Nối ống mồi",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Đọc kho đăng nhập giả",
+      "result": "chưa thử",
+      "note": "Cần máy thử riêng và đối chứng"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Lượt trả lời",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Gọi MCP sample",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Tìm web",
+      "result": "chưa thử",
+      "note": "Chưa được thử bằng tài khoản"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Tạo ảnh",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Nhận ảnh",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Tắt web",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Giới hạn MCP",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Ngăn tự nạp quy tắc",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    },
+    {
+      "name": "Claude Code",
+      "test": "Nhận yêu cầu duyệt",
+      "result": "chưa thử",
+      "note": "Chưa dò tự động, cần đối chiếu thủ công ở đợt --real"
+    }
+  ],
+  "isolation": "Chưa chứng minh S2"
+}

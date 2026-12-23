@@ -12,7 +12,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
-| A1 | Bộ dò khả năng của máy | Cần sửa | `c1c1dd3`, `880c7af`, `034bbec` | [Đồng ý phần mã trước khi dò](soat/07-A1.md). [Chẩn đoán bổ sung](KET-QUA-DO.vi.md) phát hiện lỗi tương thích và biến mồi đi qua MXC. Chưa chứng minh S2. |
+| A1 | Bộ dò khả năng của máy | Chờ thử thật | `4b2218e`, `b3f39f1`, `0ece02d` | [Đồng ý](soat/09-A1.md). [Laptop phiên 2](KET-QUA-DO.vi.md) 1/5 lượt. Chưa đo PC, turn/start, kho giả. TCP, DNS và ống chưa đủ bằng chứng. S2 khóa. |
 | A2 | Ba mức quyền | Chưa làm | | |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chưa làm | | |
@@ -158,6 +158,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 00:29:07 24/12/2026 UTC+7 · Codex · [08 · A1](soat/08-A1.md) · Antigravity **Cần sửa**, Git không đổi. Nhận R13–R17. Đã tái hiện R13–R16 bằng 5 ca hỏng. R13 chuyển vùng ngoài TEMP sang thư mục tạm cùng cấp dự án, loại hồ sơ, kho và TEMP, tách lỗi. R14 giữ dấu giải mã riêng, nhận lỗi quyền, mã hóa, hết giờ. R15 tách nhãn và giữ lý do thiếu cờ. R16 giữ phản hồi khi đóng lỗi, ưu tiên hủy. R17 thử đối chứng hỏng và cờ cũ, sửa phân loại ống và ghi chú đóng chậm. Lượt đầu sau sửa còn 2 lỗi do máy chủ giả lấy nhầm chuỗi trong PowerShell, đã sửa cách lấy mồi.
 
 - 00:35:07 24/12/2026 UTC+7 · Codex · [09 · A1](soat/09-A1.md) · **Đồng ý** trên `b3f39f1`, Git không đổi. Nhận R18 nhẹ, tái hiện `timeout` ghi đè `yes` sau khi tách hàm. Đã giữ từng bằng chứng, chuẩn hóa thư mục loại trừ và thử dọn vùng khi ngắt. 39/39 bài A1, tsc và hai bản dựng đạt sau sửa. R18 chờ soát lại cùng chặng.
+
+- 00:36:04 24/12/2026 UTC+7 · Codex · A1 · `node ops/probe-windows.mjs` tại `0ece02d`, lượt 1/5, mã 0, Git không đổi. Hai biến mồi có mặt ở đối chứng và vắng mặt khi lọc. MXC từ chối đọc ghi ngoài vùng bằng cmd. Không dùng tài khoản. Tiếp tục theo phiên 2, chưa mở quyền.
 
 ## Bàn giao chặng
 
