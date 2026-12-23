@@ -58,7 +58,7 @@ Trò chuyện, Ghi nhớ và tệp tự sang VPS và các máy khác. Sang lapto
 - **Nhiều tài khoản Codex:** bấm **Kết nối tài khoản** cho từng tài khoản. Trước mỗi lần, đổi sang tài khoản đó trên chatgpt.com.
 - **Tài khoản đã có ở máy khác** hiện sẵn tên trong mục **Chưa đăng nhập trên máy này**. Bấm **Đăng nhập** một lần là dùng được. Chỉ tên tài khoản được đồng bộ, phiên đăng nhập thì không.
 - **Chưa có chương trình AI trên máy:** mở **Cài đặt**, **Công cụ AI trên máy** rồi bấm **Cài**.
-- **Antigravity** dùng tài khoản Google đang đăng nhập trên Windows. Mỗi máy chỉ có một. Tài khoản thứ hai: đăng nhập trên máy khác, hoặc kết nối trên web để VPS làm việc.
+- **Nhiều tài khoản Antigravity:** tài khoản đầu tiên dùng luôn tài khoản Google đang đăng nhập trong Antigravity trên máy. Từ tài khoản thứ hai, bấm **Kết nối tài khoản** rồi chọn đúng tài khoản trên trang Google.
 - **Hoàn tác** một lần sửa tệp ở đúng máy đã chạy lượt đó.
 - **Tắt máy giữa lượt** thì lượt đó dừng. Việc cần chạy lâu: mở **Dự án & tệp**, đổi **Nơi AI làm việc** sang **VPS**.
 - **Quyền của AI:** AI làm trên một bản sao của dự án, và Hub chỉ ghi tệp sau khi bạn duyệt. Chương trình AI vẫn chạy bằng tài khoản Windows của bạn, nên có thể đọc tệp khác trên máy. Muốn tách hẳn thì để VPS làm.

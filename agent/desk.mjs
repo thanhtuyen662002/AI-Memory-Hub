@@ -16,7 +16,7 @@ import { locate } from "./runner.mjs";
 
 const key = (project) => "work-" + digest(project);
 export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn thư mục trong Cài đặt → Đồng bộ rồi thử lại.";
-const oneGoogle = "Windows chỉ giữ một tài khoản Google cho Antigravity trên cả máy, và Hub đã dùng tài khoản đó. Muốn dùng tài khoản thứ hai: đăng nhập nó trên máy khác, để VPS làm việc, hoặc dùng khóa API.";
+const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài khoản Google. Cập nhật Antigravity trong Công cụ AI trên máy rồi thử lại, hoặc đăng nhập tài khoản này ở máy khác.";
 
 export class Desk extends Engine {
   where = "Hub Windows";
@@ -171,18 +171,24 @@ export class Desk extends Engine {
       throw Error(safeError(e));
     }
   }
-  // Google's sign-in lies in a store of Windows, one for the whole PC. So the
-  // one that is there is used, and a new one is asked for only without it.
+  options(s, p, work) {
+    return { ...super.options(s, p, work), apart: p.apart };
+  }
+  // Google's sign-in lies in a store of Windows, one for the whole PC. The first
+  // account uses the one that is there, and asks for a new one only without it.
+  // Every further one is kept `apart`, in a file of its own home.
   login(s, p) {
     if (p.method === "browser") return this.byBrowser(s, p);
     if (p.agent !== "antigravity" || p.method === "api") return super.login(s, p);
-    guard(!s.load("profiles", []).some((x) => x.agent === p.agent && x.method !== "api" && x.id !== p.id), oneGoogle);
+    if (s.load("profiles", []).some((x) => x.agent === p.agent && x.method !== "api" && x.id !== p.id && !x.apart)) p.apart = true;
     locate(p.agent);
     const wait = { child: { kill() {} }, actor: s.actor, at: Date.now(), url: "", code: "" };
     this.logins.set(p.id, wait);
-    void this.signedIn(s, p).then((yes) => {
+    void (p.apart ? this.shared() : this.signedIn(s, p)).then((yes) => {
       if (this.logins.get(p.id) !== wait || this.closed) return;
       this.logins.delete(p.id);
+      // A new sign-in would take the place of the one in Windows.
+      if (yes && p.apart) return this.update(s, p.id, { state: "failed", issue: oneGoogle });
       if (yes) return this.update(s, p.id, { state: "ready", issue: "", limits: [], blocked: 0, checked: 0 });
       try {
         super.login(s, p);
@@ -191,9 +197,22 @@ export class Desk extends Engine {
       }
     });
   }
-  async signedIn(s, p) {
+  // An Antigravity that does not know how to keep a sign-in apart is signed in
+  // even in an empty home.
+  async shared() {
+    const home = mkdtempSync(join(this.dir, "check-"));
     try {
-      const { code, out } = await execute(this.launch({ ...this.options(s, p, this.dir), params: ["usage", "--json"], timeout: 20000 }));
+      return await this.signedIn(undefined, undefined, { id: "antigravity", home, work: home, apart: true });
+    } finally {
+      discard(home);
+    }
+  }
+  async unkept(p) {
+    return p.apart && (await this.shared()) ? oneGoogle : "";
+  }
+  async signedIn(s, p, opts = this.options(s, p, this.dir)) {
+    try {
+      const { code, out } = await execute(this.launch({ ...opts, params: ["usage", "--json"], timeout: 20000 }));
       return code === 0 && !!JSON.parse(out);
     } catch {
       return false;

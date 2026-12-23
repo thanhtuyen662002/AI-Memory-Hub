@@ -465,7 +465,7 @@ function Google({ p, vps, opened, open }: { p: Profile; vps: VpsState; opened: b
   return (
     <ol className="signSteps">
       <li>
-        Mở trang Google, chọn tài khoản và đồng ý.
+        Mở trang Google, chọn đúng tài khoản cần thêm và đồng ý.
         <Button kind={opened ? "plain" : "primary"} wide autoFocus icon={<ExternalLink />} onClick={open}>
           Mở trang Google
         </Button>

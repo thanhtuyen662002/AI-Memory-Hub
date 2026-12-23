@@ -50,8 +50,6 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
   const { here } = data;
   const at = here ? "máy này" : "VPS";
   const list = providers.flatMap((agent) => data.profiles.filter((p) => p.agent === agent));
-  // Windows keeps one Google sign-in for the whole PC.
-  const google = !!here && data.profiles.some((p) => p.agent === "antigravity" && !paid(p));
   const { main, spare, spares, several, fits, routes } = lineup(data);
   const send = async (first: Profile, backup?: Profile) => {
     for (const r of routes(first, backup)) await call("route", r);
@@ -71,7 +69,7 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
             </>
           ) : paid(p)
             ? "Khóa trên " + at + " bị xóa. Khóa vẫn dùng được ở nơi khác cho đến khi bạn xóa nó ở trang của nhà cung cấp."
-            : here && p.agent === "antigravity"
+            : here && p.agent === "antigravity" && !p.apart
               ? "Hub thôi dùng tài khoản này. Antigravity trên máy vẫn đăng nhập."
               : "Phiên đăng nhập trên " + at + " bị xóa."}{" "}
           Mọi dự án thôi dùng tài khoản này. Cuộc trò chuyện và ghi nhớ vẫn còn.
@@ -91,23 +89,13 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
   const missing = !!data.elsewhere?.length && (
     <Group title={here ? "Chưa đăng nhập trên máy này" : "Chưa đăng nhập trên VPS"} hint="Tài khoản bạn đã có ở nơi khác. Đăng nhập một lần ở đây là dùng được.">
       <Lines label={"Tài khoản chưa đăng nhập trên " + at}>
-        {data.elsewhere.map((x) => {
-          const full = google && x.agent === "antigravity";
-          return (
-            <Line
-              key={x.key}
-              icon={<Mark id={x.agent} />}
-              title={<AgentName name={x.name} />}
-              hint={full ? "Có trên " + x.at.join(", ") + ". Windows chỉ giữ một tài khoản Google, máy này đã có." : title[x.agent] + " · Có trên " + x.at.join(", ")}
-            >
-              {!full && (
-                <Button size="s" icon={<LogIn />} aria-label={"Đăng nhập " + x.name} onClick={() => connect({ agent: x.agent, name: x.name, link: x.key })}>
-                  Đăng nhập
-                </Button>
-              )}
-            </Line>
-          );
-        })}
+        {data.elsewhere.map((x) => (
+          <Line key={x.key} icon={<Mark id={x.agent} />} title={<AgentName name={x.name} />} hint={title[x.agent] + " · Có trên " + x.at.join(", ")}>
+            <Button size="s" icon={<LogIn />} aria-label={"Đăng nhập " + x.name} onClick={() => connect({ agent: x.agent, name: x.name, link: x.key })}>
+              Đăng nhập
+            </Button>
+          </Line>
+        ))}
       </Lines>
     </Group>
   );

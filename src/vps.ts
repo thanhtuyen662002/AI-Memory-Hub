@@ -21,6 +21,8 @@ export type Profile = {
   blockedUntil?: number;
   // Older name of the same.
   blocked?: number;
+  // On a PC: its Google sign-in lies beside the one Windows keeps.
+  apart?: boolean;
   issue?: string;
   // Only while somebody signs in.
   url?: string;

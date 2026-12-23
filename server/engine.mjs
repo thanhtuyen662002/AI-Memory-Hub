@@ -65,6 +65,7 @@ const published = (p) => ({
   limits: p.limits,
   checked: p.checked,
   blocked: p.blocked || 0,
+  apart: p.apart,
   blockedUntil: p.blocked > Date.now() ? p.blocked : undefined,
   issue: p.issue,
 });
@@ -197,6 +198,10 @@ export class Engine {
       throw e;
     }
   }
+  // Why a sign-in that went well is of no use here.
+  async unkept() {
+    return "";
+  }
   login(s, p) {
     guard(this.logins.size < 12, "Đang có nhiều lượt đăng nhập. Thử lại sau ít phút.");
     const work = mkdtempSync(join(s.root, "auth-"));
@@ -242,11 +247,10 @@ export class Engine {
             log.match(/\b[A-Z0-9]{4,6}-[A-Z0-9]{4,6}\b/)?.[0] || "";
       },
     })
-      .then(({ code }) =>
-        settle(code === 0
-          ? { state: "ready", issue: "", version: randomUUID(), limits: [], blocked: 0, checked: 0 }
-          : { state: "failed", issue: "Đăng nhập chưa xong hoặc đã hết giờ." }),
-      )
+      .then(async ({ code }) => {
+        const issue = code === 0 ? await this.unkept(p) : "Đăng nhập chưa xong hoặc đã hết giờ.";
+        settle(issue ? { state: "failed", issue } : { state: "ready", issue: "", version: randomUUID(), limits: [], blocked: 0, checked: 0 });
+      })
       .catch(() => settle({ state: "failed", issue: "Không mở được chương trình đăng nhập." }))
       .finally(() => {
         if (this.logins.get(p.id) === session) this.logins.delete(p.id);

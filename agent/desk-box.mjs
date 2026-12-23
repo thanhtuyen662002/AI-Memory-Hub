@@ -13,7 +13,7 @@ const kept =
   /^(?:path|pathext|systemroot|windir|systemdrive|comspec|programfiles|programfiles\(x86\)|programw6432|programdata|allusersprofile|psmodulepath|os|processor_architecture|number_of_processors|username|userdomain)$/i;
 const tests = fileURLToPath(new URL("./desk-run.mjs", import.meta.url));
 
-export function deskEnv({ id, home, key, accessToken }, from = process.env) {
+export function deskEnv({ id, home, key, accessToken, apart }, from = process.env) {
   const env = Object.fromEntries(Object.entries(from).filter(([k]) => kept.test(k)));
   Object.assign(env, {
     USERPROFILE: home,
@@ -37,6 +37,8 @@ export function deskEnv({ id, home, key, accessToken }, from = process.env) {
     if (key) env.ANTHROPIC_API_KEY = key;
   }
   if (id === "antigravity" && key) env.GEMINI_API_KEY = key;
+  // Its sign-in in a file of this home, not in the store Windows has for the whole PC.
+  if (id === "antigravity" && apart) env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = "1";
   return env;
 }
 // Ends the program and what it started. Windows ends only the one it is told.

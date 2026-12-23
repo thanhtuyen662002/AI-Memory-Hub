@@ -75,7 +75,7 @@ Mặc định, tin gửi trong Hub Windows do AI trên chính máy đó làm. `a
 
 **Danh sách tài khoản chung.** Mỗi máy báo lên VPS loại AI, tên gọi và mã nội bộ của các tài khoản đã đăng nhập (`roster`), không kèm phiên, khóa hay địa chỉ thư. Mỗi nơi hiện các tài khoản nó còn thiếu. Phiên ChatGPT và Google không được chép: phiên ChatGPT tự đổi mã khi làm mới nên hai máy dùng chung một bản sẽ làm nhau mất đăng nhập, và OpenAI dặn không làm vậy. Máy không báo trong 90 ngày thì bị bỏ khỏi danh sách.
 
-Codex giữ phiên trong `CODEX_HOME` riêng nên có nhiều tài khoản trên một máy. Trên PC, `codex app-server` mở lượt đăng nhập `chatgpt`, nhận kết quả từ trình duyệt ở cổng 1455 (hoặc 1457) và tự lưu phiên. Antigravity giữ phiên Google trong Windows Credential Manager, một phiên cho cả máy, nên Hub dùng lại phiên đó và chỉ nhận một tài khoản Google. Lượt chạy, bản nháp và bản để hoàn tác nằm ở máy đã chạy; máy khác thấy cuộc trò chuyện và được chỉ tên máy đó.
+Codex giữ phiên trong `CODEX_HOME` riêng nên có nhiều tài khoản trên một máy. Trên PC, `codex app-server` mở lượt đăng nhập `chatgpt`, nhận kết quả từ trình duyệt ở cổng 1455 (hoặc 1457) và tự lưu phiên. Antigravity giữ phiên Google trong Windows Credential Manager, một phiên cho cả máy, nên tài khoản đầu tiên dùng lại phiên đó. Các tài khoản sau chạy với `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, giữ phiên trong tệp ở hồ sơ riêng. Biến này có trong chương trình `agy` nhưng Google không ghi trong tài liệu, nên trước và sau mỗi lần đăng nhập như vậy Hub hỏi `agy` trong một hồ sơ trống: vẫn thấy có đăng nhập nghĩa là biến không có tác dụng, và Hub không nhận tài khoản đó. Lượt chạy, bản nháp và bản để hoàn tác nằm ở máy đã chạy; máy khác thấy cuộc trò chuyện và được chỉ tên máy đó.
 
 **AI mở trực tiếp.** `agent/share.mjs` viết bộ nhớ của từng dự án vào `.hub/` trong thư mục dự án, và thêm một đoạn có dấu đầu, dấu cuối vào `AGENTS.md` của Codex, `CLAUDE.md` của Claude Code và `GEMINI.md` của Antigravity. Tắt sẵn, bật riêng từng máy, gỡ thì trả tệp về đúng từng ký tự. Cuộc trò chuyện ghi lại từ Codex và Claude Code vào dự án có thư mục đang mở.
 
@@ -101,7 +101,7 @@ Thư mục có tên bắt đầu bằng dấu chấm, `.env`, thư mục tạo t
 | Cuộc trò chuyện, Ghi nhớ | AES-256-GCM, khóa riêng từng người, dẫn xuất từ khóa của dịch vụ web. | Người dùng, máy Windows đã ghép của họ, dịch vụ web khi chạy và người nắm VPS cùng khóa của nó. |
 | Tệp dự án, tài khoản AI trên VPS | AES-256-GCM, khóa riêng từng người, dẫn xuất từ khóa của engine. | Người dùng, engine khi chạy và người nắm VPS cùng khóa của nó. |
 | Phiên đăng nhập của chương trình AI trên VPS | Tệp thường trong thư mục chỉ dịch vụ engine đọc được. | Engine và người quản trị VPS. |
-| Tài khoản AI đăng nhập trên Hub Windows | Danh sách và khóa API: AES-256-GCM. Phiên đăng nhập của chương trình AI: tệp thường trong hồ sơ Windows của người dùng. Riêng phiên Google của Antigravity do Windows giữ. | Tài khoản Windows đó. |
+| Tài khoản AI đăng nhập trên Hub Windows | Danh sách và khóa API: AES-256-GCM. Phiên đăng nhập của chương trình AI: tệp thường trong hồ sơ Windows của người dùng. Riêng phiên Google của tài khoản Antigravity đầu tiên do Windows giữ. | Tài khoản Windows đó. |
 | Bộ nhớ chung cho AI mở trực tiếp, thư mục `.hub` | Tệp thường, chỉ khi người dùng bật trên máy đó. | Người dùng được máy đó. |
 | Phiên của Hub Windows | Mã hóa bằng DPAPI của tài khoản Windows. | Tài khoản Windows đó. |
 | Tệp trong thư mục đồng bộ | Tệp thường trên đĩa, để mở bằng mọi chương trình. | Người dùng được máy đó. |

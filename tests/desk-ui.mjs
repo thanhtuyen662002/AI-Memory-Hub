@@ -175,6 +175,41 @@ try {
   assert.ok(!existsSync(laptop.file(project + "/.hub")));
   assert.equal(readFileSync(join(laptop.home, ".claude", "CLAUDE.md"), "utf8"), "Của tôi\n");
   console.log("PASS · one switch gives the shared memory to the AI programs, and takes it away again");
+
+  // A second Google account beside the first one. Windows itself keeps only one.
+  const local = process.env.LOCALAPPDATA, bin = join(pc.home, "local", "agy", "bin"), { desk } = pc.hub.connector, { launch } = desk, played = [];
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "agy.exe"), "");
+  process.env.LOCALAPPDATA = join(pc.home, "local");
+  desk.launch = (opts) => {
+    if (opts.id !== "antigravity") return launch(opts);
+    played.push([opts.params[0], !!opts.apart]);
+    return spawn(process.execPath, ["-e", opts.params[0] === "login"
+      ? 'console.log("https://accounts.google.com/o/oauth2/auth?x=1"); process.stdin.once("data", () => process.exit(0))' : "process.exit(1)"], { cwd: opts.work, windowsHide: true });
+  };
+  await p.evaluate(() => (location.hash = "#settings/accounts"));
+  await button("Kết nối tài khoản", settings).click();
+  await p.getByRole("dialog").last().getByRole("button", { name: /^Antigravity/ }).click();
+  await button("Mở trang Google").click();
+  await tidy(p, "desk-google");
+  await p.getByLabel("Mã từ Google").fill("4/invented");
+  await button("Hoàn tất đăng nhập").click();
+  await p.getByRole("textbox", { name: "Tên gọi" }).fill("Mochi");
+  await button("Xong").click();
+  await settings.getByText("Mochi").first().waitFor();
+  assert.deepEqual((await pc.act("state", {}, project)).profiles.filter((x) => x.agent === "antigravity").map((x) => [x.name, x.state, !!x.apart]), [["Bơ", "ready", false], ["Mochi", "ready", true]]);
+  assert.ok(played.some(([what]) => what === "login") && played.every(([what, apart]) => what === "usage" || apart), "a sign-in would replace the one of Windows");
+  await tidy(p, "desk-two-google");
+  // What goes away is said for each of them.
+  for (const [name, says] of [["Mochi", /Phiên đăng nhập trên máy này bị xóa/], ["Bơ", /Antigravity trên máy vẫn đăng nhập/]]) {
+    await button("Tùy chọn cho " + name).click();
+    await p.getByRole("menuitem", { name: "Gỡ khỏi máy này" }).click();
+    await p.getByText(says).waitFor();
+    await button("Hủy", p.getByRole("dialog").last()).click();
+    await p.getByText(says).waitFor({ state: "detached" });
+  }
+  process.env.LOCALAPPDATA = local;
+  console.log("PASS · a second Antigravity signs in beside the one Windows keeps");
   assert.deepEqual(issues, []);
 } catch (e) {
   console.log(e.stack, issues);

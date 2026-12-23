@@ -230,7 +230,7 @@ test("three accounts of Codex sign in through the browser of the PC, each with a
   assert.deepEqual(readdirSync(desk.dir).filter((n) => /^(?:auth|check)-/.test(n)), []);
 });
 
-test("Antigravity uses the one Google account of Windows, and asks for it only when nobody is signed in", async (t) => {
+test("the first Antigravity uses the Google account of Windows, and asks for it only when nobody is signed in", async (t) => {
   const { pc } = await pair(t), { desk } = pc.hub.connector, started = [];
   const s = desk.scope(desk.actor);
   s.save("profiles", []);
@@ -249,13 +249,73 @@ test("Antigravity uses the one Google account of Windows, and asks for it only w
   assert.equal((await list())[0].state, "pending");
   const first = await until(async () => (await list()).find((p) => p.state === "ready"), "the account of Windows");
   assert.deepEqual(started, ["usage --json"]);
-  await assert.rejects(desk.ask("add", { project, agent: "antigravity", method: "device", name: "Hai" }), /một tài khoản Google/);
+  assert.equal(first.apart, undefined);
   await desk.ask("drop", { project, id: first.id });
   signed = false;
   const { id } = await desk.ask("add", { project, agent: "antigravity", method: "device", name: "Mochi" });
   await until(async () => (await list())[0].url, "the page of Google");
   await desk.ask("finishLogin", { project, id, code: "4/abc" });
   await until(async () => (await list())[0].state === "ready", "the new sign-in");
+});
+
+test("every further Antigravity keeps its Google account in its own home, or is not taken at all", async (t) => {
+  const { pc } = await pair(t), { desk } = pc.hub.connector;
+  desk.scope(desk.actor).save("profiles", []);
+  process.env.LOCALAPPDATA = join(pc.hub.dir, "local");
+  const bin = join(process.env.LOCALAPPDATA, "agy", "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "agy.exe"), "");
+  // An invented Antigravity. `store`: what Windows keeps. `able`: it knows the file.
+  let store = "one@example.test", able = true;
+  const pages = [], file = (home) => join(home, "token");
+  desk.launch = (opts) => {
+    const own = able && !!deskEnv(opts).AGY_CLI_FORCE_FILE_TOKEN_STORAGE, at = file(opts.home);
+    const who = () => (own ? existsSync(at) && readFileSync(at, "utf8") : store);
+    if (opts.params[0] === "usage") return spawn(process.execPath, ["-e", who() ? "console.log('{}')" : "process.exit(1)"]);
+    pages.push(opts.home);
+    const child = spawn(process.execPath, ["-e", `console.log("https://accounts.google.com/o/oauth2/auth?x=1"); process.stdin.once("data", () => process.exit(0))`]);
+    const { end } = child.stdin;
+    child.stdin.end = (code) => {
+      if (own) (mkdirSync(opts.home, { recursive: true }), writeFileSync(at, code.trim()));
+      else store = code.trim();
+      return end.call(child.stdin, code);
+    };
+    return child;
+  };
+  const one = async (id) => (await desk.ask("info", { project })).profiles.find((p) => p.id === id);
+  const add = async (name) => (await desk.ask("add", { project, agent: "antigravity", method: "device", name })).id;
+  const enter = async (id, code) => {
+    await until(async () => (await one(id)).url, "the page of Google");
+    await desk.ask("finishLogin", { project, id, code });
+  };
+  const first = await add("Mochi");
+  await until(async () => (await one(first)).state === "ready", "the account of Windows");
+  const [second, third] = [await add("Hai"), await add("Ba")];
+  await enter(second, "two@example.test");
+  await enter(third, "three@example.test");
+  for (const id of [second, third]) await until(async () => (await one(id)).state === "ready", "a further account");
+  assert.deepEqual([store, ...[second, third].map((id) => readFileSync(file(join(desk.scope(desk.actor).root, id)), "utf8"))], ["one@example.test", "two@example.test", "three@example.test"]);
+  assert.deepEqual(await Promise.all([first, second, third].map(async (id) => !!(await one(id)).apart)), [false, true, true]);
+  // What runs later gets the same sign-in.
+  const saved = desk.scope(desk.actor).load("profiles", []), env = (id) => deskEnv(desk.options(desk.scope(desk.actor), saved.find((p) => p.id === id), "w"));
+  assert.deepEqual([env(first), env(second)].map((e) => e.AGY_CLI_FORCE_FILE_TOKEN_STORAGE), [undefined, "1"]);
+  // Gone from the Hub, gone from the PC. The one in Windows is still there.
+  const home = join(desk.scope(desk.actor).root, third);
+  await desk.ask("drop", { project, id: third });
+  assert.equal(existsSync(home), false);
+  // One that cannot keep it apart never gets to the page of Google.
+  able = false;
+  const before = pages.length, fourth = await add("Bốn");
+  await until(async () => (await one(fourth)).state === "failed", "the refusal");
+  assert.match((await one(fourth)).issue, /chỉ giữ được một tài khoản Google/);
+  assert.deepEqual([pages.length, store], [before, "one@example.test"]);
+  // Nobody was signed in on Windows, so only the end shows that it was no use.
+  store = "";
+  await desk.ask("retry", { project, id: fourth });
+  await enter(fourth, "four@example.test");
+  await until(async () => (await one(fourth)).state === "failed", "the refusal at the end");
+  assert.match((await one(fourth)).issue, /chỉ giữ được một tài khoản Google/);
+  assert.deepEqual(readdirSync(desk.dir).filter((n) => /^(?:auth|check)-/.test(n)), []);
 });
 
 test("a program gets a home of its own and ends with all it started", async (t) => {
