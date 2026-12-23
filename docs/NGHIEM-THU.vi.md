@@ -57,7 +57,14 @@ Chủ dự án đồng ý một lượt thử trên trang thật, trong một d�
 - AI xuống dòng thì màn hình cũng xuống dòng. Trước đó các dòng bị nối lại.
 - Thay đổi chỉ gồm tài liệu không còn hiện như một cảnh báo.
 
-Gửi sẵn tệp ngay từ câu hỏi đầu cho Antigravity được thêm sau cùng, nên mới thử với AI giả.
+Sau đó Hub gửi sẵn tệp cho Antigravity ngay từ đầu và dặn không chạy lệnh. Hai tin thử thêm cùng ngày:
+
+| Việc | Kết quả |
+| --- | --- |
+| Hỏi Antigravity về một tệp | Đạt, trả lời ngay lần đầu, đúng nội dung. Máy chủ mất 13 giây, trang nhận sau 37 giây vì đường mạng từ VPS tới laptop bị kẹt |
+| Codex sửa một dòng, Antigravity phản biện, hoàn tác | Đạt, phản biện ngay lần đầu. 45 giây từ lúc duyệt, trong đó phản biện khoảng 31 giây ở mức suy luận Cao |
+
+Mỗi trường hợp chỉ thử một lần. Việc sửa không còn dừng vì im lặng, nhưng chưa nhanh hơn lượt trước (33 giây).
 
 Giới hạn đã biết:
 
