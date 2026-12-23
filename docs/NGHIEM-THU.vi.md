@@ -18,7 +18,7 @@ Các quyết định đầy đủ nằm trong [CODEX-HANDOFF.vi.md](CODEX-HANDOF
 
 ### Kết quả · 23/12/2026
 
-Mọi lượt thử dùng AI giả và dữ liệu bịa. Chưa có lượt nào với AI thật, và chưa thử trên hai máy thật cùng lúc.
+Các lượt thử dưới đây dùng AI giả và dữ liệu bịa, trừ mục **Thử với AI thật**. Chưa thử trên hai máy thật cùng lúc.
 
 - **Bài kiểm thử đơn vị:** mọi bài đạt, trừ một bài E5 bỏ qua vì thiếu mô hình.
 - **Màn hình trang web:** `tests/web-layout.mjs` mở khoảng 310 màn hình, menu và hộp thoại ở sáu cỡ, sáng và tối, bằng chuột và bàn phím, kèm kiểm tra axe. Các bộ còn lại của `test:web` bấm đủ luồng đăng nhập, phòng làm việc, tài khoản, ghi nhớ và tiện ích trình duyệt.
@@ -37,6 +37,27 @@ Tốc độ đo với cùng một kịch bản, AI giả viết chữ đầu ti�
 | Trang để yên, mỗi phút | 36 yêu cầu, 1,3 MB | 2 yêu cầu, 2 KB |
 
 **Triển khai:** bản mới lên VPS ngày 23/12/2026 từ một bản sao sạch của nhánh `main`. Trước đó VPS không có lượt chạy nào và cả 10 phòng đã được sao lưu, bản sao đọc lại đạt. Sau đó ba dịch vụ hoạt động, số người dùng và phiên đăng nhập không đổi, trang đăng nhập mở được trên Edge ở bản sáng và bản tối. Từ laptop dùng để triển khai, khoảng một phần tư số lần tải lớn từ VPS bị đứng, qua SSH cũng vậy. Ngay trên VPS thì 40 trên 40 lần đạt, nên lỗi nằm ở đường mạng giữa hai nơi.
+
+### Thử với AI thật · 23/12/2026
+
+Chủ dự án đồng ý một lượt thử trên trang thật, trong một dự án mẫu với nội dung bịa.
+
+| Việc | Kết quả |
+| --- | --- |
+| Một câu hỏi | Đạt, 11,8 giây, một lần gọi AI |
+| Câu nối tiếp "bảng giá đó" | Đạt, hiểu đúng, hỏi duyệt sau 17 giây |
+| Gọi Codex và Antigravity, nhắn chen sau 2 giây | Đạt, hai AI làm cùng lúc, kết luận theo lời nhắn chen sau 26 giây |
+| Lưu tệp mới | Lần đầu không đạt: người phản biện không trả lời, bản nháp được giữ. Sau khi sửa thì bấm **Làm tiếp** và đạt trong 23 giây |
+| Sửa một dòng, duyệt, hoàn tác | Đạt, 33 giây từ lúc duyệt, hoàn tác trả lại đúng nội dung cũ |
+
+Đã sửa sau lượt thử, mỗi điểm có bài kiểm thử:
+
+- Người phản biện im lặng thì Hub gửi tệp kèm câu hỏi, thử model nhẹ, rồi nhờ tài khoản khác. Trước đó Hub dừng.
+- Hub tự chọn người phụ trách thì bỏ qua tài khoản còn từ 20% hạn mức trở xuống, nếu có người khác.
+- AI xuống dòng thì màn hình cũng xuống dòng. Trước đó các dòng bị nối lại.
+- Thay đổi chỉ gồm tài liệu không còn hiện như một cảnh báo.
+
+Gửi sẵn tệp ngay từ câu hỏi đầu cho Antigravity được thêm sau cùng, nên mới thử với AI giả.
 
 Giới hạn đã biết:
 

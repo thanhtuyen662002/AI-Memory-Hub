@@ -186,14 +186,17 @@ npm.cmd run test:web
 - Đã phối hợp Gemini qua Antigravity. Lần thử đầu Mây chỉ mô tả bản sửa vì công cụ ghi lỗi. Đã chuyển sang cho Hub áp dụng thay đổi có cấu trúc. Lần sau hai bài kiểm thử đạt nhưng Mochi không trả kết luận đầy đủ nên Hub không lưu. Đã tách phiên Antigravity bằng `--no-server` và tắt mở rộng slash command trong bước phản biện nhóm. Chưa đủ dữ liệu để khẳng định nguyên nhân gốc của lỗi gián đoạn.
 - Lượt thật cuối dùng hai tài khoản Mây (Codex) và Mochi (Antigravity) qua bộ máy xử lý trên VPS, trong dự án QA riêng. Mochi lập kế hoạch, Mây đổi `a - b` thành `a + b` trong `sum.mjs`. Hai bài kiểm thử số dương và âm đạt, Mochi đồng ý. Đã đọc lại tệp lưu trên VPS, đối chiếu mã phiên bản khớp bản kiểm thử và xác nhận `sum.test.mjs` không đổi. Đã dọn cả hai tệp mẫu. Phê duyệt này đã sử dụng xong.
 - Phân biệt bài thử giao diện mô phỏng với lượt chạy thật. Lượt thật dùng dịch vụ xử lý nội bộ và phiên Hub QA tách riêng, chưa phải một lượt bấm xuyên suốt bằng tài khoản sản xuất trên trình duyệt của người dùng. Chưa xác minh hai máy vật lý cùng lúc.
-- Phiên bản web đang chạy từ 23/12/2026 là `/opt/finora-web/releases/20261222204747` (tên thư mục theo giờ UTC), dựng từ commit `1780e8f`. Bản ngay trước đó là `20261222081419`. Ba dịch vụ `finora-web`, `finora-engine`, `finora-https` hoạt động. `app.js`, `app.css` và gói Hub Windows khớp bản dựng. Không suy đoán phiên bản này vẫn là mới nhất khi tiếp tục.
+- Phiên bản web đang chạy từ 23/12/2026 là `/opt/finora-web/releases/20261223015907` (tên thư mục theo giờ UTC), dựng từ commit `a98fe86`. Bản ngay trước đó là `20261223012605`, và bản trước khi thiết kế lại là `20261222081419`. Ba dịch vụ `finora-web`, `finora-engine`, `finora-https` hoạt động. `app.js`, `app.css` và gói Hub Windows khớp bản dựng. Không suy đoán phiên bản này vẫn là mới nhất khi tiếp tục.
 
 - Khi gọi Gemini phản biện trên PC, model mặc định của `agy` nhiều lần dừng im lặng sau khi đọc tệp dù còn hạn mức. Cách đã chạy được: thêm `--no-server --disable-slash-commands --model gemini-4-hydrogen-medium` và đưa mã nguồn vào thẳng yêu cầu. Mã thoát 0 không có nghĩa là đã có câu trả lời.
 - Kiểm tra trên PC ngày 22/12/2026 được ghi ở đầu `docs/NGHIEM-THU.vi.md`.
 
 ## Còn cần xác minh
 
-Sau bản phát hành 23/12/2026, trang đăng nhập đã mở thật trên Edge. Chưa có ai đăng nhập vào bản mới bằng tài khoản thật để thử phần bên trong.
+Lượt thử với AI thật ngày 23/12/2026 nằm trong [NGHIEM-THU.vi.md](NGHIEM-THU.vi.md). Còn hai việc:
+
+- Antigravity không được chạy lệnh khi làm việc không có người bấm duyệt. Nó thử chạy thì bị từ chối và dừng mà không trả lời. Không mở quyền đó. Khi phản biện, Hub đã gửi sẵn tệp và dặn không chạy lệnh, nhưng câu dặn này chưa thử với AI thật. Trong phòng trò chuyện, lần đầu vẫn có thể im lặng rồi Hub thử lại.
+- Chưa đồng bộ giữa hai máy thật bằng gói Hub Windows mới.
 
 1. PC và laptop thật cùng lúc: tạo cuộc trò chuyện, đổi tên, đồng bộ thư mục hai chiều, sửa trùng một tệp, tắt một máy rồi kết nối lại. Dùng dự án mẫu trước. Thiếu máy thứ hai thì dùng hai phiên trình duyệt và nêu giới hạn.
 2. AI thật trong phòng có cả Codex và Antigravity, tin nhắn chen giữa lượt, một yêu cầu sửa tệp rồi duyệt và hoàn tác. Các lượt này dùng hạn mức, nên hỏi chủ dự án trước.
