@@ -19,6 +19,8 @@ function local(t, play) {
   git("add", ".");
   git("commit", "-qm", "a");
   delete pc.connector.cfg.targets[stable("workspace:" + project)];
+  // As the older personal Hub does it. The Windows program has the engine of the VPS.
+  delete pc.connector.desk;
   pc.bindings[stable("workspace:" + project)] = { folder };
   const did = [];
   pc.program = async (o) => {

@@ -177,7 +177,7 @@ export async function tidy(page, name) {
   const { AxeBuilder } = await import("@axe-core/playwright");
   await themes(page, async (scheme) => {
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-    assert.deepEqual(violations.map((v) => [v.id, v.nodes.map((n) => n.target)]), [], name + " " + scheme);
+    assert.deepEqual(violations.map((v) => [v.id, v.nodes.map((n) => [n.target, n.html.slice(0, 120), n.any[0]?.message])]), [], name + " " + scheme);
     // Colours do not move anything, so the widths are measured once.
     for (const width of scheme === "light" ? [1440, 1024, 768, 390, 320] : process.env.HUB_SHOTS ? [1440, 390, 320] : []) {
       await page.setViewportSize({ width, height: 900 });

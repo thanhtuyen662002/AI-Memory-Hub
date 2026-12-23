@@ -31,7 +31,7 @@ export class Build extends Run {
     const unsaid = [...edit.parts, ...edit.reviewers].find((s) =>
       !agreed.includes(s.alias) && info.profiles.some((p) => p.id === s.profileId && paid(p)));
     check(!unsaid, unsaid?.alias + " tính phí theo lượt mà kế hoạch chưa nêu. " + replan);
-    const { stale = [] } = await connector.rpc("checkPlan", { project, plan: edit });
+    const { stale = [] } = await connector.ai("checkPlan", { project, plan: edit });
     if (stale.length) throw Object.assign(Error("Tệp đã đổi sau khi lập kế hoạch: " + stale.join(", ") + ". " + replan), { stale });
     const rows = log.rows(task), ask = log.events.get(plan.ref) || plan;
     // Rules bind those who write and review as well, and what was said before the
@@ -110,7 +110,7 @@ export class Build extends Run {
   async left() {
     const { hub, project, run, from } = this;
     for (const draft of [run, from?.draft])
-      if (draft && (await hub.connector.rpc("changes", { project, draft }).catch(() => null))) return draft;
+      if (draft && (await hub.connector.ai("changes", { project, draft }).catch(() => null))) return draft;
   }
 }
 
@@ -151,10 +151,15 @@ export async function decline(hub, project, task, id) {
   ]);
 }
 
+// What a PC saved or kept as a draft is known only there.
+function reach(hub, { pc, project, ...end }, handle) {
+  check(!pc || hub.connector.desk?.knows(project, end[handle]), "Lượt này chạy trên " + pc + ". Mở Hub Windows ở máy đó để làm tiếp việc này.");
+}
 // The end of a run by its id, with the save or the draft it left.
 function ended(hub, task, id, handle, missing) {
   const end = hub.log.events.get(id);
   check(end?.type === "finish" && end.task === task && end[handle], missing);
+  reach(hub, end, handle);
   return end;
 }
 // A draft goes on or is dropped once. After that its newest end counts.
@@ -174,17 +179,18 @@ export async function dropDraft(hub, project, task, id) {
   if (log.events.has(row)) return;
   quiet(hub, task, id, "Bản nháp này vừa được làm tiếp.");
   check(newest(log, task, end), taken);
-  await hub.connector.rpc("dropDraft", { project, draft: end.draft });
+  await hub.connector.ai("dropDraft", { project, draft: end.draft });
   log.add(task, { project, run: end.run, type: "finish", state: "declined", ref: id, text: "Đã bỏ bản nháp. Chưa có tệp nào thay đổi." }, { id: row });
 }
 export function changes(hub, project, task, id) {
   const end = hub.log.events.get(id);
   check(end?.type === "finish" && end.task === task && (end.save || end.draft), "Lượt này không có thay đổi để xem.");
-  return hub.connector.rpc("changes", { project, ...(end.save ? { save: end.save } : { draft: end.draft }) });
+  reach(hub, end, end.save ? "save" : "draft");
+  return hub.connector.ai("changes", { project, ...(end.save ? { save: end.save } : { draft: end.draft }) });
 }
 export async function undo(hub, project, task, id) {
   const { log } = hub, end = ended(hub, task, id, "save", "Lượt này không lưu tệp nào."), row = stable("undone/" + id);
   if (log.events.has(row)) return;
-  await hub.connector.rpc("undo", { project, save: end.save, confirm: true });
+  await hub.connector.ai("undo", { project, save: end.save, confirm: true });
   log.add(task, { project, run: end.run, type: "undone", source: "Hub", ref: id, text: "Bạn đã hoàn tác." }, { id: row });
 }

@@ -1,5 +1,4 @@
-import { rmSync } from "node:fs";
-import { digest } from "./files.mjs";
+import { digest, discard } from "./files.mjs";
 import { LIFE } from "./codex-live.mjs";
 
 const STAY = 600000, MOST = 3;
@@ -41,7 +40,7 @@ export class Warm {
     for (const e of this.kept.filter(test)) {
       clearTimeout(e.timer);
       e.session.close();
-      rmSync(e.root, { recursive: true, force: true });
+      discard(e.root);
     }
     this.kept = this.kept.filter((e) => !test(e));
   }

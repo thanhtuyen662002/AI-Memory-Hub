@@ -60,7 +60,7 @@ function chosen(rows, { profiles = [], routes = {} }) {
 export async function message(hub, { project, task, id, text, members, agreed, file, recall, alias }) {
   const { log } = hub, known = () => log.events.get(id);
   if (!known()) {
-    const people = members.length ? named(await hub.connector.rpc("info", { project }), members, agreed) : [];
+    const people = members.length ? named(await hub.connector.ai("info", { project }), members, agreed) : [];
     await settled(hub, task);
     if (!known()) {
       place(hub, task);
@@ -193,7 +193,7 @@ export class Room extends Run {
     const asked = log.rows(task).filter((e) => e.type === "user" && !e.live);
     if (result.title && asked.length === 1) this.add("title", { type: "rename", auto: true, text: clean(result.title).slice(0, 100) });
     if (edit) {
-      const { profiles = [] } = await hub.connector.rpc("info", { project, rosterOnly: true }).catch(() => ({}));
+      const { profiles = [] } = await hub.connector.ai("info", { project, rosterOnly: true }).catch(() => ({}));
       const names = [...edit.parts, ...edit.reviewers]
         .filter((s) => profiles.some((p) => p.id === s.profileId && paid(p)))
         .map((s) => s.alias);

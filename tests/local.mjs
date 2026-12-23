@@ -63,6 +63,7 @@ try {
     "hybrid-ui",
     "peers-ui",
     "mirror-ui",
+    "desk-ui",
     "merge-ui",
     "switch-ui",
   ];

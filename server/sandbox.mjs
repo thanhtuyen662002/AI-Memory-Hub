@@ -58,6 +58,13 @@ export function painter(draw) {
     stop: () => { clearTimeout(timer); timer = undefined; },
   };
 }
+// Antigravity asks for a Google account, unless its settings name the key.
+export function byKey(home) {
+  if (existsSync(join(home, ".gemini"))) return;
+  const d = join(home, ".gemini", "antigravity-cli");
+  mkdirSync(d, { recursive: true });
+  writeFileSync(join(d, "settings.json"), JSON.stringify({ modelProvider: "gemini" }), { flag: "wx" });
+}
 export function box({
   bin,
   home,
@@ -75,17 +82,7 @@ export function box({
   const ephemeral = verifying || accessToken !== undefined;
   guard(!ephemeral || (id === "codex" && !key));
   if (!ephemeral) mkdirSync(home, { recursive: true, mode: 0o700 });
-  if (id === "antigravity" && key) {
-    const d = join(home, ".gemini", "antigravity-cli");
-    if (!existsSync(join(home, ".gemini"))) {
-      mkdirSync(d, { recursive: true });
-      writeFileSync(
-        join(d, "settings.json"),
-        JSON.stringify({ modelProvider: "gemini" }),
-        { flag: "wx" },
-      );
-    }
-  }
+  if (id === "antigravity" && key) byKey(home);
   const env = {
     PATH: "/tools:/usr/bin:/bin",
     HOME: "/profile",
@@ -216,7 +213,8 @@ export default async function* (source) {
   yield "hub: " + JSON.stringify(tests) + "\\n";
 }`;
 // A test that never ends costs the others nothing.
-export const testArgs = ["--test", "--test-timeout=120000", "--test-reporter=data:text/javascript," + encodeURIComponent(reporter)];
+export const reporterUrl = "data:text/javascript," + encodeURIComponent(reporter);
+export const testArgs = ["--test", "--test-timeout=120000", "--test-reporter=" + reporterUrl];
 // For a file that leaves something open: it ends with its last known test. A test
 // that comes after an `await` may go unseen then, so this is only the second try.
 export const endArgs = [...testArgs, "--test-force-exit"];
@@ -288,16 +286,16 @@ export class TokenRejected extends Error {
 export function tokenRejected(message) {
   return /\b(?:401|403)\b|unauthorized|forbidden|(?:invalid|revoked|expired) (?:access )?token|(?:access )?token (?:is )?(?:expired|revoked|invalid)/i.test(message);
 }
-export async function cloudLimits(opts) {
+export async function cloudLimits(opts, launch = box) {
   const { id } = opts;
   if (id === "antigravity") {
     const { out } = await execute(
-      box({ ...opts, params: ["usage", "--json"], timeout: 20000 }),
+      launch({ ...opts, params: ["usage", "--json"], timeout: 20000 }),
     );
     return agyLimits(JSON.parse(out));
   }
   if (id !== "codex") return [];
-  const p = box({ ...opts, params: ["app-server"], timeout: 22000 });
+  const p = launch({ ...opts, params: ["app-server"], timeout: 22000 });
   const send = (x) =>
     p.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...x }) + "\n");
   let limits = [], rejected = false;

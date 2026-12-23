@@ -64,7 +64,7 @@ function world(companion) {
     let gate;
     if (!companion) gate = new Gate(hub, {}, call);
     else {
-      hub.member = "owner-1";
+      hub.member = actor;
       hub.token = randomBytes(32).toString("hex");
       gate = {
         checked: true,

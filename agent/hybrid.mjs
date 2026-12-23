@@ -2,7 +2,7 @@ import { stable, open, seal, clean } from "./log.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { hostname } from "node:os";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { choosePath } from "./picker.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -19,6 +19,8 @@ import { replaceFile } from "./member.mjs";
 import { facts } from "./memory.mjs";
 import { Mirror, readState } from "./mirror.mjs";
 import { Root } from "./root.mjs";
+import { Desk, noFolder } from "./desk.mjs";
+import { Share } from "./share.mjs";
 import { offline, unreachable } from "./network.mjs";
 const projectId = (p) => stable("workspace:" + p);
 const cloudOps = [
@@ -76,7 +78,11 @@ export class Connector {
     this.renamed = new Map();
     this.advertise = false;
     this.mirror = new Mirror(this, projectId);
-    if (hub.companion) this.root = new Root(this, projectId);
+    if (hub.companion) {
+      this.root = new Root(this, projectId);
+      this.desk = new Desk(hub);
+      this.share = new Share(this);
+    }
   }
   save() {
     replaceFile(this.hub.dir, "connector.json", JSON.stringify(this.cfg));
@@ -87,6 +93,18 @@ export class Connector {
   }
   target(p) {
     return this.cfg.targets[projectId(p)] || (this.hub.hosted ? "cloud" : "local");
+  }
+  // The AIs of this project work on this PC, as they would on the VPS.
+  here(p) {
+    return !!this.desk && this.target(p) === "local";
+  }
+  // Asks the engine that works for this project. One that did something is
+  // asked about it, also after the owner chose another place.
+  async ai(op, args) {
+    const known = op === "start" ? undefined : (args.job ?? args.save ?? args.draft);
+    if (!(this.desk && known ? this.desk.knows(args.project, known) : this.here(args.project))) return this.rpc(op, args);
+    guard(!this.hub.suspended, "Phiên máy đã bị khóa.");
+    return this.desk.ask(op, args);
   }
   describe(p) {
     const id = projectId(p);
@@ -103,6 +121,7 @@ export class Connector {
       companion: !!this.hub.companion,
       mirror: this.mirror.describe(p),
       root: this.root?.describe(),
+      share: this.share?.describe(),
     };
   }
   // The projects in which this PC takes work from the web.
@@ -529,6 +548,11 @@ export class Connector {
         "Có " + open + " tệp cần bạn chọn bản. Mở Cài đặt → Đồng bộ, chọn xong rồi thử lại.",
       );
     }
+    if (this.here(project)) {
+      // Said before the AIs work, not when their result has no place.
+      guard(!write || existsSync(this.binding(project)), noFolder);
+      return this.ai("info", { project, hub: 2 });
+    }
     const auto = this.cfg.auto[k];
     // Without `hub` the VPS answers as it does to a Hub released before.
     const info = await this.rpc("info", { project, hub: 2 });
@@ -581,13 +605,15 @@ export class Connector {
     guard(!signal.aborted, "Đã dừng.");
     let refusal;
     try {
-      return await this.rpc("start", { ...a, project, job });
+      return await this.ai("start", { ...a, project, job });
     } catch (e) {
+      // No line lies between this Hub and its own engine.
+      if (this.here(project)) throw e;
       refusal = e;
     }
     for (let n = 1, unknown = 0; !signal.aborted; n++) {
       try {
-        return await this.rpc("poll", { project, job });
+        return await this.ai("poll", { project, job });
       } catch (e) {
         if (!unreachable(e)) {
           if (!unreachable(refusal)) throw refusal;
@@ -611,7 +637,7 @@ export class Connector {
       // at once. All runs of a PC share its allowance of requests.
       const gap = misses
         ? Math.min(10000, 1000 * misses)
-        : this.hub.hosted
+        : this.hub.hosted || this.here(project)
           ? version === undefined ? 450 : 250
           : 1000 * Math.max(1, this.hub.runs.size);
       await rest(asked + gap - Date.now(), stopping ? undefined : signal);
@@ -619,7 +645,7 @@ export class Connector {
       asked = Date.now();
       let state;
       try {
-        const reply = this.rpc(stopping && !halted ? "stop" : "poll", {
+        const reply = this.ai(stopping && !halted ? "stop" : "poll", {
           project, job, since, version, wait: stopping ? 3000 : longest,
         });
         reply.catch(() => {});
@@ -650,7 +676,7 @@ export class Connector {
       const [id,project]=this.quotaQueue.entries().next().value;
       this.quotaQueue.delete(id);
       this.checking.add(id);
-      this.rpc("limits",{id,project}).then(
+      this.ai("limits",{id,project}).then(
         ()=>this.quotaFailures.delete(id),
         ()=>this.quotaFailures.set(id,Date.now()),
       ).finally(()=>{
@@ -663,7 +689,7 @@ export class Connector {
     const k = projectId(project);
     const action = a.action;
     if (action === "cloudQuotas") {
-      const v = await this.rpc("info", { project });
+      const v = await this.ai("info", { project });
       const agents = [];
       let refreshing=false;
       for (const p of v.profiles) {
@@ -691,10 +717,13 @@ export class Connector {
     if (action === "chooseFolder")
       return { folder: await choosePath(this.root ? "sync" : "folder") };
     if (action === "state") {
-      const [server, peers] = await Promise.allSettled([
+      const here = this.here(project);
+      const [server, peers, own] = await Promise.allSettled([
         this.rpc("info", { project }),
         this.rpc("devices"),
+        here && this.ai("info", { project }),
       ]);
+      if (own.status === "rejected") throw own.reason;
       guard(!this.hub.suspended, "Phiên máy đã bị khóa.");
       return {
         ...(server.status === "fulfilled"
@@ -707,6 +736,8 @@ export class Connector {
               files: [],
               jobs: [],
             }),
+        // Accounts and files are those of this PC, also without a network.
+        ...(here && { ...own.value, here }),
         ...(peers.status === "fulfilled"
           ? peers.value
           : { devices: [], noPeers: true }),
@@ -771,6 +802,11 @@ export class Connector {
       guard(!devices.some((d) => d.id === a.id), "Máy chủ chưa hỗ trợ gỡ máy. Cập nhật VPS rồi thử lại.");
       return { devices };
     }
+    if (action === "share") {
+      guard(this.share, "Chỉ Hub Windows đưa được bộ nhớ chung cho AI trên máy.");
+      this.share.set(a.on);
+      return this.describe(project);
+    }
     if (typeof action === "string" && action.startsWith("root")) {
       guard(this.root, "Đồng bộ thư mục chung chỉ có trên Hub Windows của Finora.");
       return this.root.act(project, a);
@@ -818,6 +854,8 @@ export class Connector {
       return { ok: true };
     }
     guard(cloudOps.includes(action), "Thao tác không hợp lệ.");
-    return this.rpc(action, { ...a, project });
+    return ["versions", "upgrade", "heads", "teamList", "teamDelete"].includes(action)
+      ? this.rpc(action, { ...a, project })
+      : this.ai(action, { ...a, project });
   }
 }

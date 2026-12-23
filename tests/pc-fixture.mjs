@@ -143,6 +143,8 @@ export async function world({ answer = async () => ({ text: "Đã xem." }) } = {
     };
     child.kill = () => child.end(null);
     child.stdin.on("data", (x) => (child.read += x));
+    // Asked what is left of an account, they say nothing. Only sign-ins are played.
+    if (params[0] !== "login") return (child.end(1), child);
     started.push(child);
     if (id === "codex") child.stdout.write("Open https://auth.openai.com/codex/device\nand enter KX4P-9TQZ" + started.length + "\n");
     if (id === "antigravity") child.stdout.write("Visit https://accounts.google.com/o/oauth2/auth?client_id=test\n");

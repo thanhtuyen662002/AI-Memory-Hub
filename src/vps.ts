@@ -28,6 +28,8 @@ export type Profile = {
 };
 export type Vps = {
   offline?: boolean;
+  // Accounts and files are those of this PC, so nothing here waits for the VPS.
+  here?: boolean;
   admin?: boolean;
   profiles: Profile[];
   routes: Record<string, { primary: string; backup: string }>;
@@ -70,6 +72,7 @@ export function useVps({ project, data: view }: Room, on: boolean) {
     try {
       const data: Vps = await ask("state");
       if (mine !== round.current) return;
+      if (data.here) data.offline = false;
       // One answer without the VPS closes nothing that is open here, like a sign-in half done.
       if (data.offline && told.current === project) return fail("Mất kết nối VPS. Hub đang thử lại.");
       if (!data.offline) told.current = project;

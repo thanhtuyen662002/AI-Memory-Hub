@@ -172,7 +172,7 @@ function Place({ data, room, vps }: { data: Vps; room: Room; vps: VpsState }) {
   }, [working]);
   const on = (d: Vps["devices"][number]) => d.live ?? Date.now() - d.at < 35000;
   const spots = [
-    ...(hosted ? [] : [{ value: "local", label: "Máy này", hint: "Dùng AI cài trên máy này", icon: <Monitor /> }]),
+    ...(hosted ? [] : [{ value: "local", label: "Máy này", hint: room.data?.companion ? "AI chạy tại đây, bằng tài khoản đăng nhập trên máy này" : "Dùng AI cài trên máy này", icon: <Monitor /> }]),
     { value: "cloud", label: "VPS", hint: "Chạy cả khi máy của bạn tắt", icon: <Cloud /> },
     ...data.devices
       .filter((d) => d.id !== device && d.projects.includes(id) && on(d))
@@ -270,13 +270,13 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
   return (
     <>
       <Group
-        title="Tệp trên VPS"
+        title={data.here ? "Tệp của dự án" : "Tệp trên VPS"}
         hint={
           files.length
             ? files.length +
               " tệp, " +
               weight(files.reduce((n, f) => n + f.bytes, 0)) +
-              (hosted ? ". AI đọc các tệp này và chỉ sửa khi bạn duyệt." : synced ? ". Trên máy này, chúng nằm trong thư mục đồng bộ." : ".")
+              (hosted || data.here ? ". AI đọc các tệp này và chỉ sửa khi bạn duyệt." : synced ? ". Trên máy này, chúng nằm trong thư mục đồng bộ." : ".")
             : undefined
         }
         action={
@@ -344,7 +344,7 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
               )}
             </>
           ) : (
-            <Empty icon={<FilesIcon />} title="Dự án này chưa có tệp trên VPS">
+            <Empty icon={<FilesIcon />} title={data.here ? "Dự án này chưa có tệp" : "Dự án này chưa có tệp trên VPS"}>
               {hosted ? (
                 <>
                   <span>

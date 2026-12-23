@@ -8,7 +8,7 @@ $tar = "$env:SystemRoot\System32\tar.exe"
 Push-Location (Split-Path $PSScriptRoot)
 try {
     $files = @(
-        'src/mentions.mjs', 'server/files.mjs', 'server/schema.mjs',
+        'src/mentions.mjs',
         'ops/Install-Extension.ps1', 'ops/Read-Chat.ps1',
         'Finora-Windows.cmd',
         'package-lock.json', 'package.json', 'docs/HUONG-DAN.vi.md', 'docs/NGHIEM-THU.vi.md', 'docs/FINORA-WEB.vi.md',
@@ -18,6 +18,9 @@ try {
     foreach ($name in 'ssh2','asn1','safer-buffer','bcrypt-pbkdf','tweetnacl') {
         $files += "node_modules/$name/package.json", "node_modules/$name/LICENSE"
     }
+    # The AIs work here as they do on the VPS. Its accounts and its database stay there.
+    foreach ($name in 'schema','files','engine','sandbox','arm','brief','browser-login','codex-live','codex-token','crew','draft',
+        'order','profile-routing','reply','room','saves','team-build','warm') { $files += "server/$name.mjs" }
     foreach ($folder in 'agent','extension','dist','node_modules/ssh2/lib','node_modules/asn1/lib') {
         $files += @(Get-ChildItem -LiteralPath $folder -Recurse -File | Where-Object {
             $_.Extension -in '.js','.mjs','.html','.svg','.png','.woff2','.css' -or $_.Name -eq 'manifest.json'

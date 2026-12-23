@@ -10,6 +10,7 @@ import {
   renameSync,
   existsSync,
   unlinkSync,
+  rmSync,
 } from "node:fs";
 import { secretsIn } from "../agent/secrets.mjs";
 export const digest = (x) => createHash("sha256").update(x).digest("hex");
@@ -178,7 +179,8 @@ export function scan(root) {
       const p = join(dir, e.name);
       const path = relative(root, p).split(sep).join("/");
       if (e.isSymbolicLink() || quiet(e.name, e.isFile())) {
-        if (e.name !== ".git")
+        // The second one holds what the Hub itself wrote for the AIs on a PC.
+        if (e.name !== ".git" && path !== ".hub")
           leave(usual, path + (e.isDirectory() ? "/" : ""), e.isSymbolicLink() ? "Liên kết tới nơi khác" : nameIssue(e.name, e.isFile()));
         continue;
       }
@@ -228,6 +230,15 @@ export const revision = (files) =>
       ),
     ),
   );
+// A work folder that is done with. Windows keeps it for a moment after the
+// program in it has ended. What stays goes when the service starts again.
+export function discard(folder, tries = 20) {
+  try {
+    rmSync(folder, { recursive: true, force: true });
+  } catch {
+    if (tries) setTimeout(discard, 250, folder, tries - 1).unref();
+  }
+}
 // Fills a new folder that nobody else writes to, so one look at each directory
 // is enough. Returns what stays out.
 export function materialize(root, files) {

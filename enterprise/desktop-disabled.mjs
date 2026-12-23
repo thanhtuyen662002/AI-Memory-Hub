@@ -14,8 +14,11 @@ export {
   unavailable as revision,
   unavailable as installed,
   unavailable as choosePath,
+  unavailable as Desk,
+  unavailable as Share,
 };
 export const webSources = [];
+export const noFolder = "";
 export function replaceFile(dir, name, data) {
   if (name !== "connector.json") unavailable();
   const path = dir + "/" + name;

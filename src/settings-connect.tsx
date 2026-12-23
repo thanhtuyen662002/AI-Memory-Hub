@@ -228,7 +228,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
           <Again text="Chưa đăng nhập được. Mã có thể đã hết hạn." label="Lấy mã mới" run={() => to(agent, "code", old, p.id)} />
         ) : !p?.url || (agent === "codex" && !p.code) ? (
           <p className="busyText" role="status">
-            <Spinner /> Đang mở phiên đăng nhập trên VPS…
+            <Spinner /> Đang mở phiên đăng nhập trên {vps.data?.here ? "máy này" : "VPS"}…
           </p>
         ) : agent === "codex" ? (
           <>

@@ -16,7 +16,7 @@ await build({
       name: "web-only",
       setup(b) {
         b.onResolve(
-          { filter: /^\.\/(ingest|hook|settings|runner|member|picker)\.mjs$/ },
+          { filter: /^\.\/(ingest|hook|settings|runner|member|picker|desk|share)\.mjs$/ },
           (args) =>
             /[\\/]agent[\\/](hub|hybrid)\.mjs$/.test(args.importer)
               ? { path: resolve("enterprise/desktop-disabled.mjs") }
@@ -27,6 +27,8 @@ await build({
   ],
   outfile: out + "/server.mjs",
 });
+// The engine is a service of its own. A second one must not start in here.
+if (/class Engine\b|class Desk\b/.test(readFileSync(out + "/server.mjs", "utf8"))) throw Error("The website holds the engine");
 await build({
   entryPoints: ["server/engine.mjs"],
   bundle: true,

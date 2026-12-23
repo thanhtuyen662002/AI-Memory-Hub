@@ -314,6 +314,25 @@ test("a run the VPS does not know yet stays with the PC that went silent", async
   assert.deepEqual(rows(pc, m.task, "finish").map((e) => e.state), ["done"]);
 });
 
+test("what works on a PC is never ended by the web, however long that PC is silent", async (t) => {
+  const w = start(t), pc = w.pc(), m = { task: uuid(), id: uuid(), new: true, text: "Viết thực đơn", members: [] };
+  await pc.dispatch({ op: "run", project, ...m });
+  const job = await w.started();
+  await until(() => pc.runs.get(m.task)?.ticket, "the lease");
+  await pc.sync();
+  await w.hub.sync();
+  w.hub.log.lease(m.task).machine = "MÁY-BÀN";
+  for (const left of [200, 1000]) {
+    silent(w, m.task, left);
+    for (let i = 0; i < 3; i++) await w.hub.sync();
+    await wait(100);
+    assert.deepEqual([w.hub.runs.size, w.rows(m.task, "finish").length, !!w.hub.log.lease(m.task)], [0, 0, true]);
+  }
+  job.answer("Bún.");
+  await quiet(pc);
+  assert.deepEqual(rows(pc, m.task, "finish").map((e) => e.state), ["done"]);
+});
+
 test("the list says truly who holds a conversation", async (t) => {
   const w = start(t), pc = w.pc(), m = { task: uuid(), id: uuid(), new: true, text: "Viết thực đơn", members: [] };
   await pc.dispatch({ op: "run", project, ...m });

@@ -176,8 +176,14 @@ async function start(s) {
     current = undefined;
     for (const run of hub.runs.values()) run.controller.abort();
     for (const peer of hub.peers) peer.end();
+    hub.connector.desk.close();
     setTimeout(() => process.exit(0), 800);
   }
+  const hide = (off) => {
+    try {
+      hub.connector.share.hide(off);
+    } catch {} // The next start tries again.
+  };
   // One refusal can come from a service that is just being updated. The
   // connection is over only when the answer stays the same.
   let doubt = false;
@@ -188,6 +194,8 @@ async function start(s) {
       const r = await post({ op: "status" }, s).catch(() => {});
       if (closed || r?.status !== 401) return (doubt = false);
     }
+    // What this machine may not know any more leaves the project folders too.
+    hide();
     quit();
     if (!s.keep) return;
     dropSession(home);
@@ -275,6 +283,7 @@ async function start(s) {
           });
         }
         if (op === "logout" && gate.valid(req)) {
+          hide(true);
           if (s.keep) {
             dropSession(home);
             stayClosed();
@@ -309,6 +318,7 @@ async function start(s) {
   }, 6000);
   setInterval(() => {
     if (hub.canReceive()) void hub.connector.mirror.tick();
+    if (!closed) hub.connector.share.tick();
   }, 10000);
   setInterval(() => {
     if (hub.canReceive()) hub.inbox.tick().catch(() => {});

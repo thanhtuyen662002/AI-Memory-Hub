@@ -1,0 +1,158 @@
+// The Windows program used as the website: sign in an AI on this PC, talk with
+// it, let it change a file, take that back, and find it all on the laptop. Then
+// the switch for AI programs that are opened directly. Two real Hubs, played AIs.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createWebServer } from "../agent/web.mjs";
+import { deskBox } from "../agent/desk-box.mjs";
+import { execute, testArgs, testReport } from "../server/sandbox.mjs";
+import { edge, tidy } from "./merge-fixture.mjs";
+import { start, world } from "./pair-world.mjs";
+import { dearer, edits, files, person, until } from "./run-world.mjs";
+import { choose } from "./ui.mjs";
+
+const { browser, end } = await edge();
+const last = [], servers = [], issues = [], pages = {};
+const w = await world({ after: (f) => last.push(f) });
+const project = "Quán Mây", menu = project + "/menu.mjs";
+
+async function open(name) {
+  const m = w.machine(name), { hub } = m, { desk } = hub.connector;
+  hub.token = randomBytes(32).toString("hex");
+  hub.connector.cfg.name = name === "pc" ? "MÁY-BÀN" : "LAPTOP";
+  const gate = {
+    checked: true, email: "chu@example.test", valid: () => true,
+    api: (_, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ member: true, email: gate.email, locked: false, companion: true }));
+    },
+  };
+  // No AI program starts. A sign-in shows an address and a code, as Codex does.
+  desk.live = false;
+  desk.launch = ({ params, work }) => spawn(process.execPath, ["-e", params[0] === "login"
+    ? 'console.log("Open https://auth.openai.com/codex/device and enter ABCD-12345"); setTimeout(() => process.exit(0), 2500)' : "process.exit(1)"], { cwd: work, windowsHide: true });
+  desk.perform = async (opts, seat, prompt) => {
+    if (opts.id !== "test") return { text: edits(prompt) };
+    const { code, out } = await execute(deskBox({ ...opts, params: testArgs }));
+    return testReport(out, code);
+  };
+  const server = createWebServer(hub, gate, hub.call, async () => ({ at: Date.now(), sources: {} }));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  servers.push(server);
+  hub.origin = "http://127.0.0.1:" + server.address().port;
+  const p = (pages[name] = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })).newPage());
+  p.setDefaultTimeout(15000);
+  p.on("pageerror", (e) => issues.push(e.message));
+  const button = (name, where = p) => where.getByRole("button", { name, exact: typeof name === "string" }).first();
+  return Object.assign(m, { p, button, visit: () => p.goto(hub.origin + "/#unlock/" + hub.token), say: async (text) => {
+    await p.getByRole("textbox", { name: "Tin nhắn" }).fill(text);
+    await p.keyboard.press("Enter");
+  } });
+}
+try {
+  const pc = await open("pc"), laptop = await open("laptop");
+  await pc.hub.dispatch({ op: "project", project });
+  await start(pc);
+  await start(laptop);
+  for (const f of files) pc.put(project + "/" + f.path, f.text);
+  await pc.go(2);
+  await laptop.go(2);
+  await pc.visit();
+  const { p, button } = pc;
+  // The way in is the main button of the first page.
+  await button("Trò chuyện với AI trên máy này").click();
+  await choose(p, "Dự án", project);
+  await p.evaluate(() => (location.hash = "#settings/accounts"));
+  const settings = p.getByRole("dialog").first();
+  await settings.getByRole("heading", { name: "Tài khoản AI trên máy này" }).waitFor();
+  await settings.getByText("AI chạy ngay trên máy").waitFor();
+  await tidy(p, "desk-accounts-empty");
+  await button(/^Codex/, settings).click();
+  await p.getByText("ABCD-12345").waitFor();
+  await tidy(p, "desk-sign-in");
+  await p.getByRole("textbox", { name: "Tên gọi" }).fill("Mây");
+  await button("Xong").click();
+  await settings.getByText("Đăng nhập chỉ nằm ở máy này.").waitFor();
+  assert.equal((await laptop.act("state", {}, project)).profiles.length, 0, "a sign-in left the PC");
+  await button("Tùy chọn cho Mây").click();
+  await p.getByRole("menuitem", { name: "Gỡ khỏi máy này" }).waitFor();
+  await p.keyboard.press("Escape");
+  await p.getByRole("menuitem").first().waitFor({ state: "detached" });
+  await tidy(p, "desk-accounts");
+  // Another AI looks at what the first one wrote.
+  const s = pc.hub.connector.desk.scope(pc.hub.member);
+  s.save("profiles", [...s.load("profiles", []), person("Bơ", "antigravity")]);
+  await p.evaluate(() => (location.hash = "#settings/files"));
+  await settings.getByRole("heading", { name: "Tệp của dự án" }).waitFor();
+  await tidy(p, "desk-files");
+  await p.keyboard.press("Escape");
+  await settings.waitFor({ state: "detached" });
+  console.log("PASS · the main button leads to the room, an AI is signed in on this PC only");
+
+  await pc.say("Tăng giá cà phê lên 30 nghìn");
+  await button(/^Duyệt/).waitFor();
+  assert.equal(pc.get(menu), files[0].text);
+  await tidy(p, "desk-plan");
+  await button(/^Duyệt/).click();
+  await p.getByText(/Đã lưu 1 tệp/).first().waitFor();
+  assert.equal(pc.get(menu), dearer);
+  assert.equal(await p.getByText("VPS").count(), 0, "a page about this PC speaks of the VPS");
+  await tidy(p, "desk-done");
+  await until(async () => (await w.cloud("menu.mjs", project)) === dearer, "the new file on the VPS");
+  await laptop.go(2);
+  assert.equal(laptop.get(menu), dearer);
+  console.log("PASS · a plan approved on the PC changes the folder there and on the laptop");
+
+  // The laptop shows the same conversation. What the PC did is undone on the PC.
+  await laptop.visit();
+  await laptop.button("Trò chuyện với AI trên máy này").click();
+  await choose(laptop.p, "Dự án", project);
+  await laptop.p.getByRole("navigation", { name: "Các cuộc trò chuyện" }).getByRole("button", { name: /Tăng giá cà phê/ }).first().click();
+  await laptop.p.getByText(/Đã lưu 1 tệp/).first().waitFor();
+  await laptop.button(/^Hoàn tác/).click();
+  await laptop.button("Hoàn tác", laptop.p.getByRole("dialog")).click();
+  await laptop.p.getByText(/Lượt này chạy trên MÁY-BÀN/).first().waitFor();
+  assert.equal(laptop.get(menu), dearer);
+  await button(/^Hoàn tác/).click();
+  await button("Hoàn tác", p.getByRole("dialog")).click();
+  await until(() => pc.get(menu) === files[0].text, "the old file");
+  console.log("PASS · the laptop has the conversation, and names the PC that can undo it");
+
+  // The AI programs that are opened directly.
+  mkdirSync(join(laptop.home, ".codex"));
+  mkdirSync(join(laptop.home, ".claude"));
+  writeFileSync(join(laptop.home, ".claude", "CLAUDE.md"), "Của tôi\n");
+  await laptop.p.evaluate(() => (location.hash = "#home"));
+  const share = laptop.p.getByRole("switch", { name: "Cho AI mở trực tiếp đọc bộ nhớ chung" });
+  await share.waitFor();
+  assert.equal(await share.isChecked(), false);
+  await tidy(laptop.p, "desk-home");
+  await share.click();
+  await laptop.p.getByText(/^Mở Codex và Claude Code trong thư mục dự án nào/).waitFor();
+  assert.match(laptop.get(project + "/.hub/MEMORY.md"), /Tăng giá cà phê/);
+  assert.match(readFileSync(join(laptop.home, ".claude", "CLAUDE.md"), "utf8"), /^Của tôi\n\n<!-- AI Memory Hub/);
+  await tidy(laptop.p, "desk-home-on");
+  await share.click();
+  await laptop.p.getByText(/^Khi bạn mở Codex và Claude Code trong thư mục dự án/).waitFor();
+  assert.ok(!existsSync(laptop.file(project + "/.hub")));
+  assert.equal(readFileSync(join(laptop.home, ".claude", "CLAUDE.md"), "utf8"), "Của tôi\n");
+  console.log("PASS · one switch gives the shared memory to the AI programs, and takes it away again");
+  assert.deepEqual(issues, []);
+} catch (e) {
+  console.log(e.stack, issues);
+  for (const [name, p] of Object.entries(pages)) {
+    console.log("--- " + name + "\n" + (await p.evaluate(() => location.hash + "\n" + document.body.innerText).catch(() => "")).slice(0, 1800));
+    if (process.env.HUB_SHOTS) await p.screenshot({ path: join(process.env.HUB_SHOTS, "failed-" + name + ".png") }).catch(() => {});
+  }
+  throw e;
+} finally {
+  await end();
+  for (const s of servers) (s.closeAllConnections(), s.close());
+  for (const f of last) await f();
+}
+process.exit();

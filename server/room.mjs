@@ -8,7 +8,7 @@ import { CodexSession } from "./codex-live.mjs";
 import { paste, projectMap, quote, short } from "./brief.mjs";
 import { clock, low } from "../agent/words.mjs";
 import { Crew } from "./crew.mjs";
-import { guard, materialize, revision } from "./files.mjs";
+import { discard, guard, materialize, revision } from "./files.mjs";
 import { assignedModels } from "./profile-routing.mjs";
 
 const refusal = (text, kind, account) => Object.assign(Error(text), { kind, ...(account && { account }) });
@@ -203,6 +203,6 @@ export async function runRoom(engine, s, a, j) {
     throw refusal((e.account || "Tài khoản AI") + " đã hết hạn mức và không có tài khoản khác thay được.", "quota", e.account);
   } finally {
     old?.session.close();
-    if (!stays) rmSync(root, { recursive: true, force: true });
+    if (!stays) discard(root);
   }
 }

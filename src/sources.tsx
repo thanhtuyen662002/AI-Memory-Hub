@@ -113,7 +113,11 @@ export function Sources({ room }: { room: Room }) {
     <>
       <Group
         title="Ứng dụng trên máy này"
-        hint="Hub chép phần chữ của các cuộc trò chuyện vào dự án bạn chọn, để mọi AI dùng lại được. Nội dung được mã hóa trước khi lên VPS."
+        hint={
+          "Hub chép phần chữ của các cuộc trò chuyện, để mọi AI dùng lại được. " +
+          (companion ? "Mở AI trong thư mục của dự án nào thì lưu vào dự án đó, còn lại vào dự án bạn chọn. " : "Chúng nằm trong dự án bạn chọn. ") +
+          "Nội dung được mã hóa trước khi lên VPS."
+        }
       >
         <Lines label="Ứng dụng trên máy này">
           {list(programs).map(line)}

@@ -1,0 +1,230 @@
+// The AIs at work on a PC: the engine of the website inside Hub Windows. Two
+// real Hubs with one account, played AIs, folders on disk.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deskBox, deskEnv } from "../agent/desk-box.mjs";
+import { execute, testArgs, testReport } from "../server/sandbox.mjs";
+import { codexApp } from "./codex-app.mjs";
+import { start, world } from "./pair-world.mjs";
+import { dearer, edits, files, person, saved, told, until } from "./run-world.mjs";
+
+const project = "Quán Mây", people = [person("Mây"), person("Bơ", "antigravity")];
+// Plays the AIs of a Hub. The tests of a draft run for real, on this PC.
+function play(m, answer = edits) {
+  const { desk } = m.hub.connector, asked = [];
+  desk.live = false;
+  desk.perform = async (opts, seat, prompt) => {
+    if (opts.id === "test") {
+      const { code, out } = await execute(deskBox({ ...opts, params: testArgs }));
+      return testReport(out, code);
+    }
+    asked.push({ prompt, home: opts.home, work: opts.work });
+    return { text: await answer(prompt, opts) };
+  };
+  desk.scope(desk.actor).save("profiles", people);
+  return asked;
+}
+async function pair(t, answer) {
+  const w = await world(t), pc = w.machine("pc"), laptop = w.machine("laptop");
+  await pc.hub.dispatch({ op: "project", project });
+  await start(pc);
+  await start(laptop);
+  for (const f of files) pc.put(project + "/" + f.path, f.text);
+  await pc.go(2);
+  await laptop.go(2);
+  const asked = play(pc, answer);
+  const send = async (m, text, more) => {
+    const r = await m.hub.dispatch({ op: "run", project, text, id: randomUUID(), members: [], target: "cloud", ...more });
+    await until(() => !m.hub.runs.size, "the end of the run");
+    return r.task;
+  };
+  return { ...w, pc, laptop, asked, send };
+}
+const rows = (m, task) => ({ rows: (t, type) => m.hub.log.rows(t).filter((e) => !type || e.type === type), task });
+const said = (m, task) => told(rows(m, task), task);
+
+test("a message on the PC is answered there, with the memory of the account, and the laptop has it all", async (t) => {
+  const { pc, laptop, asked, send, engine, calls } = await pair(t, () => "Cà phê đang giá 25.");
+  await laptop.hub.dispatch({ op: "note", project, text: "Giá luôn tính theo nghìn đồng.", always: true });
+  await laptop.go();
+  await pc.go();
+  const { target, here, accounts } = await pc.hub.warm(project).then(() => pc.hub.state(project));
+  assert.deepEqual([target, here, accounts.map((p) => p.name)], ["cloud", true, ["Mây", "Bơ"]]);
+  calls.length = 0;
+  const task = await send(pc, "Cà phê giá bao nhiêu?");
+  assert.equal(pc.hub.log.rows(task).find((e) => e.type === "finish").state, "done");
+  assert.match(asked[0].prompt, /nghìn đồng/);
+  // The VPS has no part in it: no account, no run.
+  assert.deepEqual([engine.jobs.size, calls.filter((c) => /:(?:start|poll|say|add|limits)$/.test(c))], [0, []]);
+  assert.equal(pc.hub.log.rows(task).find((e) => e.type === "lease").machine, pc.hub.connector.cfg.name);
+  await pc.go();
+  await laptop.go();
+  assert.ok(said(laptop, task).some((x) => x.includes("Cà phê đang giá 25.")));
+  // Its work folders are gone. What is left holds no word of it in plain text.
+  const left = readdirSync(join(pc.hub.dir, "ai"));
+  assert.ok(!left.some((n) => n.startsWith("session-")), left.join());
+  assert.ok(left.filter((n) => n.endsWith(".enc")).length > 1);
+});
+
+test("Codex opens its session in the copy of the project, and only reads there", async (t) => {
+  const { pc, send } = await pair(t), { desk } = pc.hub.connector, seen = [];
+  const { launch, apps } = codexApp(({ opts }) => (seen.push(readdirSync(opts.work).sort()), "Cà phê đang giá 25."));
+  Object.assign(desk, { launch, live: true });
+  const task = await send(pc, "Cà phê giá bao nhiêu?", { members: [people[0].id] });
+  assert.ok(said(pc, task).some((x) => x.includes("Cà phê đang giá 25.")), said(pc, task).join("\n"));
+  const { params } = apps[0].sent.find((m) => m.method === "thread/start"), { work, home } = apps[0].opts;
+  assert.deepEqual([params.cwd, params.sandbox, params.approvalPolicy], [work, "read-only", "never"]);
+  assert.ok(work.startsWith(desk.dir) && home.startsWith(desk.dir));
+  assert.ok(seen[0].includes("menu.mjs"));
+});
+
+test("an approved edit is tested on the PC, written into the folder, reaches the laptop and can be undone", async (t) => {
+  const { pc, laptop, send, cloud } = await pair(t), menu = project + "/menu.mjs";
+  const task = await send(pc, "Tăng giá cà phê lên 30 nghìn");
+  assert.equal(pc.get(menu), files[0].text);
+  const [plan] = pc.hub.log.rows(task).filter((e) => e.type === "plan");
+  await pc.hub.dispatch({ op: "grant", project, task, id: plan.id, confirmed: true });
+  await until(() => !pc.hub.runs.size, "the end of the edit");
+  const end = pc.hub.log.rows(task).findLast((e) => e.type === "finish");
+  assert.deepEqual([end.state, end.text], ["done", saved]);
+  assert.equal(pc.get(menu), dearer);
+  await until(async () => (await cloud("menu.mjs", project)) === dearer, "the new file on the VPS");
+  await laptop.go(2);
+  assert.equal(laptop.get(menu), dearer);
+  // What the PC replaced is kept there, and only there.
+  assert.ok((await pc.act("mirrorHistory", {}, project)).items.some((x) => x.paths.includes("menu.mjs")));
+  await assert.rejects(laptop.hub.dispatch({ op: "undo", project, task, id: end.id, confirmed: true }), /Lượt này chạy trên .*Mở Hub Windows ở máy đó/);
+  await pc.hub.dispatch({ op: "undo", project, task, id: end.id, confirmed: true });
+  assert.equal(pc.get(menu), files[0].text);
+  await until(async () => (await cloud("menu.mjs", project)) === files[0].text, "the old file on the VPS");
+  await laptop.go(2);
+  assert.equal(laptop.get(menu), files[0].text);
+});
+
+test("a file that somebody changes meanwhile, or that the AIs may not see, is never replaced", async (t) => {
+  let open;
+  const held = new Promise((ok) => (open = ok));
+  const { pc, send } = await pair(t, async (prompt) => (prompt.includes("TEAM_EDIT") && (await held), edits(prompt)));
+  const task = await send(pc, "Tăng giá cà phê"), [plan] = pc.hub.log.rows(task).filter((e) => e.type === "plan");
+  await pc.hub.dispatch({ op: "grant", project, task, id: plan.id, confirmed: true });
+  pc.put(project + "/menu.mjs", "export const coffee = 26;\n");
+  open();
+  await until(() => !pc.hub.runs.size, "the end of the edit");
+  assert.match(pc.hub.log.rows(task).findLast((e) => e.type === "finish").text, /tệp của dự án đã đổi/);
+  assert.equal(pc.get(project + "/menu.mjs"), "export const coffee = 26;\n");
+  const { desk } = pc.hub.connector, s = desk.scope(desk.actor), [id] = desk.names.keys();
+  // One that came while an edit was put together was not known to it, so it stays.
+  const before = s.load(id);
+  pc.put(project + "/moi.md", "mới\n");
+  s.save(id, before.map((f) => (f.path === "menu.mjs" ? { ...f, text: dearer } : f)));
+  assert.deepEqual([pc.get(project + "/moi.md"), pc.get(project + "/menu.mjs")], ["mới\n", dearer]);
+  pc.put(project + "/khoa.env", "x");
+  writeFileSync(pc.file(project + "/.env"), "TOKEN=1");
+  const now = s.load(id);
+  assert.ok(!now.some((f) => f.path === ".env"));
+  assert.throws(() => s.save(id, [...now, { path: ".env", text: "" }]));
+  assert.equal(readFileSync(pc.file(project + "/.env"), "utf8"), "TOKEN=1");
+});
+
+test("a program that broke off, a place that changed and a PC without its folder are told in words", async (t) => {
+  let open;
+  const { pc, send } = await pair(t, () => new Promise((ok) => (open = () => ok("xong"))));
+  const run = await pc.hub.dispatch({ op: "run", project, text: "Xem giúp mình", id: randomUUID(), members: [], target: "cloud" });
+  await until(() => open, "the question");
+  // The Hub closes in the middle. The next one says so and frees the conversation.
+  pc.hub.suspended = true;
+  pc.hub.connector.desk.close();
+  open();
+  const again = await pc.restart();
+  play(again);
+  await again.go();
+  await until(() => again.hub.log.rows(run.task).some((e) => e.type === "finish"), "the end");
+  const end = again.hub.log.rows(run.task).findLast((e) => e.type === "finish");
+  assert.deepEqual([end.state, end.error, end.text], ["failed", "lost", "Hub Windows khởi động lại giữa chừng. Hãy gửi lại."]);
+  assert.ok(!again.hub.log.lease(run.task));
+  // On the VPS the accounts are others.
+  await again.act("configure", { target: "cloud" }, project);
+  assert.deepEqual((await again.act("state", {}, project)).profiles, []);
+  await again.act("configure", { target: "local" }, project);
+  const v = await again.act("state", {}, project);
+  assert.deepEqual([v.here, v.profiles.length, v.files.length], [true, 2, 2]);
+  const { desk } = again.hub.connector;
+  // Said before the AIs begin, not after they worked for nothing.
+  await again.hub.dispatch({ op: "project", project: "Không thư mục" });
+  await assert.rejects(again.hub.connector.prepare("Không thư mục", true), /chưa có thư mục trên máy/);
+  await desk.ask("info", { project: "Chưa có" });
+  assert.throws(() => desk.scope(desk.actor).save([...desk.names.keys()].at(-1), [{ path: "a.md", text: "a" }]), /chưa có thư mục trên máy/);
+});
+
+test("Antigravity uses the one Google account of Windows, and asks for it only when nobody is signed in", async (t) => {
+  const { pc } = await pair(t), { desk } = pc.hub.connector, started = [];
+  const s = desk.scope(desk.actor);
+  s.save("profiles", []);
+  let signed = true;
+  process.env.LOCALAPPDATA = join(pc.hub.dir, "local");
+  const bin = join(process.env.LOCALAPPDATA, "agy", "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "agy.exe"), "");
+  desk.launch = ({ params, work }) => {
+    started.push(params.join(" "));
+    const usage = params[0] === "usage", text = usage ? (signed ? "{}" : "not signed in") : "https://accounts.google.com/o/oauth2/auth?x=1";
+    return spawn(process.execPath, ["-e", usage ? `console.log(${JSON.stringify(text)})` : `console.log(${JSON.stringify(text)}); process.stdin.once("data", () => process.exit(0))`], { cwd: work });
+  };
+  const list = async () => (await desk.ask("info", { project })).profiles;
+  await desk.ask("add", { project, agent: "antigravity", method: "device", name: "Mochi" });
+  assert.equal((await list())[0].state, "pending");
+  const first = await until(async () => (await list()).find((p) => p.state === "ready"), "the account of Windows");
+  assert.deepEqual(started, ["usage --json"]);
+  await assert.rejects(desk.ask("add", { project, agent: "antigravity", method: "device", name: "Hai" }), /một tài khoản Google/);
+  await desk.ask("drop", { project, id: first.id });
+  signed = false;
+  const { id } = await desk.ask("add", { project, agent: "antigravity", method: "device", name: "Mochi" });
+  await until(async () => (await list())[0].url, "the page of Google");
+  await desk.ask("finishLogin", { project, id, code: "4/abc" });
+  await until(async () => (await list())[0].state === "ready", "the new sign-in");
+});
+
+test("a program gets a home of its own and ends with all it started", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "desk-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
+  const env = deskEnv({ id: "codex", home: "H", key: "k" }, { Path: "p", OPENAI_API_KEY: "secret", USERPROFILE: "C:\\me", CODEX_HOME: "mine", FINORA: "x", SystemRoot: "w" });
+  assert.deepEqual([env.Path, env.SystemRoot, env.USERPROFILE, env.CODEX_HOME, env.OPENAI_API_KEY, env.FINORA], ["p", "w", "H", join("H", ".codex"), undefined, undefined]);
+  assert.equal(deskEnv({ id: "claudecode", home: "H", key: "k" }, {}).ANTHROPIC_API_KEY, "k");
+  // A key for Antigravity is named in its settings, or it would ask for a Google account.
+  await execute(deskBox({ id: "antigravity", key: "k", home: join(dir, "agy"), work: dir, params: [] }, (_, __, options) => spawn(process.execPath, ["-e", ""], options), () => "agy.exe"));
+  assert.match(readFileSync(join(dir, "agy", ".gemini", "antigravity-cli", "settings.json"), "utf8"), /"modelProvider":"gemini"/);
+  let pids;
+  const child = deskBox({ id: "test", home: join(dir, "home"), work: dir, params: [] }, (file, args, options) =>
+    spawn(file, ["-e", `const c = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]); console.log(process.pid + " " + c.pid); setInterval(() => {}, 1000)`], options));
+  child.stdout.once("data", (x) => (pids = String(x).trim().split(" ").map(Number)));
+  await until(() => pids, "both programs");
+  child.kill("SIGKILL");
+  const alive = (pid) => { try { return process.kill(pid, 0); } catch { return false; } };
+  await until(() => !pids.some(alive), "the end of both");
+});
+
+test("the tests of a draft stay in their own folder", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "desk tests ")), work = join(dir, "work");
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10 }));
+  mkdirSync(work);
+  writeFileSync(join(dir, "ngoai.txt"), "riêng tư");
+  writeFileSync(join(work, "a.test.mjs"), `
+    import { test } from "node:test"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import cp from "node:child_process";
+    test("tính", () => {});
+    test("nháp", () => { fs.writeFileSync("b.txt", "x"); fs.mkdtempSync(path.join(os.tmpdir(), "x-")); });
+    test("đọc ngoài", () => { fs.readFileSync("../ngoai.txt"); });
+    test("ghi ngoài", () => { fs.writeFileSync("../moi.txt", "x"); });
+    test("chạy lệnh", () => { cp.execFileSync("cmd.exe", ["/c", "ver"]); });`);
+  writeFileSync(join(work, "b.test.mjs"), 'import "./khong-co.mjs";');
+  const { code, out } = await execute(deskBox({ id: "test", home: join(dir, "home"), work, params: testArgs }));
+  const { report } = testReport(out, code);
+  assert.deepEqual([report.passed, report.failed, report.exit], [2, 4, 1]);
+  assert.deepEqual(report.failures.map((f) => f.file + " " + f.name), ["a.test.mjs đọc ngoài", "a.test.mjs ghi ngoài", "a.test.mjs chạy lệnh", "b.test.mjs b.test.mjs"]);
+  assert.match(report.failures.at(-1).error, /khong-co/);
+  assert.ok(!existsSync(join(dir, "moi.txt")));
+});

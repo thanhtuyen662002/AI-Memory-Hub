@@ -177,6 +177,8 @@ export class Inbox {
       : {};
     this.running = new Set();
     this.desktop = new Desktop(this);
+    // The project whose folder this is, when the Hub knows one.
+    this.owner = () => "";
   }
   save() {
     writeFileSync(this.file + ".tmp", JSON.stringify(this.settings), {
@@ -301,7 +303,8 @@ export class Inbox {
     for (const f of this.files(id)) {
       if (f.mtime <= since) continue;
       const key = getSession(id, f);
-      s.offsets[key] = { ...s.offsets[key], pos: f.size, size: f.size, mtime: f.mtime, ino: f.ino, birth: f.birth, skip: f.size > 0 };
+      // Nothing of a new one is stored yet, so its folder still decides.
+      s.offsets[key] = { ...(s.offsets[key] || { preexisting: true }), pos: f.size, size: f.size, mtime: f.mtime, ino: f.ino, birth: f.birth, skip: f.size > 0 };
     }
   }
   async tick() {
@@ -340,6 +343,7 @@ export class Inbox {
             ino: f.ino,
             birth: f.birth,
             preexisting: old?.preexisting,
+            project: old?.project,
           };
           if (webSources.includes(id) && old?.preexisting) {
             s.processed++;
@@ -413,11 +417,15 @@ export class Inbox {
       const session = getSession(id, f);
       const flush = () => {
         if (!s.enabled || !messages.length) return;
-        const rows = captureRows(id, s.alias, s.project, session, messages);
+        // A conversation stays in the project it began in.
+        mark.project ??= s.project;
+        const rows = captureRows(id, s.alias, mark.project, session, messages);
         s.added += commit(this.log, rows).count;
         messages = [];
       };
       mark.pos = start;
+      const before = s.offsets[session];
+      mark.project = before?.project ?? (before && !before.preexisting ? s.project : undefined);
       mark.managed = old?.managed;
       mark.line = old?.line || 0;
       mark.warn = old?.warn;
@@ -439,6 +447,8 @@ export class Inbox {
           if (!partial) mark.warn = true;
           return !partial;
         }
+        const cwd = !mark.project && (obj?.cwd ?? obj?.payload?.cwd);
+        if (typeof cwd === "string") mark.project = this.owner(cwd) || undefined;
         const msg = extract(obj, id, obj.ordinal ?? mark.line);
         if (msg?.managed) {
           mark.managed = true;

@@ -16,6 +16,16 @@ Mục này nói phần nào đã đổi. Các kết quả cũ bên dưới khôn
 
 Các quyết định đầy đủ nằm trong [CODEX-HANDOFF.vi.md](CODEX-HANDOFF.vi.md#thiết-kế-lại-giao-diện-và-luồng-làm-việc).
 
+### AI chạy trên PC và laptop · 23/12/2026
+
+Hub Windows chạy AI ngay trên máy, và đưa bộ nhớ chung cho AI mở trực tiếp. Tất cả dùng AI giả, dữ liệu bịa và hai Hub giả lập trên một máy.
+
+- **Như trên web:** `tests/desk-ui.mjs` đăng nhập AI, nhắn, duyệt, lưu và hoàn tác qua trình duyệt, sáng và tối, năm cỡ màn hình, kèm kiểm tra axe. Tệp đã lưu sang tới laptop. Laptop thấy cuộc trò chuyện và nói đúng tên máy hoàn tác được.
+- **An toàn với tệp:** tệp vừa đổi hoặc AI không được xem thì không bị ghi đè. Bài kiểm thử của bản nháp chạy thật trên Windows, không đọc, ghi ra ngoài hay mở chương trình khác được.
+- **Tắt giữa lượt:** lần mở sau báo rõ và nhả cuộc trò chuyện. Tắt một AI thì các chương trình con của nó cũng dừng.
+- **AI mở trực tiếp:** cuộc trò chuyện trên PC đọc được từ laptop. Tắt công tắc thì tệp hướng dẫn của từng AI trở về đúng từng ký tự.
+- **Chưa thử:** đăng nhập và chạy AI thật trên Windows, và hai máy thật cùng lúc.
+
 ### Kết quả · 23/12/2026
 
 Các lượt thử dưới đây dùng AI giả và dữ liệu bịa, trừ mục **Thử với AI thật**. Chưa thử trên hai máy thật cùng lúc.

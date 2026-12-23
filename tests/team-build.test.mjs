@@ -416,7 +416,7 @@ test("A project that changed during the build is never overwritten", async (t) =
     return agree;
   }, bare);
   assert.deepEqual([r.result.applied, r.result.draft], [false, r.job]);
-  assert.match(r.result.text, /tệp trên VPS đã đổi trong lúc nhóm làm/);
+  assert.match(r.result.text, /tệp của dự án đã đổi trong lúc nhóm làm/);
   assert.deepEqual(r.now, [{ path: "other.mjs", text: "// bản mới" }]);
 });
 

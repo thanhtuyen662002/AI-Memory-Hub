@@ -124,6 +124,8 @@ export class Hub {
     if (!this.hosted) loadGemini(this);
     this.bindings = this.hosted ? {} : readState(this, "bindings.json");
     this.connector = new Connector(this);
+    // What was said in the folder of a project belongs to that project.
+    if (companion) this.inbox.owner = (cwd) => this.projectAt(cwd);
     // Starts a program of this PC. The tests put one of their own here.
     this.program = run;
     this.installed = installed;
@@ -219,7 +221,8 @@ export class Hub {
       if (run?.ticket) {
         if (this.log.rows(task).some((e) => e.stop === run.ticket)) run.controller.abort();
       } else if (lease?.device === this.log.device) this.recover(lease);
-      else if (this.hosted && !run && lease?.ref) {
+      // What works on a PC only that PC can bring.
+      else if (this.hosted && !run && lease?.ref && lease.machine === "Oracle VPS") {
         // Silent for a minute and a half: asleep, or without a network.
         if (remaining > 0) remaining < 810000 && void this.fetchFor(lease);
         // Away too long. Its lease stays until the end is written, so a restart
@@ -252,7 +255,7 @@ export class Hub {
   // `any`: also what another machine started.
   recover(lease, any) {
     const { log } = this, row = log.events.get(lease?.ref), plan = row?.approval ? row : log.events.get(row?.ref);
-    if (!row || this.runs.has(lease.task) || (lease.device !== log.device && !any)) return;
+    if (!row || this.runs.has(lease.task) || (lease.device !== log.device && !(any && lease.machine === "Oracle VPS"))) return;
     if (row.type !== "user" && !plan?.approval) return;
     const run = row.type === "user" ? new Room(this, row) : new Build(this, plan, row === plan ? undefined : row);
     // What was freed before needs no release at the end.
@@ -298,7 +301,7 @@ export class Hub {
         owner: lease.device,
         claimedAt: lease.at,
         machine: mine ? "máy này" : typeof lease.machine === "string" && lease.machine.trim() ? lease.machine.slice(0, 48) : "Máy khác",
-        vps: !!lease.ref || undefined,
+        vps: (!!lease.ref && lease.machine === "Oracle VPS") || undefined,
         needsApproval: lease.needsApproval === true && !rows.some((e) => e.type === "start" && e.run === id),
         remoteStep: step?.text.slice(0, 60) || null,
         remoteAgent: step?.source || null,
@@ -313,6 +316,12 @@ export class Hub {
   }
   allProjects() {
     return [...new Set(["Cá nhân", ...[...this.log.events.projects.keys()].filter(Boolean)])];
+  }
+  projectAt(cwd) {
+    const low = (p) => resolve(p).toLowerCase() + sep;
+    // The innermost one, where one lies in another.
+    return Object.values(this.bindings).filter((b) => b.project && b.folder && low(cwd).startsWith(low(b.folder)) && !this.isHidden(b.project))
+      .sort((a, b) => b.folder.length - a.folder.length)[0]?.project || "";
   }
   // The last time the owner hid or showed a project counts.
   isHidden(project) {
@@ -368,14 +377,16 @@ export class Hub {
   // Everything the page shows around the conversations. `task` is the open one.
   state(project, task) {
     const key = projectId(project), { cfg } = this.connector, local = this.bindings[key];
-    const target = this.connector.target(project), r = this.runs.get(task);
+    const here = this.connector.here(project), r = this.runs.get(task);
+    // For the page a PC with an engine of its own works as the VPS does.
+    const target = here ? "cloud" : this.connector.target(project);
     return {
       projects: this.projects(),
       hidden: this.hidden(),
       dropped: dropped(this.log, project),
       // An older VPS sends no state, and only those that are ready.
-      accounts: target !== "cloud" ? [] : this.recent("accounts " + project, () =>
-        this.connector.rpc("info", { project, rosterOnly: true }).then((v) => (v.profiles || []).map((p) => ({ state: "ready", ...p })))),
+      accounts: target !== "cloud" ? [] : this.recent("accounts " + (here ? "here " : "") + project, () =>
+        this.connector.ai("info", { project, rosterOnly: true }).then((v) => (v.profiles || []).map((p) => ({ state: "ready", ...p })))),
       machines: this.recent("machines", () => this.connector.rpc("devices").then((v) => v.devices.map(machine)))
         ?.map(({ projects, ...m }) => ({ ...m, works: projects.includes(key), ...(m.id === this.log.device && { me: true }) })),
       remoteRequests: [...this.runs]
@@ -384,6 +395,7 @@ export class Hub {
       device: this.log.device.slice(0, 8),
       companion: this.companion || undefined,
       target,
+      here: here || undefined,
       targetName: cfg.targetNames?.[key] || null,
       models: cfg.models?.[key] || {},
       autoModel: cfg.fixedModels?.[key] !== true,
@@ -656,6 +668,7 @@ export class Hub {
         return this.connector.act(project, a).finally(() => {
           if (["account", "add", "finishLogin", "drop", "limits", "route", "retry"].includes(a.action)) this.renew("accounts");
           if (a.action === "forgetMachine") this.renew("machines");
+          if (a.action === "configure" && a.target !== undefined) this.renew("accounts");
         });
       case "settings":
         check(!this.companion||!["startup","extension","setup","pair"].includes(a.action),"Tính năng tích hợp hệ thống này chỉ dành cho hồ sơ Windows độc lập.")
@@ -1058,8 +1071,8 @@ export class Hub {
         // The VPS stops it at once, whoever started it. A Hub released before
         // this version does not name the run it holds.
         const onVps = lease.machine === "Oracle VPS";
-        const job = lease.ref || (onVps && (await this.connector.rpc("info", { project })).jobs?.find((j) => j.task === task && j.status === "running")?.id);
-        const there = job && (await this.connector.rpc("stop", { project, job }).then(() => true, (e) => {
+        const job = lease.ref || (onVps && (await this.connector.ai("info", { project })).jobs?.find((j) => j.task === task && j.status === "running")?.id);
+        const there = job && (await this.connector.ai("stop", { project, job }).then(() => true, (e) => {
           if (e.kind !== "lost") throw e;
         }));
         for (let i = 0; i < 12 && log.lease(task)?.id === lease.id; i++) {
@@ -1103,7 +1116,7 @@ export class Hub {
       case "run": {
         check(!this.installing, "Đang cài công cụ AI. Đợi cài xong rồi gửi lại.");
         const { cfg: set } = this.connector, key = projectId(project),
-          target = peer ? "local" : this.connector.target(project),
+          target = peer ? "local" : this.connector.here(project) ? "cloud" : this.connector.target(project),
           models = preferences(peer ? a.models : set.models?.[key]);
         if (!peer && a.models !== undefined)
           check(JSON.stringify(models) === JSON.stringify(a.models),

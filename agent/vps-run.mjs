@@ -34,6 +34,8 @@ export class Run {
   folder = "";
   constructor(hub, project, task, id) {
     Object.assign(this, { hub, project, task, cloud: project, run: id });
+    // The name of the PC that works. Its saves and drafts lie only there.
+    if (hub.connector.here(project)) this.pc = hub.connector.cfg.name;
     const known = Promise.withResolvers(), done = Promise.withResolvers();
     // True once the VPS has the job, false when it never got there.
     this.known = known.promise;
@@ -48,7 +50,7 @@ export class Run {
     return this.hub.log.add(this.task, { project: this.project, run: this.run, ...data }, { id: this.row(part), ...opt });
   }
   finish(fields) {
-    this.add("end", { type: "finish", took: Date.now() - this.since, ...fields });
+    this.add("end", { type: "finish", took: Date.now() - this.since, ...(this.pc && { pc: this.pc }), ...fields });
   }
   tell(stage) {
     this.stage = this.step = stage;
@@ -101,7 +103,7 @@ export class Run {
   async say(text, to, id) {
     const { hub, project, run } = this;
     if (!(await this.known)) return { ended: true };
-    const send = () => hub.connector.rpc("say", { project, job: run, text, to, id });
+    const send = () => hub.connector.ai("say", { project, job: run, text, to, id });
     try {
       // The VPS knows the message by its id, so a lost reply may be asked for again.
       for (let n = 1; ; n++)
@@ -115,7 +117,7 @@ export class Run {
       check(!unreachable(e), "Mất kết nối VPS nên tin chưa gửi được. Thử lại sau ít giây.");
       // A run that is about to end refuses too. One that goes on had a reason.
       for (let i = 0; i < 4; i++) {
-        const state = await hub.connector.rpc("poll", { project, job: run }).catch(() => null);
+        const state = await hub.connector.ai("poll", { project, job: run }).catch(() => null);
         if (state?.status !== "running") return { ended: (this.ending = true) };
         await delay(300);
       }
@@ -128,7 +130,7 @@ export class Run {
     const { hub, project, task } = this, { log } = hub, id = randomUUID();
     await latest(hub);
     const base = log.rows(task).filter((e) => e.kind === "checkpoint").length;
-    const lease = log.make(task, { project, type: "lease", machine: "Oracle VPS", ref: this.run }, { kind: "claim", id, base });
+    const lease = log.make(task, { project, type: "lease", machine: hub.connector.here(project) ? hub.connector.cfg.name : "Oracle VPS", ref: this.run }, { kind: "claim", id, base });
     const { ack, items } = await hub.send({ cursor: log.cursor, batch: [lease] });
     check(ack?.[0]?.seq, "Máy khác vừa làm việc trong cuộc trò chuyện này. Đợi xong rồi gửi lại.");
     log.record(lease, ack[0].seq);

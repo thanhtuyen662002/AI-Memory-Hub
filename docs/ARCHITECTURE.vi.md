@@ -19,7 +19,7 @@ Hub Windows ──HTTPS──┘
 | Dịch vụ web `finora-web` | Đăng nhập, phiên, thành viên. Giữ cuộc trò chuyện, Ghi nhớ và hàng đợi giữa các máy của từng người. | `enterprise/service.mjs`, `enterprise/http.mjs`, `enterprise/rooms.mjs` |
 | Engine `finora-engine` | Giữ tài khoản AI và tệp dự án trên VPS. Gọi AI, chạy kiểm thử và lưu tệp. | `server/engine.mjs` |
 | `finora-https` | Caddy nhận HTTPS ở cổng 443 và chuyển vào dịch vụ web. | `ops/web/Caddyfile` |
-| Hub Windows | Đồng bộ thư mục, nhận hội thoại trên máy, chạy việc bằng chương trình AI của máy. | `agent/finora.mjs`, `Finora-Windows.cmd` |
+| Hub Windows | Đồng bộ thư mục, nhận hội thoại trên máy. Chạy chính engine của VPS ngay trên máy, với tài khoản AI đăng nhập tại máy. | `agent/finora.mjs`, `agent/desk.mjs`, `Finora-Windows.cmd` |
 | Hub cá nhân | Hệ thống có trước, một chủ. Trang ở `127.0.0.1:47830`, nối VPS bằng SSH, có dịch vụ và dữ liệu riêng. | `Open-Hub.vbs`, `agent/launch.mjs`, `server/index.mjs` |
 
 Trong ba dịch vụ của bản web, chỉ Caddy nhận kết nối từ ngoài. Dịch vụ web và engine chỉ nghe tại `127.0.0.1`. Trình duyệt và Hub Windows không bao giờ gọi thẳng engine. Dịch vụ web gọi engine bằng một khóa riêng.
@@ -63,6 +63,18 @@ Việc có thể chạy trên một máy Windows thay cho VPS. Gửi việc sang
 
 Hub giữ 5 lần lưu gần nhất để hoàn tác và 3 bản nháp cho mỗi dự án. Không hoàn tác được khi tệp đã đổi sau lần lưu đó.
 
+## AI chạy trên Hub Windows
+
+Mặc định, tin gửi trong Hub Windows do AI trên chính máy đó làm. `agent/desk.mjs` kế thừa engine của VPS, nên phòng nhiều AI, kế hoạch, duyệt, kiểm thử, bản nháp và hoàn tác là một mã. Khác ở ba chỗ:
+
+- **Tệp** đọc thẳng từ thư mục của dự án. Khi lưu, Hub ghi tất cả hoặc không ghi gì, từ chối khi tệp vừa đổi, và giữ bản cũ. Bộ đồng bộ đưa tệp mới lên VPS.
+- **Khởi động AI** qua `agent/desk-box.mjs`. Windows không có `bwrap`, nên AI nhận một bản sao của dự án, thư mục người dùng riêng, biến môi trường tối thiểu và chế độ chỉ đọc của chính chương trình đó. Đây không phải lớp cách ly như trên VPS: chương trình vẫn chạy bằng tài khoản Windows của người dùng.
+- **Kiểm thử** chạy qua `agent/desk-run.mjs` với cờ `--permission` của Node. Bài thử chỉ đọc, ghi được bản nháp và thư mục tạm, không mở được chương trình khác. Mạng không bị chặn.
+
+Codex giữ phiên trong `CODEX_HOME` riêng nên có nhiều tài khoản trên một máy. Antigravity giữ phiên Google trong Windows Credential Manager, một phiên cho cả máy, nên Hub dùng lại phiên đó và chỉ nhận một tài khoản Google. Lượt chạy, bản nháp và bản để hoàn tác nằm ở máy đã chạy; máy khác thấy cuộc trò chuyện và được chỉ tên máy đó.
+
+**AI mở trực tiếp.** `agent/share.mjs` viết bộ nhớ của từng dự án vào `.hub/` trong thư mục dự án, và thêm một đoạn có dấu đầu, dấu cuối vào `AGENTS.md` của Codex, `CLAUDE.md` của Claude Code và `GEMINI.md` của Antigravity. Tắt sẵn, bật riêng từng máy, gỡ thì trả tệp về đúng từng ký tự. Cuộc trò chuyện ghi lại từ Codex và Claude Code vào dự án có thư mục đang mở.
+
 ## Đồng bộ
 
 **Cuộc trò chuyện.** Mỗi sự kiện được mã hóa rồi gửi lên, và nhận số thứ tự từ máy chủ. Thứ tự này quyết định, không dựa vào đồng hồ từng máy. Hub Windows hỏi tin mới mỗi 6 giây.
@@ -85,6 +97,8 @@ Thư mục có tên bắt đầu bằng dấu chấm, `.env`, thư mục tạo t
 | Cuộc trò chuyện, Ghi nhớ | AES-256-GCM, khóa riêng từng người, dẫn xuất từ khóa của dịch vụ web. | Người dùng, máy Windows đã ghép của họ, dịch vụ web khi chạy và người nắm VPS cùng khóa của nó. |
 | Tệp dự án, tài khoản AI trên VPS | AES-256-GCM, khóa riêng từng người, dẫn xuất từ khóa của engine. | Người dùng, engine khi chạy và người nắm VPS cùng khóa của nó. |
 | Phiên đăng nhập của chương trình AI trên VPS | Tệp thường trong thư mục chỉ dịch vụ engine đọc được. | Engine và người quản trị VPS. |
+| Tài khoản AI đăng nhập trên Hub Windows | Danh sách và khóa API: AES-256-GCM. Phiên đăng nhập của chương trình AI: tệp thường trong hồ sơ Windows của người dùng. Riêng phiên Google của Antigravity do Windows giữ. | Tài khoản Windows đó. |
+| Bộ nhớ chung cho AI mở trực tiếp, thư mục `.hub` | Tệp thường, chỉ khi người dùng bật trên máy đó. | Người dùng được máy đó. |
 | Phiên của Hub Windows | Mã hóa bằng DPAPI của tài khoản Windows. | Tài khoản Windows đó. |
 | Tệp trong thư mục đồng bộ | Tệp thường trên đĩa, để mở bằng mọi chương trình. | Người dùng được máy đó. |
 | Email, vai trò, tên phiên và tên máy, nhật ký bảo mật, thời gian | Không mã hóa trong cơ sở dữ liệu của dịch vụ web. | Dịch vụ web và người quản trị VPS. |

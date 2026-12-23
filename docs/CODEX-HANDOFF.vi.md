@@ -29,7 +29,7 @@ Không hỏi lại những lựa chọn đã chốt trong tài liệu này. Ch�
 | Nơi làm việc | Mở bằng | Dữ liệu và quyền |
 | --- | --- | --- |
 | Finora Web | Trang HTTPS, đăng nhập tài khoản đã kích hoạt | Cuộc trò chuyện và dự án theo tài khoản. Dùng cùng tài khoản trên hai máy để tiếp tục làm việc. Không phân phát SSH cho nhân viên. |
-| Hub Windows, máy đã ghép với Finora | Trên web mở Cài đặt → Đồng bộ → Thêm máy, tải gói, giải nén rồi mở `Finora-Windows.cmd`. Chọn một thư mục trống, bấm Đồng bộ rồi Cho phép trên web. | Một thư mục đồng bộ cho mọi dự án. Dùng được chương trình AI trên máy. Việc gửi từ web tới máy này chỉ để hỏi, và chỉ chạy khi máy đã bật "Nhận việc từ web". Ngắt kết nối được từ web hoặc tại máy. |
+| Hub Windows, máy đã ghép với Finora | Trên web mở Cài đặt → Đồng bộ → Thêm máy, tải gói, giải nén rồi mở `Finora-Windows.cmd`. Chọn một thư mục trống, bấm Đồng bộ rồi Cho phép trên web. | Một thư mục đồng bộ cho mọi dự án. Đăng nhập AI, nhắn tin, duyệt và hoàn tác như trên web, nhưng AI chạy trên máy đó. VPS giữ bộ nhớ chung. Việc gửi từ web tới máy này chỉ để hỏi, và chỉ chạy khi máy đã bật "Nhận việc từ web". Ngắt kết nối được từ web hoặc tại máy. |
 | Hub cá nhân, có trước Finora Web | `Open-Hub.vbs`, trang cục bộ tại `127.0.0.1:47830` | Có khóa, tài khoản và dữ liệu riêng, nối VPS bằng SSH. Bảo toàn hồ sơ cũ. Cách ghép trực tiếp, khôi phục, đổi Hub và hợp nhất nằm trong `docs/HUONG-DAN.vi.md`. |
 
 **Hub cá nhân trên PC và laptop.** Muốn dùng chung dữ liệu, chủ của Hub chính bật khôi phục qua giao diện. SSH chỉ cho phép kết nối, không tự giải mã dữ liệu. Hợp nhất thực hiện trên laptop có cả hồ sơ riêng và hồ sơ chính được ghép trực tiếp. Xem trước, sao lưu và kiểm tra trùng lặp trước khi xác nhận. Không có bước tự động đưa dữ liệu của Hub cá nhân sang Finora Web.
@@ -93,6 +93,7 @@ Không hỏi lại những lựa chọn đã chốt trong tài liệu này. Ch�
 | Kế hoạch, duyệt, viết, kiểm thử, lưu | `agent/team-plan.mjs`, `agent/approval.mjs`, `agent/team-work.mjs`, `server/team-build.mjs`, `server/draft.mjs`, `server/saves.mjs`, `server/sandbox.mjs`, `server/files.mjs` |
 | Tài khoản AI, đăng nhập và tiện ích Windows | `server/profile-routing.mjs`, `server/browser-login.mjs`, `server/codex-token.mjs`, `server/arm.mjs`, `agent/models.mjs`, `src/sign-in.ts`, `windows/codex/`, `ops/Build-Codex.ps1` |
 | Hub Windows và đồng bộ thư mục | `agent/finora.mjs`, `agent/keep.mjs`, `agent/root.mjs`, `agent/mirror.mjs`, `agent/look.mjs` |
+| AI chạy trên Hub Windows, và AI mở trực tiếp | `agent/desk.mjs`, `agent/desk-box.mjs`, `agent/desk-run.mjs`, `agent/share.mjs`. Bài thử: `tests/desk.test.mjs`, `tests/share.test.mjs`, `tests/desk-ui.mjs` |
 | Phục hồi và hợp nhất Hub cá nhân | `agent/direct.mjs`, `agent/vault-recovery.mjs`, `agent/vault-switch.mjs`, `agent/merge-plan.mjs`, `agent/merge.mjs` |
 | Kiểm thử | `tests/*.test.mjs` cho mã, các tệp `tests/*-ui.mjs` cho giao diện. Dòng đầu nhiều tệp ghi việc của nó. |
 
@@ -198,7 +199,7 @@ Hướng dẫn trên trang nằm ở `src/guide-words.ts`. Đổi tên nút hay 
 Lượt thử với AI thật ngày 23/12/2026 nằm trong [NGHIEM-THU.vi.md](NGHIEM-THU.vi.md). Còn hai việc:
 
 - Antigravity không được chạy lệnh khi làm việc không có người bấm duyệt. Nó thử chạy thì bị từ chối và dừng mà không trả lời. Không mở quyền đó. Hub gửi sẵn tệp khi phản biện và khi trò chuyện trong dự án nhỏ (tới 30.000 ký tự), kèm lời dặn không chạy lệnh. Mỗi trường hợp mới thử một lần với AI thật, cả hai đều trả lời ngay lần đầu. Dự án lớn hơn chỉ có lời dặn, chưa thử với AI thật.
-- Chưa đồng bộ giữa hai máy thật bằng gói Hub Windows mới.
+- Chưa đồng bộ giữa hai máy thật bằng gói Hub Windows mới. AI chạy trên Hub Windows và AI mở trực tiếp mới thử bằng AI giả, chưa đăng nhập tài khoản thật nào trên Windows.
 
 1. PC và laptop thật cùng lúc: tạo cuộc trò chuyện, đổi tên, đồng bộ thư mục hai chiều, sửa trùng một tệp, tắt một máy rồi kết nối lại. Dùng dự án mẫu trước. Thiếu máy thứ hai thì dùng hai phiên trình duyệt và nêu giới hạn.
 2. AI thật trong phòng có cả Codex và Antigravity, tin nhắn chen giữa lượt, một yêu cầu sửa tệp rồi duyệt và hoàn tác. Các lượt này dùng hạn mức, nên hỏi chủ dự án trước.

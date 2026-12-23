@@ -13,7 +13,7 @@
 Lần sau mở [memory.finora.io.vn](https://memory.finora.io.vn) và đăng nhập bằng email cùng mật khẩu. Cần xem lại cách làm thì mở **Cài đặt**, rồi mở **Hướng dẫn** ngay trên trang. Cách dùng đầy đủ nằm ở [Finora trên web](FINORA-WEB.vi.md).
 
 ## Phần 2. Đồng bộ tệp bằng Hub Windows
-Hub Windows giữ một thư mục giống nhau trên các máy của bạn và trên VPS, nơi các AI làm việc.
+Hub Windows giữ một thư mục giống nhau trên các máy của bạn và trên VPS. AI làm việc được ngay trên từng máy, còn VPS giữ bộ nhớ chung.
 
 ### Cài trên một máy
 Mỗi máy chỉ làm một lần, và chỉ làm trên máy của riêng bạn.
@@ -45,8 +45,31 @@ Xong thì trang Hub Windows hiện "Đồng bộ máy này". Từ đó Hub tự 
 - **Muốn lấy lại bản cũ:** mở **Cài đặt**, **Đồng bộ**, bấm dấu ba chấm của dự án rồi chọn **Bản đã lưu**. Bấm **Khôi phục** ở bản cần lấy.
 - **Đang ngoại tuyến:** cứ làm tiếp, Hub đồng bộ khi có mạng lại.
 
+### Dùng AI ngay trên máy
+Mọi thao tác giống trang web. Khác ở chỗ AI chạy trên PC hoặc laptop của bạn.
+
+1. Ở trang Hub Windows, bấm **Trò chuyện với AI trên máy này**.
+2. Mở **Cài đặt**, **Tài khoản AI**, chọn AI và đăng nhập. Mỗi máy đăng nhập một lần, phiên đăng nhập chỉ nằm ở máy đó.
+3. Nhắn tin. AI đọc thư mục của dự án, và chỉ sửa tệp khi bạn bấm **Duyệt và làm**.
+
+Trò chuyện, Ghi nhớ và tệp tự sang VPS và các máy khác. Sang laptop thì mở Hub Windows ở đó và nhắn tiếp trong cùng cuộc trò chuyện.
+
+- **Chưa có chương trình AI trên máy:** mở **Cài đặt**, **Công cụ AI trên máy** rồi bấm **Cài**.
+- **Antigravity** dùng tài khoản Google đang đăng nhập trên Windows. Mỗi máy chỉ có một, muốn thêm thì dùng khóa API.
+- **Hoàn tác** một lần sửa tệp ở đúng máy đã chạy lượt đó.
+- **Tắt máy giữa lượt** thì lượt đó dừng. Việc cần chạy lâu: mở **Dự án & tệp**, đổi **Nơi AI làm việc** sang **VPS**.
+- **Quyền của AI:** AI làm trên một bản sao của dự án, và Hub chỉ ghi tệp sau khi bạn duyệt. Chương trình AI vẫn chạy bằng tài khoản Windows của bạn, nên có thể đọc tệp khác trên máy. Muốn tách hẳn thì để VPS làm.
+
+### Mở thẳng Codex, Claude Code hoặc Antigravity
+1. Ở trang Hub Windows, bật **Cho AI mở trực tiếp đọc bộ nhớ chung**. Bật riêng trên từng máy.
+2. Mở AI trong thư mục của dự án, nằm trong thư mục đồng bộ. AI tự đọc quy tắc, ghi nhớ và các cuộc trò chuyện gần đây của dự án đó.
+3. Bật thêm **Lưu hội thoại trên máy này** để những gì bạn nói với AI đó sang được máy khác.
+
+- Hub đặt một thư mục ẩn `.hub` trong từng dự án, và thêm một đoạn ngắn vào tệp hướng dẫn chung của từng AI. Tắt công tắc, dừng đồng bộ hoặc ngắt kết nối thì Hub gỡ sạch cả hai.
+- Nội dung trong `.hub` là chữ thường, ai dùng được máy đều đọc được. Thư mục này không lên VPS và không vào git.
+
 ### Các lựa chọn khác trên máy
-- **Lưu hội thoại trên máy này** chép tin mới của Codex, Claude Code và Antigravity vào Hub. Bấm **Chọn ứng dụng và nơi lưu** để đổi. Tin nói trong lúc công tắc tắt không được chép, kể cả khi bật lại.
+- **Lưu hội thoại trên máy này** chép tin mới của Codex, Claude Code và Antigravity vào Hub. Cuộc trò chuyện của Codex và Claude Code mở trong thư mục dự án nào thì vào dự án đó. Còn lại, gồm cả Antigravity, vào dự án bạn chọn. Bấm **Chọn ứng dụng và nơi lưu** để đổi. Tin nói trong lúc công tắc tắt không được chép, kể cả khi bật lại.
 - **Nhận việc từ web** cho AI trên máy này đọc thư mục dự án để trả lời câu hỏi gửi từ web. AI không sửa tệp, và mục này tắt sẵn.
 - **Tắt một dự án trên máy:** mở **Cài đặt**, **Đồng bộ**, bấm dấu ba chấm của dự án rồi chọn **Tắt trên máy này**.
 - **Đổi thư mục hoặc dừng hẳn:** bấm dấu ba chấm cạnh thư mục đồng bộ, rồi chọn **Đổi thư mục** hoặc **Dừng đồng bộ trên máy này**.

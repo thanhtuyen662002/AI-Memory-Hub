@@ -56,18 +56,19 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
         ) : (
           <FolderCard sync={sync} data={data} root={root} main={asked.length ? "none" : "choice"} />
         )}
-        <Button wide kind={calm && !asked.length ? "primary" : "plain"} icon={<ExternalLink />} onClick={() => openWeb()}>
-          Mở Finora trên web
+        <Button wide kind={calm && !asked.length ? "primary" : "plain"} icon={<MessagesSquare />} onClick={() => go("#work")}>
+          Trò chuyện với AI trên máy này
         </Button>
         {data && root && (
           <ul className="lines" aria-label="Trên máy này">
+            <Share sync={sync} />
             <Talks pc={pc} go={go} />
             <Work sync={sync} pc={pc} go={go} />
           </ul>
         )}
         <footer className="acts">
-          <Button kind="quiet" icon={<MessagesSquare />} onClick={() => go("#work")}>
-            Trò chuyện với AI trên máy này
+          <Button kind="quiet" icon={<ExternalLink />} onClick={() => openWeb()}>
+            Mở Finora trên web
           </Button>
           {me && (
             <Button kind="quiet" icon={<Unplug />} onClick={me.out.run}>
@@ -80,6 +81,39 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
   );
 }
 const joined = (list: string[]) => list.join(", ").replace(/, ([^,]*)$/, " và $1");
+// Lets the AI programs that are opened directly in a project folder read the
+// shared memory. It lies there as plain text, so the owner says yes on each PC.
+function Share({ sync }: { sync: Sync }) {
+  const { data, busy, act, call } = sync,
+    { share, root } = data!.local;
+  // Without a sync folder there is nothing to open an AI in.
+  if (!share || (!share.on && (!root?.folder || root.issue))) return null;
+  const names = joined((share.programs.length ? share.programs : programs).map((id) => title[id]));
+  return (
+    <li className="line">
+      <Switch
+        checked={share.on}
+        disabled={!!busy}
+        onChange={(on) =>
+          void act(
+            "share",
+            () => call("share", { on }),
+            on ? "AI mở trong thư mục dự án sẽ đọc bộ nhớ chung." : "Đã gỡ bộ nhớ chung khỏi các thư mục dự án.",
+          )
+        }
+        label="Cho AI mở trực tiếp đọc bộ nhớ chung"
+        hint={
+          !share.on
+            ? "Khi bạn mở " + names + " trong thư mục dự án, AI đọc được ghi nhớ và các cuộc trò chuyện của dự án đó. Nội dung nằm dạng chữ thường trên máy này."
+            : share.issue ||
+              (share.programs.length
+                ? "Mở " + names + " trong thư mục dự án nào thì AI đọc bộ nhớ của dự án đó."
+                : "Máy này chưa có Codex, Claude Code hoặc Antigravity.")
+        }
+      />
+    </li>
+  );
+}
 // Copies new messages of the AI programs on this PC into the shared history.
 function Talks({ pc, go }: { pc: Pc; go: (hash: string) => void }) {
   const { data, busy, act, ask } = pc;
@@ -107,8 +141,8 @@ function Talks({ pc, go }: { pc: Pc; go: (hash: string) => void }) {
         label="Lưu hội thoại trên máy này"
         hint={
           on.length
-            ? "Đang lưu " + joined(on.map((s) => title[s.id])) + " vào " + joined(places) + "."
-            : "Chép tin mới của " + joined(programs.map((id) => title[id])) + " vào dự án " + joined(places) + ", để mọi AI dùng lại được."
+            ? "Đang lưu " + joined(on.map((s) => title[s.id])) + " vào dự án có thư mục đang mở. Ngoài các thư mục đó thì vào " + joined(places) + "."
+            : "Chép tin mới của " + joined(programs.map((id) => title[id])) + " vào dự án có thư mục đang mở, để mọi AI và máy khác dùng lại được. Ngoài các thư mục đó thì vào " + joined(places) + "."
         }
       />
       {on.length > 0 && (

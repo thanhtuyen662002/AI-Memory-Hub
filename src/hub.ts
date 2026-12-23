@@ -180,6 +180,8 @@ export type View = {
   models?: Models;
   autoModel?: boolean;
   target?: string;
+  // The AIs work on this very PC, with accounts of its own.
+  here?: boolean;
   targetName?: string;
   remoteRequests?: { id: string; project: string; from: string }[];
   machines?: Machine[];

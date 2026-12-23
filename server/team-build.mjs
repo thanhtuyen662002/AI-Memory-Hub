@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { clean } from "../agent/log.mjs";
@@ -6,7 +6,7 @@ import { choices } from "../agent/models.mjs";
 import { isNote, runsAsTest, testPath, tidy } from "../agent/team-plan.mjs";
 import { paste, projectMap } from "./brief.mjs";
 import { applyEdits, changedPaths, diffAll, judge, readReplies, sources, syntaxErrors } from "./draft.mjs";
-import { guard, location, materialize, revision, visible } from "./files.mjs";
+import { discard, guard, location, materialize, revision, visible } from "./files.mjs";
 import { assignedModels } from "./profile-routing.mjs";
 import { RAW } from "./sandbox.mjs";
 import { drafts, dropDraft, keepDraft, saveEdit } from "./saves.mjs";
@@ -490,7 +490,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     guard(!j.cancelled, "Đã dừng.");
     const paths = changedPaths(original, staged);
     if (!paths.length) return stopped(undefined, "Không có thay đổi nào cần lưu.", []);
-    if (revision(s.load(j.project, [])) !== base) return stopped(undefined, "Chưa lưu: tệp trên VPS đã đổi trong lúc nhóm làm.", []);
+    if (revision(s.load(j.project, [])) !== base) return stopped(undefined, "Chưa lưu: tệp của dự án đã đổi trong lúc nhóm làm.", []);
     // What is saved is exactly what was tested and reviewed.
     guard(staged.every((f) => readFileSync(join(work, f.path), "utf8") === f.text), "Bản nháp khác bản đã phản biện. Chưa lưu.");
     const now = saveEdit(s, j.project, j.id, staged.filter((f) => paths.includes(f.path)));
@@ -567,7 +567,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     room.done = true;
     j.halt();
     await baseline;
-    rmSync(root, { recursive: true, force: true });
+    discard(root);
   }
 }
 // A kept draft continues only where the owner approved it, on the same files.

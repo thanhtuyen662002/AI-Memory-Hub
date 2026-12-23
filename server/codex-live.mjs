@@ -27,6 +27,8 @@ export class CodexSession {
   time = TURN;
   constructor(opts, seat, launch = box) {
     this.opts = opts;
+    // The box on the VPS shows the work folder under a name of its own.
+    this.cwd = launch === box ? "/work" : opts.work;
     this.seat = seat;
     this.waits = new Map();
     this.next = 0;
@@ -126,7 +128,7 @@ export class CodexSession {
     await this.call("initialize", { clientInfo: { name: "memory_hub", version: "2.0.0" } });
     this.write({ method: "initialized" });
     const { thread, model, reasoningEffort, serviceTier } = await this.call("thread/start", {
-      cwd: "/work", sandbox: "read-only", approvalPolicy: "never", ephemeral: true,
+      cwd: this.cwd, sandbox: "read-only", approvalPolicy: "never", ephemeral: true,
       // The Hub calls helpers itself, so each one is visible and counted.
       config: { agents: { enabled: false }, features: { multi_agent: false, multi_agent_v2: false, goals: false } },
     });

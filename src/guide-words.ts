@@ -102,6 +102,24 @@ export const topics: Topic[] = [
     ],
   },
   {
+    id: "desk",
+    title: "Dùng AI ngay trên PC và laptop",
+    steps: [
+      "Mở Hub Windows trên máy đó, bấm **Trò chuyện với AI trên máy này**.",
+      "Vào **Cài đặt**, mục **Tài khoản AI**, đăng nhập AI như trên trang web. Mỗi máy đăng nhập một lần.",
+      "Nhắn tin, duyệt và hoàn tác như trên trang web. AI chạy ngay trên máy, còn ghi nhớ, trò chuyện và tệp tự sang các máy khác.",
+      "Muốn mở thẳng Codex, Claude Code hoặc Antigravity: bật **Cho AI mở trực tiếp đọc bộ nhớ chung**, rồi mở AI trong thư mục của dự án.",
+      "Bật **Lưu hội thoại trên máy này** để những gì bạn nói với các AI đó cũng vào bộ nhớ chung.",
+    ],
+    tips: [
+      "Thiếu chương trình AI trên máy thì cài ở **Công cụ AI trên máy**.",
+      "Antigravity dùng tài khoản Google đang đăng nhập trên Windows, nên mỗi máy chỉ có một tài khoản.",
+      "Tắt máy giữa lượt thì lượt đó dừng. Việc cần chạy lâu thì đổi **Nơi AI làm việc** sang VPS.",
+      "Hoàn tác một lần sửa tệp ở đúng máy đã chạy lượt đó.",
+      "AI trên máy chạy bằng quyền Windows của bạn. Chỉ dùng trên máy của riêng bạn.",
+    ],
+  },
+  {
     id: "choose",
     title: "Khi đồng bộ cần bạn quyết định",
     open: { at: "sync", label: "Mở Đồng bộ" },

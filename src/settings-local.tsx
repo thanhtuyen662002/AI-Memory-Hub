@@ -78,7 +78,11 @@ function Tools({ room }: { room: Room }) {
   const working = !!busy || !!data?.installing;
   return (
     <>
-      <Group title="Công cụ AI trên máy này" hint="Dùng khi việc chạy ngay trên máy này, bằng tài khoản đã đăng nhập ở đây.">
+      <Group title="Công cụ AI trên máy này" hint={
+          room.data?.companion
+            ? "Hub mở các chương trình này khi AI chạy trên máy. Tài khoản để trò chuyện nằm ở mục Tài khoản AI. Nút Đăng nhập ở đây chỉ dành cho câu hỏi gửi từ web."
+            : "Dùng khi việc chạy ngay trên máy này, bằng tài khoản đã đăng nhập ở đây."
+        }>
         {error && (
           <Notice tone="bad" action={<Button size="s" onClick={() => void look(true)}>Thử lại</Button>}>
             {error}

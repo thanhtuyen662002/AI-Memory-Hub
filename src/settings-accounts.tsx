@@ -1,4 +1,4 @@
-// The AI accounts on the VPS: who may work here, what is left, who steps in.
+// The AI accounts on the VPS, or on this PC when the AIs work here: who may work here, what is left, who steps in.
 import { useEffect, useState } from "react";
 import { CloudOff, Ellipsis, ExternalLink, KeyRound, LogIn, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { condition, gauge, known, lineup, low, paid, providers, usable } from "./account-words";
@@ -47,6 +47,8 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
 
   if (!data) return error ? <Lost error={error} /> : <Waiting lines={6} />;
   if (data.offline) return <Lost />;
+  const { here } = data;
+  const at = here ? "máy này" : "VPS";
   const list = providers.flatMap((agent) => data.profiles.filter((p) => p.agent === agent));
   const { main, spare, spares, several, fits, routes } = lineup(data);
   const send = async (first: Profile, backup?: Profile) => {
@@ -54,20 +56,22 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
   };
   async function remove(p: Profile) {
     const yes = await ask({
-      title: "Gỡ " + p.name + " khỏi VPS?",
+      title: "Gỡ " + p.name + " khỏi " + at + "?",
       text: (
         <p>
           {p.method === "token" ? (
             <>
-              Token trên VPS bị xóa. Muốn vô hiệu hóa hẳn, hãy thu hồi nó ở{" "}
+              Token trên {at} bị xóa. Muốn vô hiệu hóa hẳn, hãy thu hồi nó ở{" "}
               <a href={tokenPage} target="_blank" rel="noopener noreferrer">
                 trang Access tokens
               </a>
               .
             </>
           ) : paid(p)
-            ? "Khóa trên VPS bị xóa. Khóa vẫn dùng được ở nơi khác cho đến khi bạn xóa nó ở trang của nhà cung cấp."
-            : "Phiên đăng nhập trên VPS bị xóa."}{" "}
+            ? "Khóa trên " + at + " bị xóa. Khóa vẫn dùng được ở nơi khác cho đến khi bạn xóa nó ở trang của nhà cung cấp."
+            : here && p.agent === "antigravity"
+              ? "Hub thôi dùng tài khoản này. Antigravity trên máy vẫn đăng nhập."
+              : "Phiên đăng nhập trên " + at + " bị xóa."}{" "}
           Mọi dự án thôi dùng tài khoản này. Cuộc trò chuyện và ghi nhớ vẫn còn.
         </p>
       ),
@@ -84,14 +88,16 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
   return (
     <>
       <Group
-        title="Tài khoản AI"
+        title={here ? "Tài khoản AI trên máy này" : "Tài khoản AI"}
         hint={
           list.length ? (
             <>
-              Dùng chung cho mọi dự án. Công tắc và model chỉ áp dụng cho <b>{room.project}</b>.
+              {here && "Đăng nhập chỉ nằm ở máy này. "}Dùng chung cho mọi dự án. Công tắc và model chỉ áp dụng cho <b>{room.project}</b>.
             </>
           ) : (
-            "Chưa có tài khoản nào. Chọn AI bạn muốn dùng để kết nối."
+            here
+              ? "Máy này chưa có tài khoản nào. Chọn AI để đăng nhập. AI chạy ngay trên máy, còn ghi nhớ và trò chuyện vẫn dùng chung."
+              : "Chưa có tài khoản nào. Chọn AI bạn muốn dùng để kết nối."
           )
         }
         action={
@@ -174,7 +180,7 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
                           icon: <KeyRound />,
                           run: () => connect({ id: p.id, token: true }),
                         },
-                      { label: "Gỡ khỏi VPS", icon: <Trash2 />, danger: true, apart: true, run: () => void remove(p) },
+                      { label: "Gỡ khỏi " + at, icon: <Trash2 />, danger: true, apart: true, run: () => void remove(p) },
                     ]}
                   >
                     <Ellipsis />

@@ -103,6 +103,8 @@ export type SyncData = {
     mirror: MirrorState | null;
     // Only in the Windows program of the website: one folder for every project.
     root?: RootState;
+    // The AI programs that are opened directly here read the shared memory.
+    share?: { on: boolean; folders: number; programs: string[]; issue: string };
   };
 };
 export function useSync(project: string) {

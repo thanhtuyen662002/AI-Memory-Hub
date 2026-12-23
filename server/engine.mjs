@@ -30,6 +30,7 @@ import { CodexSession } from "./codex-live.mjs";
 import { forProject, retainTags, editAccount, assignedModels, pickRoute } from "./profile-routing.mjs";
 import {
   digest,
+  discard,
   guard,
   checkFiles,
   checkSize,
@@ -100,12 +101,12 @@ export async function withBackup(list, run, block) {
   throw Error(limitError);
 }
 const validId = (s) => typeof s === "string" && /^[a-f0-9-]{36}$/.test(s);
-const safeError = (e) =>
+export const safeError = (e) =>
   e.code
     ? "Lỗi hệ thống. Kiểm tra dung lượng, kết nối và quyền."
     : clean(e.message).slice(0, 600);
 // What a caller can act on, besides the text.
-const told = ({ stale, kind, account }) => ({
+export const told = ({ stale, kind, account }) => ({
   ...(stale && { stale }), ...(kind && { kind }), ...(account && { account }),
 });
 const busy = (text) => Object.assign(Error(text), { kind: "busy" });
@@ -120,6 +121,8 @@ class Steps extends Array {
 const beside = (kind, project) => kind + project.slice("work".length);
 export class Engine {
   launch = box;
+  // Where it runs, for the owner. The Hub of a PC has another name for it.
+  where = "VPS";
   // Sessions of the room that wait for the next message of their conversation.
   warm = new Warm();
   constructor(dir, key, runner=perform) {
@@ -135,9 +138,12 @@ export class Engine {
     this.updates = {};
     this.latest = {};
   }
+  folder(actor) {
+    return join(this.dir, "users", digest(actor));
+  }
   scope(actor) {
     guard(actor === "owner" || validId(actor));
-    const root = join(this.dir, "users", digest(actor));
+    const root = this.folder(actor);
     mkdirSync(root, { recursive: true, mode: 0o700 });
     const key = createHmac("sha256", this.key)
       .update("profile-v1/" + actor)
@@ -242,7 +248,7 @@ export class Engine {
       .catch(() => settle({ state: "failed", issue: "Không mở được chương trình đăng nhập." }))
       .finally(() => {
         if (this.logins.get(p.id) === session) this.logins.delete(p.id);
-        rmSync(work, { recursive: true, force: true });
+        discard(work);
       });
   }
   async checkKey(s, p) {
@@ -342,7 +348,7 @@ export class Engine {
         const first = plan[0];
         j.step = "Đang kiểm tra hạn mức · " + first.name;
         try {
-          const limits = await this.withTokenStatus(s, first, ()=>cloudLimits(this.options(s, first, work)));
+          const limits = await this.withTokenStatus(s, first, ()=>cloudLimits(this.options(s, first, work), this.launch));
           const exhausted = limits.filter((l) => !l.extra && l.remaining === 0);
           const blocked =
             exhausted.length && first.agent === "codex"
@@ -382,7 +388,7 @@ export class Engine {
       result.revision = revision(s.load(j.project, []));
       return result;
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      discard(root);
       delete j.child;
       delete j.abort;
     }
@@ -441,7 +447,7 @@ export class Engine {
       try {
         this.record(s, j, this.view(j));
       } catch {
-        j.error = "Không lưu được kết quả trên VPS.";
+        j.error = "Không lưu được kết quả trên " + this.where + ".";
       }
     }
   }
@@ -465,7 +471,7 @@ export class Engine {
     const run = validId(id) && (s.load("run-" + id) || s.load("history", []).find((x) => x.id === id));
     if (run?.project !== project) return;
     if (run.kind === "lost" && !run.summary && drafts(s, project).some((d) => d.id === id)) {
-      run.error = "VPS khởi động lại giữa chừng. Phần đã viết vẫn còn trong bản nháp.";
+      run.error = this.where + " khởi động lại giữa chừng. Phần đã viết vẫn còn trong bản nháp.";
       run.summary = { applied: false, draft: id, error: "lost", text: run.error };
     }
     return run;
@@ -577,7 +583,7 @@ export class Engine {
     const active = running.filter((j) => j.actor === actor);
     // Only edits need the project for themselves. Reading never waits.
     const free = () => {
-      if (active.some((j) => j.locks && j.project === project)) throw busy("Dự án đang được sửa trên VPS. Đợi xong rồi thử lại.");
+      if (active.some((j) => j.locks && j.project === project)) throw busy("Dự án đang được sửa trên " + this.where + ". Đợi xong rồi thử lại.");
     };
     const idle = () => {
       guard(p, "Không tìm thấy tài khoản.");
@@ -766,7 +772,7 @@ export class Engine {
           "profiles",
           retainTags(profiles).filter((x) => x.id !== p.id),
         );
-        rmSync(join(s.root, p.id), { recursive: true, force: true });
+        discard(join(s.root, p.id));
         for (const mappings of Object.values(routes))
           for (const [id, r] of Object.entries(mappings)) {
             if (r.primary === p.id) delete mappings[id];
@@ -783,7 +789,7 @@ export class Engine {
         guard(accounts.find((x) => x.id === p.id).enabled && p.state === "ready" && p.method !== "api", "Tài khoản này không có hạn mức để xem.");
         const work = mkdtempSync(join(s.root, "check-"));
         try {
-          const limits = await this.withTokenStatus(s,p,()=>cloudLimits(this.options(s, p, work)));
+          const limits = await this.withTokenStatus(s,p,()=>cloudLimits(this.options(s, p, work), this.launch));
           this.update(s, p.id, {
             limits,
             checked: Date.now(),
@@ -794,7 +800,7 @@ export class Engine {
           },p.version ?? "");
           return { limits };
         } finally {
-          rmSync(work, { recursive: true, force: true });
+          discard(work);
         }
       }
       // Without a word about the backup account the chosen one stays.
@@ -919,7 +925,7 @@ export class Engine {
           roomPool(accounts, routes[project], members, lead);
         }
         if (active.length >= 3) throw busy("Đang có 3 lượt chạy. Đợi một lượt xong rồi gửi lại.");
-        if (running.length >= 4) throw busy("VPS đang bận. Thử lại sau ít phút.");
+        if (running.length >= 4) throw busy(this.where + " đang bận. Thử lại sau ít phút.");
         const j = {
           actor,
           project,
@@ -933,7 +939,7 @@ export class Engine {
           locks: !!a.teamBuild,
         };
         // Written now, so a restart of the service cannot lose the run without a word.
-        this.record(s, j, { ...this.view(j), status: "error", kind: "lost", error: "VPS khởi động lại giữa chừng. Hãy gửi lại." });
+        this.record(s, j, { ...this.view(j), status: "error", kind: "lost", error: this.where + " khởi động lại giữa chừng. Hãy gửi lại." });
         this.jobs.set(actor + j.id, j);
         void this.job(s, a, j);
         return { id: j.id };
@@ -943,7 +949,8 @@ export class Engine {
     }
   }
 }
-if (import.meta.main) {
+// This module can also be bundled into another program, which then is the main one.
+if (import.meta.main && import.meta.url.endsWith("/engine.mjs")) {
   const key = readFileSync(
     process.env.CREDENTIALS_DIRECTORY + "/engine",
     "utf8",
