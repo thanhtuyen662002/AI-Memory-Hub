@@ -162,3 +162,18 @@ test("R17 · bad raw pair, reject obsolete machine flag", async () => {
     { env:{},windowsHide:true, timeout:3000 });
   assert.equal(result.status,1);
 });
+
+test("R18 · interrupted alternate preserves the leak already observed and cleans up", async t => {
+  const { alternateCheck } = await import("../ops/probe-windows.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "hub-test-alt-"));
+  t.after(() => rmSync(dir, { recursive:true, force:true }));
+  const marks = new Map();
+  await alternateCheck(dir, [], (k,v)=>marks.set(k,v), async (cwd, put) => {
+    assert.ok(cwd.startsWith(dir));
+    put("altOutside", "yes");
+    throw Error("timeout");
+  });
+  assert.equal(marks.get("altOutside"), "yes");
+  assert.equal(marks.get("altPS"), "timeout");
+  assert.deepEqual((await import("node:fs")).readdirSync(dir), []);
+});

@@ -157,6 +157,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 00:29:07 24/12/2026 UTC+7 · Codex · [08 · A1](soat/08-A1.md) · Antigravity **Cần sửa**, Git không đổi. Nhận R13–R17. Đã tái hiện R13–R16 bằng 5 ca hỏng. R13 chuyển vùng ngoài TEMP sang thư mục tạm cùng cấp dự án, loại hồ sơ, kho và TEMP, tách lỗi. R14 giữ dấu giải mã riêng, nhận lỗi quyền, mã hóa, hết giờ. R15 tách nhãn và giữ lý do thiếu cờ. R16 giữ phản hồi khi đóng lỗi, ưu tiên hủy. R17 thử đối chứng hỏng và cờ cũ, sửa phân loại ống và ghi chú đóng chậm. Lượt đầu sau sửa còn 2 lỗi do máy chủ giả lấy nhầm chuỗi trong PowerShell, đã sửa cách lấy mồi.
 
+- 00:35:07 24/12/2026 UTC+7 · Codex · [09 · A1](soat/09-A1.md) · **Đồng ý** trên `b3f39f1`, Git không đổi. Nhận R18 nhẹ, tái hiện `timeout` ghi đè `yes` sau khi tách hàm. Đã giữ từng bằng chứng, chuẩn hóa thư mục loại trừ và thử dọn vùng khi ngắt. 39/39 bài A1, tsc và hai bản dựng đạt sau sửa. R18 chờ soát lại cùng chặng.
+
 ## Bàn giao chặng
 
 Codex ghi ở đây.

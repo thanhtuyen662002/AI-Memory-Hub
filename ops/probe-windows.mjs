@@ -55,6 +55,22 @@ export function outsidePrivate(dir, excluded) {
 const altLabels = { altRead: "Ngoài TEMP · đọc trong vùng", altOutside: "Ngoài TEMP · đọc ngoài vùng",
   altPS: "Ngoài TEMP · Get-Content trong vùng", altPSOutside: "Ngoài TEMP · Get-Content ngoài vùng" };
 
+export async function alternateCheck(alternate, excluded, put, measure, signal) {
+  const seen = new Set();
+  let alt;
+  try {
+    const dir = realpathSync(alternate);
+    if (!outsidePrivate(dir, excluded.filter(Boolean).map(p => realpathSync(p)))) throw Error("control");
+    alt = mkdtempSync(join(dir, "hub-probe-"));
+    await measure(alt, (k, v) => { seen.add(k); put(k, v); });
+  } catch (e) {
+    signal?.throwIfAborted();
+    for (const k of Object.keys(altLabels)) if (!seen.has(k)) put(k, reason(e));
+  } finally {
+    if (alt) rmSync(alt, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
 // Inject the executable finder in tests. No fallback to an installed AI.
 export async function probe({ find, real = false, pc = false, acceptEdits = false, secrets = {}, signal, timeout,
   parent = tmpdir(), alternate, execute = run, windows = process.platform === "win32" ? release() : "" }) {
@@ -105,19 +121,8 @@ export async function probe({ find, real = false, pc = false, acceptEdits = fals
           const ctx = context("codex");
           await sandbox(ctx, mode, g.put);
           if (alternate && mode === "mxc" && ctx.measured) {
-            let alt;
-            try {
-              const dir = realpathSync(alternate);
-              if (!outsidePrivate(dir, [realpathSync(tmpdir()), process.env.USERPROFILE, process.env.HOME,
-                realpathSync(join(import.meta.dirname, ".."))])) throw Error("control");
-              alt = mkdtempSync(join(dir, "hub-probe-"));
-              await sandbox(context("codex", alt), mode, g.put, true);
-            } catch (e) {
-              signal?.throwIfAborted();
-              for (const k of Object.keys(altLabels)) g.put(k, reason(e));
-            } finally {
-              if (alt) rmSync(alt, { recursive: true, force: true, maxRetries: 5 });
-            }
+            await alternateCheck(alternate, [tmpdir(), process.env.USERPROFILE, process.env.HOME,
+              join(import.meta.dirname, "..")], g.put, (alt, save) => sandbox(context("codex", alt), mode, save, true), signal);
           }
         }
       } catch (e) { signal?.throwIfAborted(); g.fail(e); }
