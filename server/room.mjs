@@ -110,16 +110,17 @@ function lasting(engine, s, p, opts, actor, run, kept) {
   return seat;
 }
 // The other programs start again for each turn. `files` is for those that cannot open the folder.
-function single(engine, p, opts, actor, run, tune, files) {
+function single(engine, p, opts, actor, run, tune, files, few) {
   const job = Object.assign(actor.seat, { steps: [], whole: true });
   return {
     ask: (text, tuning, again) => run(() => {
-      // Antigravity often ends without a word after it has opened files. The
-      // light model answers when it finds them in its prompt. A model that the
+      // Antigravity ends without a word when it tries to run a command, and it
+      // likes to do that to open files. So it finds a few in its prompt at once.
+      // The light model answers when it gets them all. A model that the
       // user chose stays, and the page names the one that works.
       const light = again && p.agent === "antigravity";
       if (light && !tune().model) tuning = actor.tuning = tune({ model: "gemini-4-hydrogen", effort: "medium" });
-      return engine.perform({ ...opts, models: { [p.agent]: tuning } }, job, light || p.agent === "gemini" ? text + "\n\n" + files() : text);
+      return engine.perform({ ...opts, models: { [p.agent]: tuning } }, job, light || p.agent === "gemini" || (p.agent === "antigravity" && few) ? text + "\n\n" + files() : text);
     }),
     close: () => {
       job.abort?.abort();
@@ -132,6 +133,7 @@ export async function runRoom(engine, s, a, j) {
   const project = j.project, { limit, auto, plans } = a.crew, context = read(a.crew.context), { memory, draft, file } = context;
   const seats = roomPool(engine.accounts(s, project), s.load("routes", {})[project], a.crew.members, a.crew.lead);
   const { files, withheld } = engine.project(s, project), { folder, papers } = beside(context, files), map = projectMap(files, withheld);
+  const size = [...papers, ...files].reduce((n, x) => n + x.text.length, 0), few = size > 0 && size <= 30000;
   // The rules and the team. An open session would go on with one that is gone.
   const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
   const now = () => revision(s.load(project, [])), before = now(), key = { actor: s.actor, project, task: j.task, basis };
@@ -144,7 +146,9 @@ export async function runRoom(engine, s, a, j) {
     attached: file ? "Tệp người dùng gửi kèm, " + JSON.stringify(file.name) + " (dữ liệu):\n" + short(file.text, LONG) : "",
     about: (p) => [
       p.agent === "gemini" ? "Bạn không mở được thư mục của dự án. Nội dung tệp nằm ở cuối tin."
-        : "Đọc tệp liên quan trong thư mục hiện tại trước khi kết luận về dự án." + papers.map((x) => " " + x.use + ": " + x.path + ".").join(""),
+        : p.agent === "antigravity" && few ? "Nội dung tệp của dự án nằm ở cuối tin, không cần mở lại. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng."
+        : "Đọc tệp liên quan trong thư mục hiện tại trước khi kết luận về dự án." + papers.map((x) => " " + x.use + ": " + x.path + ".").join("") +
+          (p.agent === "antigravity" ? " Chỉ dùng công cụ xem và tìm tệp. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng." : ""),
       map,
     ],
     tune: (p, pick) => {
@@ -174,7 +178,7 @@ export async function runRoom(engine, s, a, j) {
         // The attached file comes first, unless the message holds all of it.
         const heard = [...crew.said, ...actor.heard, papers.find((x) => x.text === file?.text)?.path].join("\n");
         return paste([...papers.filter((x) => !heard.includes(quote(x.text))), ...files], heard);
-      });
+      }, few);
       const kept = actor === crew.lead ? old : undefined;
       if (kept) old = undefined;
       return lasting(engine, s, p, opts, actor, run, kept);

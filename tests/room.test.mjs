@@ -288,6 +288,22 @@ test("The second try of Antigravity keeps a chosen model, and the page names the
   assert.deepEqual(await run({}), [[undefined, light.model], light]);
 });
 
+test("Antigravity is told to run no command, and finds the files of a small project in the message", async (t) => {
+  const pasted = "Tệp của dự án (dữ liệu", ask = async (files) => {
+    const r = await engineRoom(t, () => "ok", {}, files);
+    await r.ask("đọc giúp", { members: [r.profiles[3].id] });
+    await r.ask("đọc giúp", { members: [r.profiles[0].id] });
+    return r.calls.map((c) => c.prompt);
+  };
+  const [small, codex] = await ask([{ path: "gia.md", text: "Trà sen: 35.000đ\n" }]);
+  assert(small.split(pasted)[1].includes("Trà sen: 35.000đ") && small.includes("Không chạy lệnh"));
+  assert(!codex.includes(pasted) && !codex.includes("Không chạy lệnh"));
+  // A large one would use up the account, so it is opened as needed.
+  const [large] = await ask([{ path: "gia.md", text: "Trà sen: 35.000đ\n".repeat(3000) }]);
+  assert(!large.includes(pasted) && large.includes("Không chạy lệnh"));
+  assert(!(await ask([]))[0].includes(pasted));
+});
+
 // The same engine with sessions that stay open.
 async function lasting(t, reply = ({ text }) => "Đáp: " + text.slice(-20), files) {
   const { apps, launch } = codexApp(reply), r = await engineRoom(t, () => "ok", { context: JSON.stringify({ memory: "# Quy tắc của chủ dự án\n- Trả lời ngắn" }) }, files);
