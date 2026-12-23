@@ -147,6 +147,13 @@ test("web gate validates browser & origin, invalidates sessions, requires login 
     (await api({ op: "register", ...auth }, "", "https://example.test")).status,
     403,
   );
+  // An old page names the file that is really in the package.
+  for (const [companion, file] of [[true, "Finora-Windows.cmd"], [false, "Open-Hub.vbs"]]) {
+    hub.companion = companion;
+    const { data } = await api({ op: "list" }, "", "https://example.test");
+    assert.equal(data.error, "Trang này đã cũ. Mở lại " + file + " trên máy này.");
+  }
+  delete hub.companion;
   const r = await api({ op: "register", ...auth });
   assert.equal(r.status, 200);
   assert.match(r.cookie, /HttpOnly/);

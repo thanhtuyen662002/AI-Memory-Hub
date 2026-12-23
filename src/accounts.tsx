@@ -134,8 +134,8 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
     return (
       <Page title="Mở Hub từ máy này">
         <p>
-          Địa chỉ này không tự mở được Hub. Mở <b>Hub Windows</b> trong menu Start, hoặc tệp <b>Open-Hub.vbs</b> nếu bạn vẫn
-          dùng tệp đó.
+          Địa chỉ này không tự mở được Hub. Mở <b>Hub Windows</b> trong menu Start. Không thấy mục đó thì mở lại tệp bạn đã dùng để mở
+          Hub: <b>Finora-Windows.cmd</b> hoặc <b>Open-Hub.vbs</b>.
         </p>
       </Page>
     );

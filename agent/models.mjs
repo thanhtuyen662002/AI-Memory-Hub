@@ -64,6 +64,10 @@ export function efforts(id, model) {
     id === "codex" || (id === "antigravity" && model !== "gemini-4-carbon") ? ["xhigh"] : []
   ), ...(id === "codex" ? ["max"] : [])];
 }
+// What an AI is told about itself, because it cannot see its own settings.
+export const running = ({ model, effort, speed } = {}) =>
+  model ? "Bạn đang chạy model " + [model, effort && "mức suy luận (thinking) " + effort, speed && "chế độ nhanh (fast mode) " + (speed === "fast" ? "bật" : "tắt")]
+    .filter(Boolean).join(", ") + ". Chỉ nói điều này khi người dùng hỏi." : "";
 export function preferences(input = {}) {
   const invalid = () => { throw Error("Tùy chọn mô hình không hợp lệ."); };
   if (!input || typeof input !== "object" || Array.isArray(input)) invalid();

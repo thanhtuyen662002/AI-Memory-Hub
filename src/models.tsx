@@ -12,7 +12,7 @@ const names = { codex: "Codex", antigravity: "Antigravity", claudecode: "Claude 
 type Id = keyof typeof names;
 const levels: Record<string, string> = { low: "Thấp", medium: "Vừa", high: "Cao", xhigh: "Rất cao", max: "Tối đa" };
 export const describe = (_: string, p: Tuning = {}) =>
-  [p.model || "Model mặc định", p.effort && "Suy luận " + levels[p.effort]].filter(Boolean).join(" · ");
+  [p.model || "Model mặc định", levels[p.effort || ""] && "Suy luận " + levels[p.effort!]].filter(Boolean).join(" · ");
 export const modelOptions = (agent: string, first: string, hint: string) => [
   { value: "", label: first, hint },
   ...(choices[agent as Id] || []).map((m) => {

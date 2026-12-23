@@ -216,8 +216,11 @@ export const Prose = memo(function Prose({ text, labels }: { text: string; label
 // The model, effort and tokens of one answer, on one quiet line.
 export function facts(e: Row, took?: number) {
   const tokens = e.usage && (e.usage.total || e.usage.input + e.usage.output);
+  const { model, effort, speed } = e.tuning || {}, ran = e.reported || model;
   return [
-    e.reported || (e.tuning?.model && describe("", { model: e.tuning.model, effort: e.tuning.effort })),
+    // Some apps put the level into the name of the model.
+    ran && describe("", { model: ran, effort: ran.endsWith("-" + effort) ? "" : effort }),
+    ran && speed === "fast" && "Tốc độ nhanh",
     took && lasted(took),
     tokens && kilo(tokens) + " token",
   ]

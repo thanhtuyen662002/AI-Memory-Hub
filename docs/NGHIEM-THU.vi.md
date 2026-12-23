@@ -27,11 +27,13 @@ Hub Windows chạy AI ngay trên máy, và đưa bộ nhớ chung cho AI mở tr
 - **Đăng nhập Codex bằng trình duyệt:** `tests/desk.test.mjs` và `tests/desk-ui.mjs` dùng một app-server giả. Ba tài khoản trên một máy, mỗi tài khoản có thư mục riêng.
 - **Danh sách tài khoản chung:** `tests/roster.test.mjs` và `tests/desk-ui.mjs`. VPS, PC và laptop thấy tên tài khoản của nhau; gói tin gửi đi không có phiên hay khóa; đăng nhập trên laptop từ tên có sẵn.
 - **Tự cập nhật:** `tests/finora-windows-ui.mjs` cho một gói đóng thật tự thay bằng gói mới có chữ ký, kể cả khi chỉ giao diện đổi; trang đang mở dùng tiếp. `tests/update.test.mjs` thử chữ ký sai, bản không chạy, bản hỏng sau khi tiếp quản, tệp bị khóa và việc chen vào phút cuối.
-- **Chưa thử:** đăng nhập và chạy AI thật trên Windows, và hai máy thật cùng lúc.
+- **AI biết model của mình:** với model tự động, Codex tự chọn. Hub nói lại cho AI model, mức suy luận và chế độ nhanh, và nút **Chi tiết** hiện các thông tin đó trên mọi máy. `tests/codex-live.test.mjs`, `tests/desk.test.mjs`, `tests/feed.test.mjs`. Antigravity chạy model mặc định thì chỉ biết tên khi ứng dụng tự báo.
+- **Thử thật trên laptop và PC, 23/12/2026:** laptop mở Hub từ File Explorer, chủ dự án ghép máy bằng nút trên web. Tệp giả tạo trên laptop tới VPS sau 7 giây rồi tới PC; xóa trên laptop thì PC cũng xóa. Laptop hiện đủ tên bốn tài khoản có trên VPS. Đăng nhập một tài khoản Codex bằng trình duyệt đạt, đúng hạn mức của tài khoản đó. Tài khoản này trả lời một tin thật ngay trên laptop và cuộc trò chuyện hiện trên web. Lượt đồng bộ đầu mất khoảng 75 giây cho 4 tệp, chưa rõ nguyên nhân.
+- **Chưa thử:** AI thật đọc và sửa tệp trên Windows, đăng nhập Antigravity trên Windows, hai AI thật làm việc cùng lúc trên hai máy.
 
 ### Kết quả · 23/12/2026
 
-Các lượt thử dưới đây dùng AI giả và dữ liệu bịa, trừ mục **Thử với AI thật**. Chưa thử trên hai máy thật cùng lúc.
+Các lượt thử dưới đây dùng AI giả và dữ liệu bịa, trừ mục **Thử với AI thật**. Hai máy thật mới thử đồng bộ tệp và một tin nhắn, ghi ở mục trên.
 
 - **Bài kiểm thử đơn vị:** mọi bài đạt, trừ một bài E5 bỏ qua vì thiếu mô hình.
 - **Màn hình trang web:** `tests/web-layout.mjs` mở khoảng 310 màn hình, menu và hộp thoại ở sáu cỡ, sáng và tối, bằng chuột và bàn phím, kèm kiểm tra axe. Các bộ còn lại của `test:web` bấm đủ luồng đăng nhập, phòng làm việc, tài khoản, ghi nhớ và tiện ích trình duyệt.

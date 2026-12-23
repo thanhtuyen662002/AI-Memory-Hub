@@ -18,7 +18,7 @@ const dir = mkdtempSync(join(tmpdir(), "hub-feed-")), outfile = join(dir, "page.
 await build({
   outfile,
   stdin: {
-    contents: `export { Turn, exchanges, nobody, requestOf, when } from "./src/feed.tsx"; export { Live } from "./src/live.tsx"; export { bytesOf, textOf } from "./src/hub.ts";
+    contents: `export { Turn, exchanges, facts, nobody, requestOf, when } from "./src/feed.tsx"; export { Live } from "./src/live.tsx"; export { bytesOf, textOf } from "./src/hub.ts";
       export { SyncLine, Threads, syncState } from "./src/sidebar.tsx"; export { gist } from "./src/panel.tsx"; export { scanTags } from "./src/mentions.mjs";
       export { decode, named, readdress, suggested } from "./src/composer.tsx";
       export { createElement as h } from "react"; export { renderToStaticMarkup } from "react-dom/server";`,
@@ -28,7 +28,7 @@ await build({
   define: { "import.meta.env.MODE": '"finora"', "process.env.NODE_ENV": '"production"' },
   plugins: [{ name: "logos", setup: (b) => b.onLoad({ filter: /catalog\.ts$/ }, () => ({ contents: 'export const logo = () => "";' })) }],
 });
-const { Turn, Live, SyncLine, Threads, exchanges, nobody, requestOf, when, bytesOf, textOf, syncState, gist, scanTags, decode, named, readdress, suggested, h, renderToStaticMarkup } =
+const { Turn, Live, SyncLine, Threads, exchanges, facts, nobody, requestOf, when, bytesOf, textOf, syncState, gist, scanTags, decode, named, readdress, suggested, h, renderToStaticMarkup } =
   createRequire(import.meta.url)(outfile);
 rmSync(dir, { recursive: true, force: true });
 // The words of a part of the page, as a reader sees them.
@@ -310,6 +310,13 @@ test("model, time and tokens wait behind a button, unless another model answered
   ])[0]));
   assert.doesNotMatch(draw("claude-sonnet-5"), /token|giây/);
   assert.match(draw("claude-haiku-5"), /claude-haiku-5 · 2 giây · 18,8k token/);
+  // What nobody chose is told as well, and nothing is told twice or made up.
+  for (const [tuning, reported, line] of [
+    [{ model: "gpt-6.2-sol", effort: "high", speed: "fast" }, "gpt-6.2-sol", "gpt-6.2-sol · Suy luận Cao · Tốc độ nhanh"],
+    [{ model: "gpt-6.2-sol", effort: "minimal", speed: "standard" }, undefined, "gpt-6.2-sol"],
+    [{ model: "gemini-4-neon", effort: "medium" }, "gemini-4-neon-medium", "gemini-4-neon-medium"],
+    [{ effort: "high" }, undefined, ""], [undefined, undefined, ""],
+  ]) assert.equal(facts({ tuning, reported }), line);
 });
 
 test("a long note shows its first lines without the signs of Markdown", () => {

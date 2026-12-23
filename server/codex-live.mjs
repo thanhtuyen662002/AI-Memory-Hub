@@ -1,7 +1,7 @@
 import { box, execute, failure, empty, late, shown, painter, RAW, TURN } from "./sandbox.mjs";
 import { clean } from "../agent/log.mjs";
 import { tokens, codexLimits } from "../agent/meter.mjs";
-import { efforts } from "../agent/models.mjs";
+import { efforts, running } from "../agent/models.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 
 // Long enough for a room and a few follow-up messages.
@@ -139,6 +139,9 @@ export class CodexSession {
   async ask(text, { model, effort, speed } = {}) {
     await this.ready;
     const { own } = this, fits = !model || efforts("codex", model).includes(own.effort);
+    // A choice stays for all later turns. So each one says what it runs on.
+    const on = { model: model || own.model, effort: effort || (fits ? own.effort : "medium") }, tier = speed ? (speed === "fast" ? "fast" : "default") : own.tier;
+    const tuning = { ...on, speed: tier === "fast" ? "fast" : "standard" }, about = running(tuning);
     const turn = (this.turn = { said: [], ...Promise.withResolvers() });
     turn.ok = turn.resolve;
     turn.fail = turn.reject;
@@ -152,11 +155,11 @@ export class CodexSession {
     ];
     try {
       const started = await this.call("turn/start", {
-        threadId: this.thread, input: [{ type: "text", text, text_elements: [] }],
-        // A choice stays for all later turns. So each one says what it runs on.
-        model: model || own.model, effort: effort || (fits ? own.effort : "medium"),
-        serviceTier: speed ? (speed === "fast" ? "fast" : "default") : own.tier,
+        threadId: this.thread, ...on, serviceTier: tier,
+        // The thread remembers it, so only a change is told.
+        input: [{ type: "text", text: about && about !== this.about ? "[Hub]\n" + about + "\n\n" + text : text, text_elements: [] }],
       });
+      this.about = about;
       turn.id ||= started?.turn?.id;
       await turn.promise;
     } finally {
@@ -167,7 +170,7 @@ export class CodexSession {
     const usage = this.usage();
     const parts = turn.cut && this.text ? [...turn.said, this.text] : turn.said, answer = parts.join("\n\n").trim();
     if (!answer) throw turn.cut ? late() : empty();
-    return { text: clean(answer), usage, ...(turn.cut && { cut: true }), [RAW]: parts };
+    return { text: clean(answer), usage, reported: on.model, tuning, ...(turn.cut && { cut: true }), [RAW]: parts };
   }
   // Time is up. What was written so far is still an answer, and the thread stays usable.
   async interrupt(turn) {

@@ -42,6 +42,19 @@ test("What one turn runs on is not left to the next one", async (t) => {
   assert.deepEqual(await run({ effort: "minimal" }, easy, { model: "gpt-6.3-astra" }, {}), [luna, ["gpt-6.3-astra", "medium", null], ["gpt-6.2-sol", "minimal", null]]);
 });
 
+test("Codex is told what it runs on, once until that changes", async (t) => {
+  const { session: s, app } = start(() => "xong", {}, { model: "gpt-6.3-astra", effort: "high", serviceTier: "fast" });
+  t.after(() => s.close());
+  const own = { model: "gpt-6.3-astra", effort: "high", speed: "fast" }, easy = { model: "gpt-6-luna", effort: "low", speed: "standard" };
+  const said = [];
+  for (const c of [{}, {}, easy, easy, undefined]) said.push(await s.ask("Bạn chạy model nào?", c));
+  // Nobody chose anything, and the answer still says what it was.
+  assert.deepEqual(said.map((r) => [r.reported, r.tuning]), [own, own, easy, easy, own].map((x) => [x.model, x]));
+  const about = (x) => "[Hub]\nBạn đang chạy model " + x + ". Chỉ nói điều này khi người dùng hỏi.\n\nBạn chạy model nào?";
+  const first = about("gpt-6.3-astra, mức suy luận (thinking) high, chế độ nhanh (fast mode) bật");
+  assert.deepEqual(app.texts, [first, "Bạn chạy model nào?", about("gpt-6-luna, mức suy luận (thinking) low, chế độ nhanh (fast mode) tắt"), "Bạn chạy model nào?", first]);
+});
+
 test("Requests for more rights are declined, whatever they ask for", async (t) => {
   const { session: s, app } = start(async ({ app: a }) => {
     a.request(900, "item/commandExecution/requestApproval");

@@ -72,7 +72,7 @@ test("a message on the PC is answered there, with the memory of the account, and
 });
 
 test("Codex opens its session in the copy of the project, and only reads there", async (t) => {
-  const { pc, send } = await pair(t), { desk } = pc.hub.connector, seen = [];
+  const { pc, laptop, send } = await pair(t), { desk } = pc.hub.connector, seen = [];
   const { launch, apps } = codexApp(({ opts }) => (seen.push(readdirSync(opts.work).sort()), "Cà phê đang giá 25."));
   Object.assign(desk, { launch, live: true });
   const task = await send(pc, "Cà phê giá bao nhiêu?", { members: [people[0].id] });
@@ -81,6 +81,14 @@ test("Codex opens its session in the copy of the project, and only reads there",
   assert.deepEqual([params.cwd, params.sandbox, params.approvalPolicy], [work, "read-only", "never"]);
   assert.ok(work.startsWith(desk.dir) && home.startsWith(desk.dir));
   assert.ok(seen[0].includes("menu.mjs"));
+  // With the model on automatic only Codex knows it. The AI, this PC and the laptop hear it too.
+  assert.match(apps[0].texts[0], /Bạn đang chạy model gpt-6\.2-sol, mức suy luận \(thinking\) medium, chế độ nhanh \(fast mode\) tắt/);
+  await pc.go();
+  await laptop.go();
+  for (const x of [pc, laptop]) {
+    const { reported, tuning } = x.hub.log.rows(task).findLast((e) => e.type === "answer");
+    assert.deepEqual([reported, tuning], ["gpt-6.2-sol", { model: "gpt-6.2-sol", effort: "medium", speed: "standard" }]);
+  }
 });
 
 test("an approved edit is tested on the PC, written into the folder, reaches the laptop and can be undone", async (t) => {
