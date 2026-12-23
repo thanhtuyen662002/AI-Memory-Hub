@@ -3,11 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { createServer, request } from "node:http";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { genuine, seal, sha, Update } from "../agent/update.mjs";
+import { setTimeout as delay } from "node:timers/promises";
+import { awake, genuine, seal, sha, Update } from "../agent/update.mjs";
 
 const pem = (k) => k.export({ type: "spki", format: "pem" });
 const keys = { rsa: generateKeyPairSync("rsa", { modulusLength: 2048 }), ed25519: generateKeyPairSync("ed25519") };
@@ -108,6 +110,58 @@ test("a folder with the source, an older release and no network change nothing",
   const source = w.make();
   await source.tick();
   assert.deepEqual([w.asks, source.describe()], [1, null]);
+});
+
+test("a line that breaks is tried again soon, then less often, and the owner sees why", { skip }, async (t) => {
+  const w = place(t), u = w.make(), { ask, load } = u, minute = 60000, lost = async () => { throw Error("offline"); };
+  // The website does not answer: after 1, 2, 4 minutes and so on, at most an hour.
+  u.ask = async () => (w.asks++, lost());
+  let now = 0;
+  for (const wait of [1, 2, 4, 8, 16, 32, 60, 60]) {
+    await u.tick(now);
+    assert.deepEqual([u.next - now, u.issue], [wait * minute, ""]);
+    await u.tick(u.next - 1);
+    now = u.next;
+  }
+  assert.equal(w.asks, 8);
+  // There is a newer one, but it does not arrive.
+  u.ask = ask;
+  u.load = lost;
+  for (let i = 0; i < 2; i++) {
+    await u.tick(now);
+    assert.match(u.issue, /mạng chập chờn/);
+    assert.deepEqual([w.starts, existsSync(join(w.home, "failed.json")), u.next <= now + 60 * minute], [0, false, true]);
+    now = u.next;
+  }
+  u.load = load;
+  await u.tick(now);
+  assert.deepEqual([u.issue, u.misses, w.starts, w.has("agent/more.mjs")], ["", 0, 1, "new"]);
+});
+
+test("an answer that falls silent in the middle is given up, a slow one is not", async (t) => {
+  let silent = true;
+  const server = createServer(async (req, res) => {
+    res.writeHead(200, { "Content-Length": 6 });
+    for (const part of ["a", "b", "c", "d", "e", "f"]) {
+      res.write(part);
+      if (silent) return;
+      await delay(100);
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => (server.closeAllConnections(), server.close()));
+  const get = () => new Promise((ok, no) => {
+    const req = request({ host: "127.0.0.1", port: server.address().port }, (res) => {
+      let text = "";
+      res.on("data", (d) => (text += d)).on("error", no).on("end", () => ok(text));
+    });
+    awake(req.on("error", no), 300);
+    req.end();
+  });
+  await assert.rejects(get());
+  silent = false;
+  assert.equal(await get(), "abcdef");
 });
 
 test("somebody who begins to work at the last moment is not disturbed, and it comes a minute later", { skip }, async (t) => {

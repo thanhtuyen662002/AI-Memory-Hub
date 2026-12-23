@@ -21,7 +21,7 @@ import { createWebServer } from "./web.mjs";
 import { checkRoot, lastRoot, suggestRoot } from "./root.mjs";
 import { choosePath } from "./picker.mjs";
 import { dress } from "./look.mjs";
-import { release, Update } from "./update.mjs";
+import { awake, release, Update } from "./update.mjs";
 import {
   dropSession,
   listInStart,
@@ -55,7 +55,7 @@ function openPage(url) {
     stdio: "ignore",
   }).unref();
 }
-async function post(payload, session, time = 45000) {
+async function post(payload, session, time = 45000, idle = 0) {
   const body = JSON.stringify(payload);
   const resolver = new Resolver({ timeout: 3000, tries: 2 });
   resolver.setServers(["1.1.1.1", "1.0.0.1"]);
@@ -112,6 +112,7 @@ async function post(payload, session, time = 45000) {
       },
     );
     req.on("error", reject);
+    if (idle) awake(req, idle);
     req.end(body);
   });
 }
@@ -244,11 +245,12 @@ async function start(s) {
   const sid = resume.sid || secret();
   const update = new Update(root, home, {
     ask: async () => {
-      const r = await post({ op: "windowsRelease" }, s);
-      return r.ok ? r.json() : null;
+      const r = await post({ op: "windowsRelease" }, s, 20000);
+      if (!r.ok) throw Error("No release");
+      return r.json();
     },
     load: async () => {
-      const r = await post({ op: "windowsPackage" }, s, 900000);
+      const r = await post({ op: "windowsPackage" }, s, 900000, 20000);
       if (!r.ok) throw Error("No package");
       return Buffer.from(await r.arrayBuffer());
     },

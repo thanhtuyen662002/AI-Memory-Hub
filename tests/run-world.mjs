@@ -16,11 +16,11 @@ import { testArgs, testReport } from "../server/sandbox.mjs";
 
 export const project = "Quán Mây";
 export const person = (name, agent = "codex", more) => ({ id: uuid(), name, tag: name, agent, state: "ready", enabled: true, method: "device", ...more });
-export async function until(check, what = check) {
+export async function until(check, what = check, pause = 25) {
   for (let i = 0; i < 400; i++) {
     const v = await check();
     if (v) return v;
-    await wait(25);
+    await wait(pause);
   }
   assert.fail("Waited too long: " + what);
 }

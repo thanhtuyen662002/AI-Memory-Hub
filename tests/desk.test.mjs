@@ -183,12 +183,13 @@ test("three accounts of Codex sign in through the browser of the PC, each with a
   };
   const act = (action, more) => pc.hub.connector.act(project, { action, ...more });
   const list = async () => (await act("state")).profiles, one = async (id) => (await list()).find((p) => p.id === id);
+  // Asked as often as a page does. The website takes 150 requests a minute.
   for (const name of Object.keys(who)) {
     const { id } = await act("add", { agent: "codex", method: "browser", name });
     // The letters in the address look like a code. They are none.
-    const seen = await until(async () => { const p = await one(id); return p.url && p; }, "the page of ChatGPT");
+    const seen = await until(async () => { const p = await one(id); return p.url && p; }, "the page of ChatGPT", 250);
     assert.deepEqual([seen.state, seen.code || "", new URL(seen.url).host], ["pending", "", "auth.openai.com"]);
-    await until(async () => (await one(id)).state === "ready", "the answer of the browser");
+    await until(async () => (await one(id)).state === "ready", "the answer of the browser", 250);
   }
   assert.equal(new Set(homes).size, 3);
   for (const home of homes) assert.equal(JSON.parse(readFileSync(join(home, ".codex", "auth.json"), "utf8")).who, home);
@@ -202,9 +203,9 @@ test("three accounts of Codex sign in through the browser of the PC, each with a
   // Refused, then once more with a code, on the same card.
   delay = -1;
   const { id } = await act("add", { agent: "codex", method: "browser", name: "Mây" });
-  await until(async () => (await one(id)).state === "failed", "the refusal");
+  await until(async () => (await one(id)).state === "failed", "the refusal", 250);
   await act("retry", { id, method: "device" });
-  await until(async () => (await one(id)).code === "ABCD-12345", "the code");
+  await until(async () => (await one(id)).code === "ABCD-12345", "the code", 250);
   await act("drop", { id });
   await assert.rejects(act("add", { agent: "antigravity", method: "browser", name: "Hai" }), /không hợp lệ/);
   // A token is tried first, and never comes back to the page.

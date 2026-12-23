@@ -74,11 +74,15 @@ export const endAll = (child) =>
     spawn(join(process.env.SystemRoot, "System32", "taskkill.exe"), ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", ok).on("exit", ok);
   });
 const manual = "Chưa tự cập nhật được nên Hub giữ bản đang dùng. Tải gói Hub Windows mới từ trang web.";
+const slow = "Có bản mới nhưng mạng chập chờn nên chưa tải xong. Hub tự thử lại.";
+// A line can fall silent in the middle of an answer and stay open for minutes.
+export const awake = (req, idle) => req.setTimeout(idle, () => req.destroy(Error("No word from the website")));
 const later = (text = "") => Object.assign(Error("later"), { later: true, issue: text });
 
 export class Update {
   issue = "";
   next = 0;
+  misses = 0;
   // `ask()`: the newest release of the website. `load()`: its package.
   // `busy()`: somebody works here now. `hold(on)`: nothing new may begin.
   // `start(file)`: opens the new Hub through relay.mjs, and gives the program.
@@ -100,9 +104,11 @@ export class Update {
     this.next = now + hour;
     try {
       const r = await this.ask();
-      if (!(r?.at > this.own.at) || r.at === this.failed) return;
+      if (this.issue === slow) this.issue = "";
+      if (!(r?.at > this.own.at) || r.at === this.failed) return void (this.misses = 0);
       if (!genuine(r, this.own.key)) return void (this.issue = "Bản mới trên trang không có đúng chữ ký nên Hub không dùng. Tải lại gói Hub Windows từ trang web.");
       if (this.ready !== r.at) await this.prepare(r);
+      this.misses = 0;
       if (this.busy()) throw later();
       await this.swap();
     } catch (e) {
@@ -116,14 +122,20 @@ export class Update {
         try {
           writeFileSync(join(this.dir, "failed.json"), JSON.stringify({ at: this.failed }));
         } catch {}
-      } // Without a network it is simply tried again.
+      } else {
+        // Without a network it is tried again, soon at first and then less often.
+        this.next = now + Math.min(hour, 60000 * 2 ** this.misses++);
+        if (e.missed) this.issue = slow;
+      }
     } finally {
       this.working = false;
     }
   }
   async prepare(r) {
     const { dir } = this, fresh = join(dir, "new");
-    const data = await this.load();
+    const data = await this.load().catch((cause) => {
+      throw Object.assign(Error("load"), { missed: true, cause });
+    });
     if (data.length !== r.size || sha(data) !== r.hash) throw Error("Another package than the signed one");
     try {
       await rm(dir, { recursive: true, force: true, maxRetries: 5 });
