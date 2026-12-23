@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Chủ dự án quyết định cho chạy bộ dò cơ bản A1
+**Đến lượt:** Chủ dự án quyết định có chẩn đoán thêm A1 khi chưa xác nhận được S2
 
 **Phiên:** 1 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
@@ -12,7 +12,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
-| A1 | Bộ dò khả năng của máy | Chờ thử thật | `c1c1dd3`, `880c7af`, `034bbec` | [Đồng ý phần mã](soat/07-A1.md). Chưa có kết quả máy thật hoặc xác nhận S2. |
+| A1 | Bộ dò khả năng của máy | Chờ thử thật | `c1c1dd3`, `880c7af`, `034bbec` | [Đồng ý phần mã](soat/07-A1.md). [Dò cơ bản lần 1](KET-QUA-DO.vi.md) chưa chứng minh S2. Chưa dùng tài khoản. |
 | A2 | Ba mức quyền | Chưa làm | | |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chưa làm | | |
@@ -41,6 +41,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 ## Cần chủ dự án quyết
 
 23/12/2026 23:31 UTC+7 · Codex. Xin phép chạy riêng `node ops/probe-windows.mjs` trên máy đang mở. Lệnh không dùng tài khoản hay hạn mức. Chỉ thử bằng mồi tạm, gồm kết nối TCP và phân giải DNS đến example.com nếu cách ly báo sẵn sàng. Không thiết lập Windows. Chưa chạy `--real` hoặc `--accept-edits`. Cần xin phép riêng cho từng đợt đó. Dừng trước A2.
+
+23/12/2026 23:33 UTC+7 · Codex. Chủ dự án đã cho phép dò cơ bản trên máy này, chưa cho dùng tài khoản AI thật. Đã chạy `node ops/probe-windows.mjs` tại `1ec1f88`, mã thoát 0, Git không đổi. [Kết quả](KET-QUA-DO.vi.md) và [JSON](soat/A1-co-ban-01.json). MXC báo sẵn sàng nhưng cả 11 yêu cầu đều trả lỗi RPC hoặc bị từ chối. Elevated quá thời gian. Chưa xác nhận cờ Antigravity. Dừng trước A2 vì chưa chứng minh được S2. Xin quyết định về lượt chẩn đoán bổ sung không tài khoản, không cài đặt, không đổi Windows. Chưa có căn cứ để đề nghị nâng cấp hoặc cấp quyền quản trị.
 
 ## Mốc kiểm thử trước khi sửa
 

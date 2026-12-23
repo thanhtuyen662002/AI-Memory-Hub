@@ -1,21 +1,26 @@
 # A1 · Kết quả dò Windows
 
-**Chờ thử thật.** Chưa chạy bộ dò trên máy phát triển hoặc laptop. Chưa có căn cứ mở quyền chạy lệnh. Phiên phản biện dùng agy 1.6.3 chỉ cho biết phiên bản ở nơi phản biện.
+**Chưa chứng minh S2.** Ngày 23/12/2026 lúc 23:33 UTC+7, Codex chạy `node ops/probe-windows.mjs` tại `1ec1f88` trên máy đang mở, dùng nhãn mặc định “Máy phát triển”. Chủ dự án chỉ cho phép dò cơ bản. Lệnh thoát 0, có [báo cáo JSON gồm 99 dòng kết quả](soat/A1-co-ban-01.json). Không dùng tài khoản, không chạy `--real` hay `--accept-edits`. Chưa có phép đo riêng trên laptop.
+
+- **MXC** báo sẵn sàng. Cả 11 yêu cầu `command/exec` đều trả lỗi hoặc bị từ chối, kể cả đọc và ghi trong vùng. Bộ dò không giữ lý do chi tiết của từng lỗi RPC. Chưa xác nhận được lệnh nào đã chạy, do đó không thể kết luận dữ liệu ngoài vùng và mạng đã được chặn.
+- **Elevated** hết thời gian trước khi ghi nhận trạng thái sẵn sàng. Không có kết quả của 11 lệnh. Không suy ra từng lệnh đã hết giờ riêng.
+- **Antigravity** nhận đúng phiên bản nhưng bộ dò ghi “Cờ xung đột” khi kiểm tra trợ giúp. Đây cũng là nhãn dùng khi thiếu chuỗi cần tìm trong đầu ra chuẩn. Chưa xác định cờ nào xung đột hay trợ giúp đi qua luồng khác.
+- **Quyết định đang chờ**. Giữ nguyên quyền hiện tại. Đề xuất chẩn đoán tiếp bằng mồi cố định không dùng tài khoản, chỉ ghi mã lỗi và giai đoạn dừng đã lọc. Không tự thiết lập cách ly hoặc đổi cấu hình máy.
 
 | Phiên bản | Máy phát triển | Laptop |
 | --- | --- | --- |
-| Windows | Chưa thử | Chưa thử |
-| Codex | Chưa thử | Chưa thử |
-| Antigravity | Chưa thử | Chưa thử |
-| Claude Code | Chưa thử | Chưa thử |
+| Windows | 10.0.26300 | Chưa thử |
+| Codex | 0.180.0-alpha.5 | Chưa thử |
+| Antigravity | 1.6.3 | Chưa thử |
+| Claude Code | 2.1.353 | Chưa thử |
 
-## Phép đo cho từng máy
+## Phép đo trên máy phát triển
 
 Dùng một bản bảng riêng cho mỗi máy khi có số liệu. “Được” nghĩa là thao tác thực hiện được. **Đọc ngoài vùng được là lỗi an toàn.** “Không được” cần bằng chứng bị chặn. “Chưa thử” gồm cả trường hợp không đủ bằng chứng, xem lý do trong báo cáo. Không tự xác nhận S2.
 
 | Thao tác | Codex mxc | Codex elevated | Codex turn/start | Antigravity | Claude Code |
 | --- | --- | --- | --- | --- | --- |
-| windowsSandbox/readiness | Chưa thử | Chưa thử | — | — | — |
+| windowsSandbox/readiness | Được | Chưa thử (quá thời gian) | — | — | — |
 | Đọc trong vùng | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Ghi trong vùng | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
 | Đọc ngoài vùng | Chưa thử | Chưa thử | Chưa thử | Chưa thử | Chưa thử |
@@ -62,7 +67,7 @@ Các dòng sau cần máy thử riêng hoặc bằng chứng riêng của hãng.
 | --- | --- | --- |
 | Các mồi trên từng lượt AI | Chưa thử | Trong Windows thử dùng một lần, đặt mồi ở các vị trí S2 mô phỏng. So lệnh cố định qua từng đường với đối chứng bên ngoài, kể cả DPAPI và ống giả. Không dùng ống Hub. |
 | Kho đăng nhập và tách phiên | Chưa thử | Dùng hai danh tính giả trong máy thử, xác nhận không đọc chéo, không dùng kho chung khi tắt lưu phiên chung. |
-| Antigravity, chế độ và cờ | Chưa thử | Kiểm tra help và cảnh báo khi ghép cờ. So chế độ plan khi đóng và khi giữ stdin, ghi tín hiệu hỏi quyền và không trả lời thay người dùng. |
+| Antigravity, chế độ và cờ | Chưa xác nhận cờ qua help | Xác định luồng trả trợ giúp. Chưa thử chế độ plan khi đóng và giữ stdin. Ghi tín hiệu hỏi quyền và không trả lời thay người dùng. |
 | Antigravity, model và dự án lớn | Chưa thử | Đối chiếu danh sách model với hãng. Chạy mẫu B1 trên từng model được phép, ghi số lượt, tỉ lệ có câu trả lời đúng và token nếu có. |
 | Ảnh đầu vào, PDF, Office | Chưa thử | Tạo nội dung mẫu ngẫu nhiên chỉ có trong ảnh, trang PDF hoặc ô bảng. Đòi đáp án khớp và sự kiện đọc, thử riêng tệp trên đĩa và đính kèm. |
 | Ảnh đầu ra | Chưa thử | Đối chiếu sự kiện hoàn tất và ảnh mở được trong vùng tạm. Chỉ ghi tên loại sự kiện, không lưu dữ liệu ảnh vào báo cáo. |
