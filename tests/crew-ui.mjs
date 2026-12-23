@@ -174,12 +174,19 @@ async function swift({ world, enter }) {
 async function spared({ world, enter }) {
   const few = (p, remaining) => ({ ...p, limits: [{ name: "5 giờ", remaining, reset: Date.now() + 9e6 }] });
   const all = crew(), google = all.find((p) => p.agent === "antigravity"), codex = all.find((p) => p.agent === "codex");
-  const w = await world({ profiles: [few(google, 16), few(codex, 65)], answer: async (c) => ({ text: c.who + "\nTrà sen: 35.000đ\nTrà đào: 30.000đ" }) });
+  const w = await world({ profiles: [few(google, 16), few(codex, 65)], answer: async (c) => ({ text: c.last === "Lưu lại" ? "Mình đề xuất." + block({ edit: { summary: "Lưu giá", work: [{ member: "a1", task: "Ghi hai dòng:\nTrà sen\nTrà đào", paths: ["gia.md"] }] } })
+    : c.who + "\nTrà sen: 35.000đ\nTrà đào: 30.000đ" }) });
   const t = await enter(w), { p, say } = t;
   await say("Đề xuất giá");
   await quiet(t);
   const lines = (await p.locator(".feed .prose p").last().innerText()).split("\n");
   assert.deepEqual(lines, [codex.name, "Trà sen: 35.000đ", "Trà đào: 30.000đ"]);
+  // Notes need no test, which is nothing to be warned of.
+  await say("Lưu lại");
+  const card = p.getByRole("region", { name: "Cần bạn duyệt" });
+  await card.getByText("Chỉ sửa tài liệu nên không cần kiểm thử. Mochi phản biện trước khi lưu.").waitFor();
+  assert.equal(await card.locator(".notice").count(), 0);
+  assert.equal((await card.locator(".part > p > span").last().innerText()).split("\n").length, 3);
   await t.shot("spared");
 }
 

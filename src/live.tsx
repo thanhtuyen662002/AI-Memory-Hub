@@ -186,8 +186,10 @@ export function Approve({
   replan: () => void;
 }) {
   const files = a.parts?.flatMap((p) => p.paths) || a.paths || [];
+  // A reason without a risk, as agent/team-plan.mjs words it.
+  const prose = "Chỉ sửa tài liệu";
   const notes: ReactNode[] = [
-    a.untested,
+    a.untested !== prose && a.untested,
     a.same && "Chỉ có một tài khoản, nên phiên khác của chính tài khoản này sẽ phản biện.",
     !!a.unlocked?.length && "Có sửa cấu hình hoặc bài kiểm thử sẵn có: " + a.unlocked.join(", ") + ".",
     !!a.paid?.length && "Có dùng tài khoản tính phí theo lượt: " + a.paid.join(", ") + ".",
@@ -235,6 +237,7 @@ export function Approve({
         {!!files.length && (
           <p className="faint">
             {[
+              a.untested === prose && "Chỉ sửa tài liệu nên không cần kiểm thử.",
               a.untested
                 ? checkers && checkers + " phản biện trước khi lưu."
                 : "Chỉ lưu khi kiểm thử đạt" + (checkers ? " và " + checkers + " đồng ý." : "."),
