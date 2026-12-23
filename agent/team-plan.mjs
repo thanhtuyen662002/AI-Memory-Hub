@@ -11,6 +11,9 @@ const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const isPackage = (path) => /(^|\/)package\.json$/i.test(path);
 const isLock = (path) => /(^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml)$/i.test(path);
 const isProse = (path) => /\.(?:mdx?|txt|svg)$/i.test(path);
+// Text for people only. Some of these names steer a program or an AI.
+export const isNote = (path) => /\.(?:md|txt)$/i.test(path) &&
+  !/(?:^|\/)(?:(?:agents|claude|gemini|skill)\.md|(?:requirements|constraints|cmakelists|robots)[^/]*\.txt)$/i.test(path);
 // What `node --test` picks up by itself.
 export const runsAsTest = (path) =>
   /(?:^|\/)(?:[^/]*[._-]test|test-[^/]*|test)\.[cm]?[jt]s$|(?:^|\/)test\/.*\.[cm]?[jt]s$/.test(path);

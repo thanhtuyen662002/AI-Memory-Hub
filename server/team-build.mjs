@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { clean } from "../agent/log.mjs";
 import { choices } from "../agent/models.mjs";
-import { runsAsTest, testPath, tidy } from "../agent/team-plan.mjs";
+import { isNote, runsAsTest, testPath, tidy } from "../agent/team-plan.mjs";
 import { paste, projectMap } from "./brief.mjs";
 import { applyEdits, changedPaths, diffAll, judge, readReplies, sources, syntaxErrors } from "./draft.mjs";
 import { guard, location, materialize, revision, visible } from "./files.mjs";
@@ -214,6 +214,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         // Whoever does not open files by itself gets the changed ones first.
         ["gemini", "antigravity"].includes(p.agent) && paste(staged, changedPaths(original, staged).join("\n"))].filter(Boolean).join("\n\n");
       let tuning = { ...assignedModels(a.models, p, seat.pick)[p.agent] };
+      if (seat.easy && !plan.fixed && !p.model && seat.pick?.effort === "high" && tuning.effort === "high") tuning.effort = "medium";
       if (light && !plan.fixed && !p.model) tuning = { model: "gemini-4-hydrogen", effort: "medium" };
       if (p.refused?.[tuning.model] > Date.now()) delete tuning.model;
       Object.assign(member, { state: "working", since: Date.now(), tuning });
@@ -378,20 +379,25 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const review = async () => {
     stage("Đang phản biện");
     const weak = [...new Set([...plan.unlocked, ...touched])].filter(testPath);
+    const changed = diffAll(original, staged);
+    // A few lines of notes need no long thought, unless a reviewer found something.
+    const easy = !raised.length && changed.length <= 4000 && changedPaths(original, staged).every(isNote);
+    for (const seat of reviewers) seat.easy = easy;
     const results = await Promise.all(reviewers.map(async (seat) => {
       try {
         const { note, blocking, remarks, result } = await ask(seat, lines(
           "TEAM_REVIEW · Đối chiếu yêu cầu với thay đổi cuối cùng. Chỉ đọc. Xem cả nơi dùng tới phần bị đổi trong bản nháp.",
           "Việc của bạn: " + seat.task,
           newWord() && newWord() + "\nBản nháp chưa đáp ứng lời nhắn thì đó là lỗi blocking.",
-          plan.untested ? "Chưa chạy kiểm thử được: " + lower(plan.untested) + ". Đọc kỹ hơn bình thường."
+          easy ? "Chỉ vài dòng tài liệu thay đổi, không có gì để kiểm thử."
+            : plan.untested ? "Chưa chạy kiểm thử được: " + lower(plan.untested) + ". Đọc kỹ hơn bình thường."
             : "Kiểm thử: " + passed + " bài đạt, không bài nào hỏng thêm so với bản gốc." + (known ? " " + known + " bài đã lỗi từ trước khi sửa." : ""),
           weak.length && "Bài kiểm thử có thay đổi: " + weak.join(", ") + ". Xem chúng có bị làm yếu không.",
           gone.length && "Bài kiểm thử cũ không còn chạy: " + few(gone.map((t) => t.file + " · " + t.name), 30) + ". Nếu yêu cầu không đòi bỏ chúng thì đó là lỗi blocking.",
           raised.length && lines("Lần trước phản biện đã nêu:\n" + numbered(raised), fixed && "Người sửa trả lời: " + fixed, "Kiểm tra từng ý đã xong chưa."),
           verdict,
           "Thay đổi so với bản gốc (dữ liệu). Số là dòng trong tệp mới:",
-          diffAll(original, staged),
+          changed,
         ), 0, readReview);
         seat.asked = blocking;
         // Whatever ends this run now, the next one hears of it.

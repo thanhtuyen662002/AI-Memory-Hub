@@ -533,6 +533,24 @@ test("Antigravity gets the files, then the light model when it says nothing, the
   assert.deepEqual(h.looks.map((c) => c.tuning.model), ["gemini-4-carbon", "gemini-4-hydrogen"]);
 });
 
+test("A few lines of notes are reviewed at a medium level, everything else as planned", async (t) => {
+  const run = async (path, { says = () => agree, effort = "high", model = "gemini-4-carbon", more = "" } = {}) => {
+    const raw = { ...one, work: [{ ...one.work[0], paths: [path] }], reviews: [{ ...one.reviews[0], model, effort }] };
+    const r = await build(t, raw, (c) => c.kind === "review" ? says(c) : c.prompt.includes("Bản nháp chưa đạt") ? edit(path, "42", "43") : edit(path, "40", "42" + more),
+      { start: [files[0], { path, text: "Trà sữa: 40\n" }] });
+    return [r.result.applied, ...r.calls.filter((c) => c.kind === "review").map((c) => c.tuning.effort)];
+  };
+  assert.deepEqual(await run("gia.md"), [true, "medium"]);
+  // Asked for on purpose, code, a file that steers an AI, and a long change.
+  assert.deepEqual(await run("gia.md", { model: "gemini-4-hydrogen", effort: "xhigh" }), [true, "xhigh"]);
+  assert.deepEqual(await run("gia.mjs"), [true, "high"]);
+  assert.deepEqual(await run("AGENTS.md"), [true, "high"]);
+  assert.deepEqual(await run("gia.md", { more: "\nTrà đào: 30".repeat(400) }), [true, "high"]);
+  // Something was wrong, so the second look is a thorough one.
+  let n = 0;
+  assert.deepEqual(await run("gia.md", { says: () => n++ ? agree : refuse("giá sai", "gia.md") }), [true, "medium", "high"]);
+});
+
 test("A seat keeps its Codex session, and a refused model is not asked for again", async (t) => {
   const h = await hub(t), about = /Người dùng đã duyệt kế hoạch/;
   const { apps, launch } = codexApp(({ text, tuning }) => tuning.model ? { error: { message: "", codexErrorInfo: "modelNotFound" } }
