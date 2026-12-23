@@ -33,7 +33,7 @@ Hub Windows chạy AI ngay trên máy, và đưa bộ nhớ chung cho AI mở tr
 - **Bản Hub của từng máy:** `tests/mirror.test.mjs`, `tests/sync-words.test.mjs`. Danh sách máy nói máy nào còn bản cũ, cả khi máy đã tắt hoặc dịch vụ khởi động lại.
 - **Thời gian của một câu trả lời:** `tests/desk.test.mjs`, `tests/feed.test.mjs`. **Chi tiết** tách phần Hub chuẩn bị, mở AI, AI suy nghĩ và AI viết. Chỉ có khi một AI trả lời thẳng.
 - **AI biết model của mình, chạy thật 23/12/2026:** trên laptop, tài khoản Codex nói đúng model, mức suy luận và chế độ nhanh, khớp với **Chi tiết**.
-- **Tự cập nhật từ trang thật, 23/12/2026: chưa đạt.** Bản cũ trên laptop hỏi đúng giờ hai lần, nhật ký máy chủ cho thấy cả hai lượt tải gói đứng giữa chừng rồi bị cắt. Tải thử `app.js` từ laptop đó: 2 trong 7 lượt cũng đứng. Từ commit `5108b01`, Hub bỏ lượt tải im 20 giây và thử lại sau 1 phút; laptop cần có bản này rồi mới thử lại được.
+- **Tự cập nhật từ trang thật, 23/12/2026: đạt trên laptop.** Bản đưa lên lúc 18:53, laptop tự tải lúc 19:02 và chạy bản mới sau 10 giây, không phải ghép máy lại, đồng bộ tiếp bình thường. Hai lần trước đó hụt vì lượt tải đứng giữa chừng; từ commit `5108b01` Hub bỏ lượt tải im 20 giây và thử lại sau 1 phút. Lần đạt này đường truyền không đứng, nên phần thử lại mới chỉ có bài kiểm thử, chưa gặp ngoài thực tế. PC chưa có bản này.
 - **Chưa thử:** AI thật đọc và sửa tệp trên Windows, đăng nhập Antigravity trên Windows, hai AI thật làm việc cùng lúc trên hai máy.
 
 ### Kết quả · 23/12/2026
