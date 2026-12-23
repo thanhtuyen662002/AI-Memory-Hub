@@ -123,6 +123,8 @@ export class Engine {
   launch = box;
   // Where it runs, for the owner. The Hub of a PC has another name for it.
   where = "VPS";
+  // How somebody can sign in to an AI here.
+  ways = ["device", "api"];
   // Sessions of the room that wait for the next message of their conversation.
   warm = new Warm();
   constructor(dir, key, runner=perform) {
@@ -249,7 +251,8 @@ export class Engine {
       .finally(() => {
         if (this.logins.get(p.id) === session) this.logins.delete(p.id);
         discard(work);
-      });
+      })
+      .catch((e) => console.warn("sign-in", e.code));
   }
   async checkKey(s, p) {
     const url = {
@@ -699,7 +702,7 @@ export class Engine {
         return status();
       }
       case "add": {
-        guard(["device", "api"].includes(a.method), "Cách đăng nhập không hợp lệ.");
+        guard(this.ways.includes(a.method) && (a.method !== "browser" || a.agent === "codex"), "Cách đăng nhập không hợp lệ.");
         guard(
           providers.includes(a.agent) && profiles.length < 30,
           "Tối đa 30 tài khoản AI.",
@@ -715,7 +718,7 @@ export class Engine {
           name,
           agent: a.agent,
           created: Date.now(),
-          method: a.method === "api" ? "api" : "device",
+          method: a.method,
           state: "pending",
         };
         if (item.method === "api") {
@@ -762,8 +765,10 @@ export class Engine {
         idle();
         guard(p.state !== "ready" || p.issue, "Tài khoản này đang dùng được.");
         guard(!["api", "token"].includes(p.method), "Tài khoản này cần khóa hoặc token mới.");
+        // The other way in may be the one that works.
+        if (p.agent === "codex" && this.ways.includes("browser") && ["device", "browser"].includes(a.method)) p.method = a.method;
         this.login(s, p);
-        this.update(s, p.id, { state: "pending", issue: "" });
+        this.update(s, p.id, { method: p.method, state: "pending", issue: "" });
         return { id: p.id };
       case "drop": {
         idle();

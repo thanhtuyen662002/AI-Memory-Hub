@@ -54,8 +54,10 @@ Mọi thao tác giống trang web. Khác ở chỗ AI chạy trên PC hoặc lap
 
 Trò chuyện, Ghi nhớ và tệp tự sang VPS và các máy khác. Sang laptop thì mở Hub Windows ở đó và nhắn tiếp trong cùng cuộc trò chuyện.
 
+- **Codex** đăng nhập trên trang ChatGPT trong trình duyệt, xong là Hub tự nhận. Trang không mở được thì vào **Cách khác**, chọn **Mã đăng nhập** hoặc **Access Token**.
+- **Nhiều tài khoản Codex:** bấm **Kết nối tài khoản** cho từng tài khoản. Trước mỗi lần, đổi sang tài khoản đó trên chatgpt.com.
 - **Chưa có chương trình AI trên máy:** mở **Cài đặt**, **Công cụ AI trên máy** rồi bấm **Cài**.
-- **Antigravity** dùng tài khoản Google đang đăng nhập trên Windows. Mỗi máy chỉ có một, muốn thêm thì dùng khóa API.
+- **Antigravity** dùng tài khoản Google đang đăng nhập trên Windows. Mỗi máy chỉ có một. Tài khoản thứ hai: đăng nhập trên máy khác, hoặc kết nối trên web để VPS làm việc.
 - **Hoàn tác** một lần sửa tệp ở đúng máy đã chạy lượt đó.
 - **Tắt máy giữa lượt** thì lượt đó dừng. Việc cần chạy lâu: mở **Dự án & tệp**, đổi **Nơi AI làm việc** sang **VPS**.
 - **Quyền của AI:** AI làm trên một bản sao của dự án, và Hub chỉ ghi tệp sau khi bạn duyệt. Chương trình AI vẫn chạy bằng tài khoản Windows của bạn, nên có thể đọc tệp khác trên máy. Muốn tách hẳn thì để VPS làm.
@@ -74,7 +76,7 @@ Trò chuyện, Ghi nhớ và tệp tự sang VPS và các máy khác. Sang lapto
 - **Tắt một dự án trên máy:** mở **Cài đặt**, **Đồng bộ**, bấm dấu ba chấm của dự án rồi chọn **Tắt trên máy này**.
 - **Đổi thư mục hoặc dừng hẳn:** bấm dấu ba chấm cạnh thư mục đồng bộ, rồi chọn **Đổi thư mục** hoặc **Dừng đồng bộ trên máy này**.
 - **Thôi dùng máy này:** bấm **Ngắt kết nối máy này**, rồi bấm **Ngắt kết nối**. Tệp vẫn nằm trong thư mục.
-- **Cập nhật:** tải gói mới, giải nén ra thư mục khác rồi mở `Finora-Windows.cmd`. Hub mới tự thay Hub cũ, không cần cho phép lại.
+- **Cập nhật:** Hub tự cập nhật khi trang có bản mới, lúc không có AI nào đang làm việc. Ngày của bản đang dùng nằm cuối trang Hub Windows. Hub báo chưa tự cập nhật được thì tải gói mới, giải nén ra thư mục khác rồi mở `Finora-Windows.cmd`, không cần cho phép lại.
 
 ## Phần 3. Hub cá nhân trên Windows
 Đây là bản có trước trang web, có tài khoản và dữ liệu riêng, nối thẳng tới VPS của chủ. Người mới nên dùng phần 1 và phần 2.

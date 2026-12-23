@@ -147,12 +147,12 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
                       Đăng nhập lại
                     </Button>
                   )}
-                  {now.fix === "token" && hosted && (
+                  {now.fix === "token" && (hosted || here) && (
                     <Button size="s" icon={<KeyRound />} onClick={() => connect({ id: p.id, token: true })}>
                       Thay token
                     </Button>
                   )}
-                  {now.fix === "token" && !hosted && (
+                  {now.fix === "token" && !hosted && !here && (
                     <Button size="s" icon={<ExternalLink />} onClick={() => openWeb("#settings/accounts")}>
                       Thay trên web
                     </Button>
@@ -173,7 +173,7 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
                           icon: <Star />,
                           run: () => void act(p.id, () => send(p, spare)),
                         },
-                      hosted &&
+                      (hosted || here) &&
                         p.method === "token" &&
                         !now.fix && {
                           label: "Thay token",

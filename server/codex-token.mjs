@@ -3,7 +3,7 @@ import { clean } from "../agent/log.mjs";
 import { guard } from "./files.mjs";
 import { box, execute } from "./sandbox.mjs";
 
-const invalid = "OpenAI chưa xác nhận token. Kiểm tra thời hạn, quyền Codex Local, quyền tạo token và kết nối VPS.";
+const invalid = "OpenAI chưa xác nhận token. Kiểm tra thời hạn, quyền Codex Local, quyền tạo token và kết nối mạng.";
 const conflict = "Tài khoản vừa thay đổi. Đóng ô này rồi mở lại.";
 const expired = "Phiên xác minh đã hết hạn. Hãy thử lại.";
 export async function verifyToken(bin, token) {

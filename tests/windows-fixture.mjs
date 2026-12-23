@@ -23,8 +23,9 @@ export async function windows(root = new URL("../", import.meta.url)) {
     seen.push(a);
     const said = await Promise.resolve(site.answer(a, req.headers)).catch(() => {});
     if (!said) return res.destroy();
-    res.writeHead(said[0], { "Content-Type": "application/json" });
-    res.end(JSON.stringify(said[1]));
+    const file = Buffer.isBuffer(said[1]);
+    res.writeHead(said[0], { "Content-Type": "application/" + (file ? "octet-stream" : "json") });
+    res.end(file ? said[1] : JSON.stringify(said[1]));
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -41,9 +42,9 @@ export async function windows(root = new URL("../", import.meta.url)) {
     import { promisify } from "node:util";
     const fine = (program, args) => {
       const name = basename(String(program)).toLowerCase();
-      return ["whoami.exe", "icacls.exe", "git", "git.exe"].includes(name) ||
+      return ["whoami.exe", "icacls.exe", "tar.exe", "git", "git.exe"].includes(name) ||
         (name === "powershell.exe" && /ProtectedData|CreateShortcut/.test(args.at(-1))) ||
-        (program === process.execPath && /[\\\\/]agent[\\\\/]finora\\.mjs$/.test(args[0]));
+        (program === process.execPath && /[\\\\/]agent[\\\\/](?:finora|relay)\\.mjs$/.test(args[0]));
     };
     const check = (name, program, args) => {
       const list = Array.isArray(args) ? args : [];

@@ -137,6 +137,15 @@ export function web(portal, root, origin) {
         } catch {
           return reply(400, { error: "Yêu cầu không hợp lệ." });
         }
+        // A connected PC keeps its Hub up to date. It checks what it gets.
+        if (native && ["windowsRelease", "windowsPackage"].includes(a?.op)) {
+          portal.deviceSession(ctx);
+          const file = root + "/Finora-Windows." + (a.op === "windowsRelease" ? "json" : "zip");
+          if (!existsSync(file)) return reply(200, {});
+          const bytes = readFileSync(file);
+          res.writeHead(200, { "Content-Type": a.op === "windowsRelease" ? "application/json" : "application/octet-stream", "Content-Length": bytes.length });
+          return res.end(bytes);
+        }
         if (native) return reply(200, await portal.device(a, ctx));
         const file = downloads.get(a?.op);
         if (file && !large) {

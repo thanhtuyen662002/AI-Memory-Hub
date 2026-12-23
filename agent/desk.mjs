@@ -2,10 +2,11 @@
 // drafts are the same. The AI programs run here, their sign-ins stay here, and
 // the files are those of the project folder, which the Mirror keeps equal with
 // the VPS and the other machines.
-import { createHmac } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { createHmac, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Engine, safeError, told } from "../server/engine.mjs";
+import { TokenLogin } from "../server/codex-token.mjs";
 import { digest, discard, guard, scan } from "../server/files.mjs";
 import { drafts } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
@@ -14,12 +15,14 @@ import { locate } from "./runner.mjs";
 
 const key = (project) => "work-" + digest(project);
 export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn thư mục trong Cài đặt → Đồng bộ rồi thử lại.";
-const oneGoogle = "Windows chỉ giữ một tài khoản Google cho Antigravity trên cả máy, và Hub đã dùng tài khoản đó. Muốn thêm tài khoản khác, hãy dùng khóa API.";
+const oneGoogle = "Windows chỉ giữ một tài khoản Google cho Antigravity trên cả máy, và Hub đã dùng tài khoản đó. Muốn dùng tài khoản thứ hai: đăng nhập nó trên máy khác, để VPS làm việc, hoặc dùng khóa API.";
 
 export class Desk extends Engine {
   where = "Hub Windows";
   launch = deskBox;
   live = true;
+  // The browser is on this PC too, so Codex hears by itself that somebody signed in.
+  ways = ["device", "api", "browser"];
   names = new Map();
   // The files as they were read last, by project.
   seen = new Map();
@@ -28,6 +31,7 @@ export class Desk extends Engine {
     mkdirSync(dir, { recursive: true });
     super(dir, createHmac("sha256", hub.log.key).update("desk/v1").digest("hex"), (opts, job, prompt) => perform(opts, job, prompt, this.launch));
     this.hub = hub;
+    this.tokenLogin = new TokenLogin((_, token) => this.accepts(token));
     this.sweep();
     this.timer = setInterval(() => {
       for (const [k, j] of this.jobs)
@@ -37,6 +41,9 @@ export class Desk extends Engine {
   }
   get actor() {
     return this.hub.member;
+  }
+  get busy() {
+    return this.logins.size > 0 || [...this.jobs.values()].some((j) => j.status === "running");
   }
   // Windows has a limit for the length of a path, and the projects need it.
   folder() {
@@ -99,9 +106,67 @@ export class Desk extends Engine {
     // The other machines get it as soon as the Mirror takes a new file for finished.
     if (mirror.enabled(project)) setTimeout(() => void (this.closed || mirror.tick().catch(() => {})), 2500).unref();
   }
+  // The page of ChatGPT opens in the browser of this PC and answers to Codex,
+  // which keeps the sign-in in the home of this account.
+  byBrowser(s, p) {
+    const work = mkdtempSync(join(s.root, "auth-")), child = this.launch({ ...this.options(s, p, work), params: ["app-server"], timeout: 600000 });
+    const session = { child, actor: s.actor, at: Date.now(), url: "", code: "" };
+    this.logins.get(p.id)?.child.kill("SIGKILL");
+    this.logins.set(p.id, session);
+    const send = (x) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...x }) + "\n");
+    let done, issue = "Đăng nhập chưa xong hoặc đã hết giờ.";
+    const over = execute(child, {
+      interactive: true,
+      onLine: (e) => {
+        if (e.id === 1) {
+          send({ method: "initialized" });
+          send({ id: 2, method: "account/login/start", params: { type: "chatgpt" } });
+        }
+        if (e.id === 2) {
+          const url = URL.parse(e.result?.authUrl);
+          if (url?.origin === "https://auth.openai.com") return void (session.url = url.href);
+          issue = "Codex chưa mở được trang đăng nhập. Cập nhật Codex trong Công cụ AI trên máy, hoặc dùng mã đăng nhập.";
+          child.kill("SIGKILL");
+        }
+        if (e.method === "account/login/completed") {
+          done = e.params?.success === true;
+          child.kill("SIGKILL");
+        }
+      },
+    });
+    send({ id: 1, method: "initialize", params: { clientInfo: { name: "memory_hub", version: "2.0.0" } } });
+    void over.catch(() => (issue = "Không mở được chương trình đăng nhập.")).then(() => {
+      discard(work);
+      if (this.logins.get(p.id) === session) {
+        this.logins.delete(p.id);
+        if (!this.closed) this.update(s, p.id, done ? { state: "ready", issue: "", version: randomUUID(), limits: [], blocked: 0, checked: 0 } : { state: "failed", issue });
+      }
+    }).catch((e) => console.warn("sign-in", e.code));
+  }
+  // Tries a token in an empty home, which is gone afterwards.
+  async accepts(token) {
+    const home = mkdtempSync(join(this.dir, "check-"));
+    try {
+      return (await execute(this.launch({ id: "codex", home, work: home, params: ["login", "--with-access-token"], timeout: 23000 }), { input: token + "\n" })).code === 0;
+    } finally {
+      discard(home);
+    }
+  }
+  async addToken({ id, name, token, consent }) {
+    guard(!this.closed, "Hub đang đóng.");
+    guard(consent === true, "Đánh dấu ô đồng ý để tiếp tục.");
+    const s = this.scope(this.actor), sid = randomUUID();
+    try {
+      const { ticket } = await this.tokenLogin.handle(this, s, { sid, action: "verify", id, name, token });
+      return await this.tokenLogin.handle(this, s, { sid, action: "commit", ticket });
+    } catch (e) {
+      throw Error(safeError(e));
+    }
+  }
   // Google's sign-in lies in a store of Windows, one for the whole PC. So the
   // one that is there is used, and a new one is asked for only without it.
   login(s, p) {
+    if (p.method === "browser") return this.byBrowser(s, p);
     if (p.agent !== "antigravity" || p.method === "api") return super.login(s, p);
     guard(!s.load("profiles", []).some((x) => x.agent === p.agent && x.method !== "api" && x.id !== p.id), oneGoogle);
     locate(p.agent);

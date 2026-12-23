@@ -21,6 +21,7 @@ import { createWebServer } from "./web.mjs";
 import { checkRoot, lastRoot, suggestRoot } from "./root.mjs";
 import { choosePath } from "./picker.mjs";
 import { dress } from "./look.mjs";
+import { release, Update } from "./update.mjs";
 import {
   dropSession,
   listInStart,
@@ -32,6 +33,8 @@ import {
   whole,
 } from "./keep.mjs";
 
+// An update asks first whether all of its parts are there.
+if (process.argv.includes("--check")) process.exit(0);
 const host = "memory.finora.io.vn";
 const home = join(process.env.LOCALAPPDATA, "AI-Memory-Hub", "finora");
 const background = process.argv.includes("--background");
@@ -39,6 +42,12 @@ const hidden = process.argv.includes("--hidden");
 // Connected before, and not any more: opened by itself to say so.
 const ended = background || process.argv.includes("--ended");
 const secret = () => randomBytes(32).toString("hex");
+// After an update the page that is open goes on: same address, same keys.
+let resume = {};
+try {
+  resume = JSON.parse(process.env.FINORA_RESUME);
+} catch {}
+delete process.env.FINORA_RESUME;
 function openPage(url) {
   spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
     detached: true,
@@ -46,7 +55,7 @@ function openPage(url) {
     stdio: "ignore",
   }).unref();
 }
-async function post(payload, session) {
+async function post(payload, session, time = 45000) {
   const body = JSON.stringify(payload);
   const resolver = new Resolver({ timeout: 3000, tries: 2 });
   resolver.setServers(["1.1.1.1", "1.0.0.1"]);
@@ -57,7 +66,7 @@ async function post(payload, session) {
         servername: host,
         path: "/device",
         method: "POST",
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(time),
         lookup: (name, options, cb) =>
           lookup(name, options, (err, ip, family) => {
             if (!err) return cb(null, ip, family);
@@ -85,18 +94,18 @@ async function post(payload, session) {
         },
       },
       (res) => {
-        let result = "";
-        res.setEncoding("utf8");
+        const parts = [];
+        let size = 0;
         res.on("data", (chunk) => {
-          result += chunk;
-          if (result.length > 16000000) res.destroy(Error());
+          parts.push(chunk);
+          if ((size += chunk.length) > 48000000) res.destroy(Error());
         });
         res.on("error", reject);
         res.on("end", () =>
           resolve(
-            new Response(result, {
+            new Response(Buffer.concat(parts), {
               status: res.statusCode,
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": res.headers["content-type"] || "application/json" },
             }),
           ),
         );
@@ -114,7 +123,8 @@ const files = createHash("sha256");
 for (const dir of ["agent", "server", "src"])
   for (const name of readdirSync(join(root, dir)).filter((x) => x.endsWith(".mjs")).sort())
     files.update(readFileSync(join(root, dir, name)));
-const me = root + "|" + files.digest("hex").slice(0, 16);
+// A release may differ in its pages only.
+const me = root + "|" + files.digest("hex").slice(0, 16) + "|" + (release(root)?.at || "");
 const pipe =
   "\\\\.\\pipe\\finora-" +
   createHash("sha256")
@@ -166,7 +176,7 @@ async function start(s) {
   const dir = join(home, s.id);
   prepare(dir);
   let closed = false,
-    granted = false,
+    granted = !!resume.granted,
     // Each time the app opens the page, one browser may receive the cookie.
     openings = 1;
   function quit() {
@@ -219,19 +229,45 @@ async function start(s) {
     return r;
   };
   const hub = new Hub(dir, call, Buffer.from(s.vault, "hex"), true);
-  hub.token = secret();
+  hub.token = resume.token || secret();
   hub.clientToken = secret();
   hub.member = s.id;
   hub.semantic = new Semantic(hub.log);
   // A kept device works on its own. Otherwise it waits for its page to open.
-  hub.canReceive = () => (granted || !!s.keep) && !closed;
+  hub.canReceive = () => (granted || !!s.keep) && !closed && !hub.updating;
   handOver = () => {
-    if (!s.keep || closed || hub.runs.size) return false;
+    if (!s.keep || closed || hub.runs.size || !update.give()) return false;
     quit();
     return true;
   };
   again = () => openings++;
-  const sid = secret();
+  const sid = resume.sid || secret();
+  const update = new Update(root, home, {
+    ask: async () => {
+      const r = await post({ op: "windowsRelease" }, s);
+      return r.ok ? r.json() : null;
+    },
+    load: async () => {
+      const r = await post({ op: "windowsPackage" }, s, 900000);
+      if (!r.ok) throw Error("No package");
+      return Buffer.from(await r.arrayBuffer());
+    },
+    busy: () => !!(hub.runs.size || hub.installing || hub.connector.desk.busy || hub.inbox.running.size),
+    hold: (on) => (hub.updating = on),
+    start: (watch) => {
+      const child = spawn(process.execPath, [watch, root], {
+        cwd: home,
+        detached: true,
+        windowsHide: true,
+        stdio: "ignore",
+        env: { ...process.env, FINORA_RESUME: JSON.stringify({ port: server.address().port, token: hub.token, sid, granted }) },
+      });
+      child.on("error", () => {});
+      child.unref();
+      return child;
+    },
+  });
+  hub.connector.update = update;
   const gate = {
     email: s.email,
     checked: true,
@@ -280,6 +316,7 @@ async function start(s) {
             email: s.email,
             locked: false,
             companion: true,
+            build: update.own?.at,
           });
         }
         if (op === "logout" && gate.valid(req)) {
@@ -300,8 +337,17 @@ async function start(s) {
     },
   };
   const server = createWebServer(hub, gate, call, probe);
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
+  // The Hub before this one needs a moment to let go of the address.
+  for (let i = 0; ; i++)
+    try {
+      server.listen(i < 20 ? resume.port || 0 : 0, "127.0.0.1");
+      await once(server, "listening");
+      break;
+    } catch (e) {
+      if (i > 20) throw e;
+      await delay(200);
+    }
+  resume = {};
   hub.origin = "http://127.0.0.1:" + server.address().port;
   current = hub.origin + "/#unlock/" + hub.token;
   // The first time, the page that connected this machine moves on by itself.
@@ -327,6 +373,8 @@ async function start(s) {
     if (hub.canReceive()) hub.inbox.desktop.tick().catch(() => {});
   }, 8000);
   if (!s.keep) setTimeout(quit, 43200000);
+  else setInterval(() => !closed && void update.tick(), 15000);
+  setTimeout(() => !closed && update.settled(), 3000);
   hub.sync().catch(() => {});
 }
 const token = secret(),

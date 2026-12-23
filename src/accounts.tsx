@@ -11,6 +11,7 @@ import { Badge, Button, Dialog, Empty, Fold, Input, Notice, Overlays, Secret, Wa
 type State = {
   // The Windows program of the website. People and devices are managed there.
   companion?: boolean;
+  build?: number;
   member: boolean;
   email: string;
   locked: boolean;
@@ -22,6 +23,8 @@ type State = {
 };
 type Change = (next: State) => void;
 // A PC of the owner signs in with an address that Hub made up from a code.
+// The text of a message is kept over a reload. A dialog and a field are not.
+const typing = () => !!document.querySelector("dialog[open], [role=dialog], [role=alertdialog]") || !!(document.activeElement as HTMLInputElement | null)?.matches?.("input");
 const code = (email: string) => /^(may|laptop)-(.+)@device\.local$/.exec(email)?.[2];
 
 export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
@@ -39,6 +42,7 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
     let alive = true,
       first = true,
       misses = 0,
+      build: number | undefined,
       again: ReturnType<typeof setTimeout>;
     const look = async () => {
       try {
@@ -48,6 +52,10 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
         // A reload keeps the place the owner had gone to.
         if (first && next.companion && !history.state?.over && /^(#work|#settings\/sync)?$/.test(location.hash))
           history.replaceState(null, "", "#home");
+        if (first) build = next.build;
+        // Hub Windows has updated itself. This page is the old one, but what is
+        // being typed stays, and a dialog is finished first.
+        else if (next.build !== build && !typing()) return location.reload();
         first = false;
         misses = 0;
         refuse(false);

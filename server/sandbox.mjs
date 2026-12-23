@@ -65,6 +65,8 @@ export function byKey(home) {
   mkdirSync(d, { recursive: true });
   writeFileSync(join(d, "settings.json"), JSON.stringify({ modelProvider: "gemini" }), { flag: "wx" });
 }
+// What Codex runs by itself never sees the token.
+export const unseen = ["-c", 'shell_environment_policy.inherit="core"', "-c", 'shell_environment_policy.exclude=["CODEX_ACCESS_TOKEN"]', "--disable", "shell_snapshot"];
 export function box({
   bin,
   home,
@@ -160,8 +162,7 @@ export function box({
       'IFS= read -r CODEX_ACCESS_TOKEN < /run/codex-input; rm /run/codex-input; export CODEX_ACCESS_TOKEN; exec "$@"',
       "codex-entry"] : []),
     "/tools/" + cmd,
-    ...(accessToken ? ["-c",'shell_environment_policy.inherit="core"',
-      "-c",'shell_environment_policy.exclude=["CODEX_ACCESS_TOKEN"]',"--disable","shell_snapshot"] : []),
+    ...(accessToken ? unseen : []),
     ...params,
   ];
   const p = spawn("/usr/bin/bwrap", args, {

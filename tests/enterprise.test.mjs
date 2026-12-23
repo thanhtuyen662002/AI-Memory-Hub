@@ -350,4 +350,10 @@ test("public boundary requires exact host, origin and JSON and excludes Windows 
   writeFileSync(join(dir, "Finora-Windows.zip"), "package");
   const got = await post(mine, "windowsPackage");
   assert.deepEqual([got.status, got.headers.get("content-length"), await got.text()], [200, "7", "package"]);
+  // A connected PC gets the package and its mark. Nobody else does.
+  const device = (op, h = {}) => fetch(url + "/device", { method: "POST", headers: { "content-type": "application/json", "x-finora": "1", ...h }, body: JSON.stringify({ op }) });
+  for (const op of ["windowsRelease", "windowsPackage"]) {
+    assert.equal((await device(op)).status, 401);
+    assert.equal((await device(op, { "x-tab": sid, authorization: "Device " + "0".repeat(64) })).status, 401);
+  }
 });

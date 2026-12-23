@@ -33,7 +33,7 @@ async function open(name) {
   };
   // No AI program starts. A sign-in shows an address and a code, as Codex does.
   desk.live = false;
-  desk.launch = ({ params, work }) => spawn(process.execPath, ["-e", params[0] === "login"
+  desk.launch = ({ params, work, home }) => params[0] === "app-server" && pages[name]?.signing ? deskBox({ id: "codex", home, work, params: [join(import.meta.dirname, "codex-login.mjs"), "4000"] }, spawn, () => process.execPath) : spawn(process.execPath, ["-e", params[0] === "login"
     ? 'console.log("Open https://auth.openai.com/codex/device and enter ABCD-12345"); setTimeout(() => process.exit(0), 2500)' : "process.exit(1)"], { cwd: work, windowsHide: true });
   desk.perform = async (opts, seat, prompt) => {
     if (opts.id !== "test") return { text: edits(prompt) };
@@ -72,10 +72,26 @@ try {
   await settings.getByRole("heading", { name: "Tài khoản AI trên máy này" }).waitFor();
   await settings.getByText("AI chạy ngay trên máy").waitFor();
   await tidy(p, "desk-accounts-empty");
+  await p.evaluate(() => { window.opened = []; window.open = (url) => window.opened.push(url); });
+  p.signing = true;
   await button(/^Codex/, settings).click();
+  await button("Mở trang ChatGPT").click();
+  await p.getByText("Cửa sổ này tự hoàn tất").waitFor();
+  assert.deepEqual((await p.evaluate(() => window.opened)).map((u) => new URL(u).host), ["auth.openai.com"]);
+  await tidy(p, "desk-browser");
+  await p.getByRole("textbox", { name: "Tên gọi" }).fill("Mây");
+  await button("Xong").click();
+  p.signing = false;
+  // A second account of the same AI, with the code instead.
+  await button("Kết nối tài khoản", settings).click();
+  await p.getByRole("dialog").last().getByRole("button", { name: /^Codex/ }).click();
+  await button("Cách khác").click();
+  await p.getByText("Cho ChatGPT Business").waitFor();
+  await tidy(p, "desk-ways");
+  await button(/^Mã đăng nhập/).click();
   await p.getByText("ABCD-12345").waitFor();
   await tidy(p, "desk-sign-in");
-  await p.getByRole("textbox", { name: "Tên gọi" }).fill("Mây");
+  await p.getByRole("textbox", { name: "Tên gọi" }).fill("Nắng");
   await button("Xong").click();
   await settings.getByText("Đăng nhập chỉ nằm ở máy này.").waitFor();
   assert.equal((await laptop.act("state", {}, project)).profiles.length, 0, "a sign-in left the PC");

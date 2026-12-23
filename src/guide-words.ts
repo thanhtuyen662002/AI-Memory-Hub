@@ -98,7 +98,7 @@ export const topics: Topic[] = [
       "Dùng hằng ngày: chép tệp vào thư mục con mang tên dự án và đợi khoảng 10 giây. Thư mục con mới sẽ thành dự án mới.",
       "Tệp nằm ngoài các thư mục con không được đồng bộ.",
       "Xóa một tệp thì các máy khác cũng xóa theo. Hub giữ một bản trên máy trước khi xóa.",
-      "Cập nhật: tải gói mới, giải nén ra thư mục khác rồi mở Finora-Windows.cmd. Không cần cho phép lại.",
+      "Hub Windows tự cập nhật khi trang có bản mới. Ngày của bản đang dùng nằm cuối trang Hub Windows.",
     ],
   },
   {
@@ -113,7 +113,8 @@ export const topics: Topic[] = [
     ],
     tips: [
       "Thiếu chương trình AI trên máy thì cài ở **Công cụ AI trên máy**.",
-      "Antigravity dùng tài khoản Google đang đăng nhập trên Windows, nên mỗi máy chỉ có một tài khoản.",
+      "Có nhiều tài khoản Codex thì bấm **Kết nối tài khoản** cho từng cái. Trước mỗi lần, đổi sang tài khoản đó trên chatgpt.com.",
+      "Antigravity dùng tài khoản Google đang đăng nhập trên Windows, nên mỗi máy chỉ có một. Tài khoản thứ hai để ở máy khác hoặc trên VPS.",
       "Tắt máy giữa lượt thì lượt đó dừng. Việc cần chạy lâu thì đổi **Nơi AI làm việc** sang VPS.",
       "Hoàn tác một lần sửa tệp ở đúng máy đã chạy lượt đó.",
       "AI trên máy chạy bằng quyền Windows của bạn. Chỉ dùng trên máy của riêng bạn.",

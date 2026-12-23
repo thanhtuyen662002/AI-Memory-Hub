@@ -4,11 +4,15 @@ Push-Location (Split-Path (Split-Path $PSScriptRoot))
 try {
   npm.cmd run build
   if ($LASTEXITCODE -ne 0) { throw 'Hub build failed' }
-  & .\ops\Package-Windows.ps1
+  node ops/web/release.mjs key $Folder
+  if ($LASTEXITCODE -ne 0) { throw 'Release card failed' }
+  & .\ops\Package-Windows.ps1 -Release .local\windows-release.json
   & .\ops\Build-Codex.ps1
   npm.cmd run build:web
   if ($LASTEXITCODE -ne 0) { throw 'Web build failed' }
   Copy-Item -LiteralPath .local\AI-Memory-Hub-Windows.zip -Destination .local\enterprise\public\Finora-Windows.zip
+  node ops/web/release.mjs sign $Folder
+  if ($LASTEXITCODE -ne 0) { throw 'Release signature failed' }
   $seed = ''
   if ($AdminEmail) {
     $file = Join-Path (Resolve-Path .local) 'first-admin.dpapi'

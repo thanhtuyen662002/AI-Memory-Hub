@@ -24,6 +24,8 @@ Hub Windows chạy AI ngay trên máy, và đưa bộ nhớ chung cho AI mở tr
 - **An toàn với tệp:** tệp vừa đổi hoặc AI không được xem thì không bị ghi đè. Bài kiểm thử của bản nháp chạy thật trên Windows, không đọc, ghi ra ngoài hay mở chương trình khác được.
 - **Tắt giữa lượt:** lần mở sau báo rõ và nhả cuộc trò chuyện. Tắt một AI thì các chương trình con của nó cũng dừng.
 - **AI mở trực tiếp:** cuộc trò chuyện trên PC đọc được từ laptop. Tắt công tắc thì tệp hướng dẫn của từng AI trở về đúng từng ký tự.
+- **Đăng nhập Codex bằng trình duyệt:** `tests/desk.test.mjs` và `tests/desk-ui.mjs` dùng một app-server giả. Ba tài khoản trên một máy, mỗi tài khoản có thư mục riêng.
+- **Tự cập nhật:** `tests/finora-windows-ui.mjs` cho một gói đóng thật tự thay bằng gói mới có chữ ký, kể cả khi chỉ giao diện đổi; trang đang mở dùng tiếp. `tests/update.test.mjs` thử chữ ký sai, bản không chạy, bản hỏng sau khi tiếp quản, tệp bị khóa và việc chen vào phút cuối.
 - **Chưa thử:** đăng nhập và chạy AI thật trên Windows, và hai máy thật cùng lúc.
 
 ### Kết quả · 23/12/2026

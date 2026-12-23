@@ -1,7 +1,7 @@
 // One guide that connects an AI account, or signs in again on an old card.
 // The shortest way comes first and finishes by itself.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Copy, Download, ExternalLink, KeyRound, MonitorDown, Ticket } from "lucide-react";
+import { ArrowLeft, Copy, Download, ExternalLink, KeyRound, MonitorDown, Smartphone, Ticket } from "lucide-react";
 import { freeName, paid, providers } from "./account-words";
 import { Mark, title } from "./marks";
 import { signIn, type Stage } from "./sign-in";
@@ -34,8 +34,11 @@ const Out = ({ href, children }: { href: string; children: ReactNode }) => (
 
 // Empty for a new account, or its AI. Otherwise sign in again, or replace the token.
 export type Start = { agent?: string; id?: string; token?: boolean };
-type Way = "" | "code" | "browser" | "token" | "key";
-const shortest = (agent: string): Way => (agent === "codex" || agent === "antigravity" ? "code" : agent && "key");
+type Way = "" | "page" | "code" | "browser" | "token" | "key";
+// On a PC the browser beside it answers to Codex itself, so nobody copies a code.
+const shortest = (agent: string, here?: boolean): Way =>
+  agent === "codex" && here ? "page" : agent === "codex" || agent === "antigravity" ? "code" : agent && "key";
+const waits = (way: Way) => way === "page" || way === "code";
 export const Offers = ({ pick, first }: { pick: (agent: string) => void; first?: boolean }) => (
   <div className="ways two">
     {providers.map((id, i) => (
@@ -45,10 +48,12 @@ export const Offers = ({ pick, first }: { pick: (agent: string) => void; first?:
 );
 
 export function Connect({ vps, start, close }: { vps: VpsState; start: Start; close: () => void }) {
-  const profiles = vps.data?.profiles || [];
+  const profiles = vps.data?.profiles || [],
+    here = vps.data?.here,
+    at = here ? "máy này" : "VPS";
   const [old, keep] = useState(() => profiles.find((p) => p.id === start.id)),
     [agent, choose] = useState(old?.agent || start.agent || ""),
-    [way, take] = useState<Way>(start.token ? "token" : shortest(agent)),
+    [way, take] = useState<Way>(start.token ? "token" : shortest(agent, here)),
     [id, hold] = useState(""),
     [joined, finish] = useState<Profile>(),
     [error, fail] = useState(""),
@@ -89,12 +94,14 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     show(undefined);
     const gone = forget(again),
       mine = turn.current;
-    if (way !== "code") return;
+    if (!waits(way)) return;
     await gone;
-    if (again && profiles.find((x) => x.id === again)?.state === "pending") return hold(again);
+    const method = way === "page" ? "browser" : "device",
+      now = profiles.find((x) => x.id === again);
+    if (now?.state === "pending" && (!here || now.method === method)) return hold(now.id);
     await attempt(async () => {
-      if (again) return (await vps.ask("retry", { id: again })).id;
-      const made = await vps.ask("add", { name: freeName(agent, profiles), agent, method: "device" });
+      if (again) return (await vps.ask("retry", { id: again, method })).id;
+      const made = await vps.ask("add", { name: freeName(agent, profiles), agent, method });
       if (mine !== turn.current) return unwanted(made.id);
       fresh.current = made.id;
       return made.id;
@@ -116,9 +123,9 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
       if (mine === turn.current) wait(false);
     }
   }
-  const pick = (agent: string) => to(agent, shortest(agent));
+  const pick = (agent: string) => to(agent, shortest(agent, here));
   useEffect(() => {
-    if (way === "code") void to(agent, way, old);
+    if (waits(way)) void to(agent, way, old);
     return () => {
       turn.current++;
       login.current?.stop();
@@ -161,12 +168,8 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     if (!agreed) return fail("Đánh dấu ô đồng ý để tiếp tục.");
     void attempt(async () => {
       const mine = turn.current,
-        made = await remote("codexToken", {
-          id: old?.id,
-          name: old ? undefined : freeName(agent, profiles),
-          token,
-          consent: true,
-        });
+        values = { id: old?.id, name: old ? undefined : freeName(agent, profiles), token, consent: true },
+        made = await (here ? vps.ask("codexToken", values) : remote("codexToken", values));
       if (!old) return mine === turn.current ? made.id : unwanted(made.id);
       toast("Đã thay token. Hãy thu hồi token cũ trên ChatGPT.");
       void vps.load();
@@ -197,11 +200,14 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
       </NameDialog>
     );
 
-  const others = way === "code" && (
+  const others = waits(way) && (
     <Fold title="Cách khác">
       <div className="ways">
-        {agent === "codex" && hosted && (
-          <Way icon={<Ticket />} label="Access Token" hint="Cho ChatGPT Business, khi trang không nhận mã" run={() => to(agent, "token")} />
+        {way === "page" && (
+          <Way icon={<Smartphone />} label="Mã đăng nhập" hint="Khi trang không mở được, hoặc muốn xác nhận trên điện thoại" run={() => to(agent, "code", old)} />
+        )}
+        {agent === "codex" && (hosted || here) && (
+          <Way icon={<Ticket />} label="Access Token" hint={"Cho ChatGPT Business, khi " + (here ? "không đăng nhập được" : "trang không nhận mã")} run={() => to(agent, "token")} />
         )}
         {agent === "codex" && hosted && helperHash && navigator.userAgent.includes("Windows") && (
           <Way icon={<MonitorDown />} label="Đăng nhập qua máy Windows này" hint="Cần mở một tiện ích nhỏ, không phải cài đặt" run={() => to(agent, "browser")} />
@@ -228,7 +234,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
           <Again text="Chưa đăng nhập được. Mã có thể đã hết hạn." label="Lấy mã mới" run={() => to(agent, "code", old, p.id)} />
         ) : !p?.url || (agent === "codex" && !p.code) ? (
           <p className="busyText" role="status">
-            <Spinner /> Đang mở phiên đăng nhập trên {vps.data?.here ? "máy này" : "VPS"}…
+            <Spinner /> Đang mở phiên đăng nhập trên {at}…
           </p>
         ) : agent === "codex" ? (
           <>
@@ -253,13 +259,26 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
         ) : (
           <Google p={p} vps={vps} opened={opened} open={() => (open(p.url!), mark(true))} />
         )}
-        {agent === "codex" && opened && p?.state === "pending" && (
+        {agent === "codex" && opened && p?.state === "pending" && <Expecting url={p.url!} />}
+        {others}
+      </>
+    ),
+    page: (
+      <>
+        {error || (p && p.state !== "pending") ? (
+          <Again text={error || p?.issue || "Chưa đăng nhập được."} label="Thử lại" run={() => to(agent, "page", old, p?.id)} />
+        ) : !p?.url ? (
           <p className="busyText" role="status">
-            <Spinner />
-            <span>
-              Đang chờ ChatGPT xác nhận. Cửa sổ này tự hoàn tất. Chưa thấy trang? <Out href={p.url!}>Mở lại</Out>
-            </span>
+            <Spinner /> Đang mở phiên đăng nhập trên {at}…
           </p>
+        ) : (
+          <>
+            <p>Đăng nhập trên trang ChatGPT, xong là Hub tự nhận. Trang này dùng tài khoản đang mở trong trình duyệt. Muốn thêm tài khoản khác thì đổi tài khoản ở đó trước.</p>
+            <Button kind="primary" wide autoFocus icon={<ExternalLink />} onClick={() => (open(p.url!), mark(true))}>
+              Mở trang ChatGPT
+            </Button>
+            {opened && <Expecting url={p.url} />}
+          </>
         )}
         {others}
       </>
@@ -282,7 +301,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
         <Check
           checked={agreed}
           onChange={(v) => (agree(v), fail(""))}
-          label="Tôi được phép lưu token này trên VPS và chạy Codex ở đó"
+          label={"Tôi được phép lưu token này trên " + at + " và chạy Codex ở " + (here ? "đây" : "đó")}
           hint="Token được mã hóa. Đừng dán mật khẩu, cookie hoặc khóa API."
         />
         {error && <Notice tone="bad">{error}</Notice>}
@@ -352,12 +371,13 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
   }[way];
   const go = {
     "": undefined,
+    page: undefined,
     code: undefined,
     token: { label: old ? "Thay token" : "Kết nối", run: saveToken },
     browser: { label: "Bắt đầu", run: startBrowser },
     key: { label: "Kết nối", run: saveKey },
   }[way];
-  const step = way === "key" && !["codex", "antigravity"].includes(agent) ? "" : way === "code" ? "" : agent;
+  const step = way === "key" && !["codex", "antigravity"].includes(agent) ? "" : way === shortest(agent, here) ? "" : agent;
   return (
     <Dialog
       title={
@@ -402,6 +422,14 @@ const Way = ({ icon, label, hint, run, first }: {
     <b>{label}</b>
     <small>{hint}</small>
   </Button>
+);
+const Expecting = ({ url }: { url: string }) => (
+  <p className="busyText" role="status">
+    <Spinner />
+    <span>
+      Đang chờ ChatGPT xác nhận. Cửa sổ này tự hoàn tất. Chưa thấy trang? <Out href={url}>Mở lại</Out>
+    </span>
+  </p>
 );
 const Again = ({ text, label, run }: { text: string; label: string; run: () => void }) => (
   <>

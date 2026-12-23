@@ -1,13 +1,13 @@
 // The packed Windows program from its first page to the end of its connection,
 // against the real website on this machine. The fixture replaces the way out,
 // the browser and other programs, so no AI starts and nothing is reached.
-// Two parts at the same time: node tests/finora-windows-ui.mjs connect | stay
+// Three parts at the same time: node tests/finora-windows-ui.mjs connect | stay | update
 // Start it from PowerShell: the tar of Git Bash knows no ZIP files.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ import { rooms } from "../enterprise/rooms.mjs";
 import { createPortal, digest } from "../enterprise/service.mjs";
 import { Engine } from "../server/engine.mjs";
 import { saveSession } from "../agent/keep.mjs";
+import { seal, sha } from "../agent/update.mjs";
 import { edge, tidy } from "./merge-fixture.mjs";
 import { fits } from "./ui.mjs";
 import { windows } from "./windows-fixture.mjs";
@@ -58,12 +59,15 @@ async function pc(name) {
       }
     }),
   );
-  const server = web(portal, (process.env.HUB_OUT || ".local/enterprise") + "/public", origin);
+  // A folder of its own, so that a part can publish a package there.
+  const site = join(base, "site");
+  cpSync((process.env.HUB_OUT || ".local/enterprise") + "/public", site, { recursive: true });
+  const server = web(portal, site, origin);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const w = await windows(),
     errors = [];
-  const t = { name, w, errors };
+  const t = { name, w, errors, site };
   open.push(t);
   t.close = async () => {
     await w.end();
@@ -84,7 +88,7 @@ async function pc(name) {
   }
   w.site.answer = async (a, headers) => {
     const r = await pass("/device", "POST", headers, JSON.stringify(a));
-    return [r.status, JSON.parse(r.body)];
+    return [r.status, r.headers["content-type"].includes("json") ? JSON.parse(r.body) : r.body];
   };
   const ctx = { ip: "127.0.0.1", setCookie(value) { this.cookie = value; } };
   t.device = (a) => portal.device(a, { ip: "127.0.0.1", setCookie() {} });
@@ -274,7 +278,61 @@ async function stay() {
   console.log("PASS · stay: back after a power cut without a page, taken over by a newer package, ended from the web, asked again");
 }
 
-const parts = { connect, stay };
+// The website has a newer package. The Hub takes it by itself, and the page that
+// is open goes on where it was.
+async function update() {
+  const { name, w, p, pack, hub, device, unpack, box, click, synced, site, act, errors } = await pc("update");
+  const home = join(w.dir, "AI-Memory-Hub", "finora"), verifier = randomBytes(32).toString("hex"),
+    { code } = await hub({ op: "pairWindows", challenge: digest(verifier) }), { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const card = (at) => JSON.stringify({ at, key: publicKey.export({ type: "spki", format: "pem" }) }), now = Date.now();
+  mkdirSync(home, { recursive: true });
+  saveSession(home, await device({ op: "enroll", code, verifier, name, keep: true }));
+  writeFileSync(join(pack, "agent", "release.json"), card(now - 9e7));
+  const program = w.boot();
+  await p.goto(await program.next());
+  await box.fill(join(w.dir, "Đồng bộ"));
+  await click("Đồng bộ");
+  await synced();
+  await p.getByText(/Hub tự cập nhật/).waitFor();
+  const text = await p.getByText(/Hub tự cập nhật/).innerText();
+  await p.evaluate(() => (window.before = true));
+  await tidy(p, "windows-update");
+  const next = await unpack("next");
+  writeFileSync(join(next, "agent", "release.json"), card(now));
+  // Only a page differs, as after most releases.
+  writeFileSync(join(next, "dist", "theme.js"), readFileSync(join(next, "dist", "theme.js"), "utf8") + "\n// newer\n");
+  const file = join(w.dir, "next.zip");
+  await run(join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", file, "*"], { cwd: next, windowsHide: true });
+  const data = readFileSync(file), r = { at: now, size: data.length, hash: sha(data) };
+  writeFileSync(join(site, "Finora-Windows.zip"), data);
+  writeFileSync(join(site, "Finora-Windows.json"), JSON.stringify({ ...r, sign: sign("sha512", seal(r), privateKey).toString("base64") }));
+  program.child.kill();
+  await program.gone;
+  const again = w.boot();
+  await p.goto(await again.next());
+  await synced();
+  const mark = p.url().split("#")[0];
+  await p.evaluate(() => (window.before = true));
+  assert.equal((await again.gone)[0], 0);
+  // The page reloads itself at the same address, and is still signed in.
+  await until("the page of the new Hub", () => p.evaluate(() => !window.before).catch(() => false));
+  await synced();
+  assert.equal(p.url().split("#")[0], mark);
+  assert.notEqual(await p.getByText(/Hub tự cập nhật/).innerText(), text);
+  assert.match(readFileSync(join(pack, "dist", "theme.js"), "utf8"), /newer/);
+  // Nobody has to look after it any more.
+  await until("the word that it works", () => existsSync(join(home, "update", "up")));
+  const devices = (await act("sessions")).items.filter((x) => x.device === "Finora Windows");
+  assert.equal(devices.length, 1);
+  // Ends the new one, which nobody here holds.
+  await act("revoke", { id: devices[0].id });
+  await until("the end", async () => !existsSync(w.session));
+  await delay(1500);
+  assert.deepEqual(errors, []);
+  console.log("PASS · update: a signed package from the website takes over by itself, the open page goes on");
+}
+
+const parts = { connect, stay, update };
 try {
   await Promise.all(Object.keys(parts).filter((k) => !process.argv[2] || process.argv[2] === k).map((k) => parts[k]()));
 } catch (e) {

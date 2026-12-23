@@ -122,6 +122,7 @@ export class Connector {
       mirror: this.mirror.describe(p),
       root: this.root?.describe(),
       share: this.share?.describe(),
+      update: this.update?.describe(),
     };
   }
   // The projects in which this PC takes work from the web.
@@ -852,6 +853,10 @@ export class Connector {
         { id: stable("shared/" + project + a.id) },
       );
       return { ok: true };
+    }
+    if (action === "codexToken") {
+      guard(this.here(project), "Cần thao tác trên trang web.");
+      return this.desk.addToken(a);
     }
     guard(cloudOps.includes(action), "Thao tác không hợp lệ.");
     return ["versions", "upgrade", "heads", "teamList", "teamDelete"].includes(action)

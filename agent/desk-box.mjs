@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { byKey } from "../server/sandbox.mjs";
+import { byKey, unseen } from "../server/sandbox.mjs";
 import { locate } from "./runner.mjs";
 
 const kept =
@@ -47,7 +47,8 @@ function end(child, plain) {
   return true;
 }
 export function deskBox(opts, start = spawn, find = locate) {
-  const { id, home, work, params, timeout = 360000 } = opts,
+  const { id, home, work, timeout = 360000 } = opts,
+    params = [...(opts.accessToken ? unseen : []), ...opts.params],
     env = deskEnv(opts);
   const file = id === "test" ? process.execPath : find(id);
   for (const dir of [env.TEMP, env.APPDATA, env.LOCALAPPDATA, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR]) if (dir) mkdirSync(dir, { recursive: true });

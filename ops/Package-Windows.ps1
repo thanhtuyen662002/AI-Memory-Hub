@@ -1,5 +1,6 @@
 # Run after npm ci and npm run build. Ship runtime JS only, never SSH fixtures.
-param([string]$Out = "$PSScriptRoot\..\.local\AI-Memory-Hub-Windows.zip")
+# -Release: the card of ops/web/release.mjs. Without it the Hub does not update itself.
+param([string]$Out = "$PSScriptRoot\..\.local\AI-Memory-Hub-Windows.zip", [string]$Release)
 $ErrorActionPreference = 'Stop'
 $zip = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $null = New-Item -ItemType Directory -Force -Path (Split-Path $zip)
@@ -33,6 +34,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::Open($zip, 'Update')
     $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, "$PWD\Open-Hub.vbs", 'ops/Open-Hub.vbs')
+    if ($Release) { $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Resolve-Path -LiteralPath $Release).ProviderPath, 'agent/release.json') }
     $archive.Dispose()
     $items = @(& $tar -tf $zip)
     if ($LASTEXITCODE -ne 0 -or ($items -match '(?:\.key|\.aimh|\.aimember|\.db|\.pem|\.sqlite|\.env|\.log)$|profile.json|\.local/|/test/')) { throw 'Unexpected ZIP entry' }

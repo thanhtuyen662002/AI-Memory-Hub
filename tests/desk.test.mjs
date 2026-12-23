@@ -161,6 +161,64 @@ test("a program that broke off, a place that changed and a PC without its folder
   assert.throws(() => desk.scope(desk.actor).save([...desk.names.keys()].at(-1), [{ path: "a.md", text: "a" }]), /chưa có thư mục trên máy/);
 });
 
+test("three accounts of Codex sign in through the browser of the PC, each with a home of its own", async (t) => {
+  const { pc, send } = await pair(t), { desk } = pc.hub.connector, homes = [], who = { Nắng: 60, Mưa: 60, Gió: 60 };
+  let delay = 60;
+  desk.scope(desk.actor).save("profiles", []);
+  desk.launch = ({ id, home, work, params, ...rest }, _, find) => {
+    if (params[0] === "login") return spawn(process.execPath, ["-e", params[1] === "--device-auth"
+      ? 'console.log("https://auth.openai.com/codex/device ABCD-12345"); setTimeout(() => {}, 300)'
+      : 'process.stdin.on("data", (d) => process.exit(String(d).includes("good") ? 0 : 1))'], { cwd: work });
+    assert.deepEqual(params, ["app-server"]);
+    homes.push(home);
+    return deskBox({ id, home, work, params: [join(import.meta.dirname, "codex-login.mjs"), String(delay), home], ...rest }, spawn, () => process.execPath);
+  };
+  const act = (action, more) => pc.hub.connector.act(project, { action, ...more });
+  const list = async () => (await act("state")).profiles, one = async (id) => (await list()).find((p) => p.id === id);
+  for (const name of Object.keys(who)) {
+    const { id } = await act("add", { agent: "codex", method: "browser", name });
+    // The letters in the address look like a code. They are none.
+    const seen = await until(async () => { const p = await one(id); return p.url && p; }, "the page of ChatGPT");
+    assert.deepEqual([seen.state, seen.code || "", new URL(seen.url).host], ["pending", "", "auth.openai.com"]);
+    await until(async () => (await one(id)).state === "ready", "the answer of the browser");
+  }
+  assert.equal(new Set(homes).size, 3);
+  for (const home of homes) assert.equal(JSON.parse(readFileSync(join(home, ".codex", "auth.json"), "utf8")).who, home);
+  assert.deepEqual((await list()).map((p) => p.name), Object.keys(who));
+  // Each one works with its own home, side by side.
+  desk.live = false;
+  const used = [];
+  desk.perform = async (opts) => (used.push(opts.home), { text: "Cà phê đang giá 25." });
+  for (const { id } of await list()) await send(pc, "Cà phê giá bao nhiêu?", { members: [id] });
+  assert.deepEqual([...new Set(used)].sort(), [...homes].sort());
+  // Refused, then once more with a code, on the same card.
+  delay = -1;
+  const { id } = await act("add", { agent: "codex", method: "browser", name: "Mây" });
+  await until(async () => (await one(id)).state === "failed", "the refusal");
+  await act("retry", { id, method: "device" });
+  await until(async () => (await one(id)).code === "ABCD-12345", "the code");
+  await act("drop", { id });
+  await assert.rejects(act("add", { agent: "antigravity", method: "browser", name: "Hai" }), /không hợp lệ/);
+  // A token is tried first, and never comes back to the page.
+  const token = (end) => "at-" + "x".repeat(24) + end;
+  await assert.rejects(act("codexToken", { name: "Bão", token: token("bad"), consent: true }), /chưa xác nhận token/);
+  await assert.rejects(act("codexToken", { name: "Bão", token: token("good") }), /đồng ý/);
+  const made = await act("codexToken", { name: "Bão", token: token("good"), consent: true });
+  // What Codex runs on this PC does not get to see it.
+  let flags;
+  deskBox({ id: "codex", accessToken: "t", home: join(pc.hub.dir, "x"), work: pc.hub.dir, params: ["app-server"] }, (_, args, options) => (flags = args, spawn(process.execPath, ["-e", ""], options)), () => "codex.exe");
+  assert.ok(flags.join(" ").includes('exclude=["CODEX_ACCESS_TOKEN"]') && flags.at(-1) === "app-server");
+  // While the Hub changes places with a newer one, nothing begins. Reading goes on.
+  pc.hub.updating = true;
+  await assert.rejects(send(pc, "Chào"), /đang cập nhật/);
+  await assert.rejects(pc.hub.dispatch({ op: "hybrid", action: "add", project, agent: "codex", method: "browser", name: "Sét" }), /đang cập nhật/);
+  assert.ok((await pc.hub.dispatch({ op: "hybrid", action: "state", project })).profiles.length);
+  pc.hub.updating = false;
+  assert.deepEqual([(await one(made.id)).method, (await one(made.id)).state], ["token", "ready"]);
+  assert(!JSON.stringify(await act("state")).includes("xxxx"));
+  assert.deepEqual(readdirSync(desk.dir).filter((n) => /^(?:auth|check)-/.test(n)), []);
+});
+
 test("Antigravity uses the one Google account of Windows, and asks for it only when nobody is signed in", async (t) => {
   const { pc } = await pair(t), { desk } = pc.hub.connector, started = [];
   const s = desk.scope(desk.actor);

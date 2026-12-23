@@ -100,6 +100,8 @@ const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], 
 });
 // About the whole project, whatever conversation is open.
 const wide = new Set("view note search project models hybrid settings semantic sync backup preview discard import".split(" "));
+// Nothing of this begins while Hub Windows changes places with a newer one.
+const begins = new Set("run say grant resume undo installModel".split(" "));
 function overlaps(a, b) {
   const left = resolve(a).toLowerCase() + sep,
     right = resolve(b).toLowerCase() + sep;
@@ -631,6 +633,7 @@ export class Hub {
     }
   }
   async dispatch(a, cli = false, peer = null) {
+    check(!this.updating || !(begins.has(a.op) || (a.op === "hybrid" && a.action !== "state")), "Hub đang cập nhật. Đợi vài giây rồi thử lại.");
     if (a.op === "view" && a.seen) return this.watch(a);
     const project = field(a.project || "Cá nhân", 80);
     const log = this.log,
@@ -666,7 +669,7 @@ export class Hub {
       case "hybrid":
         check(!cli, "Cần thao tác trên Hub.");
         return this.connector.act(project, a).finally(() => {
-          if (["account", "add", "finishLogin", "drop", "limits", "route", "retry"].includes(a.action)) this.renew("accounts");
+          if (["account", "add", "finishLogin", "drop", "limits", "route", "retry", "codexToken"].includes(a.action)) this.renew("accounts");
           if (a.action === "forgetMachine") this.renew("machines");
           if (a.action === "configure" && a.target !== undefined) this.renew("accounts");
         });
