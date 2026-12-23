@@ -1,0 +1,122 @@
+# Cách giao việc cho Codex, Antigravity và Claude Code
+
+Kế hoạch nằm ở [KE-HOACH.vi.md](KE-HOACH.vi.md). Ba bên nói chuyện với nhau qua [TRANG-THAI.vi.md](TRANG-THAI.vi.md), nên chủ dự án chỉ cần dán câu lệnh, không phải chép ý của AI này sang AI kia.
+
+**Mở Codex và Antigravity trực tiếp trong thư mục dự án này, đừng giao việc này trong Hub.** Hub hiện tại chưa cho AI chạy lệnh và chỉ sửa được 20 tệp mỗi lần. Đó chính là thứ đang cần sửa.
+
+## Ai làm gì
+
+| Vai | Ai | Được làm | Không được làm |
+| --- | --- | --- | --- |
+| Người viết | Codex | Sửa kế hoạch theo phản biện, viết mã, chạy kiểm thử, commit lên nhánh `nang-cap` | Tự xác nhận việc của mình là Xong |
+| Phản biện | Antigravity | Đọc, chạy kiểm thử, tìm lỗi, ghi kết luận vào TRANG-THAI | Sửa mã nguồn |
+| Nghiệm thu | Claude Code | Soát toàn bộ, thử thật cùng chủ dự án, phát hành lên VPS và Git | Bỏ qua lỗi để kịp phát hành |
+| Chủ dự án | Bạn | Đồng ý thử AI thật, đồng ý quyền quản trị, chọn khi hai bên không thống nhất | |
+
+Hai AI không cùng ghi một lúc. Codex dừng hẳn rồi Antigravity mới soát, và ngược lại. Dòng **Đến lượt** ở đầu TRANG-THAI cho biết lượt của ai.
+
+## Các bước bạn làm
+
+1. Dán **Lệnh 1** vào Antigravity. Nó phản biện kế hoạch.
+2. Dán **Lệnh 2** vào Codex. Nó sửa kế hoạch rồi làm từng việc.
+3. Mỗi khi Codex báo tới lượt phản biện, dán **Lệnh 3** vào Antigravity.
+4. Antigravity còn nêu lỗi thì dán **Lệnh 4** vào Codex. Lặp bước 3 và 4 tới khi Antigravity ghi **Đồng ý**.
+5. Xong một chặng thì quay lại Claude Code và nói: "Nghiệm thu chặng 1". Claude Code phát hành, hoặc ghi lỗi để làm tiếp phiên 2.
+
+Có ba chặng để mỗi lần nghiệm thu không quá lớn:
+
+| Chặng | Gồm | Bạn nhận được |
+| --- | --- | --- |
+| 1 | Đợt A, B, C | AI đọc được dự án thật, viết, chạy, tự sửa và soát chéo |
+| 2 | Đợt D, E và H | Việc dài, hàng chờ, thông báo, ảnh và tài liệu |
+| 3 | Đợt F, rồi G nếu bạn đồng ý | Git, trình duyệt, kỹ năng, Computer Use |
+
+Ngay sau việc A1, Codex phải dừng một lần để xin bạn cho chạy bộ dò thật. Kết quả của bước này quyết định phần còn lại có làm được như kế hoạch không.
+
+## Lệnh 1. Antigravity phản biện kế hoạch
+
+```text
+Bạn là người phản biện độc lập của dự án AI Memory Hub, trong thư mục đang mở. Giao tiếp bằng tiếng Việt dễ hiểu, vì chủ dự án không phải lập trình viên.
+
+Đọc đủ docs/nang-cap/KE-HOACH.vi.md, docs/nang-cap/LENH-GIAO.vi.md, docs/nang-cap/TRANG-THAI.vi.md, docs/ARCHITECTURE.vi.md và docs/CODEX-HANDOFF.vi.md. Sau đó mở mã nguồn để đối chiếu, đừng tin kế hoạch.
+
+Nhiệm vụ: tìm chỗ kế hoạch sai, thiếu hoặc không làm được. Cụ thể:
+1. Mỗi hạn chế H01 tới H33: căn cứ trong mã có đúng không. Còn hạn chế nào khiến AI không làm được việc thật mà chưa có trong bảng.
+2. Mỗi việc A1 tới H1: yêu cầu nào mơ hồ, mâu thuẫn, không đo được hoặc không kiểm thử được. Thứ tự và phụ thuộc có đúng không.
+3. Mục 4 về an toàn: nghĩ như kẻ tấn công. Nêu cách một trang web, một gói npm hoặc một tệp trong dự án có thể lấy phiên đăng nhập, thoát bản nháp hoặc tự nới quyền.
+4. Phần nào quá phức tạp so với lợi ích, và cách đơn giản hơn cho cùng kết quả.
+5. Điều gì về chính Antigravity mà kế hoạch hiểu sai: chế độ, quyền, lớp cách ly trên Windows, MCP, chạy không người bấm duyệt. Nói rõ điều bạn biết chắc và điều cần dò.
+
+Chỉ ghi vào docs/nang-cap/TRANG-THAI.vi.md, mục "Phản biện kế hoạch". Không sửa tệp nào khác. Mỗi ý gồm: mã (P01, P02…), việc liên quan, mức Nặng, Vừa hoặc Nhẹ, vấn đề, bằng chứng tệp:dòng hoặc nguồn, đề nghị sửa. Không khen, không lặp lại kế hoạch. Không tìm thấy lỗi ở phần nào thì nói đã xem gì ở phần đó.
+
+Tuân thủ mục 9 của kế hoạch. Không đọc .local, hồ sơ AI thật hay thư mục khóa. Không khởi động AI khác. Xong thì đổi dòng "Đến lượt" thành Codex và dừng.
+```
+
+## Lệnh 2. Codex sửa kế hoạch và thực hiện
+
+```text
+Bạn là người viết chính của dự án AI Memory Hub, trong thư mục đang mở. Giao tiếp bằng tiếng Việt dễ hiểu, vì chủ dự án không phải lập trình viên.
+
+Đọc đủ docs/nang-cap/KE-HOACH.vi.md, docs/nang-cap/LENH-GIAO.vi.md, docs/nang-cap/TRANG-THAI.vi.md, docs/ARCHITECTURE.vi.md và docs/CODEX-HANDOFF.vi.md.
+
+Chuẩn bị: xem git status. Cây làm việc phải sạch, không sạch thì dừng và báo. Tạo nhánh nang-cap từ nhánh redesign hiện tại, hoặc dùng tiếp nếu đã có. Chạy bộ kiểm thử ở mục 8 một lần để có mốc trước khi sửa và ghi vào TRANG-THAI.
+
+Bước 1, kế hoạch: trả lời từng ý phản biện P01, P02… trong TRANG-THAI bằng "Nhận" hoặc "Không nhận" kèm bằng chứng. Ý được nhận thì sửa KE-HOACH. Không được hạ yêu cầu an toàn ở mục 4, không bỏ hạn chế nào và không đổi Q1 tới Q5. Muốn đổi các phần đó thì ghi vào mục "Cần chủ dự án quyết" và làm phần khác trước.
+
+Bước 2, thực hiện: làm theo đúng thứ tự các đợt, mỗi lần một mã việc.
+- Đọc mã liên quan và viết hướng làm ngắn trong TRANG-THAI trước khi sửa.
+- Ưu tiên dùng lại phần đã có. Giữ phong cách mã, giữ chữ trên giao diện ngắn và dễ hiểu. Tên nút đổi thì sửa cả src/guide-words.ts.
+- Mô-đun mới trong server/ phải được thêm vào danh sách của ops/Package-Windows.ps1, và gói phụ thuộc mới cũng phải vào được gói Windows. Không làm vậy thì chạy ở đây nhưng hỏng trên laptop.
+- Viết bài kiểm thử cùng lúc với mã, gồm cả đường hỏng. Kiểm thử hỏng thì tìm nguyên nhân, không nới bài.
+- Mỗi mã việc ít nhất một commit, lời commit ghi mã việc. Không commit khi bài liên quan còn hỏng.
+- Tự soát lại khác biệt như người ngoài trước khi mời phản biện.
+
+Dừng và nhường lượt khi: xong một mã việc (với C1, C2, C3 thì bắt buộc từng mã), hoặc xong hai mã nhỏ liền nhau. Ghi mục "Mời soát" gồm mã việc, khoảng commit, tệp chính, lệnh đã chạy và kết quả thật, phần chưa chắc, phần cần AI thật. Đổi "Đến lượt" thành Antigravity.
+
+Dừng và hỏi chủ dự án khi: xong A1 và cần chạy bộ dò thật; kết quả dò trái với kế hoạch; cần dùng tài khoản hay hạn mức thật; cần quyền quản trị; hoặc cùng một lỗi sửa ba lần chưa xong.
+
+Tuân thủ mục 9 của kế hoạch. Không đẩy lên Git, không triển khai. Báo cáo trung thực: chưa thử thì ghi chưa thử.
+```
+
+## Lệnh 3. Antigravity soát mã
+
+```text
+Tiếp tục vai phản biện độc lập của dự án AI Memory Hub. Giao tiếp bằng tiếng Việt dễ hiểu.
+
+Đọc docs/nang-cap/TRANG-THAI.vi.md, mục "Mời soát" mới nhất, rồi đọc đúng yêu cầu của các mã việc đó và mục 4, mục 7 trong docs/nang-cap/KE-HOACH.vi.md. Xem khác biệt thật bằng git diff trên khoảng commit đã ghi, và đọc cả nơi gọi tới phần bị đổi.
+
+Kiểm tra theo thứ tự:
+1. Từng yêu cầu đã có mã thực hiện chưa. Lập bảng yêu cầu, tệp:dòng, đạt hoặc chưa.
+2. Đường hỏng: dừng giữa chừng, tắt máy, hai lượt cùng lúc, tệp bị sửa trong lúc AI làm, dữ liệu từ bản cũ, tên tiếng Việt.
+3. An toàn S1 tới S10. Cố nghĩ ra một cách vượt qua cho mỗi điều có liên quan.
+4. Bài kiểm thử có thật sự bắt được lỗi không. Có bài cũ nào bị xóa, bỏ qua hoặc làm yếu không.
+5. Tự chạy lại các bài liên quan, tsc và build. Ghi kết quả thật. Không chạy được lệnh thì nói rõ là chưa chạy.
+6. Giao diện: ít bước hơn hay nhiều bước hơn, chữ có dễ hiểu với người không biết lập trình không.
+
+Ghi vào TRANG-THAI, mục "Kết quả soát". Mỗi lỗi có mã (R01, R02… đánh tiếp số cũ), mức Nặng, Vừa hoặc Nhẹ, tệp:dòng, cách tái hiện, hậu quả, đề nghị sửa. Kiểm tra lại từng lỗi cũ và ghi đã hết hay chưa. Kết luận chỉ là "Đồng ý" hoặc "Cần sửa". Còn một lỗi Nặng hay Vừa thì phải là "Cần sửa".
+
+Không sửa mã nguồn. Tuân thủ mục 9 của kế hoạch. Xong thì đổi "Đến lượt" thành Codex và dừng.
+```
+
+## Lệnh 4. Codex sửa và làm tiếp
+
+```text
+Tiếp tục vai người viết chính của dự án AI Memory Hub theo Lệnh 2 trong docs/nang-cap/LENH-GIAO.vi.md. Đọc docs/nang-cap/TRANG-THAI.vi.md từ mục mới nhất, và docs/nang-cap/NGHIEM-THU-CHANG.vi.md nếu có.
+
+Với mỗi lỗi còn mở: tái hiện trước, viết bài kiểm thử hỏng vì lỗi đó, sửa nguyên nhân gốc, chạy lại bài liên quan. Tìm xem lỗi cùng kiểu có ở nơi khác không. Lỗi bạn cho là sai thì trả lời "Không nhận" kèm bằng chứng chạy thật, không im lặng bỏ qua. Hai bên không thống nhất sau hai vòng thì ghi vào "Cần chủ dự án quyết".
+
+Kết luận gần nhất là "Đồng ý" thì cập nhật bảng tiến độ và làm mã việc tiếp theo.
+
+Khi mọi mã việc của chặng đã được "Đồng ý": chạy toàn bộ kiểm thử ở mục 8, ghi kết quả, cập nhật tài liệu, viết mục "Bàn giao chặng" gồm việc đã xong, việc chờ thử thật, quyết định đã đổi, rủi ro còn lại và khoảng commit. Đổi "Đến lượt" thành Claude Code và báo chủ dự án.
+```
+
+## Claude Code nghiệm thu thế nào
+
+1. Đọc bàn giao, nhưng tự kiểm tra lại từ mã và khác biệt.
+2. Đối chiếu từng yêu cầu, soát lỗi và an toàn, chạy toàn bộ kiểm thử trên bản sao sạch.
+3. Đóng gói Hub Windows và thử cập nhật từ bản đang dùng.
+4. Hỏi bạn trước khi thử bằng tài khoản thật, rồi chạy các việc mẫu ở mục 6 của kế hoạch.
+5. **Đạt:** gộp vào `main`, đẩy lên Git, sao lưu rồi triển khai lên VPS, cài lên laptop, ghi NGHIEM-THU.
+6. **Chưa đạt:** ghi lỗi vào `docs/nang-cap/NGHIEM-THU-CHANG.vi.md` theo mức Nặng, Vừa, Nhẹ. Bạn dán Lệnh 4 vào Codex để bắt đầu phiên tiếp theo.
+
+Không phát hành khi còn lỗi Nặng hoặc Vừa, hoặc khi một yêu cầu an toàn chưa được thử thật.
