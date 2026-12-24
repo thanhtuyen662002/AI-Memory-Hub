@@ -14,7 +14,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | --- | --- | --- | --- | --- |
 | A1 | Bộ dò khả năng của máy | Chờ thử thật | `4b2218e`, `b3f39f1`, `0ece02d` | [Đồng ý](soat/09-A1.md). [Laptop phiên 2](KET-QUA-DO.vi.md) 1/5 lượt. Chưa đo PC, turn/start, kho giả. TCP, DNS và ống chưa đủ bằng chứng. S2 khóa. |
 | A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c`, `8d4d93f`, `ecf2275` | [Vòng 14](soat/14-A2.md). R21–R23, R26 chưa đạt, giữ khóa. |
-| B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
+| B1 | AI tự đọc dự án trên Windows | Đang làm |  |  |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
@@ -132,6 +132,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:10:07 24/12/2026 UTC+7 · Codex · C5 · Dùng thẻ React ở đường giả, đối chiếu phiên bản khi lưu, hủy cả soát và kiểm thử khi loại tệp. Giao diện thử trên Edge, hai giao diện sáng tối, axe và bàn phím. Chặn lưu thật theo A2.
 
+- 10:19:30 24/12/2026 UTC+7 · Codex · B1 · Tìm kiếm từng phần trong chỉ mục B2. Gửi đoạn phù hợp khi CLI chưa được phép chạy. Phân biệt thiếu kho, thiếu Git và chưa cách ly. Chỉ thử AI giả.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -192,6 +194,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:11:38 24/12/2026 UTC+7 · Codex · C5 · `node --test tests/decision.test.mjs` 3 đạt. tsc, Vite, enterprise đạt. `node tests/decision-ui.mjs` lần đầu thiếu h1 do điểm gắn React, đã sửa trang mẫu. Lần sau 1/60/500 × 6 cỡ × 2 chế độ, phím, axe đạt. Đường giả riêng, chưa gắn thiết bị thật hay xin chủ dự án chấm. Kèm sửa R63/64.
 
 - 10:16:05 24/12/2026 UTC+7 · Codex · C5 · `node --test tests/decision.test.mjs`, `node tests/decision-ui.mjs`, tsc và cả hai build đạt. Kiểm tra và soát chỉ nhận phần khác biệt giả. C4 cần chạy trên bản sạch. Thử xuyên máy thật chờ D4/D6.
+
+- 10:20:14 24/12/2026 UTC+7 · Codex · B1 · `node --test tests/project-reader.test.mjs tests/catalog.test.mjs tests/permissions.test.mjs`, tsc, Vite, enterprise đạt. Mẫu 300 tệp 23 cấp và 3 tệp không nêu tên. Chỉ đường đọc không lệnh. S2 chưa đạt, chưa mở CLI, Git, cài đặt hay MCP cho tài khoản thật.
 
 ## Kết quả soát
 

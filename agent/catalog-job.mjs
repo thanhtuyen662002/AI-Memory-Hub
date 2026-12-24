@@ -1,5 +1,6 @@
 import { parentPort,workerData } from "node:worker_threads";
 import { DatabaseSync } from "node:sqlite";
+import { selectedExcerpts } from "./project-reader.mjs";
 import { scan } from "../server/files.mjs";
 import { projectMap,short,quote } from "../server/brief.mjs";
 import { seal,open } from "./log.mjs";
@@ -35,7 +36,7 @@ function room({files,withheld,version,bytes,read}) {
   // Keep legacy JSON edits on their original snapshot. No main-thread rescans.
   const legacy=scan(folder).files;
   const named=new Set(legacy.map(x=>x.path));
-  const attached=extraContext({files,read},question,named);
+  const attached=extraContext({files,read},question,named) || selectedExcerpts({files,read},question);
   const asked=question.normalize("NFC").toLowerCase();
   const documents=files.filter(f=>f.document && asked.includes(f.path.split("/").at(-1).normalize("NFC").toLowerCase()));
   const folders=Map.groupBy(files,f=>f.path.split("/").slice(0,-1).slice(0,3).join("/")||"gốc");
