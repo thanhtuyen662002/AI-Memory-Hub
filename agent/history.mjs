@@ -1,6 +1,8 @@
 // Host-only protocol. No IPC, model tools or write access to a live project.
 // A target must provide atomic compare-and-replace and a compensation receipt.
 // Until Windows handle/stream isolation is proven only tests supply a target.
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { statfsSync } from "node:fs";
 import { seal,open } from "./log.mjs";
@@ -16,9 +18,11 @@ export function describe(delta){
       added.get(key).push(f.path);
     }else if(f.after!==null)edited.push(f.path);
   }
+  const counts=new Map();
+  for(const f of delta)if(f.after===null)counts.set(f.before,(counts.get(f.before)||0)+1);
   for(const f of delta)if(f.after===null){
     const matches=added.get(digest(f.before));
-    if(matches?.length)moves.push({from:f.path,to:matches.pop()});
+    if(matches?.length===1 && counts.get(f.before)===1)moves.push({from:f.path,to:matches.pop()});
     else deletes.push(f.path);
   }
   return {moves,deletes,edited,added:[...added.values()].flat()};
@@ -50,7 +54,13 @@ export class History {
   }
   // Only remove an interrupted reservation after every participant has
   // independently confirmed the complete original state. Never overwrite drift.
-  recover(){
+  #exclusive(work){
+    const gate=new DatabaseSync(join(this.bench.storage,"save-lock.db"));
+    try{gate.exec("PRAGMA busy_timeout=0;BEGIN EXCLUSIVE");return work();}
+    finally{gate.close();}
+  }
+  recover(){return this.#exclusive(()=>this.#recover());}
+  #recover(){
     const {db,scope,key}=this.bench;
     db.exec("BEGIN IMMEDIATE");
     try{
@@ -97,16 +107,22 @@ export class History {
     const data={devices,delta,before,undo:ticket.undo,at:Date.now()};
     const {key,scope}=this.bench;
     const body=seal(key,meta(id,scope),data);
-    this.space(body);
+    this.space(body,context.undo?context.head:"");
     this.#pending.set(ticket,{context,data,body,required:ticket.sync||ticket.over||delta.filter(f=>f.after===null).length>10||ticket.outside.length||ticket.undo});
     return ticket;
   }
-  space(body){
+  space(body,skip){
     const {storage,scope,db}=this.bench,disk=statfsSync(storage);
-    const {used}=db.prepare("SELECT coalesce(sum(length(body)),0) used FROM (SELECT body FROM saves WHERE project=? ORDER BY seq DESC LIMIT 19)").get(scope);
+    const {used}=db.prepare("SELECT coalesce(sum(length(body)),0) used FROM (SELECT body FROM saves WHERE project=? AND id<>? ORDER BY seq DESC LIMIT 19)").get(scope,skip);
     guard(used+body.length+2048<=this.budget && disk.bavail*disk.bsize>body.length*4+1048576,"Không đủ chỗ để giữ 20 mốc.");
   }
-  apply(ticket,proof){
+  audit(){
+    const {db,key,scope}=this.bench;
+    return db.prepare("SELECT id,body FROM save_audit WHERE project=? ORDER BY rowid DESC LIMIT 100").all(scope)
+      .map(({id,body})=>open(key,{id,base:scope,kind:"save-audit",blob:body}));
+  }
+  apply(ticket,proof){return this.#exclusive(()=>this.#apply(ticket,proof));}
+  #apply(ticket,proof){
     const item=this.#pending.get(ticket);
     guard(item && proof?.review===ticket.version && proof.checks===ticket.version &&
       (!item.required||proof.owner===ticket.token),"Cần duyệt và kiểm tra đúng bản này.");
@@ -117,7 +133,7 @@ export class History {
     db.exec("BEGIN IMMEDIATE");
     try{
       guard(this.latest()?.id===context.head,"Máy khác đã lưu.");
-      this.space(body);
+      this.space(body,context.undo?context.head:"");
       if(context.job){
         context.job.checkSource();
         const next=context.job.inspect();
@@ -132,7 +148,7 @@ export class History {
       for(const [i,t] of this.targets.entries())rollback.push(t.replace(delta,before[i]));
       const post=this.targets.map(t=>verify(t.snapshot(),delta,"after"));
       db.exec("BEGIN IMMEDIATE");
-      const record={at:data.at,devices,paths:delta.map(f=>f.path),undo:ticket.undo,version:ticket.version};
+      const record={at:Date.now(),writers:context.job?.config.writers??[],devices,paths:delta.map(f=>f.path),undo:ticket.undo,version:ticket.version};
       db.prepare("INSERT INTO save_audit VALUES(?,?,?)").run(ticket.id,scope,seal(key,{id:ticket.id,base:scope,kind:"save-audit"},record));
       if(ticket.undo){
         db.prepare("DELETE FROM saves WHERE project=? AND id IN (?,?)").run(scope,ticket.id,context.head);
@@ -140,8 +156,9 @@ export class History {
         if(prev){
           const info=meta(prev.id,scope),entry=open(key,{...info,blob:prev.body});
           if(JSON.stringify(entry.devices)===JSON.stringify(devices)){
-            entry.post=this.targets.map(t=>verify(t.snapshot(),entry.delta,"after"));
-            db.prepare("UPDATE saves SET body=? WHERE id=?").run(seal(key,info,entry),prev.id);
+            let post;
+            try{post=this.targets.map(t=>verify(t.snapshot(),entry.delta,"after"));}catch{/* previous edits have drifted, leave that undo locked */}
+            if(post)db.prepare("UPDATE saves SET body=? WHERE id=?").run(seal(key,info,{...entry,post}),prev.id);
           }
         }
       }else db.prepare("UPDATE saves SET pending=0,body=? WHERE id=?").run(seal(key,meta(ticket.id,scope),{...data,post}),ticket.id);

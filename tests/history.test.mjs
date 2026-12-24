@@ -137,3 +137,23 @@ test("R63 · public ticket cannot grant permission",t=>{
   const s=h.preview(d);
   assert.throws(()=>h.apply(s,{owner:s.token,review:s.version,checks:s.version}),/quyền/);
 });
+
+test("R64 · recovery cannot release a running transaction, earlier drift unrelated to undo",t=>{
+  const {bench,plan,history,root,names,left,right}=setup(t,2);
+  const other=new History(bench,[left,right]);
+  left.beforeFile=()=>assert.throws(()=>other.recover());
+  for(let i=0;i<2;i++){
+    const d=bench.create(plan);
+    writeFileSync(join(d.copies[0],names[i]),"mới");
+    const s=history.preview(d);
+    history.apply(s,accept(s));d.release();
+    writeFileSync(join(root,names[0]),"Thay đổi thủ công");
+  }
+  const u=history.undo();history.apply(u,accept(u));
+  assert.equal(readFileSync(join(root,names[0]),"utf8"),"Thay đổi thủ công");
+});
+test("R63 · duplicate content is not evidence of a rename",async()=>{
+  const {describe}=await import("../agent/history.mjs");
+  const change=(path,before,after)=>({path,before,after});
+  assert.equal(describe([change("a","x",null),change("b","x",null),change("c",null,"x")]).deletes.length,2);
+});

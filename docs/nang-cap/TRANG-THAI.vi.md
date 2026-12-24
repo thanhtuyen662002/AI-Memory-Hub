@@ -23,7 +23,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
 | C5 | Thẻ duyệt và màn hình kết quả | Chưa làm | | |
-| C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` | [28-C6](soat/28-C6.md) Chưa nối máy thật. |
+| C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `ebcaa40` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
 | D1 | Ngân sách theo việc | Chưa làm | | |
 | D2 | Hàng chờ và số AI cùng lúc | Chưa làm | | |
 | D3 | Mốc và làm tiếp | Chưa làm | | |
@@ -256,6 +256,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:58:52 24/12/2026 UTC+7 · Codex · C1 [27-C1](soat/27-C1.md) Cần sửa · Nhận R54, R55, R58–60. Ba bài hỏng trước sửa, còn lỗi tạo thư mục cha khi gộp, đã sửa. `node --test tests/workbench.test.mjs tests/draft.test.mjs`, tsc, Vite, enterprise đạt. Khóa lệnh thật do S2, ADS/reparse và quyền tệp Windows chưa chứng minh, còn đọc cây đồng bộ. R56 và khóa lúc lưu chuyển C6, soát chung.
 
 - 10:06:19 24/12/2026 UTC+7 · Codex · C6 [28-C6](soat/28-C6.md) Cần sửa. Nhận R61–63. Bốn lỗi tái hiện trước sửa, sau sửa lùi hai lần, lỗi giữa lần ghi, chặn CSV ngoài đồng bộ và chống tự cấp quyền đều đạt. Nhật ký mã hóa, chưa có kênh đích thật. R54 hết, R55/56/58/59/60 còn kẹt tại Windows, dung lượng và hợp nhất, chưa nhận an toàn.
+
+- 10:10:05 24/12/2026 UTC+7 · Codex · C6 [29-C6](soat/29-C6.md) Cần sửa · Nhận R61–64. R63/64 hai bài hỏng trước sửa. Đã thêm khóa SQLite riêng khi phục hồi và lưu, đọc sổ, tách xóa mơ hồ, lùi độc lập, tính lại hạn mức. `node --test tests/history.test.mjs`, tsc, Vite, enterprise đạt. Còn đích Windows, Mirror, khóa xuyên máy, phục hồi sau mất điện hoặc bù lỗi làm đổi danh tính. Không nối kênh thật. Chuyển thay đổi cuối sang soát cùng C5.
 
 ## Bàn giao chặng
 
