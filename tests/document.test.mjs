@@ -73,3 +73,54 @@ test("B3 · extract a named document in a local room, no modification",async t=>
   assert.match(result.attached,/Quán & Hoa/);
   assert.deepEqual(readFileSync(path),original);
 });
+
+test("R36 · mixed documents, NFC and explicit page selection on long text",async t=>{
+  const {hub,root}=(await world(t)).machine("pc"),desk=hub.connector.desk;
+  const p="mixed",id=stable("workspace:"+p);
+  mkdirSync(root,{recursive:true});hub.bindings[id]={folder:root};
+  writeFileSync(join(root,"giá.csv".normalize("NFD")),"bánh\n".repeat(9000)+"cuối bảng");
+  writeFileSync(join(root,"bad.pdf"),"fake");
+  await desk.inventory(p);
+  const ask=q=>desk.localContext([...desk.names.keys()][0],q,{});
+  const first=await ask("giá.csv bad.pdf");
+  assert.match(first.attached,/bánh/);
+  assert.match(first.attached,/bad.pdf.*hỏng/i);
+  assert.match((await ask("giá.csv phần 3")).attached,/cuối bảng/);
+});
+test("R37 R39 · reject disguised structures, XML expansion and locked files with reasons",async()=>{
+  const gif=Buffer.alloc(30);gif.write("GIF89a");gif[6]=gif[8]=1;gif[13]=44;gif[29]=59;
+  const web=Buffer.alloc(40);web.write("RIFF");web.writeUInt32LE(32,4);web.write("WEBPVP8X",8);web[16]=10;
+  for (const [name,data] of [["bad.gif",gif],["bad.webp",web]])await assert.rejects(convert(name,data),/hỏng/);
+  await assert.rejects(convert("a.docx",Buffer.from("d0cf11e0a1b11ae1","hex")),/mật khẩu/);
+  await assert.rejects(convert("a.pdf",Buffer.from("%PDF-1.5\n/Encr#79pt\n%%EOF")),/mật khẩu/);
+  await assert.rejects(convert("a.pdf",Buffer.from("%PDF-1.5\n/Java#53cript\n%%EOF")),/mã thực thi/);
+  await assert.rejects(convert("a.docx",await zip({...doc,"word/x.xml":'<!DOCTYPE a [<!ENTITY x "X">]>'})),/mã thực thi/);
+  await assert.rejects(convert("a.docx",await zip({...doc,"word/vbaProject.bin":"a"})),/mã thực thi/);
+});
+test("R37 · correctly ordered UTF-16 page content and empty cover",async()=>{
+  const body="%PDF-1.7\n1 0 obj <</Type /Pages /Kids [3 0 R 2 0 R]>> endobj\n2 0 obj <</Type /Page /Contents 4 0 R>> endobj\n3 0 obj <</Type /Page>> endobj\n4 0 obj <<>>stream\nBT <FEFF005601B01EDD006E> Tj ET\nendstream endobj\n%%EOF";
+  assert.match((await convert("a.pdf",Buffer.from(body))).text,/Trang 2\nVườn/);
+});
+test("R38 · fake image transport strips descriptive metadata",async()=>{
+  const {crc32}=await import("node:zlib");
+  const png=PNG.sync.write(new PNG({width:1,height:1}));
+  const data=Buffer.from("tEXtTitle\0private");
+  const chunk=Buffer.alloc(data.length+8);
+  chunk.writeUInt32BE(data.length-4);data.copy(chunk,4);chunk.writeUInt32BE(crc32(data),chunk.length-4);
+  const bytes=Buffer.concat([png.subarray(0,33),chunk,png.subarray(33)]);
+  await visual("x.png",bytes,async value=>assert.ok(!value.bytes.includes("private")));
+});
+
+import AdmZip from "adm-zip";
+test("R39 · a real high-ratio deflate stream is refused before expansion",async()=>{
+  const z=new AdmZip();
+  for(const [k,v] of Object.entries(doc)) z.addFile(k,Buffer.from(v));
+  z.addFile("word/notes.xml",Buffer.alloc(3000000,65));
+  const b=z.toBuffer();
+  assert.ok(b.length<10000);
+  await assert.rejects(convert("a.docx",b),/quá lớn/);
+});
+test("R39 · GIF image descriptor and trailer",async()=>{
+  const data=Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==","base64");
+  assert.equal((await convert("a.gif",data)).width,1);
+});

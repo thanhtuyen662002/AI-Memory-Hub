@@ -381,7 +381,7 @@ function Rules({ title = "Tệp nào được đồng bộ?", children }: { titl
         <p>
           Hub đồng bộ mã nguồn và tệp văn bản, mỗi tệp đến 400 KB, mỗi dự án đến 600 tệp và 3 MB. Ảnh, PDF, tệp Office, thư
           mục ẩn và tệp có thể chứa mật khẩu ở lại trên máy. AI trên máy có thể đọc thêm tệp đã lọc như .gitignore và các tệp trong .github.
-          Tệp có khóa hoặc mật khẩu sẽ bị giữ lại.
+          Khi bạn nêu tên tệp, Hub có thể trích chữ từ CSV, tài liệu Office và một số PDF. Ảnh chưa gửi được cho AI. Tệp có khóa hoặc mật khẩu sẽ bị giữ lại.
         </p>
       </div>
     </Fold>

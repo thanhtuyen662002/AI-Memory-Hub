@@ -33,5 +33,12 @@ export async function convert(name,bytes,signal) {
 export async function visual(name,bytes,adapter,signal) {
   const image=await convert(name,bytes,signal);
   guard(image.image && typeof adapter==="function",visionLocked);
-  return adapter({image,bytes});
+  guard(image.format==="png","Chưa có bộ lọc thông tin riêng cho loại ảnh này.");
+  const pieces=[bytes.subarray(0,8)];
+  for(let p=8;p<bytes.length;) {
+    const end=p+bytes.readUInt32BE(p)+12;
+    if(["IHDR","IDAT","PLTE","tRNS","IEND"].includes(bytes.toString("latin1",p+4,p+8))) pieces.push(bytes.subarray(p,end));
+    p=end;
+  }
+  return adapter({image,bytes:Buffer.concat(pieces)});
 }

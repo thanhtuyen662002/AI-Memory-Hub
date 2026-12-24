@@ -31,21 +31,13 @@ function pages(index) {
   } finally { store.close(); }
 }
 
-async function room({files,withheld,version,bytes,read}) {
+function room({files,withheld,version,bytes,read}) {
   // Keep legacy JSON edits on their original snapshot. No main-thread rescans.
   const legacy=scan(folder).files;
   const named=new Set(legacy.map(x=>x.path));
-  let attached=extraContext({files,read},question,named);
-  const docs=files.filter(f=>f.document && question.toLowerCase().includes(f.path.split("/").at(-1).toLowerCase()));
-  for (const {path} of docs.slice(0,10)) {
-    if (attached.length>22000) break;
-    const bytes=readChecked(folder,path,regular(folder,path));
-    const result=await convert(path,bytes);
-    if (result.image) throw Error(visionLocked);
-    const room=23000-attached.length;
-    attached+="\nDữ liệu trích từ "+JSON.stringify(path)+"\n"+result.text.slice(0,room)+
-      (result.text.length>room ? "\nChưa gửi hết tài liệu." : "");
-  }
+  const attached=extraContext({files,read},question,named);
+  const asked=question.normalize("NFC").toLowerCase();
+  const documents=files.filter(f=>f.document && asked.includes(f.path.split("/").at(-1).normalize("NFC").toLowerCase()));
   const folders=Map.groupBy(files,f=>f.path.split("/").slice(0,-1).slice(0,3).join("/")||"gốc");
   const names=files.length>80 ? [...folders].map(([p,a])=>p+" ("+a.length+")") : files.map(f=>f.path);
   const tree=short(names.join(", "),1700);
@@ -56,10 +48,36 @@ async function room({files,withheld,version,bytes,read}) {
     (partial ? ". Chỉ một phần có trong thư mục làm việc. Nếu thiếu hãy nói rõ." : "")+
     (left ? "\nGiữ lại "+withheld.length+" mục. "+short(left,850) : "")+
     (details ? "\n"+short(details,650) : "");
-  return {version,files:legacy,withheld:withheld.slice(0,100),map:quote(map),attached,partial};
+  return {version,files:legacy,withheld:withheld.slice(0,100),map:quote(map),attached,partial,documents};
 }
 try {
   const answer=offset ? pages() : await catalog(folder,db,secret,question!==undefined ? room : pages);
+  if (answer.documents?.length) {
+    const lines=[], docs=answer.documents;
+    delete answer.documents;
+    let space=24000-answer.attached.length;
+    const part=Math.max(1,Number(/\bphần\s+(\d{1,6})/iu.exec(question)?.[1] || 1));
+    for (const {path} of docs.slice(0,10)) {
+      const label=JSON.stringify(short(path,200));
+      if (space<500) {lines.push(label+" chưa gửi vì hết chỗ.");continue;}
+      try {
+        const bytes=readChecked(folder,path,regular(folder,path));
+        const result=await convert(path,bytes);
+        if (result.image) {lines.push(label+" "+visionLocked);continue;}
+        const start=(part-1)*20000;
+        const excerpt=result.text.slice(start,start+Math.min(space,20000));
+        const more=start+excerpt.length<result.text.length;
+        lines.push("Dữ liệu trích từ "+label+" phần "+part+"\n"+(excerpt || "Phần này không có nội dung.")+
+          (more ? "\nChưa gửi hết. Hỏi riêng tệp này và ghi phần "+(excerpt.length===20000?part+1:part)+"." : ""));
+        space-=excerpt.length;
+      } catch(e) {
+        lines.push(label+" "+(e.code ? "Tệp đang bị khóa hoặc đã đổi." : e.message));
+      }
+    }
+    if (docs.length>10) lines.push("Chưa gửi "+(docs.length-10)+" tệp. Hỏi tối đa 10 tệp một lần.");
+    answer.attached+='\n'+lines.join("\n");
+  }
+  delete answer.documents;
   parentPort.postMessage({answer});
 } catch(e) {
   parentPort.postMessage({error:offset ? "Danh sách đã đổi. Mở lại trang đầu." : e.code ? "Không lập được danh mục. Kiểm tra quyền đọc và dung lượng." : e.message});
