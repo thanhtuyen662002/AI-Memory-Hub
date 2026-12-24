@@ -18,7 +18,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
-| C1 | Bàn làm việc | Cần sửa | `1a90216` | [Vòng 26](soat/26-C1.md) R54–R59. Khóa lệnh, chưa cho lưu thật. |
+| C1 | Bàn làm việc | Cần sửa | `1a90216` → `df57f72` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
@@ -246,6 +246,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:45:59 24/12/2026 UTC+7 · Codex · B4 [25-B4](soat/25-B4.md) Cần sửa · R51–52 hết. Nhận R53, node --test --test-name-pattern=R53 tests/attachments.test.mjs hỏng trước sửa. Giữ chỗ ngay khi lấy tham chiếu, tra bản cũ trên VPS cho tin tiếp và duyệt. Nhóm attachments/rooms, tsc, Vite và enterprise qua. Soát lại R53 ở cuối chặng. R45/R48 còn kẹt sau 4 vòng, không nới quyền để truyền ảnh. Sang C1.
 
 - 09:52:44 24/12/2026 UTC+7 · Codex · C1 [26-C1](soat/26-C1.md) Cần sửa · Nhận R54–R59, năm bài hồi quy hỏng trước sửa. Mốc 60 tệp lưu/hoàn tác kiểm qua C6 kế tiếp đúng thứ tự phiên 2. Chưa mở khóa Windows.
+
+- 09:58:52 24/12/2026 UTC+7 · Codex · C1 [27-C1](soat/27-C1.md) Cần sửa · Nhận R54, R55, R58–60. Ba bài hỏng trước sửa, còn lỗi tạo thư mục cha khi gộp, đã sửa. `node --test tests/workbench.test.mjs tests/draft.test.mjs`, tsc, Vite, enterprise đạt. Khóa lệnh thật do S2, ADS/reparse và quyền tệp Windows chưa chứng minh, còn đọc cây đồng bộ. R56 và khóa lúc lưu chuyển C6, soát chung.
 
 ## Bàn giao chặng
 

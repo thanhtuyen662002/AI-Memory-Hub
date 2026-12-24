@@ -54,7 +54,7 @@ export function tree(root,source=false) {
     for(const e of readdirSync(folder,{withFileTypes:true})){
       guard(++walked<=100000,"Quá nhiều mục.");
       const p=dir?dir+"/"+e.name:e.name;
-      if(source && e.isSymbolicLink()){excluded.push(clean(p));continue;}
+      if(source && e.isSymbolicLink()){excluded.push(textIssue(p)?"[đã ẩn]":clean(p));continue;}
       guard(!e.isSymbolicLink(),bad);
       if(!allowedName(p,e.isDirectory())){
         guard(source,"Bản nháp có tên bị cấm, tệp nhị phân hoặc thư mục ngoài phạm vi.");
@@ -135,7 +135,7 @@ export class Workbench {
     const path=join(storage,"workbench.db");
     if(existsSync(path)) regular(storage,"workbench.db");
     const db=this.db=new DatabaseSync(path);
-    db.exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,scope TEXT,body TEXT,at INTEGER,bytes INTEGER); CREATE TABLE IF NOT EXISTS baseline(job TEXT REFERENCES jobs(id) ON DELETE CASCADE,n INTEGER,blob TEXT,PRIMARY KEY(job,n))");
+    db.exec("PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS progress(job TEXT REFERENCES jobs(id) ON DELETE CASCADE,n INTEGER,blob TEXT,PRIMARY KEY(job,n)); PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,scope TEXT,body TEXT,at INTEGER,bytes INTEGER); CREATE TABLE IF NOT EXISTS baseline(job TEXT REFERENCES jobs(id) ON DELETE CASCADE,n INTEGER,blob TEXT,PRIMARY KEY(job,n))");
     this.opened=new Map();
   }
   create({writers,scope,goal},available) {
@@ -184,26 +184,40 @@ export class Workbench {
     const folder=join(directory(this.home),id);
     if(!existsSync(folder)) mkdirSync(folder,{mode:0o700});
     directory(folder);
-    const copies=[];
-    for(let n=0;n<config.slots;n++) {
+    const snapshots=new Map(),copies=[],positions=[];
+    for(const {n,blob} of this.db.prepare("SELECT n,blob FROM progress WHERE job=?").iterate(id))
+      snapshots.set(n,unpack(this.key,id,"progress",n,blob));
+    const prepare=(slot,n)=>{
       const copy=join(folder,"writer-"+n);
-      if(!existsSync(copy)) {
+      if(!existsSync(copy)){
         const tmp=join(folder,randomUUID());
         mkdirSync(tmp,{mode:0o700});
-        for(const entry of base.values())saveNew(tmp,entry);
-        renameSync(tmp,copy);
+        try {
+          for(const entry of base.values())saveNew(tmp,entry);
+          renameSync(tmp,copy);
+        } finally {if(existsSync(tmp))rmSync(directory(tmp),{recursive:true,force:true});}
       }
-      copies.push(directory(copy));
+      positions[slot]=n;
+      copies[slot]=directory(copy);
+    };
+    for(let slot=0;slot<config.slots;slot++){
+      let n=slot;
+      while(snapshots.has(n) && n+config.slots<config.writers.length)n+=config.slots;
+      prepare(slot,n);
     }
-    active.add(id);this.opened.set(id,lease);
     this.db.prepare("UPDATE jobs SET at=? WHERE id=?").run(Date.now(),id);
-    const live=()=>guard(this.opened.has(id),"Bản nháp đã đóng.");
+    active.add(id);this.opened.set(id,lease);
+    const live=()=>guard(this.opened.get(id)===lease,"Bản nháp đã đóng.");
     const changes=slot=>{live();return differences(base,tree(copies[slot]).rows);};
     const merged=join(folder,"merged");
-    const snapshots=new Map();
+    const all=()=>{
+      const items=new Map(snapshots);
+      positions.forEach((n,slot)=>items.set(n,changes(slot)));
+      return [...items].sort(([a],[b])=>a-b).map(([,v])=>v);
+    };
     const combine=()=>{
       const chosen=new Map(),conflicts=new Set();
-      for(const list of snapshots.size ? snapshots.values() : copies.map((_,n)=>changes(n))) {
+      for(const list of all()) {
         const perWriter=new Map();
         for(const f of list) {
           const name=foldPath(f.path);
@@ -220,42 +234,46 @@ export class Workbench {
     };
     const report=(delta,conflicts,dir)=>({id,delta:conflicts.length?[]:delta,conflicts,merged:dir,version:fingerprint(delta),...scopeCheck(delta,config.scope)});
     return {id,config,copies,changes,
+      completed:n=>snapshots.has(n),
       capture:(slot,n)=>{
-        live();snapshots.set(n,changes(slot));
-        if(n+copies.length<config.writers.length) {
-          const tmp=join(folder,randomUUID());
-          mkdirSync(tmp);
-          for(const entry of base.values())saveNew(tmp,entry);
-          rmSync(directory(copies[slot]),{recursive:true});
-          renameSync(tmp,copies[slot]);
+        live();guard(positions[slot]===n,bad);
+        const edits=changes(slot);
+        this.db.prepare("INSERT INTO progress VALUES(?,?,?)").run(id,n,pack(this.key,id,"progress",n,edits));
+        snapshots.set(n,edits);
+        if(n+copies.length<config.writers.length){
+          rmSync(directory(copies[slot]),{recursive:true,force:true});
+          prepare(slot,n+copies.length);
         }
       },
       async combine(merge,signal) {
         live();
         const {delta,conflicts}=combine();
-        if(conflicts.length && !merge) return report(delta,conflicts);
+        if(conflicts.length && !merge)return report(delta,conflicts);
         const tmp=join(folder,randomUUID());
-        mkdirSync(tmp);
-        const target=new Map(base);
-        for(const f of delta)if(f.after===null || conflicts.includes(f.path))target.delete(f.path);
-        for(const f of delta)if(f.after!==null && !conflicts.includes(f.path))target.set(f.path,{...f,text:f.after});
-        for(const f of target.values())saveNew(tmp,f);
-        if(conflicts.length) {
-          const resolutions=await merge({cwd:tmp,copies:[...copies],conflicts,edits:[...snapshots.values()],signal});
-          if(!resolutions) {
-            const remaining=copies.map((_,n)=>changes(n));
-            for(const p of conflicts) {
-              const versions=remaining.map(list=>list.find(f=>f.path===p));
-              guard(versions.every(f=>f && f.after===versions[0].after),"Chưa gộp xong.");
-              if(versions[0].after!==null)saveNew(tmp,{...versions[0],text:versions[0].after});
+        mkdirSync(tmp,{mode:0o700});
+        try {
+          const target=new Map(base),blocked=new Set(conflicts.map(foldPath));
+          for(const f of delta)if(f.after===null)target.delete(f.path);
+          for(const f of delta)if(f.after!==null)target.set(f.path,{...f,text:f.after});
+          for(const f of target.values())if(!blocked.has(foldPath(f.path)))saveNew(tmp,f);
+          if(conflicts.length){
+            for(const p of conflicts)parentFor(tmp,p,true);
+            await merge({cwd:tmp,copies:[...copies],conflicts:[...conflicts],edits:structuredClone(all()),signal});
+            live();
+            const written=new Set([...tree(tmp).rows.keys()].map(foldPath));
+            for(const key of blocked)if(!written.has(key)){
+              // Compatibility with parallel writers that reconcile every copy in place.
+              const versions=copies.map((_,i)=>changes(i).find(f=>foldPath(f.path)===key && f.after!==null));
+              guard(copies.length===config.writers.length && versions.every(f=>f && f.path===versions[0].path && f.after===versions[0].after),"Chưa gộp xong.");
+              saveNew(tmp,{...versions[0],text:versions[0].after});
             }
-          } else guard(conflicts.every(p=>resolutions.includes(p)),"Chưa xử lý xung đột.");
-        }
-        guard(!signal?.aborted,"Đã dừng.");
-        const result=differences(base,tree(tmp).rows);
-        if(existsSync(merged))renameSync(directory(merged),join(folder,randomUUID()));
-        renameSync(tmp,merged);
-        return report(result,[],merged);
+          }
+          guard(!signal?.aborted,"Đã dừng.");
+          const result=differences(base,tree(tmp).rows);
+          if(existsSync(merged))rmSync(directory(merged),{recursive:true,force:true});
+          renameSync(tmp,merged);
+          return report(result,[],merged);
+        } finally {if(existsSync(tmp))rmSync(directory(tmp),{recursive:true,force:true});}
       },
       checkSource:()=>{
         live();
@@ -274,19 +292,26 @@ export class Workbench {
   prune({age=7*86400000,budget=2000000000,now=Date.now()}={}) {
     let kept=0;
     for(const item of this.db.prepare("SELECT * FROM jobs WHERE scope=? ORDER BY at DESC").all(this.scope)){
-      if(active.has(item.id) || (item.at+age>now && kept+item.bytes<=budget)){kept+=item.bytes;continue;}
+      
       guard(/^[a-f0-9-]{36}$/.test(item.id),bad);
       unpack(this.key,item.id,"draft",this.scope,item.body);
       const folder=join(directory(this.home),item.id);
+      const size=dir=>readdirSync(directory(dir)).reduce((sum,p)=>{
+        const path=join(dir,p),s=lstatSync(path);
+        return sum+(s.isDirectory()&&!s.isSymbolicLink()?size(path):s.size);
+      },0);
+      const bytes=existsSync(folder)?Math.max(item.bytes,size(folder)):item.bytes;
+      if(active.has(item.id) || (item.at+age>now && kept+bytes<=budget)){kept+=bytes;continue;}
       let lease;
-      try {lease=lock(this.storage,item.id);}catch{continue;}
+      try {lease=lock(this.storage,item.id);}catch{kept+=bytes;continue;}
       try {
       if(existsSync(folder)) {
         directory(folder);
-        rmSync(folder,{recursive:true});
+        rmSync(folder,{recursive:true,force:true});
       }
       this.db.prepare("DELETE FROM jobs WHERE id=? AND scope=?").run(item.id,this.scope);
       }finally{lease.close();}
+      rmSync(join(this.storage,"lease-"+item.id+".db"),{force:true});
     }
   }
   close() {
@@ -303,7 +328,8 @@ export async function distribute(draft,write,merge,signal) {
   const pending=await Promise.allSettled(draft.copies.map(async (cwd,slot)=>{
     for(let n=slot;n<writers.length;n+=draft.copies.length) {
       check();
-      await write({cwd,writer:writers[n],goal:draft.config.goal,scope:[...draft.config.scope],signal});
+      if(draft.completed(n))continue;
+      await write({cwd:draft.copies[slot],writer:writers[n],goal:draft.config.goal,scope:[...draft.config.scope],signal});
       check();
       draft.capture(slot,n);
     }

@@ -119,3 +119,37 @@ test("R58 · draft construction failure leaves neither temporary nor job",t=>{
   assert.equal(bench.db.prepare("select count(*) n from jobs").get().n,0);
   bench.resume=before;
 });
+
+import { readdirSync } from "node:fs";
+test("R54 R58 R60 · stalled sequential writer survives restart and false merge",async t=>{
+  const {bench,plan,names,home}=example(t,1);
+  const bytes=Buffer.byteLength("\uFEFFGiá gốc "+names[0]+"\r\n");
+  let job=bench.create({...plan,writers:["An","Bình"]},1048576+3*bytes+1);
+  await assert.rejects(distribute(job,({writer,cwd})=>{
+    writeFileSync(join(cwd,names[0]),writer);
+    if(writer==="Bình")throw Error("stop");
+  }),/stop/);
+  job.release();job=bench.resume(job.id);
+  assert.deepEqual(job.inspect().conflicts,[names[0]]);
+  for(const merge of [()=>{},({conflicts})=>conflicts])await assert.rejects(job.combine(merge),/gộp/);
+  const result=await job.combine(({cwd,edits})=>writeFileSync(join(cwd,names[0]),edits.map(e=>e[0].after).join("+")));
+  assert.equal(result.delta[0].after,"An+Bình");
+  await job.combine(({cwd})=>writeFileSync(join(cwd,names[0]),"C"));
+  assert.equal(readdirSync(join(home,job.id)).length,2);
+});
+test("R60 · case conflict and direct edits",async t=>{
+  const {bench,plan}=example(t,0),job=bench.create({...plan,writers:["A","B"]});
+  writeFileSync(join(job.copies[0],"new.md"),"A");
+  writeFileSync(join(job.copies[1],"NEW.md"),"B");
+  const out=await job.combine(({cwd,edits})=>{
+    assert.equal(edits.length,2);writeFileSync(join(cwd,"New.md"),"C");
+  });
+  assert.deepEqual(out.delta.map(f=>f.path),["New.md"]);
+});
+test("R55 · prune lease and actual size",t=>{
+  const {bench,plan,storage}=example(t,0),job=bench.create(plan);
+  writeFileSync(join(job.copies[0],"extra.md"),"a".repeat(20000));
+  job.release();bench.prune({budget:100});
+  assert.ok(!existsSync(job.copies[0]));
+  assert.ok(!readdirSync(storage).some(p=>p.includes(job.id)));
+});
