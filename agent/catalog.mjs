@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { guard, digest, textIssue } from "../server/files.mjs";
 import { seal, open } from "./log.mjs";
 import { clean } from "./secrets.mjs";
+import { formats } from "./document.mjs";
 import { localIssue } from "./catalog-rules.mjs";
 
 const stamp = s=>[s.dev,s.ino,s.ctimeNs,s.mtimeNs,s.size,s.nlink,s.mode].join("/");
@@ -89,6 +90,10 @@ function refresh(root,dbFile,key,use) {
           guard(size<=20000000,"Tệp vượt 20 MB");
           guard(files.length<20000 && size+bytes<=limit,"Vượt 20.000 tệp hoặc 500 MB");
           tag=stamp(s);
+          if (formats.test(path)) {
+            files.push({path,size,tag,document:true}); bytes+=size;
+            continue;
+          }
           if (old.get(path)!==tag) {
             guard(realpathSync(join(root,path))===join(root,path),unsafe);
             const text=readChecked(root,path,s).toString("utf8");
@@ -134,7 +139,7 @@ function refresh(root,dbFile,key,use) {
 
 // No path from a message is opened directly. Keep the prompt and project map bounded.
 export function extraContext(index,question,known) {
-  const extra=index.files.filter(f=>!known.has(f.path));
+  const extra=index.files.filter(f=>!f.document && !known.has(f.path));
   if (!extra.length) return "";
   const q=question.normalize("NFC").toLowerCase();
   const score=f=>q.includes(f.path.split("/").at(-1).normalize("NFC").toLowerCase()) ? -1 : f.size;

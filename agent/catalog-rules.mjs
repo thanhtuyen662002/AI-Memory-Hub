@@ -3,7 +3,7 @@ const special=/^(?:\.gitignore|\.gitattributes|\.editorconfig|\.nvmrc|\.env\.exa
 const reserved=/^(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)/i;
 const privateName=/^\.?(?:id_(?:rsa|dsa|ecdsa|ed25519)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$)/i;
 const code=/\.(?:[cm]?[jt]sx?|css|scss|sass|less|html?|vue|svelte|astro|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|rb|swift|lua|r)$/i;
-const docs=/\.(?:mdx?|txt|json|sql|graphql|sh|ps1|toml|ya?ml|xml|gradle|ino|prisma|lock|svg|csproj|sln)$/i;
+const docs=/\.(?:mdx?|txt|json|sql|graphql|sh|ps1|toml|ya?ml|xml|gradle|ino|prisma|lock|svg|csproj|sln|png|jpe?g|webp|gif|docx|xlsx|pptx|pdf|csv)$/i;
 export function localIssue(path, directory=false) {
   if (!path || path.length>30000) return "Đường dẫn quá dài";
   const parts=path.split("/");
@@ -15,7 +15,7 @@ export function localIssue(path, directory=false) {
     if (file && special.test(n)) continue;
     if (/^\.(?:env|mcp)(?:[-_.]|$)/i.test(n) || (/^(?:secrets?|credentials?)$/i.test(n) || (file && privateName.test(n) && !code.test(n))))
       return "Tên thường dùng cho nơi cất khóa";
-    if (n.startsWith(".") && !(file ? code.test(n)||docs.test(n) : /^\.github$/i.test(n))) return "Tệp hoặc thư mục ẩn";
+    if (n.startsWith(".") && !(file ? code.test(n)||(docs.test(n) && !/\.(?:csv|pdf|docx|xlsx|pptx|png|jpe?g|webp|gif)$/i.test(n)) : /^\.github$/i.test(n))) return "Tệp hoặc thư mục ẩn";
     if (file && !(code.test(n)||docs.test(n)||/^(?:Makefile|Dockerfile(?:\..+)?|go\.(?:mod|sum))$/i.test(n)))
       return "Chưa hỗ trợ loại tệp này";
   }

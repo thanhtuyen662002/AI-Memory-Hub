@@ -3,7 +3,8 @@ import { DatabaseSync } from "node:sqlite";
 import { scan } from "../server/files.mjs";
 import { projectMap,short,quote } from "../server/brief.mjs";
 import { seal,open } from "./log.mjs";
-import { catalog,extraContext } from "./catalog.mjs";
+import { convert,visionLocked } from "./document.mjs";
+import { catalog,extraContext,regular,readChecked } from "./catalog.mjs";
 
 const {folder,db,key,known,question,offset}=workerData;
 const secret=Buffer.from(key);
@@ -30,11 +31,21 @@ function pages(index) {
   } finally { store.close(); }
 }
 
-function room({files,withheld,version,bytes,read}) {
+async function room({files,withheld,version,bytes,read}) {
   // Keep legacy JSON edits on their original snapshot. No main-thread rescans.
   const legacy=scan(folder).files;
   const named=new Set(legacy.map(x=>x.path));
-  const attached=extraContext({files,read},question,named);
+  let attached=extraContext({files,read},question,named);
+  const docs=files.filter(f=>f.document && question.toLowerCase().includes(f.path.split("/").at(-1).toLowerCase()));
+  for (const {path} of docs.slice(0,10)) {
+    if (attached.length>22000) break;
+    const bytes=readChecked(folder,path,regular(folder,path));
+    const result=await convert(path,bytes);
+    if (result.image) throw Error(visionLocked);
+    const room=23000-attached.length;
+    attached+="\nDữ liệu trích từ "+JSON.stringify(path)+"\n"+result.text.slice(0,room)+
+      (result.text.length>room ? "\nChưa gửi hết tài liệu." : "");
+  }
   const folders=Map.groupBy(files,f=>f.path.split("/").slice(0,-1).slice(0,3).join("/")||"gốc");
   const names=files.length>80 ? [...folders].map(([p,a])=>p+" ("+a.length+")") : files.map(f=>f.path);
   const tree=short(names.join(", "),1700);
@@ -48,7 +59,7 @@ function room({files,withheld,version,bytes,read}) {
   return {version,files:legacy,withheld:withheld.slice(0,100),map:quote(map),attached,partial};
 }
 try {
-  const answer=offset ? pages() : catalog(folder,db,secret,question!==undefined ? room : pages);
+  const answer=offset ? pages() : await catalog(folder,db,secret,question!==undefined ? room : pages);
   parentPort.postMessage({answer});
 } catch(e) {
   parentPort.postMessage({error:offset ? "Danh sách đã đổi. Mở lại trang đầu." : e.code ? "Không lập được danh mục. Kiểm tra quyền đọc và dung lượng." : e.message});

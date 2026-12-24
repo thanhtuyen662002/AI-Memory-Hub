@@ -1,0 +1,167 @@
+import { parentPort,workerData } from "node:worker_threads";
+import { crc32,inflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { textIssue } from "../server/files.mjs";
+
+const {ext}=workerData, b=Buffer.from(workerData.bytes);
+const broken="Tệp hỏng, sai đuôi hoặc có cấu trúc chưa hỗ trợ.";
+const huge="Tệp mở ra quá lớn.";
+const locked="Không mở tài liệu có mật khẩu.";
+const macro="Không mở tài liệu có mã thực thi hoặc tệp nhúng.";
+const check=(ok,reason=broken)=>{if(!ok) throw Error(reason);};
+const decode=x=>new TextDecoder("utf-8",{fatal:true}).decode(x);
+const safe=s=>{check(s.length<=8000000,huge);check(!textIssue(s,24000000),"Tệp có thể chứa khóa hoặc mật khẩu.");return s;};
+function image() {
+  let w,h;
+  const tag=(at,n)=>b.toString("latin1",at,at+n);
+  if(ext===".png"){
+    check(b.subarray(0,8).toString("hex")==="89504e470d0a1a0a" && b.readUInt32BE(8)===13 && tag(12,4)==="IHDR");
+    w=b.readUInt32BE(16); h=b.readUInt32BE(20);
+    let data=false,end=false;
+    for(let p=8;p<b.length;) {
+      const n=b.readUInt32BE(p),name=tag(p+4,4),next=p+n+12;
+      check(next<=b.length && crc32(b.subarray(p+4,next-4))===b.readUInt32BE(next-4));
+      data ||= name==="IDAT" && n>0;
+      if(name==="IEND") {end=next===b.length && n===0;break;}
+      p=next;
+    }
+    check(data && end);
+  } else if(ext===".gif"){
+    check(/^GIF8[79]a$/.test(tag(0,6)) && b.length>=30 && b.at(-1)===59 && b.includes(44,13));
+    w=b.readUInt16LE(6); h=b.readUInt16LE(8);
+  } else if(ext===".webp"){
+    check(tag(0,4)==="RIFF" && tag(8,4)==="WEBP" && b.readUInt32LE(4)+8===b.length && b.readUInt32LE(16)+20<=b.length);
+    if(tag(12,4)==="VP8X") {w=b.readUIntLE(24,3)+1;h=b.readUIntLE(27,3)+1;check(b.length>38);}
+    else if(tag(12,4)==="VP8L") {check(b[20]===47);const n=b.readUInt32LE(21);w=1+(n&16383);h=1+((n>>>14)&16383);}
+    else {check(tag(12,4)==="VP8 " && b.readUIntBE(23,3)===0x9d012a);w=b.readUInt16LE(26)&16383;h=b.readUInt16LE(28)&16383;}
+  } else {
+    check(b.readUInt16BE()===0xffd8 && b.readUInt16BE(b.length-2)===0xffd9 && b.includes(Buffer.from([255,218])));
+    for(let p=2;p<b.length;) {
+      check(b[p]===255);
+      const kind=b[p+1],n=b.readUInt16BE(p+2);
+      check(n>=2 && p+2+n<=b.length);
+      if([192,193,194].includes(kind)) {h=b.readUInt16BE(p+5);w=b.readUInt16BE(p+7);break;}
+      p+=2+n;
+    }
+  }
+  check(w && h && w*h<=24000000 && Math.max(w,h)<=12000,"Kích thước ảnh không hợp lệ hoặc quá lớn.");
+  return {image:true,format:ext.slice(1),width:w,height:h};
+}
+const unescapeXml=s=>s.replace(/&(lt|gt|quot|amp|apos|#x[\da-f]+|#\d+);/gi,(_,x)=>
+  x[0]==="#" ? String.fromCodePoint(x[1]==="x"?parseInt(x.slice(2),16):+x.slice(1)) :
+    ({lt:"<",gt:">",quot:'"',amp:"&",apos:"'"})[x]);
+const attr=(s,n)=>unescapeXml(new RegExp('(?:^|\\s)'+n+'\\s*=\\s*["\\x27]([^"\\x27]*)["\\x27]').exec(s)?.[1]||"");
+const strip=s=>unescapeXml(s.replace(/<[^>]+>/g,""));
+async function office() {
+  check(b.readUInt32BE()!==0xd0cf11e0,locked);
+  check(b.readUInt32LE()===0x04034b50);
+  const zip=await import("yauzl");
+  const dir=await promisify(zip.fromBuffer)(b,{lazyEntries:true,strictFileNames:true,validateEntrySizes:true});
+  const xml=new Map(),all=new Set();
+  let size=0;
+  try {
+    check(dir.entryCount<3000,huge);
+    const entries=[];
+    await new Promise((resolve,reject)=>{
+      dir.once("error",reject);dir.once("end",resolve);
+      dir.on("entry",e=>{entries.push(e);dir.readEntry();});
+      dir.readEntry();
+    });
+    for(const e of entries) {
+      const p=e.fileName;
+      check(!all.has(p.toLowerCase()));all.add(p.toLowerCase());
+      check(!e.isEncrypted(),locked);
+      check(!/vba|activex|embeddings|\.bin$|macrosheets/i.test(p),macro);
+      size+=e.uncompressedSize;
+      check(size<=48000000 && e.uncompressedSize<=Math.max(1000000,e.compressedSize*200),huge);
+      if(!/\.(?:xml|rels)$/i.test(p)) continue;
+      check(e.uncompressedSize<=12000000,huge);
+      const stream=await promisify(dir.openReadStream.bind(dir))(e),chunks=[];
+      let n=0;
+      for await(const c of stream) {n+=c.length;check(n<=e.uncompressedSize,huge);chunks.push(c);}
+      const buf=Buffer.concat(chunks);
+      check(crc32(buf)===e.crc32);
+      const text=decode(buf);
+      check(!/<!DOCTYPE|<!ENTITY|macroEnabled|vbaProject|oleObject/i.test(text),macro);
+      xml.set(p,text);
+    }
+  } finally {dir.close();}
+  const types=xml.get("[Content_Types].xml");
+  check(types);
+  if(ext===".docx") {
+    const doc=xml.get("word/document.xml");
+    check(doc && types.includes("/word/document.xml") && /<w:document\b/.test(doc));
+    return doc.replace(/<w:tab\b[^>]*>/g,"\t").replace(/<\/w:p>/g,"\n")
+      .split(/<w:(?:lastRenderedPageBreak\b[^>]*|br\b[^>]*type="page"[^>]*)>/)
+      .map((page,i)=>"Trang "+(i+1)+" (theo dấu ngắt trang)\n"+strip(page).trim()).join("\n");
+  }
+  if(ext===".pptx") {
+    const slides=[...xml.keys()].filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>a.localeCompare(b,"en",{numeric:true}));
+    check(slides.length && types.includes("/ppt/presentation.xml") && xml.has("ppt/presentation.xml"));
+    return slides.map((p,i)=>"Trang "+(i+1)+"\n"+strip(xml.get(p).replace(/<\/a:p>/g,"\n")).trim()).join("\n");
+  }
+  const book=xml.get("xl/workbook.xml"),rels=xml.get("xl/_rels/workbook.xml.rels");
+  check(book && rels && types.includes("/xl/workbook.xml"));
+  const refs=new Map([...rels.matchAll(/<Relationship\b[^>]*>/g)].map(([s])=>[attr(s,"Id"),attr(s,"Target")]));
+  const strings=[...(xml.get("xl/sharedStrings.xml")||"").matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(m=>strip(m[1]));
+  const sheets=[...book.matchAll(/<sheet\b[^>]*>/g)];
+  check(sheets.length);
+  const lines=[];
+  let chars=0;
+  for(const [sheet] of sheets) {
+    const target=refs.get(attr(sheet,"r:id"));
+    check(target && /^(?:\/xl\/)?worksheets\/[^/]+\.xml$/.test(target));
+    const page=xml.get(target.startsWith("/")?target.slice(1):"xl/"+target);
+    check(page && attr(sheet,"name"));
+    lines.push("Trang tính "+attr(sheet,"name"));
+    for(const [,attrs,cell] of page.matchAll(/<c\b([^>]*?)(?<!\/)>([\s\S]*?)<\/c>/g)){
+      const val=strip(/<v>([\s\S]*?)<\/v>/.exec(cell)?.[1] ?? cell);
+      const text=attr(attrs,"t")==="s" ? strings[Number(val)] : val;
+      check(typeof text==="string");
+      chars+=text.length;check(chars<=8000000 && lines.length<300000,huge);
+      lines.push(attr(attrs,"r")+" "+text);
+    }
+  }
+  return lines.join("\n");
+}
+// Conservative subset. No scripts, attachments, network, OCR or font guessing.
+function pdf() {
+  const raw=b.toString("latin1");
+  check(raw.startsWith("%PDF-") && /%%EOF\s*$/.test(raw));
+  check(!/\/Encrypt\b/.test(raw),locked);
+  check(!/\/(?:JavaScript|JS|Launch|EmbeddedFile|OpenAction|RichMedia)\b/.test(raw),macro);
+  const objects=new Map([...raw.matchAll(/(?:^|\n)(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g)].map(m=>[m[1],m[2]]));
+  const pages=[...objects.values()].filter(v=>/\/Type\s*\/Page\b/.test(v));
+  check(pages.length && pages.length<=2000);
+  let bytes=0;
+  return pages.map((page,i)=>{
+    const ref=/\/Contents\s*(\[[^\]]+\]|\d+\s+0\s+R)/.exec(page)?.[1];
+    check(ref);
+    const lines=[];
+    for(const [,id] of ref.matchAll(/(\d+)\s+0\s+R/g)){
+      const obj=objects.get(id);
+      check(obj && (!obj.includes("/Filter") || /\/Filter\s*\/FlateDecode\b/.test(obj)));
+      const stream=/\bstream\r?\n([\s\S]*?)\r?\nendstream/.exec(obj);
+      check(stream);
+      const data=Buffer.from(stream[1],"latin1");
+      const block=obj.includes("/FlateDecode")?inflateSync(data,{maxOutputLength:8000000}):data;
+      bytes+=block.length;check(bytes<=32000000,huge);
+      for(const match of block.toString("latin1").matchAll(/\bBT\b([\s\S]*?)\bET\b/g)){
+        for(const [,s] of match[1].matchAll(/\(((?:\\.|[^\\()])*)\)/g))
+          lines.push(s.replace(/\\([\\()])/g,"$1"));
+      }
+    }
+    check(lines.join("").trim(),"PDF không có lớp chữ đọc được. Hãy gửi bản văn bản.");
+    return "Trang "+(i+1)+"\n"+lines.join(" ");
+  }).join("\n");
+}
+try {
+  if (/\.(?:png|jpe?g|gif|webp)$/.test(ext)) parentPort.postMessage(image());
+  else {
+    const text=ext===".pdf"?pdf():ext===".csv"?"Trang tính CSV\n"+decode(b):await office();
+    check(!/[\x00-\x08\x0e-\x1f]/.test(text));
+    parentPort.postMessage({text:safe(text)});
+  }
+} catch(e) {
+  parentPort.postMessage({error:[macro,broken,locked,huge].includes(e.message)||/^(Kích thước ảnh|PDF không|Tệp có thể)/.test(e.message)?e.message:broken});
+}

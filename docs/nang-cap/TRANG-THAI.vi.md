@@ -16,7 +16,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c`, `8d4d93f`, `ecf2275` | [Vòng 14](soat/14-A2.md). R21–R23, R26 chưa đạt, giữ khóa. |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
-| B3 | Ảnh, PDF, Office và CSV | Chưa làm | | |
+| B3 | Ảnh, PDF, Office và CSV | Đang làm |  |  |
 | B4 | Đính kèm trong tin nhắn | Chưa làm | | |
 | C1 | Bàn làm việc | Chưa làm | | |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
@@ -122,6 +122,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 08:20:46 24/12/2026 UTC+7 · Codex · B2 · Dùng SQLite theo máy để lưu danh mục, dấu tệp và bản sao đã lọc, đọc theo yêu cầu trong phòng AI. Đồng bộ vẫn dùng server/files.mjs và mirror.paths. Đo bộ giả 5.000 tệp 200 MB và 20.000 tệp, kiểm tra liên kết, tệp ẩn và đường dài.
 
+- 08:52:38 24/12/2026 UTC+7 · Codex · B3 · Dùng worker giới hạn tài nguyên, kiểm tra tên và cấu trúc, không chạy mã hay mở liên kết. Đọc CSV, PDF có lớp văn bản cơ bản và Office bằng thư viện ZIP sẵn có. Đường ảnh thật chưa đo, báo rõ khi chưa dùng được. Kiểm tra kích thước gói.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -156,6 +158,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 08:41:13 24/12/2026 UTC+7 · Codex · B2 · R29 ngắt được cả lượt chờ, bản đồ có thư mục, thông tin kiểm thử và lý do giữ tệp, phiên cũ còn một lần scan trong worker cho JSON. R31 tự đọc lại từ nguồn khi bản sao hỏng hoặc khóa đổi, đổi tên cả tệp phụ khi dựng lại. R33 có hồi quy hỏng trước sửa, 12.001 mục giả và đối chiếu hai bộ lọc. R34 phân trang mã hóa trong SQLite, mục bị giữ lên trước, chỉ đổi trang sau thành công. Cùng nhóm lệnh đơn vị qua 110 bài, tsc, Vite, enterprise, node tests/desk-ui.mjs qua. Mốc dung lượng gần nhất đo ở 5031c5c, chưa tính xuất thư mục thật.
 
 - 08:49:04 24/12/2026 UTC+7 · Codex · B2 · Tách thông tin script và bài thử khỏi cây tên, ưu tiên báo khóa, dựng lại khi lỗi SQLite kể cả trang tràn, báo danh sách đổi khi không còn trang. node --test tests/catalog.test.mjs tests/room.test.mjs tests/desk.test.mjs, tsc, Vite và enterprise qua. node tests/catalog-size.mjs đo lại bản sao 200 MB 14,145 giây, đỉnh 88.316 KiB, một tệp đổi 0,490 giây, 96.420 KiB, 20.000 tệp 32,591 giây, 141.232 KiB. Chưa tính thời gian dựng thư mục C1.
+
+- 08:54:43 24/12/2026 UTC+7 · Codex · B3 · node --test tests/document.test.mjs tests/catalog.test.mjs tests/release.test.mjs qua 25, bỏ qua 1 theo điều kiện cũ. Tsc, Vite, enterprise qua. pwsh.exe -NoProfile -File ops/Package-Windows.ps1 -Out test-package.zip và node tests/package-size.mjs trong bản sao thử 1.052.471 byte. Chỉ mới hỗ trợ PDF có lớp chữ đơn giản, Office theo cấu trúc mẫu, ảnh qua bộ nhận giả. Chưa đo đường ảnh thật nên khóa khi hỏi ảnh. Kho tệp theo phần và hạn mức thuộc B4.
 
 ## Kết quả soát
 

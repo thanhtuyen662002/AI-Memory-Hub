@@ -98,11 +98,14 @@ test(
       root = join(dir, "Hub của tôi");
     // Packed from a copy with a page of its own: the real one may be built right now.
     for (const name of ["agent", "docs", "extension", "ops", "server", "src", "Finora-Windows.cmd", "Open-Hub.vbs", "package.json", "package-lock.json"]
-      .concat(["asn1", "bcrypt-pbkdf", "safer-buffer", "ssh2", "tweetnacl"].map((n) => "node_modules/" + n)))
+      .concat(["asn1", "bcrypt-pbkdf", "safer-buffer", "ssh2", "tweetnacl", "yauzl", "pend"].map((n) => "node_modules/" + n)))
       cpSync(name, join(from, name), { recursive: true });
     mkdirSync(join(from, "dist"));
     writeFileSync(join(from, "dist", "index.html"), "<!doctype html>");
     execFileSync("pwsh.exe", ["-NoProfile", "-File", join(from, "ops", "Package-Windows.ps1")], { stdio: "pipe" });
+    const size=readFileSync(join(from,".local","AI-Memory-Hub-Windows.zip")).length;
+    console.log("Windows ZIP bytes",size);
+    assert.ok(size<30000000);
     mkdirSync(root);
     execFileSync(join(system, "tar.exe"), ["-xf", join(from, ".local", "AI-Memory-Hub-Windows.zip")], { cwd: root });
     const files = readdirSync(root, { recursive: true, withFileTypes: true })
@@ -116,7 +119,7 @@ test(
     await build({
       absWorkingDir: root,
       entryPoints: files.filter((f) => /^(?:agent|server|src)\/.*\.mjs$/.test(f)),
-      external: ["@huggingface/tokenizers", "@modelcontextprotocol/sdk", "onnxruntime-node", "yauzl", "zod"],
+      external: ["@huggingface/tokenizers", "@modelcontextprotocol/sdk", "onnxruntime-node", "zod"],
       bundle: true,
       platform: "node",
       format: "esm",
