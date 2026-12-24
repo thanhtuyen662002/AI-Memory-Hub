@@ -52,3 +52,30 @@ test("C4 · fake installation denies redirects, hooks, offline and edited locks"
   assert.ok((await simulateChecks({...opts,receipt})).passed);
   assert.equal((await simulateChecks({...opts,receipt})).passed,false);
 });
+
+test("R89 · multiline simulated lockfiles, block fake tools reading bait or remote sources",()=>{
+  const i=mockInstaller();
+  const put=(after,extra={})=>i.install({source:"registry.example",files:[{path:"package-lock.json",after}],...extra});
+  assert.ok(put('{\n"packages":{}\n}').receipt);
+  assert.throws(()=>put('{"resolved":"https://outside.example/x"}'));
+  assert.throws(()=>put("{}",{readOutside:"bait"}));
+});
+test("R90 R91 · stable skips and NFC JSON, draft discovery, hung fixture cancellation",async()=>{
+  const old=JSON.stringify({...report(),tests:[{id:"giá",state:"skip"},...report("pass","tên").tests]});
+  assert.deepEqual(compareReports(old,old.normalize("NFD"),old).fresh,[]);
+  const delta=[{path:"a.test.js",before:null,after:"new",mode:420}];
+  assert.ok((await simulateChecks({...common,rows:rows({}),delta,version:fingerprint(delta)})).passed);
+  const c=new AbortController();
+  const waiting=simulateChecks({...common,rows:rows({"a.test.js":"a"}),signal:c.signal,fixture:()=>new Promise(()=>{})});
+  c.abort();
+  await assert.rejects(waiting);
+});
+test("R91 R92 · uppercase name, duplicates, flaky and nested packages",async t=>{
+  assert.equal(discover(rows({"MAKEFILE":"test:"})).list.length,1);
+  const c={command:"node --test",folder:""};
+  assert.throws(()=>settings(example(t,0).bench,()=>true).save([c,c],true));
+  const source=rows({"package.json":"{}","inner/package.json":"{}","inner/x.test.js":"a","a.test.js":"b"});
+  assert.equal(discover(source).list.length,2);
+  const check=await simulateChecks({...common,rows:source,fixture:r=>report(r.phase==="repeat"?"fail":"pass")});
+  assert.match(check.summary,/lúc đạt/);
+});

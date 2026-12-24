@@ -215,6 +215,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:48:15 24/12/2026 UTC+7 · Codex · C4 · `node --test tests/project-checks.test.mjs`, tsc, Vite, enterprise đạt. Năm dự án mẫu, mốc gốc và nháp tách riêng, kho gói giả, báo thiếu công cụ. Chưa nối ứng dụng thật, chưa có cách ly S2 để chạy công cụ hoặc cài đặt. Không cài gì.
 
+- 10:52:19 24/12/2026 UTC+7 · Codex · C4 · `node --test tests/project-checks.test.mjs` 6 đạt, tsc, Vite và enterprise đạt. Chưa có UI lưu lệnh, JUnit, sổ chạy C4 hay đệm gói thật. Không bật chạy lệnh.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -302,6 +304,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:43:06 24/12/2026 UTC+7 · Codex · C3 [36-C3](soat/36-C3.md) Cần sửa. Nhận R84–87. Hai bài đỏ trước sửa. Tách tài khoản có phí, so trùng tên chuẩn hóa, giữ thẻ khi cần sửa, sổ phiên mã hóa và hủy kiểm tra. Không mở API thật.
 
 - 10:47:02 24/12/2026 UTC+7 · Codex · C3 [37-C3](soat/37-C3.md) Cần sửa · Nhận R88, bài đỏ trước sửa. `node --test tests/work-team.test.mjs` 6 đạt, tsc, Vite, enterprise đạt. R84–87 còn định danh thực, duyệt phí (không dùng), gắn người tiếp quản vào đúng slot C2, nối phòng và thử thật. Gửi sửa cuối ở vòng chung.
+
+- 10:52:18 24/12/2026 UTC+7 · Codex · C4 [38-C4](soat/38-C4.md) Cần sửa. Nhận R89–92. Ba bài hỏng trước sửa, hỗ trợ tệp khóa nhiều dòng, JSON, skip cũ và hủy kiểm thử treo. Mạng và cài thực tế vẫn khóa do S2.
 
 ## Bàn giao chặng
 
