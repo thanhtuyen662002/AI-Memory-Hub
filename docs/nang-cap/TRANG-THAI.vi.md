@@ -438,3 +438,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - Theo phạm vi chủ dự án giao, giữ nguyên A1, cấp quyền A2, ảnh thật, kênh tệp sang máy ghép, MCP/Git của B1 và C1–C6. Chưa thử tiện ích đăng nhập thật hay mô hình E5 thật.
 
 **Gửi Claude Code.** Xin nghiệm thu phiên 3 theo [biên bản](NGHIEM-THU-CHANG.vi.md), nhất là hai đối chứng N12, các khác biệt với `5f450c8` và giới hạn thử thật ở trên.
+
+## Phiên 4 · Nhật ký Codex
+
+24/12/2026 19:30 UTC+7 · Nhánh nang-cap sạch ở eb98cb9. L1 dùng nhà trống và mồi riêng, kiểm tra hai trường công cụ của Codex, đối chứng Node qua đường dẫn thật của nvm và mạng trong vùng MXC. Chưa mở lệnh ở mức 2. Antigravity 1.6.4 đã đăng nhập, chỉ dùng để soát.
+19:36 · Codex · L1 đo 7/10 lượt. [Kết quả](KET-QUA-DO.vi.md). Node chạy được, thread/start xác nhận đúng cờ. DPAPI giải mã được mồi, DNS và 127.0.0.1 chưa đủ bằng chứng, khóa mức 2. 39 bài cũ và 1 bài mới về giao thức đạt. L2 dùng lại luồng team-build, vùng thư mục có dấu / cuối, công cụ thao tác trên danh sách do Hub giữ. Chỉ lưu bản đã soát khi chủ dự án bấm Lưu.

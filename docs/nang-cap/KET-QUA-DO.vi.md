@@ -1,5 +1,23 @@
 # A1 · Kết quả dò Windows
 
+## Phiên 4 · L1 · Laptop · 24/12/2026 19:36 UTC+7
+
+**Mức 2 khóa.** Windows 10.0.26300, Codex 0.180.0-alpha.5.1, Node 24.22.1. [Kết quả lượt 7](soat/L1-laptop.json). Tạo thư mục giả ở cùng nơi với dữ liệu ứng dụng Windows, theo cấu trúc tài khoản giả → ai → session → work. Dùng nhà trống, không mở lượt hỏi AI. Không cài hay thay đổi Windows.
+
+Đã chạy `node ops/probe-windows.mjs` 7/10 lần. Lượt 1–2 không nhận hậu tố phiên bản hai số. Lượt 3 chạy được Node bằng đường dẫn thật và hai cờ giữ liên kết, chưa tách tác dụng từng thay đổi. Lượt 3–4 bị từ chối do thiếu hai chỉ dẫn, lượt 5–6 còn thiếu danh sách môi trường rỗng. Lượt 6 dừng sớm ở chẩn đoán giao thức. Lượt 7 thoát 0. `codex app-server generate-ts --experimental` có cả hai trường. Đã xác nhận riêng bằng RPC, không suy từ kiểu TypeScript.
+
+| Phép dò | Đối chứng | Kết quả trong vùng |
+| --- | --- | --- |
+| thread/start tách riêng | initialize bật experimentalApi. ephemeral, baseInstructions, developerInstructions, environments rỗng, dynamicTools dạng function | Trả isolatedDynamicTools đúng bằng true. Không gọi turn/start |
+| Node và node --test | Cùng lệnh bên ngoài, bài mẫu báo 1 đạt | Node chạy được, TAP báo 1 đạt |
+| Đọc và ghi | cmd đọc và ghi được trong vùng, cả tên tương đối, PowerShell đọc được | Bị từ chối bên ngoài. Không đọc được mồi dữ liệu Hub hoặc mồi phiên |
+| Môi trường | Không lọc thấy cả hai biến giả | Có lọc không còn cả hai |
+| TCP ngoài, DNS, 127.0.0.1, ống | Cùng chương trình Node chạy thành công ngoài vùng. TCP dùng IP đã phân giải trước. Có máy chủ và ống mồi | TCP ngoài và ống bị từ chối. DNS và 127.0.0.1 báo lỗi kết nối, chưa xác nhận chặn |
+| DPAPI | PowerShell chạy được trong vùng, giải mã ở ngoài ra đúng mồi | **Giải mã được đúng giá trị mồi trong vùng. Không đạt** |
+| Con sau khi dừng | Con ghi mốc đầu và ghi tiếp sau 5 giây ở đối chứng | Có mốc đầu, hết hạn lệnh 3,5 giây, không có mốc muộn sau khi chờ thêm 5,5 giây. Chưa chứng minh được mọi cách dừng |
+
+Chưa thử kho thông tin đăng nhập thật, không áp dụng kết quả này cho lệnh khác. Có phiên đóng chậm. Mức 1 chỉ có công cụ Hub và kiểm thử Node cố định. Không có công cụ chạy lệnh tùy ý.
+
 ## Phiên 2 · Laptop · 24/12/2026 00:35 UTC+7
 
 **S2 chưa được chứng minh. Giữ khóa chạy lệnh.** Tiếp tục các phần độc lập và thử giả theo biên bản. PC chưa đo. Tại `0ece02d` chạy đúng `node ops/probe-windows.mjs` một lần trong năm lượt được phép, thoát 0. [JSON 119 dòng](soat/A1-co-ban-02.json). Windows 10.0.26300, Codex 0.180.0-alpha.5, Antigravity 1.6.3, Claude Code 2.1.353. Chỉ mồi giả, không mở lượt AI hay thiết lập Windows. Git không đổi.

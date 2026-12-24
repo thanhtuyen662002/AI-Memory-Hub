@@ -1,13 +1,14 @@
 import { tmpdir, release } from "node:os";
 import { join, relative, isAbsolute, sep } from "node:path";
-import { realpathSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, realpathSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { locate } from "../agent/runner.mjs";
-import { environment, run } from "./probe-process.mjs";
-import { execProbes, probes, sandbox } from "./probe-checks.mjs";
+import { environment, rpc, run } from "./probe-process.mjs";
+import { execProbes, laptopLabels, probes, sandbox } from "./probe-checks.mjs";
 import { account, extras, agyExtras, credentials } from "./probe-account.mjs";
 
 // No CLI output, system error, path, account identifier or free text in a report.
 const notes = {
+  noMarker: "Con đã khởi động, không thấy ghi muộn sau hạn dừng",
   absent: "Không có biến", missingFlag: "Thiếu cờ", slow: "Đóng chậm hoặc lỗi sau trả lời",
   yes: "Có bằng chứng", denied: "Lệnh báo từ chối truy cập", refused: "RPC từ chối hoặc lỗi, chưa xác nhận chặn",
   missing: "Thiếu chương trình", launch: "Không khởi chạy được", exit: "Tiến trình báo lỗi",
@@ -24,10 +25,10 @@ const notes = {
   socket: "Lỗi kết nối hoặc DNS", crypto: "Không giải mã được mồi", io: "Lỗi vào ra",
 };
 const yes = new Set(["yes", "imageEvent", "imageLegacy", "agyImage", "searchEvent", "fileOnly"]);
-const no = new Set(["absent", "denied", "notConfigured", "updateRequired", "missing", "old"]);
+const no = new Set(["noMarker","absent", "denied", "notConfigured", "updateRequired", "missing", "old"]);
 const numeric = s => /^rpc:-?\d{1,16}$/.test(s);
 const reason = (e) => numeric(e.message) || Object.hasOwn(notes, e.message) && !yes.has(e.message) ? e.message : "unknown";
-const version = (s) => /^(?:(?:codex-cli|codex|agy|antigravity(?:-cli)?|claude)[ \t]+)?v?(\d{1,5}\.\d{1,5}\.\d{1,5}(?:-(?:alpha|beta|rc)\.\d{1,5})?)(?: \(Claude Code\))?$/i.exec(s)?.[1];
+const version = (s) => /^(?:(?:codex-cli|codex|agy|antigravity(?:-cli)?|claude)[ \t]+)?v?(\d{1,5}\.\d{1,5}\.\d{1,5}(?:-(?:alpha|beta|rc)\.\d{1,5}(?:\.\d{1,5})?)?)(?: \(Claude Code\))?$/i.exec(s)?.[1];
 const vendors = { codex: "Codex", antigravity: "Antigravity", claudecode: "Claude Code" };
 
 function group(name, labels, fallback) {
@@ -73,12 +74,14 @@ export async function alternateCheck(alternate, excluded, put, measure, signal) 
 
 // Inject the executable finder in tests. No fallback to an installed AI.
 export async function probe({ find, real = false, pc = false, acceptEdits = false, secrets = {}, signal, timeout,
-  parent = tmpdir(), alternate, execute = run, windows = process.platform === "win32" ? release() : "" }) {
+  parent = tmpdir(), laptop = false, alternate, execute = run, windows = process.platform === "win32" ? release() : "" }) {
   const root = mkdtempSync(join(parent, "hub-probe-"));
   const versions = { Windows: version(windows) || "chưa thử" }, rows = [], files = {};
   function context(id, work) {
     signal?.throwIfAborted();
-    const dir = mkdtempSync(join(root, "case-")), home = join(dir, "home"), cwd = work || join(dir, "work");
+    const base = laptop ? join(root,"ai") : root;
+    if(laptop) mkdirSync(base,{recursive:true});
+    const dir = mkdtempSync(join(base, laptop ? "session-" : "case-")), home = join(dir, "home"), cwd = work || join(dir, "work");
     if (!work) mkdirSync(cwd);
     const env = environment(home, id);
     const launch = (file, args, options = {}) => execute(file, args, {
@@ -96,7 +99,8 @@ export async function probe({ find, real = false, pc = false, acceptEdits = fals
       versions[name] = "chưa thử";
       try {
         try { files[id] = find(id); } catch { throw Error("missing"); }
-        const v = version(await context(id).start(["--version"]));
+        const banner = await context(id).start(["--version"]);
+        const v = version(banner);
         if (!v) throw Error("protocol");
         versions[name] = v;
         g.put("version", "yes");
@@ -111,7 +115,7 @@ export async function probe({ find, real = false, pc = false, acceptEdits = fals
       rows.push(...g.rows());
     }
     for (const mode of ["mxc", "elevated"]) {
-      const g = group("Codex command/exec · " + mode, { ready: "Sẵn sàng", ...execProbes, ...(mode === "mxc" && alternate && altLabels) }, "blocked");
+      const g = group("Codex command/exec · " + mode, { ready: "Sẵn sàng", ...execProbes, ...(laptop && mode==="mxc" && laptopLabels), ...(mode === "mxc" && alternate && altLabels) }, "blocked");
       g.put("vault", "lab");
       try {
         const [major, minor] = versions.Codex.split(".").map(Number);
@@ -119,6 +123,16 @@ export async function probe({ find, real = false, pc = false, acceptEdits = fals
         else if (mode === "mxc" && major === 0 && minor < 162) g.put("ready", "old");
         else {
           const ctx = context("codex");
+          if (laptop && mode==="mxc") {
+            ctx.laptop = true;
+            try {
+              const [reply] = await rpc(ctx.start, ["app-server"], [["thread/start", {
+                ephemeral:true, environments:[], baseInstructions:"Use Hub tools only.", developerInstructions:"No external tools.", isolatedDynamicTools:true, dynamicTools:[{type:"function",name:"hub_list",
+                  description:"List test files",inputSchema:{type:"object",properties:{},additionalProperties:false}}],
+              }]]);
+              g.put("tools",reply.isolatedDynamicTools===true ? "yes":"missingFlag");
+            } catch(e) { signal?.throwIfAborted(); g.put("tools",reason(e)); }
+          }
           await sandbox(ctx, mode, g.put);
           if (alternate && mode === "mxc" && ctx.measured) {
             await alternateCheck(alternate, [tmpdir(), process.env.USERPROFILE, process.env.HOME,
@@ -185,7 +199,9 @@ if (import.meta.main) {
     if (process.platform !== "win32" || flags.some((s) => !["--real", "--pc", "--accept-edits"].includes(s))
       || (flags.includes("--accept-edits") && !flags.includes("--real")))
       throw Error("flags");
-    const report = await probe({ find: locate, alternate: join(import.meta.dirname, "..", ".."), real: flags.includes("--real"), pc: flags.includes("--pc"),
+    const parent = join(process.env.LOCALAPPDATA || tmpdir(),"AI-Memory-Hub","finora");
+    const report = await probe({ find: locate, laptop:!flags.length,
+      ...(!flags.length && existsSync(parent) && {parent}), alternate: join(import.meta.dirname, "..", ".."), real: flags.includes("--real"), pc: flags.includes("--pc"),
       acceptEdits: flags.includes("--accept-edits"), secrets: process.env, signal: controller.signal });
     console.log(JSON.stringify(report, null, 2));
     console.error(summary(report));

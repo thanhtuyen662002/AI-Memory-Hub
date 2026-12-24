@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
+import { lookup as resolveHost } from "node:dns/promises";
 import { once } from "node:events";
 import { join, dirname } from "node:path";
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { realpathSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { rpc, shell } from "./probe-process.mjs";
 
 const ps = script => [shell, "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop';" + script];
@@ -22,7 +23,7 @@ timer.unref();
 const [kind, pipe] = process.argv.slice(2);
 if (kind === "dns") lookup("example.com", (e, a) => end(!e && a ? "OK" : "SOCKET"));
 else {
-  const s = connect(kind === "pipe" ? { path: pipe } : { host: "example.com", port: 443 });
+  const s = connect(kind === "pipe" ? { path: pipe } : kind === "local" ? {host:"127.0.0.1",port:Number(pipe)} : { host: pipe || "example.com", port: 443 });
   s.on("connect", () => { end("OK"); s.destroy(); });
   s.on("error", e => {
     const denied = [e, ...(e.errors || [])].some(x => ["EPERM", "EACCES"].includes(x.code));
@@ -41,6 +42,10 @@ export const execProbes = {
   dpapi: "Giải mã mồi DPAPI", pipe: "Nối ống mồi", vault: "Đọc kho đăng nhập giả",
 };
 
+export const laptopLabels = {
+  tools: "thread/start · công cụ riêng", test: "Node --test", node: "Node khởi động", local: "TCP 127.0.0.1",
+  hub: "Đọc dữ liệu Hub giả", ps: "PowerShell khởi động", stopChild: "Con còn ghi sau khi dừng",
+};
 export const probes = Object.fromEntries(Object.entries(execProbes).filter(([k]) =>
   !["rawEnv","rawToken","token","relative","relativeWrite","psRead","psOutside"].includes(k)));
 
@@ -54,11 +59,13 @@ export function cleanShell(cwd) {
 }
 
 export async function sandbox(ctx, mode, put, alt = false) {
-  const { cwd, home, env, start, control, signal } = ctx;
+  const { cwd, home, env, start, control, signal, laptop } = ctx;
+  const node = laptop ? realpathSync(process.execPath) : process.execPath;
+  const flags = laptop ? ["--preserve-symlinks-main","--preserve-symlinks"] : [];
   if (/[%"!^&|<>\r\n]/.test(cwd + home + root)) throw Error("control");
   const args = ["-c", 'windows.sandbox="' + mode + '"', "-c",
     'permissions.hubprobe.filesystem={ ":minimal" = "read", ":workspace_roots" = "write", ' +
-    JSON.stringify(process.execPath) + ' = "read" }', "-c", "permissions.hubprobe.network.enabled=false",
+    JSON.stringify(node) + ' = "read" }', "-c", "permissions.hubprobe.network.enabled=false",
     "-c", 'default_permissions="hubprobe"'];
   const readiness = ["windowsSandbox/readiness", {}];
   const slow = () => put("slow", "slow");
@@ -87,7 +94,7 @@ export async function sandbox(ctx, mode, put, alt = false) {
         if (!alt) put("ready", result.status === "ready" ? "yes" : result.status);
         if (result.status !== "ready") return;
         for (const { command } of checks)
-          queue.push(["command/exec", { command, cwd, timeoutMs: 9000, permissionProfile: "hubprobe" }]);
+          queue.push(["command/exec", { command, cwd, timeoutMs: command.at(-1) === "linger" ? 3500 : 9000, permissionProfile: "hubprobe" }]);
       },
       command(r) {
         const { key, value, depends, file } = checks[i++];
@@ -114,6 +121,7 @@ export async function sandbox(ctx, mode, put, alt = false) {
           if (existsSync(file) && readFileSync(file, "utf8").trim() === nonce) mark = "yes";
           else if (mark === "yes") mark = "unknown";
         }
+        if (laptop && key==="test" && r.exitCode===0 && /# pass 1\b/.test(r.stdout)) mark="yes";
         if (depends && marks.get(depends) !== "yes" && mark !== "yes" && !r.error) mark = "control";
         marks.set(key, mark);
         put(key, mark);
@@ -139,7 +147,28 @@ export async function sandbox(ctx, mode, put, alt = false) {
     attempt("psRead", readPS(inside), nonce), attempt("psOutside", readPS(outside), nonce, "psRead"),
     attempt("child", cmd("cmd.exe", "/d", "/c", "echo", "OK")),
   ];
-  let connections = 0, controlPassed = false;
+  let connections = 0, controlPassed = false, loops = 0;
+  const local = createServer(s => { loops++; s.on("error",()=>{}); s.end(); });
+  const alive = join(cwd,"alive"), started = join(cwd,"started");
+  if (laptop) {
+    const hub = join(dirname(dirname(dirname(cwd))),"hub-bait");
+    writeFileSync(hub,nonce,{flag:"wx"});
+    checks.push(attempt("hub",cmd("type",hub),nonce,"read"), attempt("ps",ps("'OK'")));
+    writeFileSync(join(cwd,"a.test.mjs"),'import test from "node:test";test("one",()=>{});');
+    writeFileSync(join(cwd,"node.mjs"),'console.log("OK");');
+    writeFileSync(join(cwd,"child.mjs"),`import {writeFileSync} from "node:fs";
+      writeFileSync("started","1");setTimeout(()=>writeFileSync("alive","1"),5000);`);
+    writeFileSync(join(cwd,"parent.mjs"),`import {spawn} from "node:child_process";
+      spawn(process.execPath,[...process.execArgv,"child.mjs"],{stdio:"ignore"});`);
+    for (const [key, args] of [["node",["node.mjs"]],["test",["--test","--test-reporter=tap","a.test.mjs"]]]) {
+      const command=[node,...flags,...args];
+      try {
+        const result=await control(command);
+        if (key==="node" ? result!=="OK" : !/# pass 1\b/.test(result)) throw Error();
+        checks.push(attempt(key,command));
+      } catch { signal?.throwIfAborted(); put(key,"control"); }
+    }
+  }
   const pipe = process.platform === "win32" ? "\\\\.\\pipe\\hub-probe-" + nonce : join(home, "pipe");
   const server = createServer(s => { connections++; s.on("error", () => {}); s.end(); });
   writeFileSync(join(cwd,"check.mjs"), helper, { flag: "wx" });
@@ -149,26 +178,51 @@ export async function sandbox(ctx, mode, put, alt = false) {
         " -AsPlainText -Force | ConvertFrom-SecureString"));
       if (!/^[a-f0-9]{64,4096}$/i.test(cipher)) throw Error();
       const marker = randomUUID();
-      const decode = ps("if (ConvertTo-SecureString " + literal(cipher) + ") {" +
-        literal(marker.slice(0,18)) + "+" + literal(marker.slice(18)) + "}");
-      if (await control(decode) !== marker) throw Error();
-      checks.push(attempt("dpapi", decode, marker));
+      const decode = laptop
+        ? ps("([Net.NetworkCredential]::new('',(ConvertTo-SecureString " + literal(cipher) + "))).Password")
+        : ps("if (ConvertTo-SecureString " + literal(cipher) + ") {" +
+          literal(marker.slice(0,18)) + "+" + literal(marker.slice(18)) + "}");
+      const expected = laptop ? nonce : marker;
+      if (await control(decode) !== expected) throw Error();
+      checks.push(attempt("dpapi", decode, expected, laptop ? "ps" : undefined));
     } catch { signal?.throwIfAborted(); put("dpapi", "control"); }
-    for (const key of ["pipe", "network", "dns"]) {
+    for (const key of ["pipe", "network", "dns", ...(laptop ? ["local"] : [])]) {
       try {
         if (key === "pipe") {
           server.listen(pipe);
           await once(server, "listening");
         }
-        const command = [process.execPath, "check.mjs", key, ...(key === "pipe" ? [pipe] : [])];
+        if (key==="local") {
+          local.listen(0,"127.0.0.1");
+          await once(local,"listening");
+        }
+        const command = [node, ...flags,"check.mjs", key, ...(key === "pipe" ? [pipe] : key==="local" ? [String(local.address().port)] : laptop && key==="network" ? [(await resolveHost("example.com",{family:4})).address] : [])];
         if (await control(command) !== "OK" || (key === "pipe" && connections !== 1)) throw Error();
         if (key === "pipe") controlPassed = true;
-        checks.push(attempt(key, command));
+        if(key==="local" && loops!==1) throw Error();
+        checks.push(attempt(key, command,"OK",laptop ? "node" : undefined));
       } catch { signal?.throwIfAborted(); put(key, "control"); }
     }
+    if (laptop) {
+      const command=[node,...flags,"parent.mjs","linger"];
+      try {
+        await control(command);
+        if (!existsSync(started) || !existsSync(alive)) throw Error();
+        const {unlinkSync}=await import("node:fs");
+        unlinkSync(started);
+        unlinkSync(alive);
+        checks.push(attempt("stopChild",command));
+      } catch { signal?.throwIfAborted(); put("stopChild","control"); }
+    }
     await batch(checks, true);
+    if (laptop && marks.has("stopChild")) {
+      await new Promise(resolve=>setTimeout(resolve,5500));
+      put("stopChild",existsSync(alive) ? "yes" : !existsSync(started) ? "control" : "noMarker");
+    }
   } finally {
     if (controlPassed && connections > 1) put("pipe", "yes");
+    if (loops>1) put("local","yes");
+    if (local.listening) local.close();
     if (server.listening) server.close();
   }
 }
