@@ -39,7 +39,7 @@ function room({files,withheld,version,bytes,read}) {
   const named=new Set(legacy.map(x=>x.path));
   let exact="";
   try{exact=extraContext({files,read},question,named);}catch{exact="Một số tệp vừa đổi. Hãy kiểm tra lại danh mục.";}
-  const related=selectedExcerpts({files,read},question);
+  const related=selectedExcerpts({files,read,catalog:true},question);
   const attached=[exact,related.length+exact.length<23000?related:related?"Còn đoạn chưa gửi do giới hạn độ dài.":""].filter(Boolean).join("\n");
   const asked=question.normalize("NFC").toLowerCase();
   const documents=files.filter(f=>f.document && asked.includes(f.path.split("/").at(-1).normalize("NFC").toLowerCase()));

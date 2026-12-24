@@ -110,6 +110,8 @@ test("R196 · case-only rename, file to folder, folder to file, damaged local in
 });
 test("R197 · the last of 30,000 sources can be found",async()=>{
   const {selectedExcerpts}=await import("../agent/project-reader.mjs");
+  const large=[{path:"A.vb",size:17000000},{path:"B.vb",size:17000000}];
+  assert.match(selectedExcerpts({catalog:true,files:large,read:p=>p==="B.vb"?"rarepattern":"other"},"rarepattern"),/B.vb/);
   const files=Array.from({length:30000},(_,i)=>({path:"file"+i+".vb",size:15}));
   assert.match(selectedExcerpts({files,read:p=>p==="file29999.vb"?"rarepattern":"unmatched"},"rarepattern"),/file29999/);
 });

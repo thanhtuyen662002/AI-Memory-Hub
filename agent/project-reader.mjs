@@ -50,10 +50,12 @@ export function selectedExcerpts(index,question){
   const words=[...new Set(fold(question).match(/[\p{L}\d_-]{2,80}/gu)??[])].slice(0,64);
   if(!words.length)return "";
   const results=[];
+  // Only the local catalog worker has its own 500 MB index. Ad hoc reads keep the 32 MB budget.
+  const budget=index.catalog===true ? 500000000 : 32000000;
   let scanned=0,bytes=0;
   for(const f of index.files){
     if(f.document || !safe(f.path))continue;
-    if(scanned>=100000 || bytes+f.size>500000000)continue;
+    if(scanned>=100000 || bytes+f.size>budget)continue;
     let text;
     try{text=index.read(f.path).normalize("NFC");}catch{continue;}
     bytes+=f.size;scanned++;
