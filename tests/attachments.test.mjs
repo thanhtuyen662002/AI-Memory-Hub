@@ -125,3 +125,33 @@ test("R48 · retry a lost response once, clean up on permanent network loss",asy
     else {await assert.rejects(upload(room,[file]),/offline/);assert.equal(dropped,1);}
   }
 });
+
+import { requested } from "../agent/approval.mjs";
+test("R45 · Windows upload reaches VPS room when selected",async t=>{
+  const {hub}=(await world(t)).machine("pc");
+  await hub.dispatch({op:"hybrid",project,action:"configure",target:"cloud"});
+  const calls=[],send=hub.call;
+  hub.call=async(path,data)=>{calls.push(path);return send(path,data);};
+  const bytes=Buffer.from("hello"),a=begin(bytes);
+  for(const op of [a,part(bytes,a.ref,0)])await hub.dispatch({op:"attachment",project,...op});
+  assert.equal(calls.filter(c=>c==="/api/attachment").length,2);
+});
+test("R47 · concurrent bind to two messages never frees a stored attachment",async t=>{
+  const log=setup(t),raw=Buffer.from("text"),a=begin(raw),task=uuid();
+  transfer(log,project,a);await transfer(log,project,part(raw,a.ref,0));
+  const take=()=>attached(log,project,task,uuid(),[a.ref]);
+  const first=await take(),other=await take();
+  first.bind();
+  assert.throws(()=>other.bind());
+  other.unbind();
+  assert.throws(()=>transfer(log,project,{action:"drop",ref:a.ref}));
+});
+test("R48 · plan on another machine explicitly says it lacks attached data",t=>{
+  const log=setup(t),row={id:uuid(),task:uuid(),project,type:"user",text:"x",attachments:[{id:uuid(),name:"a.md"}]};
+  assert.match(requested([row],{ref:row.id},log),/nơi đã gửi/);
+});
+test("R49 · reject final part after lost upload state",async t=>{
+  const log=setup(t),b=Buffer.alloc(partSize+1,65),a=begin(b);
+  transfer(log,project,a);
+  await assert.rejects(async()=>transfer(log,project,part(b,a.ref,1)),/chưa tải/);
+});

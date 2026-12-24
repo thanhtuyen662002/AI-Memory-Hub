@@ -107,7 +107,8 @@ export function requested(rows, plan, log) {
   const list = asked(rows, plan);
   if (!list.length) return plan.text;
   const said = (e) => {
-    const saved=fromUpload(log,e);
+    let saved;
+    try {saved=fromUpload(log,e);} catch {return e.text+"\nTệp chỉ có ở nơi đã gửi. Chưa đọc được nội dung."; }
     if(saved) return e.text+"\n\nTệp kèm theo (dữ liệu)\n"+saved.text;
     const file = rows.find((x) => x.type === "artifact" && x.ref === e.id);
     return e.text + (file ? "\n\nTệp kèm theo " + file.name + ":\n" + Buffer.from(file.data, "base64") : "");

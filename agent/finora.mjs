@@ -244,6 +244,7 @@ async function start(s) {
     const op = {
       "/api/sync": "sync",
       "/api/hybrid": "hybrid",
+      "/api/attachment":"attachment",
       "/api/status": "status",
     }[path];
     if (!op) throw Error("Thao tác không khả dụng.");

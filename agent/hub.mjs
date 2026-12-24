@@ -404,7 +404,7 @@ export class Hub {
       companion: this.companion || undefined,
       target,
       selected:this.connector.target(project),
-      uploads:here || (this.hosted && target==="cloud"),
+      uploads:here || ((this.hosted || this.companion) && target==="cloud"),
       ...(!this.hosted && { rights: { ...this.connector.rights(project), simulated: this.program !== runLocal } }),
       here: here || undefined,
       targetName: cfg.targetNames?.[key] || null,
@@ -663,8 +663,14 @@ export class Hub {
         return this.config(project, task);
       case "attachment":
         check(!cli && !peer && !this.suspended &&
-          (this.connector.here(project) || (this.hosted && this.connector.target(project)==="cloud")),
+          (this.connector.here(project) || ((this.hosted || this.companion) && this.connector.target(project)==="cloud")),
           "Chọn nơi chạy trên máy đang mở hoặc dùng trang web với VPS.");
+        if(this.companion && this.connector.target(project)==="cloud") {
+          const response=await this.call("/api/attachment",JSON.stringify({...a,project}));
+          const result=await response.json();
+          check(response.ok,result.error || "Chưa tải được tệp lên VPS.");
+          check(!this.suspended && this.connector.target(project)==="cloud","Nơi chạy đã đổi.");
+        }
         return uploadPart(log,project,a);
       case "models": {
         check(!cli && !peer, "Cần thao tác trên Hub.");
@@ -1166,12 +1172,13 @@ export class Hub {
           text = field(a.text || (a.attachments && "Xem tệp đính kèm."), 24000), alias = cfg?.alias || "Chính";
         let file=input(a.file);
         if (a.attachments) {
-          check(!cli && !peer && !file && !this.suspended && target==="cloud" && (this.hosted || this.connector.here(project)),
+          check(!cli && !peer && !file && !this.suspended && target==="cloud" && (this.hosted || this.companion),
             "Tệp nằm tại nơi chạy đã chọn trước đó. Kiểm tra lại nơi chạy.");
           const prior=log.events.get(id);
           if(prior && prior.project===project && prior.task===t && prior.type==="user") return {task:t,id};
+          const selectedAtStart=this.connector.target(project);
           file=await attached(log,project,t,id,a.attachments);
-          check(!this.suspended && this.log===log && (this.hosted ? this.connector.target(project)==="cloud" : this.connector.here(project)),
+          check(!this.suspended && this.log===log && this.connector.target(project)===selectedAtStart,
             "Nơi chạy vừa đổi. Chọn lại tệp.");
         }
         check(isId(id) && isId(t), "Tin nhắn không hợp lệ. Tải lại trang rồi gửi lại.");

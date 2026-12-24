@@ -108,7 +108,7 @@ export function useRoom() {
     setDrafts((all) => {
       const { text, file } = all[from] || blank,
         there = all[to] || blank;
-      if(file?.refs && from.split("/")[0]!==to.split("/")[0]) return all;
+      if(file?.refs && from.slice(0,from.lastIndexOf("/"))!==to.slice(0,to.lastIndexOf("/"))) return all;
       return (text || file) && !there.text && !there.file ? { ...all, [from]: blank, [to]: all[from] } : all;
     });
   }, []);

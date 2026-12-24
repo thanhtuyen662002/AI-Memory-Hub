@@ -1,5 +1,6 @@
 import type {Attachment,Room,Upload} from "./room-state";
 
+export const isPicture=(file:File)=>/^image\/(?:png|jpeg|webp|gif)$/i.test(file.type)||/\.(?:png|jpe?g|webp|gif)$/i.test(file.name);
 const hash=async(bytes:Uint8Array<ArrayBuffer>)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
 export const combine=(refs:Attachment[]):Upload|undefined=>refs.length ? {
   refs,name:refs.map(x=>x.name).join(", "),size:refs.reduce((s,x)=>s+x.size,0),text:""
@@ -10,7 +11,7 @@ export async function drop(room:Room,f:Attachment) {
 }
 export async function upload(room:Room,files:File[]) {
   const previous=room.draft.file?.refs || [];
-  if(files.length+previous.length>10 || files.reduce((n,f)=>n+f.size,room.draft.file?.size || 0)>50000000)
+  if(files.length+previous.length>10 || files.reduce((n,f)=>n+f.size,previous.reduce((s,x)=>s+x.size,0))>50000000)
     throw Error("Mỗi tin tối đa 10 tệp và 50 MB.");
   if(files.some(f=>!f.size || f.size>20000000)) throw Error("Mỗi tệp từ 1 byte tới 20 MB.");
   const pending:Attachment[]=[];
@@ -20,7 +21,7 @@ export async function upload(room:Room,files:File[]) {
       const item:Attachment={id:ref,name:f.name,size:f.size};
       pending.push(item);
       const send=(action:string,data:object)=>room.call("attachment",{ref,action,task:"",...data});
-      if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) {
+      if (!isPicture(f)) {
       await send("begin",{name:f.name,size:f.size,hash:await hash(bytes)});
       for(let i=0,n=0;i<bytes.length;i+=480000,n++){
         const part=bytes.slice(i,i+480000);
@@ -30,7 +31,7 @@ export async function upload(room:Room,files:File[]) {
         try {await send("part",payload);} catch {await send("part",payload);}
       }
       }
-      if(/^(?:image\/(?:png|jpeg|webp|gif))$/.test(f.type)) {
+      if(isPicture(f)) {
         const bitmap=await createImageBitmap(f);
         const canvas=document.createElement("canvas"), scale=Math.min(1,128/Math.max(bitmap.width,bitmap.height));
         canvas.width=Math.max(1,Math.floor(bitmap.width*scale));

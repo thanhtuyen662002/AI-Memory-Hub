@@ -9,7 +9,7 @@ import { Mark, title } from "./marks";
 import { decoratedTag, nameIcon, scanTags } from "./mentions.mjs";
 import { ModelChoice, describe } from "./models";
 import { PeoplePicker, standing } from "./people";
-import { combine,drop as dropUpload,upload } from "./uploads";
+import { combine,drop as dropUpload,upload,isPicture } from "./uploads";
 import type { Room,Upload } from "./room-state";
 import { hosted } from "./transport";
 import { IconButton, Popover, cx } from "./ui";
@@ -223,7 +223,7 @@ export function Composer({
       warn("");
       try {
         if (advanced) for(const f of list) {
-          if (/^image\/(?:jpeg|png|webp|gif)$/.test(f.type)) {
+          if (isPicture(f)) {
             if (f.size>20000000) throw Error("Mỗi tệp tối đa 20 MB.");
             const image=await createImageBitmap(f).catch(()=>{throw Error("Chưa đọc được tệp này. Kiểm tra định dạng ảnh.");});
             const pixels=image.width*image.height; image.close();

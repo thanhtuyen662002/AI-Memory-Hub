@@ -9,6 +9,7 @@ import { convert,formats,visionLocked } from "./document.mjs";
 
 export const partSize=480000;
 const dbPath=log=>join(log.dir,"attachments.db");
+const usage="SELECT coalesce(sum(max(size,coalesce(actual,0))),0) total,count(*) count FROM files LEFT JOIN (SELECT id,sum(length(body)) actual FROM parts GROUP BY id) USING(id)";
 const limit=500000000, bad="Tệp chưa tải xong hoặc không còn đúng bản đã chọn.";
 const valid=x=>typeof x==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x);
 function store(log,use) {
@@ -32,19 +33,19 @@ function upload(log,f,db) {
   guard(typeof name==="string" && name.trim() && name.length<=150 && !/[\/\\:\x00-\x1f\u202a-\u202e]/.test(name) && clean(name)===name && !textIssue(name),"Tên tệp không dùng được.");
   guard(!/^(?:\.|(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)|(?:id_(?:rsa|ed25519|ecdsa|dsa)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$))|[ .]$|^\s|[<>|?*~]/i.test(name),"Tên tệp có thể chứa thông tin riêng.");
   guard(Number.isSafeInteger(size) && size>0 && size<=20000000 && /^[\da-f]{64}$/.test(hash),"Mỗi tệp tối đa 20 MB.");
-  const {total,count}=db.prepare("SELECT coalesce(sum(size),0) total,count(*) count FROM files").get();
+  const {total,count}=db.prepare(usage).get();
   guard(total+size<=limit && count<20000,"Kho tệp đã đầy. Mỗi người có 500 MB riêng cho tệp.");
   db.prepare("INSERT INTO files VALUES(?,?,?,?,?,?,NULL,NULL)").run(id,project,name,size,hash,Date.now());
 }
 // No unvalidated part goes to disk. A stalled sender loses its limited RAM
 // reservation. Retrying a completed part is idempotent, even after restart.
 const pending=new Map();
-let inUse=0;
+
 function free(id) {
   const item=pending.get(id);
   if (!item) return;
   clearTimeout(item.timer);
-  inUse-=item.bytes;
+
   pending.delete(id);
 }
 async function finish(log,f,item) {
@@ -74,6 +75,7 @@ async function finish(log,f,item) {
         if(n===item.parts.size-1) value.text=text.slice(n*partSize);
         add.run(f.id,n,seal(log.key,label(f,n),value));
       }
+      guard(db.prepare(usage).get().total<=limit,"Kho tệp đã đầy. Mỗi người có 500 MB riêng cho tệp.");
     });
   } catch(e) {
     if (pending.get(item.key)===item) store(log,db=>db.prepare("DELETE FROM files WHERE id=? AND msg IS NULL").run(f.id));
@@ -104,17 +106,19 @@ export function transfer(log,project,a) {
     return {...f,bytes};
   });
   if(!f) return {ref:a.ref,n:a.n};
+  const mine=[...pending.values()].filter(x=>x.owner===dbPath(log));
   if(!pending.has(key)) {
-    guard(pending.size<128,"Máy đang nhận nhiều tệp. Thử lại sau.");
-    pending.set(key,{key,bytes:0,parts:new Map(),timer:setTimeout(()=>free(key),180000).unref()});
+    guard(a.n===0,bad);
+    guard(mine.length<128,"Máy đang nhận nhiều tệp. Thử lại sau.");
+    pending.set(key,{key,owner:dbPath(log),bytes:0,parts:new Map(),timer:setTimeout(()=>free(key),180000).unref()});
   }
   const item=pending.get(key);
   if(item.parts.has(a.n)) guard(item.parts.get(a.n).equals(f.bytes),bad);
   else {
-    guard(inUse+f.bytes.length<=100000000,"Máy đang nhận nhiều tệp. Thử lại sau.");
+    guard(a.n===item.parts.size,bad);
+    guard(mine.reduce((s,x)=>s+x.bytes,0)+f.bytes.length<=100000000,"Máy đang nhận nhiều tệp. Thử lại sau.");
     item.parts.set(a.n,f.bytes);
     item.bytes+=f.bytes.length;
-    inUse+=f.bytes.length;
   }
   if(item.parts.size===Math.ceil(f.size/partSize)) {
     item.done??=finish(log,f,item);
@@ -148,16 +152,19 @@ export function readAttachments(log,project,task,msg,ids) {
     const max=Math.floor(52000/files.length);
     snippets.push(JSON.stringify(f.name)+"\n"+text.slice(0,max)+(text.length>max?"\n[Chỉ trích phần đầu]":""));
   }
+  let bound=false;
   const refs=files.map(({id,name,size})=>({id,name,size}));
   return {refs,text:snippets.join("\n\n"),name:refs.map(x=>x.name).join(", ").slice(0,150),
     unbind() {
       store(log,db=>db.prepare("UPDATE files SET task=NULL,msg=NULL WHERE task=? AND msg=?").run(task,msg));
     },
     bind() {
+      if(bound) return;
       guard(!log.deleted?.has(task),"Cuộc trò chuyện đã bị xóa.");
       store(log,db=>{
-        for(const f of files) if(!f.msg) guard(db.prepare("UPDATE files SET task=?,msg=? WHERE id=? AND project=? AND name=? AND hash=? AND size=? AND (msg IS NULL OR task=?)")
-          .run(task,msg,f.id,project,f.name,f.hash,f.size,task).changes===1,bad);
+        for(const f of files) if(!f.msg) guard(db.prepare("UPDATE files SET task=?,msg=? WHERE id=? AND project=? AND name=? AND hash=? AND size=? AND msg IS NULL")
+          .run(task,msg,f.id,project,f.name,f.hash,f.size).changes===1,bad);
       });
+      bound=true;
     }};
 }

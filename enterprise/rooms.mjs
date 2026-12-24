@@ -2,6 +2,7 @@ import { mkdirSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { arch, totalmem, freemem, uptime, availableParallelism } from "node:os";
 import { createHmac, randomUUID } from "node:crypto";
+import { transfer,readAttachments } from "../agent/attachments.mjs";
 import { Hub } from "../agent/hub.mjs";
 import { unreachable } from "../agent/network.mjs";
 import { stable, clean, open, seal } from "../agent/log.mjs";
@@ -376,6 +377,10 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     if (!waits) r.busy++;
     try {
       if (a.op === "status") return status();
+      if(a.op==="attachment") {
+        guard(typeof data?.project==="string" && data.project.trim() && data.project.length<=80);
+        return await transfer(r.hub.log,clean(data.project),data);
+      }
       if (a.op === "sync") {
         guard(Array.isArray(data?.batch) && data.batch.length <= 100);
         // What only takes something away makes room.
@@ -395,6 +400,13 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         }
         const output = r.ledger.sync(data);
         if (data.batch.length) await r.hub.sync();
+        for(const entry of data.batch) {
+          const e=r.hub.log.events.get(entry.id);
+          if (e?.type==="user" && e.attachments?.length) {
+            try {readAttachments(r.hub.log,e.project,e.task,e.id,e.attachments.map(f=>f.id)).bind();}
+            catch { /* A message originating on another PC may have only local files. */ }
+          }
+        }
         return output;
       }
       guard(a.op === "hybrid" && data && data.op !== "upgrade");

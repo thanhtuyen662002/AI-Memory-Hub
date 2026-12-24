@@ -171,6 +171,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 09:28:57 24/12/2026 UTC+7 · Codex · B4 · R44 480 KB mỗi phần và bổ sung worker vào danh sách đóng gói web, không triển khai. R45 có nút tải theo phần cho tệp lớn, chọn thêm được từng tệp. Kẹt truyền khác máy và ảnh theo A1. R46 phần chưa duyệt chỉ ở RAM có trần, lưu chữ lọc mã hóa, ảnh chưa tải lên. R47 đọc theo tham chiếu, thu hồi sau lỗi, dọn khi mở lại, xóa khi bỏ. R48 mất mạng giữa lúc tải, gửi đồng thời, 10 tệp và phím. Tsc, Vite, enterprise, nhóm đơn vị, desk-ui, crew-ui files qua. web-layout lần đầu hỏng write, sau sửa node tests/web-layout.mjs write qua 27 màn hình. Chạy lại toàn bộ cuối chặng. H38 1.059.848 byte.
 
+- 09:35:40 24/12/2026 UTC+7 · Codex · B4 · R45 thêm đường Hub Windows tới VPS đã thử bằng máy chủ giả, máy ghép khác chưa có kênh truyền tệp riêng. R47 khóa ràng buộc đầu tiên và báo thiếu tệp khi máy khác duyệt. R48 thêm kéo thả, đồng thời, 10 tệp, chưa đo bản cũ cài riêng. R49 tính dung lượng đã lưu và đặt trần nhận theo người, chặn mất mảnh đầu. R50 kiểm tra cả đuôi ảnh, không cộng trùng. Nhóm attachments/rooms/ops qua 19, tsc, Vite, enterprise, desk-ui, crew-ui files qua, gói 1.060.195 byte. Cuối chặng chạy lại web-layout.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -228,6 +230,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:09:45 24/12/2026 UTC+7 · Codex · B3 [21-B3](soat/21-B3.md) Cần sửa · R41–R42 hết, nhận R43. node --test --test-name-pattern=R43 tests/document.test.mjs hỏng rồi sửa lọc PDF có ảnh minh họa và chặn thêm dạng tệp nhúng, 15 bài document, tsc và hai bản dựng qua. Đưa thay đổi cuối vào soát chặng. Ba vòng còn kẹt R37 bộ giải mã PDF phức tạp, R38 bộ nhận ảnh từng hãng chưa qua A1, R39 thiếu thử tài nguyên, chưa xác nhận S4/S8 cho mọi tệp. Không dùng tài khoản, không cài thêm. Sang B4 theo phiên 2.
 
 - 09:28:57 24/12/2026 UTC+7 · Codex · B4 [22-B4](soat/22-B4.md) Cần sửa. Nhận R44–R48. node --test tests/attachments.test.mjs hỏng trước sửa trần lượt tải, tên nguy hiểm, trả lại quyền dùng tệp khi lưu lỗi. web-layout.mjs hỏng nhóm write do máy chủ giả chưa biết trả lời destination của N8. Cho phép đọc destination trong máy chủ giả, giữ nguyên mọi khẳng định và lỗi mạng.
+
+- 09:35:39 24/12/2026 UTC+7 · Codex · B4 [23-B4](soat/23-B4.md) Cần sửa · R44/R46 hết. Nhận R45/R47/R48/R49/R50. Bốn bài node --test tests/attachments.test.mjs hỏng trước sửa gồm đường Windows → VPS, tranh giữ tệp, duyệt từ máy khác và mảnh cuối thiếu mảnh đầu.
 
 ## Bàn giao chặng
 

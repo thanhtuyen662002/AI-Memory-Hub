@@ -621,6 +621,12 @@ async function files({ world, enter }) {
   await p.locator('.composer input[type="file"]').setInputFiles({name:"big.txt",mimeType:"text/plain",buffer:Buffer.alloc(70000,65)});
   await button(/Tải theo phần/).click();
   await button("Bỏ big.txt").click();
+  await box.evaluate(el=>{
+    const transfer=new DataTransfer();
+    transfer.items.add(new File(["test"],"drop.txt",{type:"text/plain"}));
+    el.dispatchEvent(new DragEvent("drop",{dataTransfer:transfer,bubbles:true,cancelable:true}));
+  });
+  await button("Bỏ drop.txt").click();
   // Another PC answers for this project. It is on and does not fetch its messages yet.
   w.pulse("LAPTOP-02");
   await p.evaluate(() => (location.hash = "#settings/files"));
