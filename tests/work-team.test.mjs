@@ -45,3 +45,20 @@ test("C3 · single account, different session, severe findings and stale review"
   await assert.rejects(trialTeam({...o,timeout:20,review:()=>new Promise(()=>{})}),/hết thời gian/);
   await assert.rejects(trialTeam({...o,review:()=>({})}),/kết luận/);
 });
+
+test("R84 R86 · avoid paid fallback, hidden control characters, same identity and canceled checks",async t=>{
+  const o=options(t);
+  await trialTeam({...o,accounts:[...o.accounts,{...account("claudecode"),id:"paid",paid:true}]});
+  assert.throws(()=>verdict({...o.review({version:"v"}),summary:"a\u200b"},"v"));
+  await assert.rejects(trialTeam({...o,accounts:o.accounts.slice(0,2).map((a,i)=>({...a,id:i?"Mây":"Ma\u0302y"}))}));
+  const c=new AbortController();
+  await assert.rejects(trialTeam({...o,signal:c.signal,check:r=>{c.abort();return o.check(r);}}));
+});
+test("R85 R87 · reject stays actionable, re-review omission and keep audit",async t=>{
+  const o=options(t),next=await trialTeam({...o,review:r=>({...o.review(r),conclusion:"Cần sửa"})});
+  assert.equal(next.model.ready,false);
+  await next.card.act(next.model.id,"continue",true);
+  assert.ok(o.bench.db.prepare("SELECT count(*) n FROM team_audit").get().n>=2);
+  const team=await trialTeam({...o,write:r=>{writeFileSync(join(r.cwd,"a.md"),"a");return o.write(r);}});
+  assert.equal((await team.card.act(team.model.id,"omit",true,"a.md")).ready,true);
+});

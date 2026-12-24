@@ -209,6 +209,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:38:14 24/12/2026 UTC+7 · Codex · C3 · `node --test tests/work-team.test.mjs tests/decision.test.mjs`, tsc, Vite, enterprise đạt. Sáu cặp giả, một tài khoản hai phiên, hết hạn mức, quá hạn soát, lỗi nặng và phiên bản cũ. Tài khoản trả phí bị chặn luôn, không có cổng AI thật do S2.
 
+- 10:43:07 24/12/2026 UTC+7 · Codex · C3 · `node --test tests/work-team.test.mjs` 5 đạt, tsc, Vite, enterprise đạt. Còn giao diện phòng thật và định danh tài khoản thật, S2 khóa.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -292,6 +294,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:33:14 24/12/2026 UTC+7 · Codex · C2 [34-C2](soat/34-C2.md) Cần sửa. Nhận R77–81. Hai bài đỏ trước sửa. Mô phỏng nối C1 và A2, sổ SQLite mã hóa, không env kế thừa, dừng server giả cuối việc, ẩn toàn bộ khối có mã điều khiển, tách thời hạn. Chưa đủ S2, chưa truyền trực tiếp hay nối phòng thật.
 
 - 10:37:06 24/12/2026 UTC+7 · Codex · C2 [35-C2](soat/35-C2.md) Cần sửa · Nhận R82–83, hồi quy hỏng trước sửa. `node --test tests/rehearsal.test.mjs` 6 đạt, tsc và build đạt. R77–81 còn kết nối phòng, truyền kết quả, biên nhận, UI, kiểm thử thực tế. Giữ khóa S2. Gửi lại thay đổi cuối ở vòng chung.
+
+- 10:43:06 24/12/2026 UTC+7 · Codex · C3 [36-C3](soat/36-C3.md) Cần sửa. Nhận R84–87. Hai bài đỏ trước sửa. Tách tài khoản có phí, so trùng tên chuẩn hóa, giữ thẻ khi cần sửa, sổ phiên mã hóa và hủy kiểm tra. Không mở API thật.
 
 ## Bàn giao chặng
 
