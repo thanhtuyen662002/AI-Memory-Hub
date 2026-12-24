@@ -18,7 +18,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
-| C1 | Bàn làm việc | Đang làm |  |  |
+| C1 | Bàn làm việc | Cần sửa | `1a90216` | [Vòng 26](soat/26-C1.md) R54–R59. Khóa lệnh, chưa cho lưu thật. |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
@@ -179,6 +179,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 09:47:58 24/12/2026 UTC+7 · Codex · C1 · node --test tests/workbench.test.mjs ban đầu hỏng nối lặp đường dẫn cha, đã sửa. node --test tests/workbench.test.mjs tests/draft.test.mjs và tsc, Vite, enterprise qua. Tạo và mở lại mốc mã hóa, so 60 tệp trong 5 thư mục, chặn đổi quyền, tên cấm, link, thiếu chỗ, gộp qua AI giả. Chưa nối người viết thật vì S2, DACL/PID, DPAPI và chưa chứng minh reparse/ADS mọi bước. C6 làm tiếp lưu và hoàn tác.
 
+- 09:52:45 24/12/2026 UTC+7 · Codex · C1 · R54 chụp thay đổi từng người, tạo thư mục gộp và không trả thay đổi chưa gộp. R55 khóa từng bản SQLite, loại bí mật và liên kết khỏi nguồn. R56 CSV, còn lưu/hoàn tác qua C6. R57 sửa vùng, R58 kiểm dung lượng và dọn khi tạo lỗi. R59 thêm bài hai người, hoa thường, thiếu chỗ. node --test tests/workbench.test.mjs tests/draft.test.mjs và tsc, Vite, enterprise qua. Chưa có bảo đảm ADS, mọi reparse, khôi phục từng bước và PIDs. Không nối lệnh thật.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -242,6 +244,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:41:31 24/12/2026 UTC+7 · Codex · B4 [24-B4](soat/24-B4.md) Cần sửa. Nhận R45/R48 còn kẹt máy ghép, xác nhận bản cũ và trần thật. R47/R49/R50 hết. Nhận R51/R52. Ba bài hỏng trước sửa về gắn tệp, số luồng và lưu trùng hai máy.
 
 - 09:45:59 24/12/2026 UTC+7 · Codex · B4 [25-B4](soat/25-B4.md) Cần sửa · R51–52 hết. Nhận R53, node --test --test-name-pattern=R53 tests/attachments.test.mjs hỏng trước sửa. Giữ chỗ ngay khi lấy tham chiếu, tra bản cũ trên VPS cho tin tiếp và duyệt. Nhóm attachments/rooms, tsc, Vite và enterprise qua. Soát lại R53 ở cuối chặng. R45/R48 còn kẹt sau 4 vòng, không nới quyền để truyền ảnh. Sang C1.
+
+- 09:52:44 24/12/2026 UTC+7 · Codex · C1 [26-C1](soat/26-C1.md) Cần sửa · Nhận R54–R59, năm bài hồi quy hỏng trước sửa. Mốc 60 tệp lưu/hoàn tác kiểm qua C6 kế tiếp đúng thứ tự phiên 2. Chưa mở khóa Windows.
 
 ## Bàn giao chặng
 

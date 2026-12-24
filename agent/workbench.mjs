@@ -28,7 +28,7 @@ export function directory(path) {
 }
 export function allowedName(path,dir=false) {
   return typeof path==="string" && path.length>0 && !localIssue(path,dir) &&
-    !textIssue(path) && clean(path)===path && (dir || !formats.test(path));
+    !textIssue(path) && clean(path)===path && (dir || !formats.test(path) || /\.csv$/i.test(path));
 }
 export function parentFor(root,path,create=false) {
   guard(allowedName(path),bad);
@@ -54,6 +54,7 @@ export function tree(root,source=false) {
     for(const e of readdirSync(folder,{withFileTypes:true})){
       guard(++walked<=100000,"Quá nhiều mục.");
       const p=dir?dir+"/"+e.name:e.name;
+      if(source && e.isSymbolicLink()){excluded.push(clean(p));continue;}
       guard(!e.isSymbolicLink(),bad);
       if(!allowedName(p,e.isDirectory())){
         guard(source,"Bản nháp có tên bị cấm, tệp nhị phân hoặc thư mục ngoài phạm vi.");
@@ -64,7 +65,9 @@ export function tree(root,source=false) {
       names.add(foldPath(p));
       if(e.isDirectory()) {queue.push(p);continue;}
       guard(e.isFile(),bad);
-      const f=readEntry(root,p);
+      let f;
+      try {f=readEntry(root,p);}
+      catch(e){if(!source) throw e;excluded.push(clean(p));continue;}
       total+=Buffer.byteLength(f.text);
       guard(rows.size<20000 && total<=500000000,"Dự án vượt giới hạn bản nháp.");
       rows.set(p,f);
@@ -76,7 +79,7 @@ export function differences(base,after) {
   const delta=[];
   for(const path of [...new Set([...base.keys(),...after.keys()])].sort()){
     const a=base.get(path), b=after.get(path);
-    guard(!a || !b || a.mode===b.mode,"Quyền tệp đã đổi. Không lưu.");
+    guard(!b || (a ? a.mode===b.mode : (b.mode&0o200)!==0 && !(b.mode&0o111)),"Quyền tệp đã đổi. Không lưu.");
     if(a?.hash!==b?.hash) delta.push({path,before:a?.text??null,after:b?.text??null,mode:a?.mode??b.mode});
   }
   return delta;
@@ -84,19 +87,35 @@ export function differences(base,after) {
 export const fingerprint=rows=>digest(JSON.stringify(rows.map(f=>[f.path,f.before,f.after,f.mode])));
 const accepts=(pattern,path)=>{
   if(pattern==="**") return true;
-  if(pattern.endsWith("/**"))return path.startsWith(pattern.slice(0,-2));
-  const parts=pattern.split("/"),names=path.split("/");
+  const dir=pattern.replace(/\/(?:\*\*)?$/,""), name=foldPath(path);
+  if(!dir.includes("*") && name.startsWith(foldPath(dir)+"/"))return true;
+  const parts=foldPath(pattern).split("/"),names=name.split("/");
   return parts.length===names.length && parts.every((s,i)=>{
-    const [a,b]=s.split("*");
-    return b===undefined?s===names[i]:names[i].length>=a.length+b.length && names[i].startsWith(a) && names[i].endsWith(b);
+    const chunks=s.split("*");
+    if(chunks.length===1)return s===names[i];
+    const last=chunks.pop(),first=chunks.shift();
+    if(!names[i].startsWith(first)||!names[i].endsWith(last))return false;
+    let pos=first.length;
+    for(const chunk of chunks) {
+      const at=names[i].indexOf(chunk,pos);
+      if(at<0)return false;
+      pos=at+chunk.length;
+    }
+    return pos+last.length<=names[i].length;
   });
 };
 export function scopeCheck(delta,scope) {
   guard(Array.isArray(scope) && scope.length && scope.every(x=>typeof x==="string" && x && !x.includes("..") && !/[\\:]/.test(x)
-    && (x==="**" || x.endsWith("/**") || x.split("*").length<=2)),"Vùng sửa không hợp lệ.");
+    && (x==="**" || (!x.startsWith("/") && (!x.includes("**") || (x.endsWith("/**") && !x.slice(0,-3).includes("*")))))),"Vùng sửa không hợp lệ.");
   return {outside:delta.filter(f=>!scope.some(s=>accepts(s,f.path))).map(x=>x.path),over:delta.length>500};
 }
-
+function lock(storage,id){
+  const path=join(directory(storage),"lease-"+id+".db");
+  if(existsSync(path))regular(storage,"lease-"+id+".db");
+  const db=new DatabaseSync(path);
+  try {db.exec("PRAGMA busy_timeout=0;BEGIN EXCLUSIVE");return db;}
+  catch {db.close();throw Error("Bản nháp đang dùng.");}
+}
 const meta=(id,kind,base)=>({id,kind,base});
 const unpack=(key,id,kind,base,blob)=>open(key,{...meta(id,kind,base),blob});
 const pack=(key,id,kind,base,x)=>seal(key,meta(id,kind,base),x);
@@ -117,7 +136,7 @@ export class Workbench {
     if(existsSync(path)) regular(storage,"workbench.db");
     const db=this.db=new DatabaseSync(path);
     db.exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,scope TEXT,body TEXT,at INTEGER,bytes INTEGER); CREATE TABLE IF NOT EXISTS baseline(job TEXT REFERENCES jobs(id) ON DELETE CASCADE,n INTEGER,blob TEXT,PRIMARY KEY(job,n))");
-    this.opened=new Set();
+    this.opened=new Map();
   }
   create({writers,scope,goal},available) {
     scopeCheck([],scope);
@@ -125,7 +144,8 @@ export class Workbench {
     guard(typeof goal==="string" && goal.trim() && !textIssue(goal),"Mục tiêu không hợp lệ.");
     const {rows,total,excluded}=tree(this.root,true);
     const disk=statfsSync(this.home),free=Math.min(disk.bavail*disk.bsize,available??Infinity);
-    guard(free>total*3+1048576,"Không đủ chỗ cho mốc gốc và một bản nháp.");
+    const vault=statfsSync(this.storage);
+    guard(vault.bavail*vault.bsize>total*2+1048576 && free>total*3+1048576,"Không đủ chỗ cho mốc gốc và một bản nháp.");
     const slots=Math.min(writers.length,Math.max(1,Math.floor((free-total*2-1048576)/Math.max(total,1))));
     const id=randomUUID(),db=this.db,info={writers,scope,goal,excluded,slots,count:rows.size};
     db.exec("BEGIN IMMEDIATE");
@@ -136,10 +156,21 @@ export class Workbench {
       for(const entry of rows.values()) {put.run(id,i,pack(this.key,id,"baseline",i,entry));i++;}
       db.exec("COMMIT");
     } catch(e) {db.exec("ROLLBACK");throw e;}
-    return this.resume(id);
+    try {return this.resume(id);}
+    catch(error) {
+      db.prepare("DELETE FROM jobs WHERE id=?").run(id);
+      const folder=join(this.home,id);
+      if(existsSync(folder))rmSync(directory(folder),{recursive:true,force:true});
+      throw error;
+    }
   }
   resume(id) {
     guard(/^[a-f0-9-]{36}$/.test(id) && !active.has(id),"Bản nháp đang dùng hoặc không hợp lệ.");
+    const lease=lock(this.storage,id);
+    try {return this.restore(id,lease);}
+    catch(error){lease.close();throw error;}
+  }
+  restore(id,lease) {
     const row=this.db.prepare("SELECT body FROM jobs WHERE scope=? AND id=?").get(this.scope,id);
     guard(row,"Không có bản nháp của dự án này.");
     const config=unpack(this.key,id,"draft",this.scope,row.body);
@@ -164,11 +195,68 @@ export class Workbench {
       }
       copies.push(directory(copy));
     }
-    active.add(id);this.opened.add(id);
+    active.add(id);this.opened.set(id,lease);
     this.db.prepare("UPDATE jobs SET at=? WHERE id=?").run(Date.now(),id);
     const live=()=>guard(this.opened.has(id),"Bản nháp đã đóng.");
     const changes=slot=>{live();return differences(base,tree(copies[slot]).rows);};
+    const merged=join(folder,"merged");
+    const snapshots=new Map();
+    const combine=()=>{
+      const chosen=new Map(),conflicts=new Set();
+      for(const list of snapshots.size ? snapshots.values() : copies.map((_,n)=>changes(n))) {
+        const perWriter=new Map();
+        for(const f of list) {
+          const name=foldPath(f.path);
+          if(!perWriter.has(name))perWriter.set(name,[]);
+          perWriter.get(name).push(f);
+        }
+        for(const [key,items] of perWriter){
+          if(chosen.has(key) && fingerprint(chosen.get(key))!==fingerprint(items)) conflicts.add(items[0].path);
+          else chosen.set(key,items);
+        }
+      }
+      const delta=[...chosen.values()].flat().sort((a,b)=>a.path<b.path?-1:1);
+      return {delta,conflicts:[...conflicts]};
+    };
+    const report=(delta,conflicts,dir)=>({id,delta:conflicts.length?[]:delta,conflicts,merged:dir,version:fingerprint(delta),...scopeCheck(delta,config.scope)});
     return {id,config,copies,changes,
+      capture:(slot,n)=>{
+        live();snapshots.set(n,changes(slot));
+        if(n+copies.length<config.writers.length) {
+          const tmp=join(folder,randomUUID());
+          mkdirSync(tmp);
+          for(const entry of base.values())saveNew(tmp,entry);
+          rmSync(directory(copies[slot]),{recursive:true});
+          renameSync(tmp,copies[slot]);
+        }
+      },
+      async combine(merge,signal) {
+        live();
+        const {delta,conflicts}=combine();
+        if(conflicts.length && !merge) return report(delta,conflicts);
+        const tmp=join(folder,randomUUID());
+        mkdirSync(tmp);
+        const target=new Map(base);
+        for(const f of delta)if(f.after===null || conflicts.includes(f.path))target.delete(f.path);
+        for(const f of delta)if(f.after!==null && !conflicts.includes(f.path))target.set(f.path,{...f,text:f.after});
+        for(const f of target.values())saveNew(tmp,f);
+        if(conflicts.length) {
+          const resolutions=await merge({cwd:tmp,copies:[...copies],conflicts,edits:[...snapshots.values()],signal});
+          if(!resolutions) {
+            const remaining=copies.map((_,n)=>changes(n));
+            for(const p of conflicts) {
+              const versions=remaining.map(list=>list.find(f=>f.path===p));
+              guard(versions.every(f=>f && f.after===versions[0].after),"Chưa gộp xong.");
+              if(versions[0].after!==null)saveNew(tmp,{...versions[0],text:versions[0].after});
+            }
+          } else guard(conflicts.every(p=>resolutions.includes(p)),"Chưa xử lý xung đột.");
+        }
+        guard(!signal?.aborted,"Đã dừng.");
+        const result=differences(base,tree(tmp).rows);
+        if(existsSync(merged))renameSync(directory(merged),join(folder,randomUUID()));
+        renameSync(tmp,merged);
+        return report(result,[],merged);
+      },
       checkSource:()=>{
         live();
         const now=tree(this.root,true).rows;
@@ -176,16 +264,11 @@ export class Workbench {
       },
       inspect:()=>{
         live();
-        const merged=new Map(),conflicts=new Set();
-        for(let n=0;n<copies.length;n++) for(const f of changes(n)){
-          const k=foldPath(f.path),old=merged.get(k);
-          if(old && (old.path!==f.path || old.after!==f.after))conflicts.add(f.path);
-          else merged.set(k,f);
-        }
-        const delta=[...merged.values()].sort((a,b)=>a.path<b.path?-1:1);
-        return {id,delta,conflicts:[...conflicts],version:fingerprint(delta),...scopeCheck(delta,config.scope)};
+        if(existsSync(merged))return report(differences(base,tree(merged).rows),[],merged);
+        const {delta,conflicts}=combine();
+        return report(delta,conflicts);
       },
-      release:()=>{live();active.delete(id);this.opened.delete(id);}
+      release:()=>{live();active.delete(id);this.opened.delete(id);lease.close();}
     };
   }
   prune({age=7*86400000,budget=2000000000,now=Date.now()}={}) {
@@ -195,15 +278,19 @@ export class Workbench {
       guard(/^[a-f0-9-]{36}$/.test(item.id),bad);
       unpack(this.key,item.id,"draft",this.scope,item.body);
       const folder=join(directory(this.home),item.id);
+      let lease;
+      try {lease=lock(this.storage,item.id);}catch{continue;}
+      try {
       if(existsSync(folder)) {
         directory(folder);
         rmSync(folder,{recursive:true});
       }
       this.db.prepare("DELETE FROM jobs WHERE id=? AND scope=?").run(item.id,this.scope);
+      }finally{lease.close();}
     }
   }
   close() {
-    for(const id of this.opened)active.delete(id);
+    for(const [id,lease] of this.opened){active.delete(id);lease.close();}
     this.opened.clear();this.db.close();
   }
 }
@@ -218,16 +305,11 @@ export async function distribute(draft,write,merge,signal) {
       check();
       await write({cwd,writer:writers[n],goal:draft.config.goal,scope:[...draft.config.scope],signal});
       check();
-      draft.changes(slot);
+      draft.capture(slot,n);
     }
   }));
   const failure=pending.find(x=>x.status==="rejected");
   if(failure) throw failure.reason;
-  const report=draft.inspect();
-  if(report.conflicts.length && merge) {
-    check();
-    await merge({copies:[...draft.copies],conflicts:[...report.conflicts],signal});
-    check();
-  }
-  return draft.inspect();
+  check();
+  return draft.combine(merge,signal);
 }

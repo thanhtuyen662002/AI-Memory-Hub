@@ -77,3 +77,45 @@ test("C1 · serialize on low space and recheck a delegated merge",async t=>{
   stop.abort();
   await assert.rejects(distribute(serial,write,null,stop.signal),/dừng/);
 });
+
+import { renameSync } from "node:fs";
+test("R54 · sequential overlap cannot overwrite another writer",async t=>{
+  const {bench,plan,names}=example(t,1);
+  const bytes=Buffer.byteLength("\uFEFFGiá gốc "+names[0]+"\r\n");
+  const job=bench.create({...plan,writers:["An","Bình"]},1048576+3*bytes+1);
+  const out=await distribute(job,({writer,cwd})=>writeFileSync(join(cwd,names[0]),writer));
+  assert.deepEqual(out.conflicts,[names[0]]);
+  assert.equal(out.delta.length,0);
+});
+test("R54 · one writer case change and distinct merged folder",async t=>{
+  const {bench,plan,names}=example(t,1);
+  const job=bench.create(plan);
+  const report=await distribute(job,({cwd})=>renameSync(join(cwd,names[0]),join(cwd,names[0].replace("Món","món"))));
+  assert.equal(report.conflicts.length,0);
+  assert.equal(report.delta.length,2);
+  assert.ok(report.merged && !job.copies.includes(report.merged));
+});
+test("R55 R56 · source secrets excluded, CSV kept and readonly additions refused",t=>{
+  const {bench,root,plan}=example(t,1);
+  writeFileSync(join(root,"bad.md"),'password="1234567890abcdef"');
+  writeFileSync(join(root,"table.csv"),"a,b");
+  const draft=bench.create(plan),[dir]=draft.copies;
+  assert.ok(!existsSync(join(dir,"bad.md")));
+  assert.ok(existsSync(join(dir,"table.csv")));
+  const f=join(dir,"new.md");
+  writeFileSync(f,"new");chmodSync(f,0o444);
+  try { assert.throws(draft.inspect,/Quyền/); } finally {chmodSync(f,0o644);}
+});
+test("R57 · folded scope, directories, glob segments",()=>{
+  for(const pattern of ["THƯ","Thư/","thư/**","thư/*.test.*"])
+    assert.deepEqual(scopeCheck([{path:"thư/demo.test.js".normalize("NFD")}],[pattern]).outside,[]);
+  assert.throws(()=>scopeCheck([],["a/*/**"]));
+});
+test("R58 · draft construction failure leaves neither temporary nor job",t=>{
+  const {bench,plan}=example(t,1);
+  const before=bench.resume.bind(bench);
+  bench.resume=()=>{throw Error("ENOSPC")};
+  assert.throws(()=>bench.create(plan),/ENOSPC/);
+  assert.equal(bench.db.prepare("select count(*) n from jobs").get().n,0);
+  bench.resume=before;
+});
