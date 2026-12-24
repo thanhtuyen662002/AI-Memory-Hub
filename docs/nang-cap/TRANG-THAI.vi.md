@@ -14,7 +14,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | --- | --- | --- | --- | --- |
 | A1 | Bộ dò khả năng của máy | Chờ thử thật | `4b2218e`, `b3f39f1`, `0ece02d` | [Đồng ý](soat/09-A1.md). [Laptop phiên 2](KET-QUA-DO.vi.md) 1/5 lượt. Chưa đo PC, turn/start, kho giả. TCP, DNS và ống chưa đủ bằng chứng. S2 khóa. |
 | A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c`, `8d4d93f`, `ecf2275` | [Vòng 14](soat/14-A2.md). R21–R23, R26 chưa đạt, giữ khóa. |
-| B1 | AI tự đọc dự án trên Windows | Đang làm |  |  |
+| B1 | AI tự đọc dự án trên Windows | Cần sửa | `59e8b41` → `5bff084` | [Cần sửa](soat/33-B1.md). Sửa trích đoạn tiếng Việt và kiểm tra yêu cầu đọc. |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
@@ -276,6 +276,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:19:28 24/12/2026 UTC+7 · Codex · C5 [31-C5](soat/31-C5.md) Cần sửa · Nhận R65–69. R69 hỏng trước sửa, đã sửa và gửi id khi thao tác trên kết quả. `node --test tests/decision.test.mjs` 7 đạt, `node tests/decision-ui.mjs`, tsc và build đạt. Chưa nối thẻ vào ứng dụng thật, xác nhận độc lập, kiểm tra bản sạch sau loại tệp, khác biệt dòng và hai máy. Soát lại cùng chặng.
 
 - 10:24:48 24/12/2026 UTC+7 · Codex · B1 [32-B1](soat/32-B1.md) Cần sửa. Nhận R70–74. R70/71 hỏng trước sửa, bổ sung bộ xử lý yêu cầu giả, phân trạng thái, tìm NFC và bỏ tệp không đọc được, giữ chữ hoa khi trả đoạn. R72 CLI thật vẫn bắt buộc chặn qua A2. R73 nút chưa cho phép dùng. Không cài đặt Windows.
+
+- 10:28:06 24/12/2026 UTC+7 · Codex · B1 [33-B1](soat/33-B1.md) Cần sửa · Nhận R75–76, hai bài hỏng trước sửa. `node --test tests/project-reader.test.mjs`, tsc, Vite, enterprise đạt. R70–74 còn thiếu MCP stdio và Git trong cách ly, thử công cụ thật, xử lý thiết lập. Không tự mở. Chuyển thay đổi cuối sang soát chặng.
 
 ## Bàn giao chặng
 

@@ -29,7 +29,7 @@ export function projectReader(index){
       const matches=[];
       const start=at;
       for(;at<files.length && matches.length<12 && at-start<300;at++){
-        const {path}=files[at],text=index.read(path),i=fold(text).indexOf(fold(word));
+        const {path}=files[at],text=index.read(path).normalize("NFC"),i=fold(text).indexOf(fold(word));
         if(i<0)continue;
         const excerpt=slice(text,Math.max(0,i-220),600);
         if(safe(excerpt))matches.push({path,excerpt,position:i});
@@ -55,14 +55,14 @@ export function selectedExcerpts(index,question){
     if(f.document || !safe(f.path))continue;
     if(scanned>=20000 || bytes+f.size>32000000)continue;
     let text;
-    try{text=index.read(f.path);}catch{continue;}
+    try{text=index.read(f.path).normalize("NFC");}catch{continue;}
     bytes+=f.size;scanned++;
     const lowered=fold(text);
-    const hits=words.map(w=>lowered.indexOf(w)).filter(i=>i>=0);
+    const hits=words.filter(w=>lowered.includes(w)).sort((a,b)=>b.length-a.length);
     if(!hits.length)continue;
-    const excerpt=slice(text,Math.max(0,Math.min(...hits)-200),650);
+    const excerpt=slice(text,Math.max(0,lowered.indexOf(hits[0])-200),650);
     if(!safe(excerpt))continue;
-    results.push({path:f.path,excerpt,score:hits.length});
+    results.push({path:f.path,excerpt,score:hits[0].length*100+hits.length});
     results.sort((a,b)=>b.score-a.score);
     if(results.length>10)results.pop();
   }
@@ -78,7 +78,8 @@ export function selectedExcerpts(index,question){
 // One JSON-RPC request from the isolated host transport. There is deliberately
 // no command, arbitrary file open, or access to the repository's .git folder.
 export function readerRequest(index,request){
-  const {id,method,params}=request??{},base={jsonrpc:"2.0",id:Number.isSafeInteger(id)?id:null};
+  const {id,method,params}=request??{},base={jsonrpc:"2.0",id:Number.isSafeInteger(id)||(typeof id==="string"&&id.length<=100&&safe(id))?id:null};
+  if(request?.jsonrpc==="2.0" && id===undefined)return;
   const tools=[
     ["list","Liệt kê tệp",{}],["read","Đọc một phần",{path:{type:"string"}}],
     ["search","Tìm trong văn bản",{word:{type:"string"}}],["history","Tình trạng lịch sử Git",{}]
@@ -89,9 +90,13 @@ export function readerRequest(index,request){
     if(method==="initialize")return {...base,result:{protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"hub-reader",version:"1"}}};
     if(method==="tools/list")return {...base,result:{tools}};
     guard(method==="tools/call" && tools.some(t=>t.name===params?.name));
-    const reader=projectReader(index),{at,path,word}=params.arguments??{};
+    const schema=tools.find(t=>t.name===params.name).inputSchema;
+    const args=params.arguments??{};
+    guard(typeof args==="object"&&!Array.isArray(args)&&Object.keys(args).every(k=>Object.hasOwn(schema.properties,k)) &&
+      schema.required.every(k=>typeof args[k]==="string") && (args.at===undefined||Number.isSafeInteger(args.at)&&args.at>=0));
+    const reader=projectReader(index),{at,path,word}=args;
     const data=params.name==="read"?reader.read(path,at):params.name==="search"?reader.find(word,at):
-      params.name==="history"?readStatus().history:reader.list(at);
+      params.name==="history"?readStatus(index).history:reader.list(at);
     return {...base,result:{content:[{type:"text",text:JSON.stringify(data)}]}};
   }catch{return {...base,error:{code:-32602,message:"Không đọc được yêu cầu này. Hãy kiểm tra danh mục."}};}
 }

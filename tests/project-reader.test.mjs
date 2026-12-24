@@ -49,3 +49,18 @@ test("R71 · short, folded and decomposed query survives unreadable and over-bud
   assert.match(out,/Mã 123/);
   assert.match(out,/2\/4/);
 });
+
+test("R75 · NFD text and priority of specific terms",()=>{
+  const idx={files:[{path:"a.md",size:20000}],read:()=>("Tìm "+"ấ".repeat(1500)+" mã_món").normalize("NFD")};
+  assert.match(selectedExcerpts(idx,"Tìm mã_món"),/mã_món/);
+  assert.match(projectReader(idx).find("mã_món").matches[0].excerpt,/mã_món/);
+});
+test("R76 · string id, notifications, scoped history status",async()=>{
+  const {readerRequest}=await import("../agent/project-reader.mjs");
+  const msg={jsonrpc:"2.0",method:"notifications/initialized"};
+  const index={files:[],repository:false};
+  assert.equal(readerRequest(index,msg),undefined);
+  const ask=params=>readerRequest(index,{...msg,id:"s1",method:"tools/call",params});
+  assert.match(ask({name:"history"}).result.content[0].text,/Không có kho/);
+  assert.ok(ask({name:"list",arguments:{command:"test"}}).error);
+});
