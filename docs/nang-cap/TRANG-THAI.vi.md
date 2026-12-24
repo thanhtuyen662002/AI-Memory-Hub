@@ -21,7 +21,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | C1 | Bàn làm việc | Cần sửa | `1a90216` → `df57f72` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Cần sửa | `dc1aede` → `ea8094f` | [Cần sửa](soat/35-C2.md). Giữ dòng Windows, chặn ký tự ẩn và tách từ chối khỏi dừng. |
 | C3 | Mọi AI đều viết được | Cần sửa | `d59b3f0` → `709b670` | [Cần sửa](soat/37-C3.md). Giữ mô tả và mức lỗi, che lỗi chứa bí mật. |
-| C4 | Kiểm tra bằng công cụ của dự án | Đang làm |  |  |
+| C4 | Kiểm tra bằng công cụ của dự án | Cần sửa | `cb872f5` → `4becc45` | [Cần sửa](soat/39-C4.md). Giữ kiểm tra gốc khi cấu hình nháp bị xóa. |
 | C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `6eb8b1a` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
 | C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `ebcaa40` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
 | D1 | Ngân sách theo việc | Chưa làm | | |
@@ -306,6 +306,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:47:02 24/12/2026 UTC+7 · Codex · C3 [37-C3](soat/37-C3.md) Cần sửa · Nhận R88, bài đỏ trước sửa. `node --test tests/work-team.test.mjs` 6 đạt, tsc, Vite, enterprise đạt. R84–87 còn định danh thực, duyệt phí (không dùng), gắn người tiếp quản vào đúng slot C2, nối phòng và thử thật. Gửi sửa cuối ở vòng chung.
 
 - 10:52:18 24/12/2026 UTC+7 · Codex · C4 [38-C4](soat/38-C4.md) Cần sửa. Nhận R89–92. Ba bài hỏng trước sửa, hỗ trợ tệp khóa nhiều dòng, JSON, skip cũ và hủy kiểm thử treo. Mạng và cài thực tế vẫn khóa do S2.
+
+- 10:56:08 24/12/2026 UTC+7 · Codex · C4 [39-C4](soat/39-C4.md) Cần sửa · Nhận R89–93. R90/91/93 hai bài đỏ trước sửa. Hợp lệnh mốc và nháp, lỗi giải mã, hủy kín lý do, `node --test tests/project-checks.test.mjs` 8 đạt, tsc và hai build đạt. Còn nguồn gói và hook, sổ, UI, JUnit, kết nối kiểm thử và cài thật bị khóa. Soát lại cùng chặng.
 
 ## Bàn giao chặng
 

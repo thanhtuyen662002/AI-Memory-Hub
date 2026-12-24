@@ -79,3 +79,19 @@ test("R91 R92 · uppercase name, duplicates, flaky and nested packages",async t=
   const check=await simulateChecks({...common,rows:source,fixture:r=>report(r.phase==="repeat"?"fail":"pass")});
   assert.match(check.summary,/lúc đạt/);
 });
+
+test("R93 · removing a manifest cannot disable older checks",async()=>{
+  const before='{"dependencies":{"vitest":"1","typescript":"1"}}';
+  const rows0=rows({"package.json":before,"a.test.js":"a"});
+  const delta=[{path:"package.json",before,after:"{}",mode:420}];
+  const result=await simulateChecks({...common,rows:rows0,delta,version:fingerprint(delta)});
+  assert.deepEqual(result.reports.map(r=>r.command).sort(),["node --test","tsc --noEmit","vitest run"]);
+});
+test("R90 R91 · damaged preferences and private cancellation",async t=>{
+  const {bench}=example(t,0);
+  const prefs=settings(bench,()=>true);
+  prefs.save([],true);bench.db.exec("UPDATE check_list SET body='bad'");
+  assert.throws(()=>prefs.read(),/danh sách/);
+  const c=new AbortController();c.abort(Error("private"));
+  await assert.rejects(simulateChecks({...common,rows:rows({"a.test.js":"a"}),signal:c.signal}),/Đã dừng/);
+});

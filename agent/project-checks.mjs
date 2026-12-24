@@ -13,7 +13,7 @@ const commands=new Map([
   ["python -m pytest","Python"],["cargo test","Rust"],["go test ./...","Go"],
   ["dotnet test",".NET"],["make test","Make"]
 ]);
-const valid=s=>typeof s==="string"&&s.trim()&&s.length<=4096&&!/[\p{Cc}\p{Cf}\u034f\ufe00-\ufe0f]/u.test(s)&&!textIssue(s)&&clean(s)===s;
+const valid=s=>typeof s==="string"&&s.trim()&&s.length<=4096&&!/[\p{Cc}\p{Cf}\u034f\u180b-\u180d\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/u.test(s)&&!textIssue(s)&&clean(s)===s;
 const dir=p=>p.includes("/")?p.slice(0,p.lastIndexOf("/")):"";
 const lock=/(^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|cargo\.lock|go\.sum|poetry\.lock|uv\.lock|packages\.lock\.json)$/i;
 export function discover(rows){
@@ -53,7 +53,7 @@ export function settings(bench,verify){
   return {
     read(){
       const row=db.prepare("SELECT body FROM check_list WHERE project=?").get(scope);
-      return row?open(key,{...meta,blob:row.body}):null;
+      try{return row?open(key,{...meta,blob:row.body}):null;}catch{throw Error("Không đọc được danh sách kiểm tra.");}
     },
     save(list,receipt){
       guard(Array.isArray(list)&&list.length<=100&&list.every(x=>x &&
@@ -74,7 +74,7 @@ export function mockInstaller(){
       guard(!offline,"Không tải được gói. Kho đang ngoại tuyến.");
       guard(!Object.keys(unknown).length && source==="registry.example"&&!redirect&&!scripts&&!build,"Nguồn hoặc bước cài chưa được duyệt.");
       const safeFile=f=>allowedName(f.path)&&!textIssue(f.after,20000000)&&clean(f.after)===f.after&&
-        !/[\p{Cf}\u034f\ufe00-\ufe0f]|(?:file|git|ssh|https?|ftp):|(?:^|["'])\/\/|postinstall|preinstall|build\.rs|\.tar\.gz|\.zip|\.npmrc|\.yarnrc/iu.test(f.path+"\n"+f.after);
+        !/[\p{Cf}\u034f\u180b-\u180d\ufe00-\ufe0f\u{e0100}-\u{e01ef}]|(?:file|git|ssh|https?|ftp):|(?:^|["'])\/\/|postinstall|preinstall|build\.rs|\.tar\.gz|\.zip|\.npmrc|\.yarnrc/iu.test(f.path+"\n"+f.after);
       guard(metadata.every(safeFile)&&files.length && files.every(f=>lock.test(f.path)&&safeFile(f)),"Tệp khóa không hợp lệ.");
       const receipt={};
       receipts.set(receipt,fingerprint([...files,...metadata]));
@@ -87,7 +87,7 @@ export function mockInstaller(){
   };
 }
 function results(report){
-  if(typeof report==="string")report=JSON.parse(report);
+  if(typeof report==="string"){guard(report.length<=2000000,"Báo cáo quá lớn.");report=JSON.parse(report);}
   guard([0,1].includes(report?.code)&&Array.isArray(report.tests)&&report.tests.length>0&&report.complete===true,"Thiếu kết quả chi tiết.");
   const map=new Map();
   for(const row of report.tests){
@@ -109,7 +109,8 @@ export function compareReports(base,draft,repeat){
 }
 export async function simulateChecks({rows,delta,version,list,available,fixture,installer,receipt,signal,timeout=600000,checkSource}){
   guard(decide({project:"sample",machine:"local",ai:"codex",action:"command"}).reason===locked && Number.isInteger(timeout)&&timeout>0&&timeout<=600000,"Chỉ chạy mô phỏng.");
-  checkSource?.();rows=structuredClone(rows);delta=structuredClone(delta);
+  const canceled=()=>{if(signal?.aborted)throw Error("Đã dừng kiểm tra.");};
+  canceled();checkSource?.();rows=structuredClone(rows);delta=structuredClone(delta);
   const blocked=reason=>({version,passed:false,summary:"Chưa kiểm thử. "+reason});
   guard(version===fingerprint(delta),"Phiên bản đã đổi.");
   if(delta.some(f=>lock.test(f.path))&&!installer?.consume(receipt,delta))return blocked("Tệp khóa phải do trình cài tạo.");
@@ -123,9 +124,12 @@ export async function simulateChecks({rows,delta,version,list,available,fixture,
     }
   }
   guard(new Set([...draft.keys()].map(foldPath)).size===draft.size,"Tên bị trùng.");
-  const found=discover(draft);
+  const found=discover(draft),original=discover(rows);
+  found.notes.push(...original.notes);
+  found.list=[...new Map([...original.list,...found.list].map(c=>[JSON.stringify(c),c])).values()];
   if(!list && found.notes.length)return blocked(found.notes.join(" "));
   const checks=list??found.list;
+  if(!Array.isArray(checks)||checks.some(c=>!c||!commands.has(c.command)||typeof c.folder!=="string"))return blocked("Danh sách lệnh không hợp lệ.");
   if(!checks.length)return blocked("Không tìm thấy bài kiểm thử.");
   const reports=[];
   for(const {command,folder} of checks){
@@ -137,11 +141,11 @@ export async function simulateChecks({rows,delta,version,list,available,fixture,
       const stop=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
       stop.throwIfAborted();
       let reject;
-      const abort=()=>reject(Error("Đã dừng kiểm tra."));
+      const abort=()=>reject(Error("Hết thời gian kiểm tra."));
       const end=new Promise((_,r)=>{reject=r;stop.addEventListener("abort",abort,{once:true});});
       const timer=setTimeout(()=>controller.abort(),timeout);
       try{
-        const result=await Promise.race([end,fixture({phase,command,folder,files:structuredClone(files),signal:stop,network:false,env:{}})]);
+        const result=await Promise.race([end,Promise.resolve().then(()=>{stop.throwIfAborted();return fixture({phase,command,folder,files:structuredClone(files),signal:stop,network:false,env:{}});})]);
         stop.throwIfAborted();
         return structuredClone(result);
       }finally{clearTimeout(timer);stop.removeEventListener("abort",abort);}
@@ -150,12 +154,12 @@ export async function simulateChecks({rows,delta,version,list,available,fixture,
       const result=compareReports(await run(rows,"base"),await run(draft,"draft"),await run(draft,"repeat"));
       reports.push({command,folder,...result});
     }catch(e){
-      signal?.throwIfAborted();
+      canceled();
       if(e?.code==="EADDRINUSE"||e?.message==="EADDRINUSE")return blocked("Cổng đang bận.");
-      return blocked(["Thiếu kết quả chi tiết.","Thiếu bài kiểm thử cũ.","Kết quả lúc đạt lúc hỏng."].includes(e?.message)?e.message:"Công cụ chưa trả được kết quả hợp lệ.");
+      return blocked(["Hết thời gian kiểm tra.","Có bài mới bị bỏ qua.","Thiếu kết quả chi tiết.","Thiếu bài kiểm thử cũ.","Kết quả lúc đạt lúc hỏng."].includes(e?.message)?e.message:"Công cụ chưa trả được kết quả hợp lệ.");
     }
   }
-  checkSource?.();signal?.throwIfAborted();
+  checkSource?.();canceled();
   const passed=reports.every(r=>!r.fresh.length);
   return {version,passed,reports,summary:passed?(reports.some(r=>r.existing.length)?"Chỉ có lỗi cũ.":"Đạt các kiểm tra mô phỏng."):"Có lỗi mới."};
 }
