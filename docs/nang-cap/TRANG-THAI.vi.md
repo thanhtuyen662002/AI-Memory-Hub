@@ -22,7 +22,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
-| C5 | Thẻ duyệt và màn hình kết quả | Chưa làm | | |
+| C5 | Thẻ duyệt và màn hình kết quả | Đang làm |  |  |
 | C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `ebcaa40` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
 | D1 | Ngân sách theo việc | Chưa làm | | |
 | D2 | Hàng chờ và số AI cùng lúc | Chưa làm | | |
@@ -130,6 +130,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 09:58:54 24/12/2026 UTC+7 · Codex · C6 · Kiểm chứng hai cây dự án mẫu. Ghi nhật ký thay đổi mã hóa trước khi thay tệp. Kiểm tra mốc và danh tính cả hai phía. Không nối lệnh hay máy thật khi chưa chứng minh S2.
 
+- 10:10:07 24/12/2026 UTC+7 · Codex · C5 · Dùng thẻ React ở đường giả, đối chiếu phiên bản khi lưu, hủy cả soát và kiểm thử khi loại tệp. Giao diện thử trên Edge, hai giao diện sáng tối, axe và bàn phím. Chặn lưu thật theo A2.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -186,6 +188,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:01:01 24/12/2026 UTC+7 · Codex · C6 · Kèm sửa C1 theo 27-C1. `node --test tests/history.test.mjs tests/workbench.test.mjs tests/mirror.test.mjs` 37 đạt. tsc, Vite, enterprise đạt. Bộ đích chỉ trong tests, hai cây mẫu <600 tệp và 3 MB. Chưa có đích thật trên Windows do ADS, reparse và S2. Không bật đồng bộ mới hay lưu thật.
 
 - 10:06:20 24/12/2026 UTC+7 · Codex · C6 · Soát lại phần sửa sau 28-C6. `node --test tests/history.test.mjs`, tsc, Vite, enterprise đều đạt. Để trống bộ cấp quyền trong ứng dụng, chỉ giả trong tests. Khóa đích thật tới khi chứng minh S2 và kiểm tra giao dịch xuyên máy.
+
+- 10:11:38 24/12/2026 UTC+7 · Codex · C5 · `node --test tests/decision.test.mjs` 3 đạt. tsc, Vite, enterprise đạt. `node tests/decision-ui.mjs` lần đầu thiếu h1 do điểm gắn React, đã sửa trang mẫu. Lần sau 1/60/500 × 6 cỡ × 2 chế độ, phím, axe đạt. Đường giả riêng, chưa gắn thiết bị thật hay xin chủ dự án chấm. Kèm sửa R63/64.
 
 ## Kết quả soát
 
