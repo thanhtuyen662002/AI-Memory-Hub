@@ -165,7 +165,7 @@ export function web(portal, root, origin) {
           !(
             a?.op === "hub" &&
             // One answer can go to thousands of suggestions.
-            ((a.data?.op==="attachment" && a.data.action==="part" && raw.length<=660000) ||
+            ((a.data?.op==="attachment" && a.data.action==="part" && raw.length<=1300000) ||
               ["preview", "run", "say", "note"].includes(a.data?.op) ||
               (a.data?.op === "hybrid" && a.data.action === "upload"))
           )

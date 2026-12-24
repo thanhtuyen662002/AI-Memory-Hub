@@ -665,11 +665,13 @@ export class Hub {
         check(!cli && !peer && !this.suspended &&
           (this.connector.here(project) || ((this.hosted || this.companion) && this.connector.target(project)==="cloud")),
           "Chọn nơi chạy trên máy đang mở hoặc dùng trang web với VPS.");
+        check(["begin","part","drop"].includes(a.action),"Yêu cầu tệp không hợp lệ.");
         if(this.companion && this.connector.target(project)==="cloud") {
           const response=await this.call("/api/attachment",JSON.stringify({...a,project}));
           const result=await response.json();
           check(response.ok,result.error || "Chưa tải được tệp lên VPS.");
           check(!this.suspended && this.connector.target(project)==="cloud","Nơi chạy đã đổi.");
+          return result;
         }
         return uploadPart(log,project,a);
       case "models": {
@@ -1177,7 +1179,12 @@ export class Hub {
           const prior=log.events.get(id);
           if(prior && prior.project===project && prior.task===t && prior.type==="user") return {task:t,id};
           const selectedAtStart=this.connector.target(project);
-          file=await attached(log,project,t,id,a.attachments);
+          if (this.companion && selectedAtStart==="cloud") {
+            const response=await this.call("/api/attachment",JSON.stringify({project,task:t,msg:id,action:"resolve",ids:a.attachments}));
+            const data=await response.json();
+            check(response.ok && data.refs && data.text,data.error || "Chưa đọc được tệp trên VPS.");
+            file={name:data.name,text:data.text,refs:data.refs};
+          } else file=await attached(log,project,t,id,a.attachments);
           check(!this.suspended && this.log===log && this.connector.target(project)===selectedAtStart,
             "Nơi chạy vừa đổi. Chọn lại tệp.");
         }

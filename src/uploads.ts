@@ -23,8 +23,8 @@ export async function upload(room:Room,files:File[]) {
       const send=(action:string,data:object)=>room.call("attachment",{ref,action,task:"",...data});
       if (!isPicture(f)) {
       await send("begin",{name:f.name,size:f.size,hash:await hash(bytes)});
-      for(let i=0,n=0;i<bytes.length;i+=480000,n++){
-        const part=bytes.slice(i,i+480000);
+      for(let i=0,n=0;i<bytes.length;i+=960000,n++){
+        const part=bytes.slice(i,i+960000);
         let binary="";
         for(let p=0;p<part.length;p+=8192) binary+=String.fromCharCode(...part.subarray(p,p+8192));
         const payload={n,hash:await hash(part),data:btoa(binary)};

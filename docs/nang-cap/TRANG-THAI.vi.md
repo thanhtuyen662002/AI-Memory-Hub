@@ -173,6 +173,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 09:35:40 24/12/2026 UTC+7 · Codex · B4 · R45 thêm đường Hub Windows tới VPS đã thử bằng máy chủ giả, máy ghép khác chưa có kênh truyền tệp riêng. R47 khóa ràng buộc đầu tiên và báo thiếu tệp khi máy khác duyệt. R48 thêm kéo thả, đồng thời, 10 tệp, chưa đo bản cũ cài riêng. R49 tính dung lượng đã lưu và đặt trần nhận theo người, chặn mất mảnh đầu. R50 kiểm tra cả đuôi ảnh, không cộng trùng. Nhóm attachments/rooms/ops qua 19, tsc, Vite, enterprise, desk-ui, crew-ui files qua, gói 1.060.195 byte. Cuối chặng chạy lại web-layout.
 
+- 09:41:32 24/12/2026 UTC+7 · Codex · B4 · R45 tách kho khi đích là VPS, mảnh 960 KB. R51 chờ lần đồng bộ cũ rồi chạy lại, gắn theo mã bằng SQL. R52 khóa số luồng tài liệu và trần tổng. node --test tests/attachments.test.mjs tests/rooms.test.mjs tests/ops.test.mjs, tsc, Vite, enterprise và node tests/crew-ui.mjs files qua. Còn kẹt máy ghép, thumbnail và tương thích bản cũ, chưa mở ảnh.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -232,6 +234,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:28:57 24/12/2026 UTC+7 · Codex · B4 [22-B4](soat/22-B4.md) Cần sửa. Nhận R44–R48. node --test tests/attachments.test.mjs hỏng trước sửa trần lượt tải, tên nguy hiểm, trả lại quyền dùng tệp khi lưu lỗi. web-layout.mjs hỏng nhóm write do máy chủ giả chưa biết trả lời destination của N8. Cho phép đọc destination trong máy chủ giả, giữ nguyên mọi khẳng định và lỗi mạng.
 
 - 09:35:39 24/12/2026 UTC+7 · Codex · B4 [23-B4](soat/23-B4.md) Cần sửa · R44/R46 hết. Nhận R45/R47/R48/R49/R50. Bốn bài node --test tests/attachments.test.mjs hỏng trước sửa gồm đường Windows → VPS, tranh giữ tệp, duyệt từ máy khác và mảnh cuối thiếu mảnh đầu.
+
+- 09:41:31 24/12/2026 UTC+7 · Codex · B4 [24-B4](soat/24-B4.md) Cần sửa. Nhận R45/R48 còn kẹt máy ghép, xác nhận bản cũ và trần thật. R47/R49/R50 hết. Nhận R51/R52. Ba bài hỏng trước sửa về gắn tệp, số luồng và lưu trùng hai máy.
 
 ## Bàn giao chặng
 

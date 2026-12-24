@@ -7,7 +7,7 @@ import { clean,seal,open } from "./log.mjs";
 import { digest,guard,textIssue } from "../server/files.mjs";
 import { convert,formats,visionLocked } from "./document.mjs";
 
-export const partSize=480000;
+export const partSize=960000;
 const dbPath=log=>join(log.dir,"attachments.db");
 const usage="SELECT coalesce(sum(max(size,coalesce(actual,0))),0) total,count(*) count FROM files LEFT JOIN (SELECT id,sum(length(body)) actual FROM parts GROUP BY id) USING(id)";
 const limit=500000000, bad="Tệp chưa tải xong hoặc không còn đúng bản đã chọn.";
@@ -39,7 +39,7 @@ function upload(log,f,db) {
 }
 // No unvalidated part goes to disk. A stalled sender loses its limited RAM
 // reservation. Retrying a completed part is idempotent, even after restart.
-const pending=new Map();
+const pending=new Map(),converting=new Set();
 
 function free(id) {
   const item=pending.get(id);
@@ -55,7 +55,9 @@ async function finish(log,f,item) {
     const csv=/\.csv$/i.test(f.name);
     let text;
     if (formats.test(f.name) && !csv) {
-      const result=await convert(f.name,bytes);
+      guard(!converting.has(item.owner) && converting.size<2,"Máy đang đọc nhiều tệp. Thử lại sau.");
+      converting.add(item.owner);
+      const result=await convert(f.name,bytes).finally(()=>converting.delete(item.owner));
       guard(!result.image,visionLocked);
       text=result.text;
     } else {
@@ -98,7 +100,7 @@ export function transfer(log,project,a) {
       return;
     }
     const n=a.n;
-    guard(a.action==="part" && Number.isInteger(n) && n>=0 && n*partSize<f.size && typeof a.data==="string" && a.data.length<=640000,bad);
+    guard(a.action==="part" && Number.isInteger(n) && n>=0 && n*partSize<f.size && typeof a.data==="string" && a.data.length<=1280000,bad);
     const bytes=Buffer.from(a.data,"base64");
     guard(bytes.toString("base64")===a.data && bytes.length===Math.min(partSize,f.size-n*partSize) && digest(bytes)===a.hash,bad);
     const prev=db.prepare("SELECT body FROM parts WHERE id=? AND n=?").get(f.id,n);
@@ -109,14 +111,14 @@ export function transfer(log,project,a) {
   const mine=[...pending.values()].filter(x=>x.owner===dbPath(log));
   if(!pending.has(key)) {
     guard(a.n===0,bad);
-    guard(mine.length<128,"Máy đang nhận nhiều tệp. Thử lại sau.");
+    guard(mine.length<128 && pending.size<512,"Máy đang nhận nhiều tệp. Thử lại sau.");
     pending.set(key,{key,owner:dbPath(log),bytes:0,parts:new Map(),timer:setTimeout(()=>free(key),180000).unref()});
   }
   const item=pending.get(key);
   if(item.parts.has(a.n)) guard(item.parts.get(a.n).equals(f.bytes),bad);
   else {
     guard(a.n===item.parts.size,bad);
-    guard(mine.reduce((s,x)=>s+x.bytes,0)+f.bytes.length<=100000000,"Máy đang nhận nhiều tệp. Thử lại sau.");
+    guard(mine.reduce((s,x)=>s+x.bytes,0)+f.bytes.length<=100000000 && [...pending.values()].reduce((s,x)=>s+x.bytes,0)+f.bytes.length<=200000000,"Máy đang nhận nhiều tệp. Thử lại sau.");
     item.parts.set(a.n,f.bytes);
     item.bytes+=f.bytes.length;
   }
@@ -125,6 +127,14 @@ export function transfer(log,project,a) {
     return item.done.then(()=>({n:a.n}));
   }
   return {n:a.n};
+}
+export function bindAttachments(log,project,task,msg,ids) {
+  guard(valid(task) && valid(msg) && Array.isArray(ids) && ids.length>0 && ids.length<=10 && ids.every(valid),bad);
+  if (!existsSync(dbPath(log))) return;
+  store(log,db=>{
+    const bind=db.prepare("UPDATE files SET task=?,msg=? WHERE project=? AND id=? AND msg IS NULL AND EXISTS (SELECT 1 FROM parts WHERE parts.id=files.id)");
+    for(const id of ids) bind.run(task,msg,project,id);
+  });
 }
 export function eraseAttachments(log,task) {
   if (existsSync(dbPath(log))) store(log,db=>{

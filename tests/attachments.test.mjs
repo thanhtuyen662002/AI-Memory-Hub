@@ -23,7 +23,7 @@ function part(bytes,ref,n) {
 }
 test("B4 · interrupted, duplicate and forged parts, scope, reservation, delete",async t=>{
   const log=setup(t),send=a=>transfer(log,project,a),task=uuid(),msg=uuid();
-  const bytes=Buffer.from("sample\n".repeat(80000)),a=begin(bytes),{ref}=a;
+  const bytes=Buffer.from("sample\n".repeat(160000)),a=begin(bytes),{ref}=a;
   send(a);send(a);
   const piece=part(bytes,ref,0);
   send(piece);send(piece);
@@ -112,7 +112,7 @@ test("R47 · rolled-back message releases the reservation for a different retry"
 
 import { upload } from "../src/uploads.ts";
 test("R48 · retry a lost response once, clean up on permanent network loss",async t=>{
-  const log=setup(t), file=new File(["tên,giá\n".repeat(50001)],"bảng.csv");
+  const log=setup(t), file=new File(["tên,giá\n".repeat(100001)],"bảng.csv");
   for(const online of [true,false]){
     let lost=false,dropped=0;
     const room={draft:{},call:async(_,a)=>{
@@ -154,4 +154,32 @@ test("R49 · reject final part after lost upload state",async t=>{
   const log=setup(t),b=Buffer.alloc(partSize+1,65),a=begin(b);
   transfer(log,project,a);
   await assert.rejects(async()=>transfer(log,project,part(b,a.ref,1)),/chưa tải/);
+});
+
+test("R51 · link synchronized files without reading their encrypted text",async t=>{
+  const {bindAttachments}=await import("../agent/attachments.mjs");
+  const log=setup(t),task=uuid(),msg=uuid(),bytes=Buffer.from("test"),a=begin(bytes);
+  transfer(log,project,a);await transfer(log,project,part(bytes,a.ref,0));
+  bindAttachments({...log,key:randomBytes(32)},project,task,msg,[a.ref]);
+  assert.throws(()=>transfer(log,project,{ref:a.ref,action:"drop"}));
+  eraseAttachments(log,task);
+  await assert.rejects(attached(log,project,task,msg,[a.ref]));
+});
+test("R52 · concurrent conversions are bounded before reading documents",async t=>{
+  const log=setup(t),bytes=Buffer.from("fake");
+  const send=async()=>{
+    const a=begin(bytes,uuid(),"a.docx");transfer(log,project,a);
+    return transfer(log,project,part(bytes,a.ref,0));
+  };
+  const all=await Promise.allSettled([send(),send(),send()]);
+  assert.ok(all.some(x=>/nhiều tệp/.test(x.reason?.message)));
+});
+test("R45 · Windows hosted files reserve only server space, with request headroom",async t=>{
+  const {hub}=(await world(t)).machine("pc");
+  await hub.dispatch({op:"hybrid",project,action:"configure",target:"cloud"});
+  const bytes=Buffer.from("abc"),a=begin(bytes);
+  await hub.dispatch({op:"attachment",project,...a});
+  const {existsSync}=await import("node:fs");
+  assert.equal(existsSync(join(hub.log.dir,"attachments.db")),false);
+  assert.ok(Math.ceil(50000000/partSize)+20<100);
 });
