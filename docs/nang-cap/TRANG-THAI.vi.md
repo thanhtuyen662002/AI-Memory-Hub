@@ -319,6 +319,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 12:04:41 24/12/2026 UTC+7 · Codex · Chặng 1 · **Chờ soát**. [40-CHANG](soat/40-CHANG.md) công cụ trả mã 3, HTTP 429 hết hạn mức lúc 12:04 UTC+7. Không có kết luận cho nhóm đầu hay cả chặng. Git vẫn sạch ở `461a3b1`. Đã báo chủ dự án. Không đổi model hoặc tài khoản.
 
+- 12:11:33 24/12/2026 UTC+7 · Codex · C1–C6 · Trong lúc chờ soát, tái hiện R84/85/87 bằng 3 bài hỏng trong `tests/work-session.test.mjs`. Đã nối người viết giả, sổ mô phỏng, kiểm tra trên mốc và nháp đã bỏ tệp, lưu và hoàn tác hai cây. Thử làm tiếp theo id sau hết hạn mức giả và lọc trường tài khoản. 42 bài liên quan đạt. Tsc, Vite, enterprise đạt. `node --test tests/*.test.mjs` 679 đạt, 0 hỏng, 1 E5 tự bỏ qua trên 680. Gói mới 1.087.196 byte. `node tests/finora-windows-ui.mjs` lần lượt `connect`, `update`, `stay` đều đạt. Thay đổi chỉ ở bộ mô phỏng và bài thử. Không thay UI, không mở quyền.
+
 ## Bàn giao chặng
 
 Codex ghi ở đây.

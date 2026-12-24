@@ -16,8 +16,8 @@ export class Decision {
   #current;
   #grant;
   #state="plan";
-  constructor({bench,targets,job,reviewer,repair=false,check,review,owner,access}){
-    Object.assign(this,{job,reviewer,repair,check,review,owner,access});
+  constructor({bench,targets,job,reviewer,repair=false,check,review,owner,access,writerIds,provider="codex"}){
+    Object.assign(this,{job,reviewer,repair,check,review,owner,access,writerIds,provider});
     this.history=new History(bench,targets,{authorize:(t,p)=>this.#grant===p && this.#current?.ticket===t});
     this.plan={goal:safe(job.config.goal),scope:job.config.scope.map(safe),writers:job.config.writers.map(safe),
       reviewer:safe(reviewer),permission:"Chỉ sửa trong bản nháp. Cần duyệt trước khi lưu."};
@@ -38,7 +38,9 @@ export class Decision {
     this.#abort=new AbortController();
     const {signal}=this.#abort,rev=++this.#revision;
     this.#current=undefined;
-    const job={config:this.job.config,inspect:()=>this.#read(),checkSource:this.job.checkSource};
+    const writers=this.writerIds?.()??this.job.config.writers;
+    guard(writers.length && writers.every(w=>this.job.config.writers.includes(w)),"Thiếu người viết.");
+    const job={config:{...this.job.config,writers},inspect:()=>this.#read(),checkSource:this.job.checkSource};
     const {delta}=this.#read();
     if(!delta.length){
       const id="empty-"+rev;
@@ -62,7 +64,7 @@ export class Decision {
       review?.version===ticket.version && review.reviewer===this.reviewer && review.approved===true &&
       Array.isArray(review.issues) && review.issues.every(x=>x?.level==="Nhẹ" && safe(x.message)!=="[đã ẩn]");
     const ready=passed && !locked;
-    const model={...this.plan,id:ticket.id,ready,tests:safe(tests?.summary),review:[safe(review?.summary),...(Array.isArray(review?.issues)?review.issues.map(x=>safe(x?.message)):[])].join(" · "),
+    const model={...this.plan,writers:writers.map(safe),id:ticket.id,ready,tests:safe(tests?.summary),review:[safe(review?.summary),...(Array.isArray(review?.issues)?review.issues.map(x=>safe(x?.message)):[])].join(" · "),
       summary:safe(review?.change),uncertain:locked?"Không được sửa bài thử cũ khi sửa lỗi.":review?.uncertain===""?"Không nêu thêm":safe(review?.uncertain),
       files:delta.map(({path,before,after})=>({path,before,after})),
       confirm:[...new Set([...sensitivePaths,...ticket.outside])],devices:ticket.devices.map(safe),
@@ -92,7 +94,7 @@ export class Decision {
       return this.evaluate();
     }
     guard(action==="save" && ready && this.access?.()===true &&
-      decide({project:this.history.bench.project,machine:"local",ai:"codex",action:"saveProposal"}).decision==="ask","Chưa đủ điều kiện lưu.");
+      decide({project:this.history.bench.project,machine:"local",ai:this.provider,action:"saveProposal"}).decision==="ask","Chưa đủ điều kiện lưu.");
     for(const f of model.confirm)guard(this.owner(receipt,"sensitive",id,f)===true,"Cần xác nhận tệp riêng.");
     if(model.deleted.length>10)guard(this.owner(receipt,"delete",id,model.deleted)===true,"Cần xác nhận xóa.");
     if(model.over)guard(this.owner(receipt,"bulk",id)===true,"Cần xác nhận số lượng.");

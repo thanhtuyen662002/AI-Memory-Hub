@@ -2,9 +2,10 @@
 import { randomUUID } from "node:crypto";
 import { guard,textIssue } from "../server/files.mjs";
 import { clean } from "./secrets.mjs";
-import { activity } from "./rehearsal.mjs";
-import { foldPath } from "./workbench.mjs";
-import { seal } from "./log.mjs";
+import { simulateChecks } from "./project-checks.mjs";
+import { activity,simulate } from "./rehearsal.mjs";
+import { foldPath,tree } from "./workbench.mjs";
+import { seal,open } from "./log.mjs";
 import { decide,locked } from "./permissions.mjs";
 import { Decision } from "./decision.mjs";
 
@@ -29,15 +30,22 @@ async function bounded(fn,ms,signal){
   try{return await Promise.race([expired,Promise.resolve().then(()=>fn(stop))]);}
   finally{clearTimeout(keep);stop.removeEventListener("abort",end);}
 }
+const meta=(id,job,scope)=>({id,base:job,task:scope,kind:"team-session"});
+export function teamAudit(bench,job){
+  const {db,scope,key}=bench;
+  if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_audit'").get())return [];
+  return db.prepare("SELECT id,body FROM team_audit WHERE job=? AND project=? ORDER BY rowid").all(job,scope)
+    .map(row=>open(key,{...meta(row.id,job,scope),blob:row.body}));
+}
 export async function trialTeam({bench,accounts,plan,preferred,write,review,check,owner,access,receipt,targets,
-  timeout=600000,signal}){
+  timeout=600000,signal,draftId,testing}){
   guard(Number.isInteger(timeout)&&timeout>0&&timeout<=600000,"Thời gian không hợp lệ.");
   signal?.throwIfAborted();
   guard(text(plan.goal)&&plan.scope.every(text),"Mục tiêu hoặc phạm vi không hợp lệ.");
   accounts=accounts.filter(a=>a.paid===false);
   guard(accounts.every(a=>text(a.id)&&provider.has(a.ai)&&a.paid===false&&Number.isFinite(a.remaining)&&a.remaining>=0)
     && new Set(accounts.map(a=>foldPath(a.id.trim()))).size===accounts.length,"Chỉ dùng tài khoản giả riêng biệt, không tính phí.");
-  const list=structuredClone(accounts).filter(a=>a.remaining>0).sort((a,b)=>
+  const list=accounts.map(({ai,id,remaining,paid})=>({ai,id,remaining,paid})).filter(a=>a.remaining>0).sort((a,b)=>
     Number(b.id===preferred)-Number(a.id===preferred)||b.remaining-a.remaining);
   guard(list.length,"Không còn người viết.");
   const solo=accounts.length===1;
@@ -45,18 +53,34 @@ export async function trialTeam({bench,accounts,plan,preferred,write,review,chec
   // Reserve one account for review before authorizing the work.
   const reviewer=solo?list[0]:list.pop();
   const label=solo?reviewer.id+" (cùng tài khoản, phiên khác)":reviewer.id;
-  const job=bench.create({...plan,writers:list.map(a=>a.id)});
-  const audit=[],slot=0;
+  for(const {ai} of accounts)guard(decide({project:bench.project,machine:"local",ai,action:"write"}).reason===locked,
+    "Chỉ hỗ trợ tài khoản mô phỏng.");
+  const writers=list.map(a=>a.id);
+  const job=draftId?bench.resume(draftId):bench.create({...plan,writers,handoff:true});
+  const audit=[];
   try{
-  bench.db.exec("CREATE TABLE IF NOT EXISTS team_audit(id TEXT PRIMARY KEY,job TEXT REFERENCES jobs(id) ON DELETE CASCADE,body TEXT)");
-  const log=(id,account,role)=>bench.db.prepare("INSERT INTO team_audit VALUES(?,?,?)")
-    .run(id,job.id,seal(bench.key,{id,base:job.id,kind:"team"},{account,role,at:Date.now()}));
-  let evaluated=false;
-    const card=new Decision({bench,job,targets,reviewer:label,check:r=>bounded(stop=>check({...r,signal:stop}),timeout,signal?AbortSignal.any([r.signal,signal]):r.signal),owner,access,review:async({version,delta,signal:inner})=>{
+    guard(job.config.handoff && job.config.goal===plan.goal && JSON.stringify([job.config.writers,job.config.scope])===JSON.stringify([writers,plan.scope]),
+      "Người viết hoặc mục tiêu đã đổi.");
+    const {db,key,scope}=bench;
+    db.exec("CREATE TABLE IF NOT EXISTS team_audit(id TEXT PRIMARY KEY,job TEXT,project TEXT,body TEXT)");
+    const log=(id,account,role,result="started",remaining="")=>{
+      const body=seal(key,meta(id,job.id,scope),{account:account.id,ai:account.ai,role,result,remaining,at:Date.now()});
+      db.prepare("INSERT OR REPLACE INTO team_audit VALUES(?,?,?,?)").run(id,job.id,scope,body);
+    };
+    const prior=teamAudit(bench,job.id);
+    const actual=new Set(prior.filter(x=>x.role==="write").map(x=>x.account));
+    let evaluated=false;
+    const perform=testing?request=>{
+      job.checkSource();
+      return simulateChecks({...testing,...request,rows:tree(bench.root,true).rows,checkSource:job.checkSource});
+    }:check;
+    const card=new Decision({bench,job,targets,reviewer:label,writerIds:()=>[...actual],provider:list[0].ai,
+      check:r=>bounded(stop=>perform({...r,signal:stop}),timeout,signal?AbortSignal.any([r.signal,signal]):r.signal),owner,access,review:async({version,delta,signal:inner})=>{
       const sid=randomUUID(),stamp=job.inspect().version;
-      log(sid,reviewer.id,"review");
+      log(sid,reviewer,"review");
       const result=await bounded(stop=>review({account:{...reviewer},session:sid,version,delta,signal:stop}),
         timeout,signal?AbortSignal.any([signal,inner]):inner);
+      log(sid,reviewer,"review","received");
       guard(job.inspect().version===stamp,"Bản nháp đã đổi trong lúc soát.");
       if(result?.version===version && (result.conclusion==="Cần sửa" ||
           (Array.isArray(result.issues)&&result.issues.some(i=>["Nặng","Vừa"].includes(i?.level)))))
@@ -70,15 +94,20 @@ export async function trialTeam({bench,accounts,plan,preferred,write,review,chec
       return {...verdict(result,version),reviewer:label};
     }});
     card.start(receipt);
-    let remaining="Chưa bắt đầu";
+    let remaining=prior.filter(x=>x.role==="write").at(-1)?.remaining||"Chưa bắt đầu";
     for(const account of list){
       const changes=job.inspect();
       const context={goal:job.config.goal,scope:[...job.config.scope],delta:changes.delta,commands:activity(bench,job.id),remaining};
       const session=randomUUID();
       guard(decide({project:bench.project,machine:"local",ai:account.ai,action:"write"}).reason===locked,"Chỉ hỗ trợ tài khoản mô phỏng.");
-      log(session,account.id,"write");
+      log(session,account,"write");
+      actual.add(account.id);
       audit.push({id:account.id,session});
-      const result=await bounded(stop=>write({account:{...account},session,cwd:job.copies[slot],context,signal:stop}),timeout,signal);
+      const result=await simulate(bench,job,({run,cwd})=>bounded(stop=>write({
+        account:{...account},session,cwd,context,signal:stop,run:spec=>run({...spec,actor:account.id})
+      }),timeout,signal),{assignee:account.id,provider:account.ai});
+      log(session,account,"write",result?.status==="done"?"done":result?.status==="quota"?"quota":"failed",
+        text(result?.remaining)?result.remaining:"");
       if(result?.status==="done"){evaluated=true;break;}
       guard(result?.status==="quota" && text(result.remaining),"Người viết chưa hoàn tất.");
       remaining=result.remaining;

@@ -138,7 +138,7 @@ export class Workbench {
     db.exec("PRAGMA busy_timeout=3000; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS progress(job TEXT REFERENCES jobs(id) ON DELETE CASCADE,n INTEGER,blob TEXT,PRIMARY KEY(job,n)); PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,scope TEXT,body TEXT,at INTEGER,bytes INTEGER); CREATE TABLE IF NOT EXISTS baseline(job TEXT REFERENCES jobs(id) ON DELETE CASCADE,n INTEGER,blob TEXT,PRIMARY KEY(job,n))");
     this.opened=new Map();
   }
-  create({writers,scope,goal},available) {
+  create({writers,scope,goal,handoff=false},available) {
     scopeCheck([],scope);
     guard(Array.isArray(writers) && writers.length && new Set(writers).size===writers.length && writers.every(w=>typeof w==="string" && w.trim() && !textIssue(w)),"Cần tên người viết khác nhau.");
     guard(typeof goal==="string" && goal.trim() && !textIssue(goal),"Mục tiêu không hợp lệ.");
@@ -146,8 +146,8 @@ export class Workbench {
     const disk=statfsSync(this.home),free=Math.min(disk.bavail*disk.bsize,available??Infinity);
     const vault=statfsSync(this.storage);
     guard(vault.bavail*vault.bsize>total*2+1048576 && free>total*3+1048576,"Không đủ chỗ cho mốc gốc và một bản nháp.");
-    const slots=Math.min(writers.length,Math.max(1,Math.floor((free-total*2-1048576)/Math.max(total,1))));
-    const id=randomUUID(),db=this.db,info={writers,scope,goal,excluded,slots,count:rows.size};
+    const slots=handoff?1:Math.min(writers.length,Math.max(1,Math.floor((free-total*2-1048576)/Math.max(total,1))));
+    const id=randomUUID(),db=this.db,info={writers,scope,goal,handoff,excluded,slots,count:rows.size};
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare("INSERT INTO jobs VALUES(?,?,?,?,?)").run(id,this.scope,pack(this.key,id,"draft",this.scope,info),Date.now(),total*(1+slots));

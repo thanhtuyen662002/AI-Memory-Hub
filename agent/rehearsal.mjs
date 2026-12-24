@@ -102,6 +102,8 @@ export async function simulate(bench,job,work,options={}){
   const slot=options.slot??0;
   guard(bench.opened.has(job.id) && Number.isInteger(slot) && job.copies[slot],"Cần một bản nháp đang mở.");
   bench.db.exec("CREATE TABLE IF NOT EXISTS simulation(id TEXT PRIMARY KEY,job TEXT REFERENCES jobs(id) ON DELETE CASCADE,body TEXT)");
+  const actor=job.config.handoff?options.assignee:job.config.writers[slot];
+  guard(job.config.writers.includes(actor),"Chưa chọn người viết.");
   const pending=new Set();
   const host=new Rehearsal({...options,notify:row=>{
     if(row.ended!=null)bench.db.prepare("INSERT INTO simulation VALUES(?,?,?)")
@@ -109,9 +111,10 @@ export async function simulate(bench,job,work,options={}){
     options.notify?.(row);
   }});
   const run=spec=>{
-    modeFor(spec.actor);
-    guard(job.config.writers[slot]===spec.actor &&
-      decide({project:bench.project,machine:"local",ai:spec.actor,action:"command"}).reason===locked,
+    const ai=job.config.handoff?options.provider:spec.actor;
+    modeFor(ai);
+    guard(actor===spec.actor &&
+      decide({project:bench.project,machine:"local",ai,action:"command"}).reason===locked,
       "Chỉ hỗ trợ mô phỏng khi khóa lệnh.");
     const result=host.run(spec);
     pending.add(result);
