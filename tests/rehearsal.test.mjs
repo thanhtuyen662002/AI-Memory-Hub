@@ -42,3 +42,44 @@ test("C2 · 10 minute timeout, named servers, individual stop, shutdown",async()
   h.close();assert.equal((await b).status,"Đã dừng");assert.equal(h.active,0);
   await assert.rejects(h.run({...command,events:[]}));
 });
+
+test("R78 R79 · controls, malformed events, canceled approval, bounded tail",async()=>{
+  let id;
+  const h=new Rehearsal({owner:()=>true,notify:e=>{id=e.id;}});
+  const p=h.run({...command,ask:true,events:[]});h.stop(id);
+  assert.ok(!h.answer(id,true));await p;
+  const result=await h.run({...command,events:[out("ghp_\x1b[0m"+"a".repeat(24)+"\u202e"),exit(1)]});
+  assert.doesNotMatch(result.output,/ghp_|[\x1b\u202e]/);
+  assert.equal((await h.run({...command,events:[null]})).code,null);
+  const long=await h.run({...command,events:[out("a".repeat(9999)),exit(0)]});
+  assert.ok(long.tail.length<=800);
+});
+test("R77 R81 · fake repair loop in a physical C1 draft, shutdown and encrypted ledger",async t=>{
+  const {example}=await import("./bench-fixture.mjs");
+  const {writeFileSync,readFileSync}=await import("node:fs");
+  const {join}=await import("node:path");
+  const {simulate,activity}=await import("../agent/rehearsal.mjs");
+  const {bench,names,plan}=example(t,3);
+  for(const actor of ["codex","antigravity"]){
+    const job=bench.create({...plan,writers:[actor]});
+    let server;
+    await simulate(bench,job,async({run,cwd,env})=>{
+      assert.deepEqual(Object.keys(env),[]);
+      const test=()=>{
+        const failed=names.find(n=>readFileSync(join(cwd,n),"utf8")!=="sửa");
+        return run({...command,actor,events:failed?[out(failed),exit(1)]:[exit(0)]});
+      };
+      server=run({...command,actor,events:[out("ok"),{type:"server"}]});
+      for(let n=0;n<3;n++){
+        const row=await test();
+        assert.equal(row.code,1);
+        writeFileSync(join(cwd,row.output),"sửa");
+      }
+      assert.equal((await test()).code,0);
+    });
+    assert.equal((await server).status,"Đã dừng");
+    assert.equal(activity(bench,job.id).length,5);
+    assert.equal(job.inspect().delta.length,3);
+    job.release();
+  }
+});

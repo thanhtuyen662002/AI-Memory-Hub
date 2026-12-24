@@ -2,7 +2,8 @@
 // The only instructions are data events. No shell, networking, spawn or IPC.
 import { randomUUID } from "node:crypto";
 import { clean } from "./secrets.mjs";
-import { locked } from "./permissions.mjs";
+import { seal,open } from "./log.mjs";
+import { locked,decide } from "./permissions.mjs";
 import { guard,textIssue } from "../server/files.mjs";
 
 const allowed=s=>typeof s==="string" && s.trim() && s.length<=4096 &&
@@ -17,6 +18,11 @@ export class Rehearsal {
   }
   get log(){return structuredClone(this.#log);}
   get active(){return this.#running.size;}
+  decline(id,receipt){
+    const item=this.#running.get(id);
+    if(!item?.waiting || this.owner(receipt,item.card)!==true)return false;
+    item.stop();return true;
+  }
   stop(id){
     const item=this.#running.get(id);
     if(item)item.stop();
@@ -28,39 +34,49 @@ export class Rehearsal {
     item.waiting=false;item.resume(true);return true;
   }
   async run({actor,name,command,reason,ask=false,events,limit=600000}){
-    guard(!this.#closed && this.active<8 && this.#log.length+this.active<100 &&
+    guard(!this.#closed && this.active<8 &&
       [actor,name,command,reason].every(allowed) && Number.isInteger(limit)&&limit>0&&limit<=600000 &&
       Array.isArray(events)&&events.length<=4096,"Lệnh giả không hợp lệ hoặc chứa thông tin riêng.");
     const id=randomUUID(),at=this.clock();
     const card=Object.freeze({actor,id,name,command,reason,at,simulation:true,blocked:locked});
     let resume,stopped=false,cause="Đã dừng",handle;
     const wait=new Promise(done=>{resume=done;});
-    const item={card,deadline:at+limit,waiting:!!ask,resume,stop:()=>{stopped=true;resume(false);item.end?.();}};
+    const item={card,deadline:at+(ask?600000:limit),waiting:!!ask,resume,stop:()=>{stopped=true;item.waiting=false;resume(false);item.end?.();}};
     this.#running.set(id,item);
     const emit=(status,more={})=>this.notify({...card,status,...more});
     const finish=(status,code,output="")=>{
-      const row={...card,status,code,output,tail:output.split("\n").slice(-5).join("\n"),ended:this.clock()};
+      const row={...card,status,code,output,tail:output.slice(-800).split("\n").slice(-5).join("\n"),ended:this.clock()};
+      if(this.#log.length>=100)this.#log.shift();
       this.#log.push(row);this.notify(structuredClone(row));
       return structuredClone(row);
     };
+    const expire=()=>{cause="Hết thời gian";item.stop();};
     try{
-      handle=this.timer(()=>{cause="Hết thời gian";item.stop();},limit);
+      handle=this.timer(expire,ask?600000:limit);
       if(ask){
         emit("Chờ duyệt");
         if(!await wait || stopped)return finish(cause,null);
+        this.cancel(handle);item.deadline=this.clock()+limit;handle=this.timer(expire,limit);
       }
       if(stopped)return finish(cause,null);
       emit("Đang mô phỏng");
       // Keep the untrusted stream private until its final boundary. Never
       // send a prefix which a later fragment can turn into a credential.
       const chunks=[];
+      const filtered=()=>{
+        const raw=chunks.join("");
+        if(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(raw))return "[đã ẩn]";
+        const text=clean(raw);
+        return textIssue(text,2000000)?"[đã ẩn]":text;
+      };
       let size=0,code=null;
       for(const e of events){
         if(stopped || this.clock()>=item.deadline)return finish(stopped?cause:"Hết thời gian",null);
+        if(!e || typeof e!=="object")return finish("Sai kịch bản",null);
         if(denied.has(e.type))return finish("Bị chặn",null);
         if(e.type==="server"||e.type==="forever"){
           await new Promise(done=>{item.end=done;});
-          return finish(cause,null);
+          return finish(cause,null,filtered());
         }
         if(e.type==="exit" && Number.isInteger(e.code)){code=e.code;break;}
         if(e.type!=="output"||typeof e.text!=="string")return finish("Sai kịch bản",null);
@@ -68,9 +84,37 @@ export class Rehearsal {
         if(size>1000000)return finish("Đầu ra quá lớn, đã dừng",null);
         chunks.push(e.text);
       }
-      const text=clean(chunks.join(""));
-      const output=textIssue(text,1000000)?"[đã ẩn]":text;
+      const output=filtered();
+      if(stopped)return finish(cause,null,output);
       return finish(code===null?"Thiếu mã thoát":"Đã kết thúc",code,output);
     }finally{this.cancel(handle);this.#running.delete(id);}
   }
+}
+
+const audit=(id,base)=>({id,base,kind:"simulation"});
+export function activity(bench,id){
+  return bench.db.prepare("SELECT id,body FROM simulation WHERE job=? ORDER BY rowid").all(id)
+    .map(row=>open(bench.key,{...audit(row.id,id),blob:row.body}));
+}
+export async function simulate(bench,job,work,options={}){
+  guard(bench.opened.has(job.id) && job.copies.length===1,"Cần một bản nháp đang mở.");
+  bench.db.exec("CREATE TABLE IF NOT EXISTS simulation(id TEXT PRIMARY KEY,job TEXT REFERENCES jobs(id) ON DELETE CASCADE,body TEXT)");
+  const pending=new Set();
+  const host=new Rehearsal({...options,notify:row=>{
+    if(row.ended!=null)bench.db.prepare("INSERT INTO simulation VALUES(?,?,?)")
+      .run(row.id,job.id,seal(bench.key,audit(row.id,job.id),row));
+    options.notify?.(row);
+  }});
+  const run=spec=>{
+    guard(job.config.writers.includes(spec.actor) &&
+      decide({project:bench.project,machine:"local",ai:spec.actor,action:"command"}).decision==="deny",
+      "Chỉ hỗ trợ mô phỏng khi khóa lệnh.");
+    const result=host.run(spec);
+    pending.add(result);
+    result.then(()=>pending.delete(result),()=>pending.delete(result));
+    return result;
+  };
+  try{return await work({run,cwd:job.copies[0],env:Object.freeze({}),stop:id=>host.stop(id),
+    answer:(id,receipt)=>host.answer(id,receipt),decline:(id,receipt)=>host.decline(id,receipt)});}
+  finally{host.close();await Promise.allSettled(pending);}
 }

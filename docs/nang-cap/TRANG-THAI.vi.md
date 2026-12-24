@@ -203,6 +203,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:29:03 24/12/2026 UTC+7 · Codex · C2 · `node --test tests/rehearsal.test.mjs tests/permissions.test.mjs`, tsc, Vite và enterprise đạt. Chỉ mô phỏng, chặn lệnh thật S2. Không chạy tiến trình con. Đầu ra chỉ công bố sau khi lọc hết, dừng trên 1 MB. Chưa có truyền trực tiếp, cây tiến trình thật hay nối giao diện.
 
+- 10:33:15 24/12/2026 UTC+7 · Codex · C2 · `node --test tests/rehearsal.test.mjs` 5 đạt, tsc, Vite, enterprise đạt. Hai vai giả sửa ba tệp trên C1. Không sinh tiến trình thật.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -282,6 +284,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:24:48 24/12/2026 UTC+7 · Codex · B1 [32-B1](soat/32-B1.md) Cần sửa. Nhận R70–74. R70/71 hỏng trước sửa, bổ sung bộ xử lý yêu cầu giả, phân trạng thái, tìm NFC và bỏ tệp không đọc được, giữ chữ hoa khi trả đoạn. R72 CLI thật vẫn bắt buộc chặn qua A2. R73 nút chưa cho phép dùng. Không cài đặt Windows.
 
 - 10:28:06 24/12/2026 UTC+7 · Codex · B1 [33-B1](soat/33-B1.md) Cần sửa · Nhận R75–76, hai bài hỏng trước sửa. `node --test tests/project-reader.test.mjs`, tsc, Vite, enterprise đạt. R70–74 còn thiếu MCP stdio và Git trong cách ly, thử công cụ thật, xử lý thiết lập. Không tự mở. Chuyển thay đổi cuối sang soát chặng.
+
+- 10:33:14 24/12/2026 UTC+7 · Codex · C2 [34-C2](soat/34-C2.md) Cần sửa. Nhận R77–81. Hai bài đỏ trước sửa. Mô phỏng nối C1 và A2, sổ SQLite mã hóa, không env kế thừa, dừng server giả cuối việc, ẩn toàn bộ khối có mã điều khiển, tách thời hạn. Chưa đủ S2, chưa truyền trực tiếp hay nối phòng thật.
 
 ## Bàn giao chặng
 
