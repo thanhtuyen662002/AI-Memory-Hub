@@ -98,8 +98,14 @@ export class Desk extends Engine {
   async catalog(id,known,question,job={},offset=0) {
     const { folder }=this.place(id), actor=this.actor;
     guard(folder,noFolder);
-    const db=join(this.dir,"index-"+digest(actor+"/"+id)+".db");
-    while(this.scans.has(id)) await this.scans.get(id).done.catch(()=>{});
+    const db=join(this.dir,"index-"+digest(JSON.stringify([actor,id,folder]))+".db");
+    if (this.scans.has(id)) {
+      const stop=Promise.withResolvers();
+      job.halt=()=>stop.reject(Error("Đã dừng."));
+      try {
+        while(this.scans.has(id)) await Promise.race([this.scans.get(id).done.catch(()=>{}),stop.promise]);
+      } finally {delete job.halt;}
+    }
     guard(actor===this.actor && !this.closed && !this.hub.suspended && folder===this.place(id).folder,"Dự án đã đổi.");
     guard(!job.cancelled,"Đã dừng.");
     const worker=new Worker(new URL("./catalog-job.mjs",import.meta.url),{

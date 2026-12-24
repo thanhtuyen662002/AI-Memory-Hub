@@ -114,3 +114,67 @@ test("R33 · Windows exclusive file lock affects one file only",async t=>{
     });
   } finally { child.stdin.end("\n"); await ended; }
 });
+
+import { DatabaseSync } from "node:sqlite";
+import { pathIssue as onPage } from "../src/file-rules.ts";
+test("R31 · damaged entries and changed encryption key rebuild from the source",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"index-")),folder=join(dir,"files"),file=join(dir,"i.db");
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:4}));
+  mkdirSync(folder); writeFileSync(join(folder,"a.txt"),"Bản gốc");
+  const read=k=>catalog(folder,file,k,i=>i.read("a.txt"));
+  const key=randomBytes(32);
+  assert.equal(read(key),"Bản gốc");
+  const db=new DatabaseSync(file); db.exec("UPDATE entries SET body='invalid'"); db.close();
+  assert.equal(read(key),"Bản gốc");
+  assert.equal(read(randomBytes(32)),"Bản gốc");
+});
+test("R29 R34 · exclusions first, next page uses the snapshot, cancel queue immediately",async t=>{
+  const {hub,root}=(await world(t)).machine("pc"),desk=hub.connector.desk;
+  const {stable}=await import("../agent/log.mjs");
+  const project="Test",id=stable("workspace:"+project);
+  mkdirSync(root,{recursive:true});
+  hub.bindings[id]={folder:root};
+  for(let i=0;i<32;i++)writeFileSync(join(root,i+".md"),"ok");
+  writeFileSync(join(root,".env"),"x");
+  const first=await desk.inventory(project);
+  const k=[...desk.names.keys()][0];
+  const user={};
+  const local=await desk.localContext(k,"",user);
+  assert.equal(typeof local.map,"string");
+  const pending=Promise.withResolvers();
+  desk.scans.set(k,{done:pending.promise});
+  try {
+    const queued=desk.localContext(k,"",user);
+    assert.equal(typeof user.halt,"function");
+    user.cancelled=true;
+    user.halt();
+    await assert.rejects(queued,/dừng/);
+  } finally { desk.scans.delete(k); pending.resolve(); }
+  assert.match(local.map,/\.env.*khóa/);
+  assert.ok(first.withheld.find(x=>x.path===".env"));
+  writeFileSync(join(root,"zz.md"),"after");
+  assert.equal((await desk.inventory(project,30)).local.length,3);
+});
+test("R33 · frontend and server agree on project filenames",()=>{
+  for (const p of ["a/go.sum","a/go.mod","b/x.csproj","d/a.sln","sub/Makefile","Dockerfile.test","bin/a.js","obj/b.js"])
+    assert.equal(onPage(p)?.why||"",pathIssue(p));
+});
+
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+test("R33 · 12,001 withheld entries before a readable file",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"walk-")),root=join(dir,"files");
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:4}));
+  mkdirSync(root);
+  writeFileSync(join(root,"z.txt"),"cuối");
+  const list=fs.readdirSync;
+  const mock=t.mock.method(fs,"readdirSync",(at,opts)=>[
+    ...Array.from({length:12001},(_,i)=>({name:i+".other",isDirectory:()=>false,isSymbolicLink:()=>false})),...list(at,opts)]);
+  syncBuiltinESMExports();
+  try {
+    catalog(root,join(dir,"i.db"),randomBytes(32),i=>{
+      assert.equal(i.withheld.length,12001);
+      assert.equal(i.read("z.txt"),"cuối");
+    });
+  } finally {mock.mock.restore(); syncBuiltinESMExports();}
+});

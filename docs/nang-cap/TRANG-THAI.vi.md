@@ -153,6 +153,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 08:35:14 24/12/2026 UTC+7 · Codex · B2 · R29 dùng bản đồ và phiên bản theo danh mục, chỉ kèm đoạn có tên trong câu hỏi, nút Dừng ngắt luồng. Thư mục phiên cũ vẫn là phần JSON, công cụ đọc tiếp thuộc B1. R30 cập nhật cả hai bộ lọc. R31 giới hạn 20 MB mỗi tệp, tách DB hỏng và phân trang. R32 so tên và bỏ mục chưa có trên VPS. R33 thử tệp khóa độc quyền, hai lượt, thay đổi giữa chừng, trên 600 tệp trong phòng. Lệnh như lần trước qua 106 bài, giao diện, hai bản dựng và tsc. Bản sao SQLite 14,856 giây (89.464 KiB), lượt cập nhật 0,481 giây (95.956 KiB), mốc 20.000 tệp 33,157 giây (157.624 KiB). Mục 8 chạy lại ở cuối chặng theo phiên 2.
 
+- 08:41:13 24/12/2026 UTC+7 · Codex · B2 · R29 ngắt được cả lượt chờ, bản đồ có thư mục, thông tin kiểm thử và lý do giữ tệp, phiên cũ còn một lần scan trong worker cho JSON. R31 tự đọc lại từ nguồn khi bản sao hỏng hoặc khóa đổi, đổi tên cả tệp phụ khi dựng lại. R33 có hồi quy hỏng trước sửa, 12.001 mục giả và đối chiếu hai bộ lọc. R34 phân trang mã hóa trong SQLite, mục bị giữ lên trước, chỉ đổi trang sau thành công. Cùng nhóm lệnh đơn vị qua 110 bài, tsc, Vite, enterprise, node tests/desk-ui.mjs qua. Mốc dung lượng gần nhất đo ở 5031c5c, chưa tính xuất thư mục thật.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -196,6 +198,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 08:20:44 24/12/2026 UTC+7 · Codex · A2 [14-A2](soat/14-A2.md) Cần sửa · R27–R28, R24–R25 và đọc JSON hỏng đã hết. Nhận các phần còn kẹt R21 xác minh web, R22 DACL/PID, R23 đường CLI cũ, R26 hai tab web và ống thật. Giữ khóa, làm tiếp phần độc lập theo phiên 2.
 
 - 08:35:13 24/12/2026 UTC+7 · Codex · B2 [15-B2](soat/15-B2.md) Cần sửa. Nhận R29–R33 về nguồn bản đồ, dừng, tệp hợp lệ, hỏng danh mục, bộ nhớ, phân trang, so tên và kiểm thử. Bốn hồi quy trong catalog và desk hỏng trước sửa (node --test --test-name-pattern=R[23][0-9] tests/catalog.test.mjs tests/desk.test.mjs).
+
+- 08:40:25 24/12/2026 UTC+7 · Codex · B2 [16-B2](soat/16-B2.md) Cần sửa · R30, R32 đã hết. Nhận R29, R31, R33, R34. node --test tests/catalog.test.mjs hỏng trước sửa do hỏng dữ liệu, trang đầu giấu .env và chờ quét không có cách dừng.
 
 ## Bàn giao chặng
 

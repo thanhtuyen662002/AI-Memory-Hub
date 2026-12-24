@@ -98,19 +98,19 @@ type Inventory = { localCount:number; heldCount:number; count:number; local:stri
 function OnDisk({project}:{project:string}) {
   const [list,set]=useState<Inventory>(), [message,tell]=useState(""), [page,go]=useState(0), [busy,wait]=useState(false);
   async function inspect(offset=0) {
-    wait(true); tell(""); set(undefined); go(offset);
-    try { set(await hub("hybrid",{project,action:"inventory",offset})); }
+    wait(true); tell("");
+    try { set(await hub("hybrid",{project,action:"inventory",offset})); go(offset); }
     catch(e) { tell(problem(e)); }
     finally { wait(false); }
   }
-  const rows=list ? [...list.local.map(path=>({path,why:"Chỉ có trên máy này"})), ...list.withheld] : [];
+  const rows=list ? [...list.withheld,...list.local.map(path=>({path,why:"Chỉ có trên máy này"}))] : [];
   return <Group title={"Tệp AI có thể đọc trên máy · "+project} hint="Trên máy tối đa 20.000 tệp và 500 MB. Phần đồng bộ tối đa 600 tệp và 3 MB.">
     <Button disabled={busy} onClick={()=>void inspect()}>{busy?"Đang kiểm tra…":"Xem tệp trên máy"}</Button>
     <div role="status">{message || (list && (list.count+" tệp đọc được, "+list.localCount+" chỉ trên máy, "+list.heldCount+" mục giữ lại."))}</div>
     {rows.length>0 && <><ul style={{overflowWrap:"anywhere"}}>{rows.map((f,i)=>
       <li key={i}>{f.path} · {f.why}</li>)}</ul>
-      {page>0 && <Button onClick={()=>void inspect(page-30)}>Trang trước</Button>}
-      {list && page+30<list.localCount+list.heldCount && <Button onClick={()=>void inspect(page+30)}>Trang sau</Button>}</>}
+      {page>0 && <Button disabled={busy} onClick={()=>void inspect(page-30)}>Trang trước</Button>}
+      {list && page+30<list.localCount+list.heldCount && <Button disabled={busy} onClick={()=>void inspect(page+30)}>Trang sau</Button>}</>}
   </Group>;
 }
 

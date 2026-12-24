@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { renameSync,openSync,closeSync,fstatSync,readFileSync,lstatSync,readdirSync,realpathSync } from "node:fs";
+import { existsSync,renameSync,openSync,closeSync,fstatSync,readFileSync,lstatSync,readdirSync,realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { guard, digest, textIssue } from "../server/files.mjs";
 import { seal, open } from "./log.mjs";
@@ -36,15 +36,20 @@ const limit = 500000000;
 export function catalog(root,dbFile,key,use) {
   root=resolve(root);
   guard(realpathSync(root)===root && stat(root).isDirectory(),"Cần cấp lại thư mục.");
-  let db=new DatabaseSync(dbFile);
-  try {
-    db.prepare("SELECT name FROM sqlite_master").all();
-  } catch(e) {
-    db.close();
-    if (![11,26].includes(e.errcode)) throw e;
-    renameSync(dbFile,dbFile+".damaged-"+Date.now());
-    db=new DatabaseSync(dbFile);
+  for (let attempt=0;;attempt++) {
+    let used=false;
+    try {
+      return refresh(root,dbFile,key,index=>{used=true; return use(index);});
+    } catch(e) {
+      if (used || attempt || ![11,26].includes(e.errcode)) throw e;
+      const backup=dbFile+".damaged-"+Date.now();
+      for(const suffix of ["","-journal","-wal","-shm"])
+        if (existsSync(dbFile+suffix)) renameSync(dbFile+suffix,backup+suffix);
+    }
   }
+}
+function refresh(root,dbFile,key,use) {
+  const db=new DatabaseSync(dbFile);
   try {
     db.exec("CREATE TABLE IF NOT EXISTS entries(path TEXT PRIMARY KEY, stamp TEXT, body TEXT); BEGIN IMMEDIATE");
     const old=new Map(db.prepare("SELECT path,stamp FROM entries").all().map(x=>[x.path,x.stamp]));
@@ -107,7 +112,15 @@ export function catalog(root,dbFile,key,use) {
       guard(entry,"Không có tệp trong danh mục.");
       const blob=take.get(path,entry.tag)?.body;
       guard(blob,"Danh mục đã đổi.");
-      const text=open(key,{...info(path,entry.tag),blob});
+      let text;
+      try { text=open(key,{...info(path,entry.tag),blob}); }
+      catch {
+        const s=regular(root,path);
+        guard(stamp(s)===entry.tag,unsafe);
+        text=readChecked(root,path,s).toString("utf8");
+        guard(!textIssue(text,limit),"Tệp không còn đủ điều kiện.");
+        save.run(path,entry.tag,seal(key,info(path,entry.tag),text));
+      }
       guard(!textIssue(text,limit),"Tệp không còn đủ điều kiện.");
       return text;
     }
