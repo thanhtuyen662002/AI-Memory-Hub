@@ -37,6 +37,12 @@ try{
     });
     await page.getByText("Bỏ riêng tệp này và kiểm tra lại").first().click();
     assert.deepEqual(await page.evaluate(()=>window.last),["omit","Món 0.md"]);
+    if(n===1){
+      await save.click();
+      const [action,,approval]=await page.evaluate(()=>window.last);
+      assert.equal(action,"save");
+      assert.equal(approval.id,model.id);assert.equal(approval.confirmed.length,1);
+    }
     console.log("PASS",n,"files both themes, keyboard and axe");
   }
 }finally{await browser.close();}

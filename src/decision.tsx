@@ -7,16 +7,22 @@ type Result=Plan & {
   confirm:string[];devices:string[];sync:boolean;over:boolean;deleted:string[];counts:number[];
   moves:{from:string;to:string}[];
 };
-type Send=(action:"start"|"save"|"continue"|"discard"|"omit",path?:string)=>Promise<void>;
+type Send=(action:"start"|"save"|"continue"|"discard"|"omit",path?:string,approval?:{id:string;confirmed:string[]})=>Promise<void>;
 
 export function DecisionCard({data,send}:{data:Plan|Result;send:Send}){
+  const [busy,wait]=useState(false),[failed,error]=useState(false);
+  const start=async()=>{
+    if(busy)return;
+    wait(true);error(false);
+    try{await send("start");}catch{error(true);}finally{wait(false);}
+  };
   const result="id" in data?data:null;
   return <section aria-label="Duyệt thay đổi" style={{maxWidth:680,margin:"auto",overflowWrap:"anywhere",font:"1rem/1.55 system-ui"}}>
     <h2>{result?result.summary:data.goal}</h2>
     <p>{data.writers.join(", ")} viết · {data.reviewer} soát</p>
     {result?<Outcome key={result.id} r={result} send={send}/>:<>
       <p>Vùng được sửa · {data.scope.join(", ")}</p><p>{data.permission}</p>
-      <button onClick={()=>send("start")}>Duyệt mục tiêu và bắt đầu</button>
+      {failed&&<p role="alert">Chưa bắt đầu được. Hãy kiểm tra quyền của dự án.</p>}<button disabled={busy} onClick={start}>Duyệt mục tiêu và bắt đầu</button>
     </>}
   </section>;
 }
@@ -31,7 +37,10 @@ function Outcome({r,send}:{r:Result;send:Send}){
   const can=safe && labels.every(x=>ok.includes(x));
   const act=async(action:Parameters<Send>[0],path?:string)=>{
     wait(true);show("");
-    try{await send(action,path);}
+    try{
+      if(action==="save")await send(action,path,{id:r.id,confirmed:[...ok]});
+      else await send(action,path);
+    }
     catch{show("Chưa thực hiện được. Hãy mở lại bản nháp để kiểm tra.");}
     finally{wait(false);}
   };
@@ -40,7 +49,7 @@ function Outcome({r,send}:{r:Result;send:Send}){
     <p>{["Thêm","Sửa","Xóa","Đổi tên hoặc chuyển"].map((s,i)=>s+" "+r.counts[i]).join(" · ")}</p>
     <p>Kiểm tra · {r.tests}<br/>Người soát · {r.review}<br/>Điều chưa chắc · {r.uncertain}</p>
     {r.deleted.length>0 && <details><summary>Đường dẫn sẽ xóa ({r.deleted.length})</summary>{r.deleted.map(p=><div key={p}>{p}</div>)}</details>}
-    {r.moves.map(m=><div key={m.from}>{m.from} → {m.to}</div>)}
+    {r.moves.length>0&&<details><summary>Đổi tên hoặc chuyển ({r.moves.length})</summary>{r.moves.map(m=><div key={m.from}>{m.from} → {m.to}</div>)}</details>}
     {labels.map(x=><label key={x} style={{display:"block",paddingBlock:6}}>
       <input type="checkbox" disabled={busy} checked={ok.includes(x)} onChange={e=>set(e.target.checked?[...ok,x]:ok.filter(y=>y!==x))}/>{x}
     </label>)}

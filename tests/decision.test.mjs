@@ -49,3 +49,30 @@ test("C5 · two simulated hosts compete on the same snapshot",async t=>{
   await card.act(first.id,"save",owner);
   await assert.rejects(other.act(next.id,"save",owner));
 });
+
+test("R65 · prevent empty or self review, confirm tooling and test changes",async t=>{
+  const {sensitive}=await import("../agent/decision.mjs");
+  for(const path of [".eslintrc.json","SKILL.md","build.rs","FooTest.java"])assert.ok(sensitive(path),path);
+  const {opts,owner,edit,names}=setup(t);
+  edit(names[0]);
+  for(const override of [{reviewer:"Mây"},{change:""}]){
+    const card=new Decision({...opts,review:x=>({...opts.review(x),...override}),reviewer:override.reviewer??opts.reviewer});
+    card.start(owner);assert.equal((await card.evaluate()).ready,false);
+  }
+});
+test("R66 · discard after failure releases lease",async t=>{
+  const {opts,owner,edit,names,job,bench}=setup(t);
+  const card=new Decision({...opts,check:()=>{throw Error("test")}});
+  card.start(owner);edit(names[0]);
+  await assert.rejects(card.evaluate());
+  await card.act(null,"discard",owner);
+  bench.resume(job.id).release();
+});
+test("R66 · omit last then continue includes next edit",async t=>{
+  const {card,edit,names,owner}=setup(t);
+  edit(names[0]);
+  const old=await card.evaluate(),empty=await card.act(old.id,"omit",owner,names[0]);
+  assert.equal(empty.ready,false);
+  await card.act(empty.id,"continue",owner);
+  assert.equal((await card.evaluate()).files.length,1);
+});

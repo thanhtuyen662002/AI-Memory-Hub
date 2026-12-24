@@ -5,12 +5,13 @@ import { fingerprint,scopeCheck,foldPath } from "./workbench.mjs";
 import { History } from "./history.mjs";
 import { decide } from "./permissions.mjs";
 import { clean } from "./secrets.mjs";
-const testPath=/(?:^|\/)(?:__tests__|tests?|specs?)(?:\/|$)|(?:^|[./_-])(?:spec|test)(?:[./_-]|$)/i;
-const runs=/(?:^|\/)(?:\.github|\.circleci|\.gitlab|\.husky|scripts|hooks|package\.json|.*config.*|.*rc|dockerfile.*|makefile|agents\.md|claude\.md|gemini\.md|.*instructions.*|.*lock.*|pyproject\.toml|cargo\.toml|go\.mod|.*\.(?:cmd|bat|ps1|sh|ya?ml|csproj|toml))(?:\/|$)/i;
+const testPath=/(?:^|\/)(?:__tests__|tests?|specs?)(?:\/|$)|(?:^|[./_-])(?:spec|test)(?:[./_-]|$)|(?:test|spec)s?\.[\w]+$/i;
+const runs=/(?:^|\/)(?:\.github|\.circleci|\.gitlab|\.husky|scripts|hooks|skill\.md|build\.rs|.*rc\..*|package\.json|.*config.*|.*rc|dockerfile.*|makefile|agents\.md|claude\.md|gemini\.md|.*instructions.*|.*lock.*|pyproject\.toml|cargo\.toml|go\.mod|.*\.(?:cmd|bat|ps1|sh|ya?ml|csproj|toml))(?:\/|$)/i;
 export const sensitive=p=>testPath.test(p)||runs.test(p);
 const safe=s=>typeof s==="string" && s.trim() && !textIssue(s) && clean(s)===s?s:"[đã ẩn]";
 export class Decision {
   #revision=0;
+  #abort;
   #removed=new Set();
   #current;
   #grant;
@@ -33,22 +34,36 @@ export class Decision {
   }
   async evaluate(){
     guard(this.#state==="working","Bản nháp đã đóng.");
-    const rev=++this.#revision;
+    this.#abort?.abort();
+    this.#abort=new AbortController();
+    const {signal}=this.#abort,rev=++this.#revision;
     this.#current=undefined;
     const job={config:this.job.config,inspect:()=>this.#read(),checkSource:this.job.checkSource};
-    const ticket=this.history.preview(job),{delta}=this.#read();
+    const {delta}=this.#read();
+    if(!delta.length){
+      const id="empty-"+rev;
+      const model={...this.plan,id,ready:false,files:[],counts:[0,0,0,0],moves:[],confirm:[],deleted:[],devices:[],
+        summary:"Không còn thay đổi",tests:"Chưa chạy",review:"Chưa soát",uncertain:"Có thể sửa tiếp hoặc bỏ bản nháp."};
+      this.#current={ticket:{id},ready:false,model};
+      return structuredClone(model);
+    }
+    const ticket=this.history.preview(job);
     const sensitivePaths=delta.filter(f=>sensitive(f.path)).map(f=>f.path);
     const locked=this.repair && delta.some(f=>f.before!==null && testPath.test(f.path));
     const ask={version:ticket.version,delta};
-    const tests=await this.check(structuredClone(ask));
-    const review=await this.review(structuredClone(ask));
+    const tests=await this.check({...structuredClone(ask),signal});
+    signal.throwIfAborted();
+    const review=await this.review({...structuredClone(ask),signal});
+    signal.throwIfAborted();
     guard(this.#revision===rev && this.#read().version===ticket.version,"Bản nháp đã đổi.");
-    const passed=tests?.passed===true && tests.version===ticket.version &&
+    const passed=[tests?.summary,review?.summary,review?.change,this.reviewer].every(s=>safe(s)!=="[đã ẩn]") &&
+      !this.job.config.writers.some(w=>foldPath(w.trim())===foldPath(this.reviewer.trim())) &&
+      tests?.passed===true && tests.version===ticket.version &&
       review?.version===ticket.version && review.reviewer===this.reviewer && review.approved===true &&
       Array.isArray(review.issues) && review.issues.every(x=>x?.level==="Nhẹ" && safe(x.message)!=="[đã ẩn]");
     const ready=passed && !locked;
-    const model={...this.plan,id:ticket.id,ready,tests:safe(tests?.summary),review:safe(review?.summary),
-      summary:safe(review?.change),uncertain:locked?"Không được sửa bài thử cũ khi sửa lỗi.":safe(review?.uncertain),
+    const model={...this.plan,id:ticket.id,ready,tests:safe(tests?.summary),review:[safe(review?.summary),...(Array.isArray(review?.issues)?review.issues.map(x=>safe(x?.message)):[])].join(" · "),
+      summary:safe(review?.change),uncertain:locked?"Không được sửa bài thử cũ khi sửa lỗi.":review?.uncertain===""?"Không nêu thêm":safe(review?.uncertain),
       files:delta.map(({path,before,after})=>({path,before,after})),
       confirm:[...new Set([...sensitivePaths,...ticket.outside])],devices:ticket.devices.map(safe),
       sync:ticket.sync,over:ticket.over,deleted:delta.filter(f=>f.after===null).map(f=>f.path),
@@ -58,6 +73,14 @@ export class Decision {
   }
   async act(id,action,receipt,path){
     const current=this.#current;
+    if(action==="discard"||action==="continue"){
+      guard(this.#state==="working" && (current?current.ticket.id===id:id===null) &&
+        this.owner(receipt,action,id)===true,"Không thể thay đổi bản nháp.");
+      this.#abort?.abort();this.#removed.clear();
+      this.#current=undefined;this.#revision++;
+      if(action==="discard"){this.job.release();this.#state="closed";}
+      return;
+    }
     guard(current && id===current.ticket.id && this.#state==="working","Thẻ đã cũ.");
     const {ticket,ready,model}=current;
     guard(this.owner(receipt,action,structuredClone(model),path)===true,"Cần chủ dự án xác nhận.");
@@ -66,11 +89,6 @@ export class Decision {
       this.#removed.add(foldPath(path));
       this.#current=undefined;
       return this.evaluate();
-    }
-    if(action==="discard"||action==="continue"){
-      this.#current=undefined;this.#revision++;
-      if(action==="discard"){this.job.release();this.#state="closed";}
-      return;
     }
     guard(action==="save" && ready && this.access?.()===true &&
       decide({project:this.history.bench.project,machine:"local",ai:"codex",action:"saveProposal"}).decision==="ask","Chưa đủ điều kiện lưu.");

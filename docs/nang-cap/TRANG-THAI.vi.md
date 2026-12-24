@@ -191,6 +191,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:11:38 24/12/2026 UTC+7 · Codex · C5 · `node --test tests/decision.test.mjs` 3 đạt. tsc, Vite, enterprise đạt. `node tests/decision-ui.mjs` lần đầu thiếu h1 do điểm gắn React, đã sửa trang mẫu. Lần sau 1/60/500 × 6 cỡ × 2 chế độ, phím, axe đạt. Đường giả riêng, chưa gắn thiết bị thật hay xin chủ dự án chấm. Kèm sửa R63/64.
 
+- 10:16:05 24/12/2026 UTC+7 · Codex · C5 · `node --test tests/decision.test.mjs`, `node tests/decision-ui.mjs`, tsc và cả hai build đạt. Kiểm tra và soát chỉ nhận phần khác biệt giả. C4 cần chạy trên bản sạch. Thử xuyên máy thật chờ D4/D6.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -262,6 +264,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:06:19 24/12/2026 UTC+7 · Codex · C6 [28-C6](soat/28-C6.md) Cần sửa. Nhận R61–63. Bốn lỗi tái hiện trước sửa, sau sửa lùi hai lần, lỗi giữa lần ghi, chặn CSV ngoài đồng bộ và chống tự cấp quyền đều đạt. Nhật ký mã hóa, chưa có kênh đích thật. R54 hết, R55/56/58/59/60 còn kẹt tại Windows, dung lượng và hợp nhất, chưa nhận an toàn.
 
 - 10:10:05 24/12/2026 UTC+7 · Codex · C6 [29-C6](soat/29-C6.md) Cần sửa · Nhận R61–64. R63/64 hai bài hỏng trước sửa. Đã thêm khóa SQLite riêng khi phục hồi và lưu, đọc sổ, tách xóa mơ hồ, lùi độc lập, tính lại hạn mức. `node --test tests/history.test.mjs`, tsc, Vite, enterprise đạt. Còn đích Windows, Mirror, khóa xuyên máy, phục hồi sau mất điện hoặc bù lỗi làm đổi danh tính. Không nối kênh thật. Chuyển thay đổi cuối sang soát cùng C5.
+
+- 10:16:05 24/12/2026 UTC+7 · Codex · C5 [30-C5](soat/30-C5.md) Cần sửa. Nhận R65–68. Ba bài đơn vị và gửi lựa chọn UI hỏng trước sửa. Bổ sung điều kiện soát, bỏ tệp cuối, thoát khi lỗi và gửi phiên bản. Chưa tích hợp ứng dụng thật do S2 và thiếu kênh duyệt đích.
 
 ## Bàn giao chặng
 
