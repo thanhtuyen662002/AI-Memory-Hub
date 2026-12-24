@@ -16,6 +16,13 @@ const turn = (t, n) => t.p.locator(".feed .turn").nth(n);
 const failure = (kind, text = kind) => Object.assign(Error(text), { kind });
 
 // ---- One question, several names, a word in between, a stop.
+// A bubble also appears while a private message is still being sent. The fake
+// AIs answer only after the room has accepted it.
+function arrives(p) {
+  const reply = p.waitForResponse((r) => r.url().endsWith("/v1") && r.request().method() === "POST" &&
+    r.request().postDataJSON()?.data?.op === "say");
+  return async () => assert.ok((await reply).ok());
+}
 async function talk({ world, enter }) {
   const first = gate(), both = gate(), note = gate();
   const w = await world({
@@ -92,13 +99,10 @@ async function talk({ world, enter }) {
   await p.getByText("Gửi riêng Mây ☁️").waitFor();
   await box.press("End");
   await box.pressSequentially("nhớ tính cả chi phí");
-  // A bubble also appears while the private message is still being sent.
-  // Both fake replies must come after the room actually accepted that message.
-  const received=p.waitForResponse(r=>r.url().endsWith("/v1") && r.request().method()==="POST" &&
-    r.request().postDataJSON()?.data?.op==="say");
+  const received = arrives(p);
   await box.press("Enter");
   await p.locator(".bubble", { hasText: "nhớ tính cả chi phí" }).waitFor();
-  assert.ok((await received).ok());
+  await received();
   both.resolve();
   note.resolve();
   await feed("Chốt lại: chọn cách một.").waitFor();
@@ -147,8 +151,10 @@ async function aside({ world, enter }) {
   await p.getByRole("button", { name: /^Nhắn Mây/ }).click();
   await box.press("End");
   await box.pressSequentially("nhớ tính cả chi phí");
+  const received = arrives(p);
   await box.press("Enter");
   await p.locator(".bubble", { hasText: "nhớ tính cả chi phí" }).waitFor();
+  await received();
   first.resolve();
   await p.locator(".live").getByText("Chốt: cách một.").waitFor();
   later.resolve();
