@@ -49,7 +49,7 @@ import { run, revision, installed } from "./runner.mjs";
 import { mentions } from "../src/mentions.mjs";
 import { preferences, withTuning } from "./models.mjs";
 import { Room, fileRow, message } from "./crew-work.mjs";
-import { Build, changes, decline, dropDraft, grant, resume, undo } from "./team-work.mjs";
+import { Build, changes, decline, dropDraft, grant, resume, saveDraft, undo } from "./team-work.mjs";
 import { planPrompt, validatePlan, waitForConsent } from "./planner.mjs";
 const actions = ["codex", "antigravity", "claudecode", "gemini", "test"];
 const isId = (s) => typeof s === "string" && /^[a-f0-9-]{36}$/.test(s);
@@ -103,7 +103,7 @@ const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], 
 // About the whole project, whatever conversation is open.
 const wide = new Set("view destination lowerRights note search project models hybrid settings semantic sync backup preview discard import".split(" "));
 // Nothing of this begins while Hub Windows changes places with a newer one.
-const begins = new Set("run say grant resume undo installModel".split(" "));
+const begins = new Set("run say grant resume saveDraft undo installModel".split(" "));
 function overlaps(a, b) {
   const left = resolve(a).toLowerCase() + sep,
     right = resolve(b).toLowerCase() + sep;
@@ -1068,6 +1068,10 @@ export class Hub {
       case "resume":
         check(a.confirmed === true, "Hãy xác nhận trước khi làm tiếp.");
         await resume(this, task, a.id);
+        break;
+      case "saveDraft":
+        check(!cli && !peer && a.confirmed===true,"Bấm Lưu trên Hub Windows.");
+        saveDraft(this,project,task,a.id);
         break;
       case "dropDraft":
         await dropDraft(this, project, task, a.id);

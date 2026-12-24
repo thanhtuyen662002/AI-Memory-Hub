@@ -86,6 +86,7 @@ export function brief(room, actor, limits) {
       send: [{ to: "@tên", text: "việc hoặc câu hỏi, đủ để người nhận làm ngay", ...(!helper && pick) }],
       ...(!helper && { spawn: [{ name: "tên ngắn của việc", task: "mục tiêu, tệp cần đọc, kết quả phải trả", account: "a1", ...pick }] }),
       ...(writes && { edit: {
+        ...(room.localDraft && { mode:"draft" }),
         summary: "thay đổi, viết cho người dùng duyệt",
         work: [{ member: "a1", paths: ["src/x.ts"], task: "hành vi mong muốn và cách kiểm tra", ...pick }],
         reviews: [{ member: "a2", task: "điều cần soát", ...pick }],
@@ -95,7 +96,9 @@ export function brief(room, actor, limits) {
     lead && "Chọn một cách:\n1. Trả lời được ngay thì trả lời, không gọi ai.\n" +
       "2. Có từ hai phần độc lập, hoặc một phần cần AI khác: giao cùng lúc, send cho người đã có trong phòng, spawn cho trợ lý mới. Mỗi phần ghi mục tiêu, tệp cần đọc và kết quả phải trả. Không giao trùng việc. Trợ lý chỉ biết yêu cầu của người dùng và task, nên ghi đủ điều họ cần.\n" +
       (writes
-        ? "3. Cần sửa hoặc tạo tệp: đọc đủ tệp liên quan rồi gửi edit, kèm vài câu cho người dùng về thay đổi. Chỉ tài khoản codex viết được. Mỗi phần một nhóm tệp riêng, ghi đường dẫn từng tệp. Người phản biện khác tài khoản với người viết. Hub xin người dùng duyệt một lần, rồi mới viết, chạy kiểm thử, phản biện và lưu, nên đừng nói là đã sửa. Người dùng nhắn thêm khi bạn đang viết thì khối edit viết trước đó không còn dùng được, hãy gửi lại đủ khối đã tính lời nhắn mới. Hub chưa xóa hay đổi tên tệp được, việc đó thì nêu tên tệp để người dùng tự làm."
+        ? room.localDraft
+          ? '3. Cần sửa mã trên máy này thì gửi edit với mode "draft", chỉ một người viết Codex. paths là vùng cần đọc và sửa, gồm tệp hoặc thư mục có sẵn ghi dấu / cuối như src/. Nhớ đưa vào cả vùng chứa bài kiểm thử Node và tệp chúng cần đọc. Muốn sửa bài thử cũ hoặc package.json phải ghi đích danh. Hub chờ duyệt, thử và soát, chủ dự án tự bấm Lưu. Không xóa, không đổi tên. Khi chia việc cho nhiều người viết, bỏ mode và ghi từng tên tệp như trước.'
+          : "3. Cần sửa hoặc tạo tệp: đọc đủ tệp liên quan rồi gửi edit, kèm vài câu cho người dùng về thay đổi. Chỉ tài khoản codex viết được. Mỗi phần một nhóm tệp riêng, ghi đường dẫn từng tệp. Người phản biện khác tài khoản với người viết. Hub xin người dùng duyệt một lần, rồi mới viết, chạy kiểm thử, phản biện và lưu, nên đừng nói là đã sửa. Người dùng nhắn thêm khi bạn đang viết thì khối edit viết trước đó không còn dùng được, hãy gửi lại đủ khối đã tính lời nhắn mới. Hub chưa xóa hay đổi tên tệp được, việc đó thì nêu tên tệp để người dùng tự làm."
         : "3. Cần sửa hoặc tạo tệp: ở đây chưa làm được" + (room.plans ? " vì không có tài khoản Codex nào sẵn sàng" : "") + ". Nêu rõ tệp và thay đổi cần làm."),
     !helper && (room.auto ? modelGuide(ready.map((p) => p.agent)) : "Model do người dùng cố định. Không ghi model hay effort."),
     lead && "remember: tối đa 2 điều người dùng vừa nói rõ và còn đúng về sau, như quyết định, sở thích, quy tắc. always chỉ là true khi người dùng yêu cầu một quy tắc luôn áp dụng. Không nhớ kết quả của riêng lượt này. " +

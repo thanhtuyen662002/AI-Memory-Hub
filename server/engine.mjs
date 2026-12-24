@@ -299,8 +299,8 @@ export class Engine {
   }
   // One AI at work on a draft. Codex stays open between two questions, the
   // others start once for each.
-  seat(s, j, p, member, work) {
-    const opts = { ...this.options(s, p, work), project:j.project };
+  seat(s, j, p, member, work, hubTools) {
+    const opts = { ...this.options(s, p, work), project:j.project, ...(hubTools && {hubTools}) };
     const desk = {
       steps: [],
       get step() { return member.step; },
@@ -311,14 +311,14 @@ export class Engine {
     };
     const live = this.live && p.agent === "codex" ? new CodexSession(opts, desk, this.launch) : undefined;
     return {
-      persistent: !!live,
+      persistent: !!live, ready:live?.ready,
       get closed() { return !!live?.closed; },
       ask: async (text, tuning) => {
         const saved = s.load("profiles", []).find((x) => x.id === p.id);
         guard(saved, "Không tìm thấy tài khoản.");
         if (saved.blocked > Date.now()) throw Object.assign(Error("QUOTA"), { kind: "quota" });
         // Deeper thinking takes longer.
-        if (live) live.time = TURN * ({ high: 1.5, xhigh: 2.5, max: 2.5 }[tuning.effort] || 1);
+        if (live) live.time = hubTools ? 1800000 : TURN * ({ high: 1.5, xhigh: 2.5, max: 2.5 }[tuning.effort] || 1);
         try {
           return await this.withTokenStatus(s, p, () => live ? live.ask(text, tuning)
             : this.perform({ ...opts, models: { [p.agent]: tuning } }, desk, text));
@@ -411,9 +411,9 @@ export class Engine {
       if (a.teamBuild) {
         j.summary = await buildTeam(s, a, j, {
           accounts: () => this.accounts(s, j.project).filter((p) => p.enabled && p.state === "ready"),
-          start: (p, member, work) => this.seat(s, j, p, member, work),
+          start: (p, member, work, tools) => this.seat(s, j, p, member, work, tools),
           // Node only, without an account or a network.
-          test: (work, seat, force) => this.perform({ ...this.options(s, { id: "test", agent: "test" }, work), home: work + "-home", project:j.project, force }, seat, ""),
+          test: (work, seat, force) => this.perform({ ...this.options(s, { id: "test", agent: "test" }, work), home: work + "-home", project:j.project, fixedDraft:!!a.teamBuild.plan.hubTools, force }, seat, ""),
           // For a day nobody tries it again, neither here nor in the room.
           refused: (p, model) => {
             p.refused = { ...p.refused, [model]: Date.now() + 86400000 };
@@ -604,7 +604,7 @@ export class Engine {
     const files = () => s.load(project, []);
     const routes = s.load("routes", {});
     const accounts = forProject(profiles,s.load("accountSettings",{})[project]);
-    const checked = (plan) => approvedPlan(plan, {
+    const checked = (plan) => approvedPlan(plan, { localDraft:this.localDraft,
       accounts: accounts.filter((x) => x.enabled && x.state === "ready"), ...this.project(s, project),
     });
     const jobs = () => {

@@ -50,7 +50,7 @@ function news(points, told) {
 //   note   costs no turn. It is read together with the next message.
 export class Crew {
   constructor({
-    members, pool, request, limit, auto = true, plans, open,
+    members, pool, request, limit, auto = true, plans, open, localDraft,
     memory = "", draft = "", attached = "", about = () => [], instead = "", spare, stays = false,
     tune = (_p, pick) => pick || {}, refused = () => {},
     pause = () => delay(5000 + Math.random() * 5000), now = Date.now,
@@ -58,7 +58,7 @@ export class Crew {
     // `slot` is the name the AIs use for an account. `key` is its credential.
     this.pool = pool.map((p, i) => ({ ...p, slot: "a" + (i + 1) }));
     Object.assign(this, {
-      request, limit, auto, plans, open, memory, draft, attached: quote(attached), about, instead, spare, stays,
+      request, limit, auto, plans, open, localDraft, memory, draft, attached: quote(attached), about, instead, spare, stays,
       tune, refused, pause, now,
     });
     this.budget = limit;

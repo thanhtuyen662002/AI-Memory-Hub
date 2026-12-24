@@ -84,6 +84,7 @@ export class Build extends Run {
       }, { kind: "checkpoint", base: log.rows(task).filter((e) => e.kind === "checkpoint").length });
     const kept = {
       ref: plan.id, turns: result?.turns, people: result?.people,
+      ...(result?.ready && { ready:true }),
       draft: result ? result.draft : await this.left(),
       ...(result?.problems?.length > 0 && { missing: result.problems }),
       // Files the approved plan does not have. Only a new plan can add them.
@@ -92,7 +93,7 @@ export class Build extends Run {
     const who = [...plan.approval.parts, ...plan.approval.reviewers].find((p) => p.profileId === result?.account)?.alias;
     this.finish({
       ...kept,
-      ...(result?.applied
+      ...(result?.ready ? {state:"done",text:result.text} : result?.applied
         ? { state: "done", saved: result.paths, save: result.save, text: result.text }
         // Nothing had to change, and nothing is left to do.
         : result && !result.error && !result.draft && !result.need && !result.problems?.length && state.status === "done"
@@ -173,6 +174,15 @@ export async function resume(hub, task, id) {
   check(newest(log, task, from) && !hub.runs.has(task), taken);
   place(hub, task);
   await start(new Build(hub, plan, from));
+}
+export function saveDraft(hub,project,task,id) {
+  const {log}=hub, row=stable("stored/"+id);
+  if (log.events.has(row)) return;
+  const end=ended(hub,task,id,"draft","Không có bản nháp để lưu.");
+  check(end.project===project && end.ready && newest(log,task,end) && !hub.runs.has(task) && hub.connector.desk, taken);
+  const saved=hub.connector.desk.saveDraft(project,end.draft);
+  log.add(task,{project,run:end.run,ref:id,pc:end.pc,type:"finish",state:"done",
+    save:end.draft,saved,text:"Đã lưu "+saved.length+" tệp."},{id:row});
 }
 export async function dropDraft(hub, project, task, id) {
   const { log } = hub, end = ended(hub, task, id, "draft", "Không còn bản nháp để bỏ."), row = stable("dropped/" + id);

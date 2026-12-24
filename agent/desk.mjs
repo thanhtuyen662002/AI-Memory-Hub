@@ -9,7 +9,7 @@ import { Engine, safeError, told } from "../server/engine.mjs";
 import { TokenLogin } from "../server/codex-token.mjs";
 import { digest, discard, guard, scan } from "../server/files.mjs";
 import { signIns } from "../server/profile-routing.mjs";
-import { drafts } from "../server/saves.mjs";
+import { drafts, saveReviewed } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
 import { requireRight } from "./permissions.mjs";
 import { Worker } from "node:worker_threads";
@@ -33,6 +33,7 @@ export class Desk extends Engine {
     return deskBox(opts);
   };
   live = true;
+  get localDraft() { return this.live; }
   // The browser is on this PC too, so Codex hears by itself that somebody signed in.
   ways = ["device", "api", "browser"];
   names = new Map();
@@ -277,6 +278,12 @@ export class Desk extends Engine {
     const s = this.scope(this.actor), k = key(project);
     return this.jobs.get(this.actor + id)?.project === k || !!this.past(s, k, id) ||
       s.load("saves" + k.slice(4), []).some((x) => x.id === id) || drafts(s, k).some((x) => x.id === id);
+  }
+  saveDraft(project,id) {
+    guard(!this.closed && this.actor && ![...this.jobs.values()].some(j=>j.project===key(project) && j.status==="running"),
+      "Dự án đang bận.");
+    this.names.set(key(project),project);
+    return saveReviewed(this.scope(this.actor),key(project),id);
   }
   async ask(op, args) {
     guard(!this.closed, "Hub đang đóng.");

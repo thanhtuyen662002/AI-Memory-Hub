@@ -9,15 +9,41 @@ export const drafts = (s, project) => s.load(at("drafts", project), []);
 
 // Writes an edit into the stored project. `next` holds the changed files only,
 // so files the AIs never saw stay as they are.
-export function saveEdit(s, project, id, next) {
-  const files = new Map(s.load(project, []).map((f) => [f.path, f.text]));
+export function saveEdit(s, project, id, next, expected) {
+  const source = s.load(project, []);
+  if (expected) guard(revision(source)===expected,"Tệp gốc đã đổi. Chưa lưu.");
+  const files = new Map(source.map((f) => [f.path, f.text]));
   const edit = next.map(({ path, text }) => ({ path, before: files.get(path) ?? null, after: text }));
   for (const f of next) files.set(f.path, f.text);
   const all = checkSize([...files].map(([path, text]) => ({ path, text })));
   // The way back exists before the project changes.
-  s.save(at("saves", project), [{ id, at: Date.now(), files: edit }, ...saves(s, project)].slice(0, SAVES));
-  s.save(project, all);
+  const previous=saves(s,project);
+  s.save(at("saves", project), [{ id, at: Date.now(), files: edit }, ...previous].slice(0, SAVES));
+  try { s.save(project, all); }
+  catch (e) { s.save(at("saves",project),previous); throw e; }
   return revision(all);
+}
+// The source of truth is the sealed, reviewed draft, never the page or AI output.
+// Keep verification and replacement synchronous. A second click sees the receipt.
+export function saveReviewed(s, project, id) {
+  const done=saves(s,project).find(x=>x.id===id);
+  if (done) {
+    const current=s.load(project,[]);
+    guard(!done.undone && done.files.every(f=>current.find(x=>x.path===f.path)?.text===f.after),"Tệp gốc đã đổi. Chưa lưu.");
+    return done.files.map(f=>f.path);
+  }
+  const d=drafts(s,project).find(x=>x.id===id);
+  guard(d?.ready && d.plan.hubTools && d.files.length && !d.open.length,"Không còn bản nháp đã soát để lưu.");
+  guard(d.files.length<=500,"Quá 500 tệp thay đổi. Không thể lưu.");
+  const current=s.load(project,[]);
+  guard(revision(current)===d.base,"Tệp gốc đã đổi. Chưa lưu, hãy lập lại kế hoạch.");
+  for (const f of d.files) {
+    guard(typeof f.after==="string","Không được xóa hoặc đổi tên "+f.path);
+    guard((current.find(x=>x.path===f.path)?.text ?? null)===f.before,"Tệp gốc đã đổi. Chưa lưu.");
+  }
+  saveEdit(s,project,id,d.files.map(f=>({path:f.path,text:f.after})),d.base);
+  dropDraft(s,project,id);
+  return d.files.map(f=>f.path);
 }
 export function undo(s, project, id) {
   const list = saves(s, project), save = list.find((x) => x.id === id);

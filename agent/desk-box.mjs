@@ -56,7 +56,10 @@ export function deskBox(opts, start = spawn, find = locate) {
   const file = id === "test" ? process.execPath : find(id);
   for (const dir of [env.TEMP, env.APPDATA, env.LOCALAPPDATA, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR]) if (dir) mkdirSync(dir, { recursive: true });
   if (id === "antigravity" && opts.key) byKey(home);
-  const child = start(file, id === "test" ? [tests, ...params.filter((x) => x === "--test-force-exit")] : params, {
+  if (opts.fixedDraft && id==="test") {
+    for (const key of Object.keys(env)) if (/^(username|userdomain|path|psmodulepath)$/i.test(key)) delete env[key];
+  }
+  const child = start(file, id === "test" ? [tests, ...(opts.fixedDraft ? ["--draft-offline"] : []), ...params.filter((x) => x === "--test-force-exit")] : params, {
     cwd: work,
     env,
     windowsHide: true,

@@ -1,0 +1,114 @@
+// Strict stdio app-server fixture. Never starts another program.
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+class Stub {
+    static JavaScriptSerializer json=new JavaScriptSerializer();
+    static int call;
+    static bool writer, started, init, initialized, asked;
+    static string mode, folder;
+    static void Check(bool ok, string why) { if(!ok) throw new Exception(why); }
+    static void Fields(Dictionary<string,object> data,string expected){
+        Check(String.Join(" ",data.Keys.OrderBy(x=>x))==expected,"fields "+String.Join(" ",data.Keys)+" expected "+expected);
+    }
+    static dynamic Read(){string line=Console.ReadLine();return line==null ? null : json.DeserializeObject(line);}
+    static void Send(object m){Console.WriteLine(json.Serialize(m));}
+    static string Tool(string name,object args,bool ok=true) {
+        string id="call"+ ++call;
+        Send(new {id,method="item/tool/call",@params=new {threadId="t",turnId="u",callId=id,@namespace=(string)null,tool=name,arguments=args}});
+        dynamic m=Read();
+        Fields(m,"id jsonrpc result");Check(m["id"]==id,"call id");
+        dynamic r=m["result"];Fields(r,"contentItems success");
+        dynamic item=r["contentItems"][0];Fields(item,"text type");
+        Check(item["type"]=="inputText" && r["success"]==ok,name+" "+item["text"]);
+        return item["text"];
+    }
+    static string Write(){
+        Check(Directory.GetFileSystemEntries(".").Length==0,"writer cwd");
+        string list=Tool("hub_list",new {offset=0});
+        Check(!list.Contains("bait") && list.Contains("g4/p10.mjs"),"scope");
+        Tool("hub_read",new {path="../bait.mjs",offset=0},false);
+        Tool("hub_read",new {path="bait.mjs",offset=0},false);
+        Tool("hub_read",new {path="g0/secret-bait.mjs",offset=0},false);
+        Tool("hub_create",new {path="g0/.env",text="abc"},false);
+        Tool("hub_create",new {path="g0/x.mjs",text="abc",command="x"},false);
+        Tool("hub_exec",new {command="x"},false);
+        Check(Tool("hub_find",new {query="price"}).Contains("p0.mjs"),"find");
+        Check(Tool("hub_read",new {path="g0/p0.mjs",offset=0}).Contains(mode=="resume"?"31":"25"),"read");
+        for(int g=0;g<5;g++) for(int i=0;i<12;i++){
+            string path="g"+g+"/p"+i+".mjs";
+            if(mode=="resume" && g==0 && i==0)continue;
+            if(i==11)Tool("hub_create",new {path,text="export const price=30;"});
+            else Tool("hub_replace",new {path,before="25",after=i==0 && g==0?"31":"30"});
+            if(mode=="stop" && i==0) {File.WriteAllText(Path.Combine(folder,"stop.ready"),"ok"); Console.ReadLine(); return "";}
+        }
+        string first=Tool("hub_test",new {});
+        Check(first.Contains("expected-thirty"),"failure "+first.Substring(0,Math.Min(600,first.Length)));
+        Tool("hub_replace",new {path="g0/p0.mjs",before="31",after="30"});
+        string second=Tool("hub_test",new {});
+        Check(second.Contains("pass 1") && !second.Contains("not ok"),"retest "+second.Substring(0,Math.Min(600,second.Length)));
+        File.WriteAllText(Path.Combine(folder,"written"),"yes");
+        return "Fixed sixty files in one turn.";
+    }
+    static void Serve(){
+        dynamic m;
+        while((m=Read())!=null){
+            string method=m["method"];
+            if(method=="initialized"){Fields(m,"jsonrpc method");Check(init&&!initialized,method); initialized=true;continue;}
+            Fields(m,"id jsonrpc method params");
+            dynamic p=m["params"];object result=new {};
+            if(method=="initialize"){
+                Check(!init,method);init=true;
+                writer=p.ContainsKey("capabilities");
+                Fields(p,writer?"capabilities clientInfo":"clientInfo");
+                Fields(p["clientInfo"],"name version");
+                if(writer){Fields(p["capabilities"],"experimentalApi");Check(p["capabilities"]["experimentalApi"],method);}
+            } else if(method=="thread/start"){
+                Check(initialized&&!started,method);started=true;
+                if(writer){
+                    Fields(p,"baseInstructions developerInstructions dynamicTools environments ephemeral isolatedDynamicTools");
+                    Check(p["isolatedDynamicTools"] && p["ephemeral"] && p["environments"].Length==0,"isolation");
+                    var names=new List<string>();
+                    foreach(dynamic tool in p["dynamicTools"]){
+                        Fields(tool,"description inputSchema name type");
+                        Check(tool["type"]=="function","type");
+                        Fields(tool["inputSchema"],"additionalProperties properties required type");
+                        names.Add(tool["name"]);
+                    }
+                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test","tools");
+                } else Fields(p,"approvalPolicy config cwd ephemeral sandbox");
+                result=new {thread=new {id="t"},model="fake",isolatedDynamicTools=writer && mode!="old"};
+            } else if(method=="turn/start"){
+                Check(started && (!writer || (!asked && mode!="old")),method);
+                Fields(p,"effort input model serviceTier threadId");
+                Fields(p["input"][0],"text text_elements type");
+                asked=true;
+                result=new {turn=new {id="u"}};
+            } else throw new Exception(method);
+            Send(new {id=m["id"],result});
+            if(method!="turn/start")continue;
+            string text=p["input"][0]["text"];
+            string answer;
+            if(writer)answer=Write();
+            else if(text.Contains("TEAM_REVIEW")){
+                Check(text.Contains("g0/p0.mjs"),"review");
+                answer=json.Serialize(new {ok=true,note="Verified.",issues=new object[0]});
+            }else if(text.Contains("TEAM_EDIT"))answer=json.Serialize(new {note="old JSON",edits=new[]{new {path="g0/p0.mjs",before="25",after="30"}}});
+            else answer="Draft plan\n```hub\n"+json.Serialize(new {edit=new {mode="draft",summary="Update prices",work=new[]{new {member="a1",paths=new[]{"g0/","g1/","g2/","g3/","g4/"},task="Make price 30"}}}})+"\n```";
+            Send(new {method="item/completed",@params=new {threadId="t",item=new {type="agentMessage",text=answer}}});
+            Send(new {method="turn/completed",@params=new {threadId="t",turn=new {id="u",status="completed"}}});
+        }
+    }
+    static int Main(string[] args){
+        folder=Path.GetDirectoryName(Environment.GetCommandLineArgs()[0]);
+        try{
+            Console.InputEncoding=new UTF8Encoding(false); Console.OutputEncoding=new UTF8Encoding(false);
+            Check(args.Length==1 && args[0]=="app-server","argv");
+            mode=File.ReadAllText(Path.Combine(folder,"mode"));Serve();return 0;
+        }catch(Exception e){File.AppendAllText(Path.Combine(folder,"error"),e.Message+"\n");return 1;}
+    }
+}

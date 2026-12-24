@@ -1,0 +1,133 @@
+// The writer receives no path to a project or to a shell. The Hub resolves names
+// only against its validated text snapshot. Each test runs on a disposable copy.
+import { clean } from "./log.mjs";
+import { inRegion, scopeIssue, testPath } from "./team-plan.mjs";
+import { checkFiles, guard, pathIssue, textIssue } from "../server/files.mjs";
+import { applyEdits, changedPaths } from "../server/draft.mjs";
+
+const operations = {
+  hub_list: ["List approved files. Use offset 0 for the first page.", "offset"],
+  hub_read: ["Read one approved file from character offset (start at 0).", "path", "offset"],
+  hub_find: ["Find literal text in approved files.", "query"],
+  hub_create: ["Create a new text file in the approved area.", "path", "text"],
+  hub_replace: ["Replace one unique literal snippet in an existing file.", "path", "before", "after"],
+  hub_test: ["Run the project's fixed Node tests offline. Read failures, correct them and retest."],
+};
+export const toolSpecs = Object.entries(operations).map(([name, [description, ...required]]) => ({
+  type: "function",
+  name,
+  description,
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required,
+    properties: Object.fromEntries(required.map((k) => [k, { type: k === "offset" ? "integer" : "string" }])),
+  },
+}));
+export const safeText = (text) =>
+  typeof text !== "string" || textIssue(text, 5000000)
+    ? "[Hub đã ẩn nội dung có thể chứa khóa hoặc mật khẩu]"
+    : clean(text);
+export const allowedFile = (path, plan) =>
+  !pathIssue(path) &&
+  !/[\p{Cf}\p{Cc}]/u.test(path) &&
+  !path.split("/").some((name) => name.startsWith(".")) &&
+  safeText(path) === path &&
+  inRegion(path, plan.paths);
+
+export function draftTools({ plan, original, hidden, get, update, test, blocked, log, overflow }) {
+  async function perform(name, args) {
+    guard(Object.hasOwn(operations, name), "Hub không cấp công cụ này.");
+    const keys = operations[name].slice(1);
+    guard(
+      args &&
+        typeof args === "object" &&
+        !Array.isArray(args) &&
+        Object.keys(args).length === keys.length &&
+        keys.every(
+          (k) =>
+            Object.hasOwn(args, k) &&
+            (k === "offset"
+              ? Number.isSafeInteger(args[k]) && args[k] >= 0
+              : typeof args[k] === "string" && args[k].length <= 400000),
+        ),
+      "Thiếu hoặc thừa tham số, hoặc sai kiểu.",
+    );
+    const files = get(),
+      area = files.filter((f) => allowedFile(f.path, plan));
+    const { path, offset, query, before, after, text } = args;
+    if (name === "hub_list")
+      return JSON.stringify({ total: area.length, paths: area.slice(offset, offset + 80).map((f) => f.path) });
+    if (name === "hub_find") {
+      guard(query.trim() && query.length <= 500, "Cần cụm từ dài tối đa 500 ký tự.");
+      const hits = [];
+      for (const f of area) {
+        const n = f.text.indexOf(query);
+        if (n >= 0) hits.push({ path: f.path, offset: n, text: f.text.slice(Math.max(0, n - 80), n + 180) });
+        if (hits.length >= 40) break;
+      }
+      return JSON.stringify(hits);
+    }
+    if (name === "hub_test") return test();
+    guard(
+      allowedFile(path, plan) && path === path.trim() && !scopeIssue(path, files, hidden, []),
+      "Tên không hợp lệ, tệp bị ẩn hoặc ngoài vùng duyệt.",
+    );
+    const existing = area.find((f) => f.path === path);
+    if (name === "hub_read") {
+      guard(existing, "Không có tệp này.");
+      return JSON.stringify({ length: existing.text.length, text: existing.text.slice(offset, offset + 16000) });
+    }
+    guard(
+      !/(^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml)$/i.test(path),
+      "Không sửa tệp khóa gói.",
+    );
+    if (testPath(path) || /(^|\/)package\.json$/i.test(path))
+      guard(plan.paths.includes(path) && !blocked().includes(path), "Cần duyệt riêng tệp kiểm thử hoặc cấu hình này.");
+    const create = name === "hub_create";
+    guard(
+      create ? !existing : existing && (before || !existing.text),
+      create ? "Tệp đã tồn tại." : "Đọc lại tệp và chọn đúng đoạn cũ.",
+    );
+    const next = applyEdits(files, [path], [{ path, before: create ? "" : before, after: create ? text : after }]);
+    guard(!next.problems.length, next.problems.join("\n"));
+    if (changedPaths(original, next.files).length > 500) {
+      overflow();
+      throw Error("Quá 500 tệp thay đổi. Không lưu, hãy chia nhỏ việc.");
+    }
+    checkFiles(next.files);
+    update(next.files);
+    return "Đã ghi bản nháp " + path;
+  }
+  return {
+    specs: toolSpecs,
+    async call(name, args) {
+      const known = Object.hasOwn(operations, name);
+      const label = known ? operationsLabel[name] : "Công cụ bị từ chối";
+      const file =
+        known &&
+        typeof args?.path === "string" &&
+        allowedFile(args.path, plan) &&
+        !hidden.some((x) => x.path === args.path)
+          ? " " + args.path
+          : "";
+      log(label + file);
+      try {
+        return { success: true, text: safeText(await perform(name, args)).slice(0, 30000) };
+      } catch (e) {
+        return {
+          success: false,
+          text: safeText(e.code ? "Hub không thực hiện được thao tác." : e.message).slice(0, 1500),
+        };
+      }
+    },
+  };
+}
+const operationsLabel = {
+  hub_list: "Liệt kê tệp",
+  hub_read: "Đọc",
+  hub_find: "Tìm trong bản nháp",
+  hub_create: "Tạo",
+  hub_replace: "Sửa",
+  hub_test: "Chạy kiểm thử Node",
+};
