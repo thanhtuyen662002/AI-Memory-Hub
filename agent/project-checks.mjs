@@ -71,7 +71,7 @@ export function mockInstaller(){
   const receipts=new WeakMap();
   return {
     install({source,redirect,scripts,build,offline,files,metadata=[],...unknown}){
-      guard(!offline,"Không tải được gói. Kho đang ngoại tuyến.");
+      guard(!offline,"Không tải được gói. Nơi tải đang ngoại tuyến.");
       guard(!Object.keys(unknown).length && source==="registry.example"&&!redirect&&!scripts&&!build,"Nguồn hoặc bước cài chưa được duyệt.");
       const safeFile=f=>allowedName(f.path)&&!textIssue(f.after,20000000)&&clean(f.after)===f.after&&
         !/[\p{Cf}\u034f\u180b-\u180d\ufe00-\ufe0f\u{e0100}-\u{e01ef}]|(?:file|git|ssh|https?|ftp):|(?:^|["'])\/\/|postinstall|preinstall|build\.rs|\.tar\.gz|\.zip|\.npmrc|\.yarnrc/iu.test(f.path+"\n"+f.after);

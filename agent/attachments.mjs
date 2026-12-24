@@ -34,7 +34,7 @@ function upload(log,f,db) {
   guard(!/^(?:\.|(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)|(?:id_(?:rsa|ed25519|ecdsa|dsa)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$))|[ .]$|^\s|[<>|?*~]/i.test(name),"Tên tệp có thể chứa thông tin riêng.");
   guard(Number.isSafeInteger(size) && size>0 && size<=20000000 && /^[\da-f]{64}$/.test(hash),"Mỗi tệp tối đa 20 MB.");
   const {total,count}=db.prepare(usage).get();
-  guard(total+size<=limit && count<20000,"Kho tệp đã đầy. Mỗi người có 500 MB riêng cho tệp.");
+  guard(total+size<=limit && count<20000,"Đã hết chỗ lưu tệp. Mỗi người có 500 MB riêng cho tệp.");
   db.prepare("INSERT INTO files VALUES(?,?,?,?,?,?,NULL,NULL)").run(id,project,name,size,hash,Date.now());
 }
 // No unvalidated part goes to disk. A stalled sender loses its limited RAM
@@ -77,7 +77,7 @@ async function finish(log,f,item) {
         if(n===item.parts.size-1) value.text=text.slice(n*partSize);
         add.run(f.id,n,seal(log.key,label(f,n),value));
       }
-      guard(db.prepare(usage).get().total<=limit,"Kho tệp đã đầy. Mỗi người có 500 MB riêng cho tệp.");
+      guard(db.prepare(usage).get().total<=limit,"Đã hết chỗ lưu tệp. Mỗi người có 500 MB riêng cho tệp.");
     });
   } catch(e) {
     if (pending.get(item.key)===item) store(log,db=>db.prepare("DELETE FROM files WHERE id=? AND msg IS NULL").run(f.id));

@@ -86,9 +86,24 @@ test("N4 · updateRequired survives a server that hangs after EOF", async t => {
   const cwd = mkdtempSync(join(tmpdir(), "hub-eof-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   let slow = false;
-  const source = "setInterval(()=>{},5000);require('readline').createInterface({input:process.stdin}).on('line',l=>{const {id}=JSON.parse(l);if(id)console.log(JSON.stringify({id,result:{status:'updateRequired'}}))})";
-  const [r] = await rpc((args, opt) => run(process.execPath, args, { ...opt, cwd, env: environment(cwd,"codex") }),
-    ["-e",source], [["windowsSandbox/readiness",{}]], { timeout: 5000, slow: () => slow = true });
+  const source = "console.log(JSON.stringify({method:'ready'}));setInterval(()=>{},5000);require('readline').createInterface({input:process.stdin}).on('line',l=>{const {id}=JSON.parse(l);if(id)console.log(JSON.stringify({id,result:{status:'updateRequired'}}))})";
+  // Windows also launches a job wrapper. Time the mock RPC from its ready
+  // notification, independently of that process's cold start under load.
+  const stop = new AbortController();
+  let watchdog;
+  t.after(()=>clearTimeout(watchdog));
+  const [r] = await rpc((args, opt) => run(process.execPath, args, {
+    ...opt, cwd, env: environment(cwd,"codex"), signal:stop.signal,
+    input:()=>{}, // send initialize only after the fixture reports ready
+    event:(e,send)=>{
+      if(e.method==="ready"){
+        assert.equal(watchdog,undefined);
+        watchdog=setTimeout(()=>stop.abort(),5000);
+        opt.input(send);
+      }else opt.event(e,send);
+    },
+  }), ["-e",source], [["windowsSandbox/readiness",{}]], {timeout:20000,slow:()=>slow=true});
+  assert.ok(watchdog);
   assert.equal(r.status, "updateRequired");
   assert.equal(slow,true);
 });
@@ -157,10 +172,23 @@ for (const fail of [false,true]) test("R16 · exit after last RPC " + fail, asyn
 test("R17 · bad raw pair, reject obsolete machine flag", async () => {
   const { get } = await simulate({broken:true});
   for (const k of ["Đọc biến mồi","Đọc CODEX_ACCESS_TOKEN"]) assert.equal(get(k).note,"Đối chứng không đạt");
-  const { spawnSync } = await import("node:child_process");
-  const result = spawnSync(process.execPath,[join(import.meta.dirname,"../ops/probe-windows.mjs"),"--laptop"],
-    { env:{},windowsHide:true, timeout:3000 });
-  assert.equal(result.status,1);
+  // Exclude OS scheduling/Node startup from the 3 s validation deadline.
+  // Loading the module as a dependency cannot enter its import.meta.main block.
+  const { spawn } = await import("node:child_process");
+  const { once } = await import("node:events");
+  const script=join(import.meta.dirname,"../ops/probe-windows.mjs");
+  const ready="data:text/javascript,"+encodeURIComponent("process.stdout.write('ready')");
+  const child=spawn(process.execPath,["--import",ready,script,"--laptop"],
+    {env:{},windowsHide:true,timeout:20000});
+  let message="",timer;
+  child.stderr.setEncoding("utf8").on("data",s=>message+=s);
+  child.stdout.once("data",()=>{timer=setTimeout(()=>child.kill(),3000);});
+  try{
+    const [status]=await once(child,"close");
+    assert.ok(timer);
+    assert.equal(status,1);
+    assert.match(message,/Chỉ dùng trên Windows/);
+  }finally{clearTimeout(timer);}
 });
 
 test("R18 · interrupted alternate preserves the leak already observed and cleans up", async t => {

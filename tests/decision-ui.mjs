@@ -21,12 +21,12 @@ try{
     const model={...plan,id:String(n),summary:"Cập nhật giá",files:Array.from({length:n},(_,i)=>({path:"Món "+i+".md",before:"Sáng",after:"à".repeat(600),binary:n===60&&i===0})),
       tests:"Đạt",review:"Đồng ý",uncertain:"Chưa thử thật",counts:[0,n,0,0],confirm:["Món 0.md"],ready:true,deleted:[],moves:[]};
     await page.evaluate(p=>window.draw(p),model);
-    await page.waitForFunction(n=>document.querySelectorAll("summary").length===n,n);
+    await page.waitForFunction(n=>document.querySelectorAll(".foldHead").length===n,n);
     const check=page.getByRole("checkbox"),save=page.getByRole("button",{name:"Lưu",exact:true});
     assert.ok(await save.isDisabled());
     await check.press("Space");
     assert.equal(await save.isEnabled(),n!==60);
-    await page.locator("summary").first().press("Enter");
+    await page.locator(".foldHead").first().press("Enter");
     await themes(page,async scheme=>{
       for(const [width,height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,568],[844,390]]){
         await page.setViewportSize({width,height});

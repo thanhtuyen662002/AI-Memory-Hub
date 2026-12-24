@@ -41,7 +41,7 @@ export function projectReader(index){
 export function readStatus({repository,git,mode}={}){
   const reason=mode==="missing"?"Máy chưa có lớp cách ly.":mode==="denied"?"Máy từ chối cách ly.":locked;
   return {commands:false,reason,help:"Đọc và tìm trong danh mục của Hub. Không cần bật lệnh.",
-    history:repository===false?"Không có kho Git.":git===false?"Máy thiếu Git.":"Chưa cách ly được Git. Chưa đọc lịch sử."};
+    history:repository===false?"Dự án chưa dùng Git.":git===false?"Máy thiếu Git.":"Chưa cách ly được Git. Chưa đọc lịch sử."};
 }
 
 // CLI fallback runs on the inventory worker. Never parse paths as commands.

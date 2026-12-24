@@ -309,6 +309,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:56:08 24/12/2026 UTC+7 · Codex · C4 [39-C4](soat/39-C4.md) Cần sửa · Nhận R89–93. R90/91/93 hai bài đỏ trước sửa. Hợp lệnh mốc và nháp, lỗi giải mã, hủy kín lý do, `node --test tests/project-checks.test.mjs` 8 đạt, tsc và hai build đạt. Còn nguồn gói và hook, sổ, UI, JUnit, kết nối kiểm thử và cài thật bị khóa. Soát lại cùng chặng.
 
+- 11:11:56 24/12/2026 UTC+7 · Codex · Cả chặng · `node --test tests/*.test.mjs` lần 1 đạt 673, hỏng 3, bỏ qua 1. Đổi từ hiển thị (B1/B4/C4), dùng Fold, Check và Button của Hub cho C5. N4 khởi động trình giả chậm, đo riêng hạn trả lời 5 giây từ thông báo sẵn sàng. 33 bài liên quan, UI thẻ và tsc đạt. Lần 2 đạt 675, hỏng 1, bỏ qua 1. R17 chưa khởi động xong Node trong 3 giây. Tách khởi động tối đa 20 giây, giữ 3 giây kiểm cờ sai, kiểm thêm đúng thông báo lỗi. Không sửa mã bộ dò hoặc đo lại. Lần 3 đạt 676, hỏng 0, bỏ qua 1 E5 thật như mốc. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt.
+
 ## Bàn giao chặng
 
 Codex ghi ở đây.

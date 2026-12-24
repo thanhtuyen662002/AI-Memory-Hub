@@ -28,7 +28,7 @@ test("B1 · three unnamed deep files, two fake readers, paged results and forbid
 });
 test("B1 · isolation status is never proof of S2",()=>{
   for(const mode of ["missing","denied","ready","unknown"])assert.equal(readStatus({mode}).commands,false);
-  assert.match(readStatus({repository:false}).history,/Không có kho/);
+  assert.match(readStatus({repository:false}).history,/Dự án chưa dùng Git/);
   assert.match(readStatus({git:false}).history,/thiếu/);
   assert.match(readStatus().history,/cách ly/);
 });
@@ -61,6 +61,6 @@ test("R76 · string id, notifications, scoped history status",async()=>{
   const index={files:[],repository:false};
   assert.equal(readerRequest(index,msg),undefined);
   const ask=params=>readerRequest(index,{...msg,id:"s1",method:"tools/call",params});
-  assert.match(ask({name:"history"}).result.content[0].text,/Không có kho/);
+  assert.match(ask({name:"history"}).result.content[0].text,/Dự án chưa dùng Git/);
   assert.ok(ask({name:"list",arguments:{command:"test"}}).error);
 });

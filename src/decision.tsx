@@ -1,3 +1,4 @@
+import { Fold, Check, Button } from "./ui";
 import { useState } from "react";
 
 type Plan={goal:string;scope:string[];writers:string[];reviewer:string;permission:string};
@@ -22,7 +23,7 @@ export function DecisionCard({data,send}:{data:Plan|Result;send:Send}){
     <p>{data.writers.join(", ")} viết · {data.reviewer} soát</p>
     {result?<Outcome key={result.id} r={result} send={send}/>:<>
       <p>Vùng được sửa · {data.scope.join(", ")}</p><p>{data.permission}</p>
-      {failed&&<p role="alert">Chưa bắt đầu được. Hãy kiểm tra quyền của dự án.</p>}<button disabled={busy} onClick={()=>start("start")}>Duyệt mục tiêu và bắt đầu</button> <button disabled={busy} onClick={()=>start("discard")}>Từ chối</button>
+      {failed&&<p role="alert">Chưa bắt đầu được. Hãy kiểm tra quyền của dự án.</p>}<Button disabled={busy} onClick={()=>start("start")}>Duyệt mục tiêu và bắt đầu</Button> <Button disabled={busy} onClick={()=>start("discard")}>Từ chối</Button>
     </>}
   </section>;
 }
@@ -48,24 +49,21 @@ function Outcome({r,send}:{r:Result;send:Send}){
     <strong role="status">{can?"Đã kiểm tra và soát. Có thể lưu.":safe?"Cần xác nhận trước khi lưu.":"Chưa thể lưu. Cần kiểm tra lại."}</strong>
     <p>{["Thêm","Sửa","Xóa","Đổi tên hoặc chuyển"].map((s,i)=>s+" "+r.counts[i]).join(" · ")}</p>
     <p>Kiểm tra · {r.tests}<br/>Người soát · {r.review}<br/>Điều chưa chắc · {r.uncertain}</p>
-    {r.deleted.length>0 && <details><summary>Đường dẫn sẽ xóa ({r.deleted.length})</summary>{r.deleted.map(p=><div key={p}>{p}</div>)}</details>}
-    {r.moves.length>0&&<details><summary>Đổi tên hoặc chuyển ({r.moves.length})</summary>{r.moves.map(m=><div key={m.from}>{m.from} → {m.to}</div>)}</details>}
-    {labels.map(x=><label key={x} style={{display:"block",paddingBlock:6}}>
-      <input type="checkbox" disabled={busy} checked={ok.includes(x)} onChange={e=>set(e.target.checked?[...ok,x]:ok.filter(y=>y!==x))}/>{x}
-    </label>)}
+    {r.deleted.length>0 && <Fold title={"Đường dẫn sẽ xóa ("+r.deleted.length+")"}>{r.deleted.map(p=><div key={p}>{p}</div>)}</Fold>}
+    {r.moves.length>0&&<Fold title={"Đổi tên hoặc chuyển ("+r.moves.length+")"}>{r.moves.map(m=><div key={m.from}>{m.from} → {m.to}</div>)}</Fold>}
+    {labels.map(x=><Check key={x} label={x} disabled={busy} checked={ok.includes(x)} onChange={on=>set(on?[...ok,x]:ok.filter(y=>y!==x))}/>)}
     {error && <p role="alert">{error}</p>}
     <div style={{display:"flex",flexWrap:"wrap",gap:8,paddingBlock:12}}>
-      <button disabled={!can||busy} onClick={()=>act("save")}>Lưu</button>
-      <button disabled={busy} onClick={()=>act("continue")}>Sửa tiếp</button>
-      <button disabled={busy} onClick={()=>act("discard")}>Bỏ</button>
+      <Button disabled={!can||busy} onClick={()=>act("save")}>Lưu</Button>
+      <Button disabled={busy} onClick={()=>act("continue")}>Sửa tiếp</Button>
+      <Button disabled={busy} onClick={()=>act("discard")}>Bỏ</Button>
     </div>
-    {r.files.map(f=><details key={f.path} style={{paddingBlock:6}}>
-      <summary>{f.path}</summary>
+    {r.files.map(f=><Fold key={f.path} title={f.path}>
       {f.binary?<p>Tệp nhị phân chưa được hỗ trợ.</p>:<>
         <b>Trước</b><pre style={{whiteSpace:"pre-wrap"}}>{f.before??"Chưa có tệp"}</pre>
         <b>Sau</b><pre style={{whiteSpace:"pre-wrap"}}>{f.after??"Xóa tệp"}</pre>
       </>}
-      <button disabled={busy} onClick={()=>act("omit",f.path)}>Bỏ riêng tệp này và kiểm tra lại</button>
-    </details>)}
+      <Button disabled={busy} onClick={()=>act("omit",f.path)}>Bỏ riêng tệp này và kiểm tra lại</Button>
+    </Fold>)}
   </>;
 }
