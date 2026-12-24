@@ -73,8 +73,16 @@ if test "$new_engine" = 1 || ! systemctl is-active --quiet finora-engine; then
  sudo -n systemctl restart finora-engine.service
 fi
 sudo -n systemctl restart finora-web.service
-sleep 1
-curl -fsS --max-time 2 -H 'Host: memory.finora.io.vn' http://127.0.0.1:47840/ >/dev/null
+# A PC that comes back at once makes the website read all its conversations,
+# and it answers nobody for up to 20 seconds. Only silence for a minute is a fault.
+answers() {
+ for _ in $(seq 20); do
+  if curl -fsS --max-time 2 -H 'Host: memory.finora.io.vn' http://127.0.0.1:47840/ >/dev/null 2>&1; then return 0; fi
+  sleep 1
+ done
+ return 1
+}
+answers
 if test "$reload_tls" = 1; then sudo -n systemctl restart finora-https.service; fi
 sleep 1
 for unit in finora-https finora-web finora-engine; do sudo -n systemctl is-active "$unit"; done
