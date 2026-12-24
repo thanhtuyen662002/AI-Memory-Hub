@@ -136,6 +136,7 @@ export class Log {
     }
   }
   erase(task) {
+    this.onErase?.(task);
     this.deleted.add(task);
     for (const id of [...(this.events.tasks.get(task)?.keys() || [])]) this.events.delete(id);
   }

@@ -43,6 +43,7 @@ import {
 } from "./memory.mjs";
 import { mark, news } from "./watch.mjs";
 import { card, pending } from "./approval.mjs";
+import { transfer as uploadPart,attached,eraseAttachments } from "./attachments.mjs";
 import { requireRight } from "./permissions.mjs";
 import { run as runLocal, revision, installed } from "./runner.mjs";
 import { mentions } from "../src/mentions.mjs";
@@ -121,6 +122,7 @@ export class Hub {
       this.ping();
       if (push) this.soon();
     }, hostedKey);
+    this.log.onErase=task=>eraseAttachments(this.log,task);
     this.hosted = !!hostedKey&&!companion;
     this.companion=companion;
     this.inbox = this.hosted ? { running: new Set(), settings: {} } : new Inbox(dir, this.log);
@@ -399,6 +401,7 @@ export class Hub {
       companion: this.companion || undefined,
       target,
       selected:this.connector.target(project),
+      uploads:here || (this.hosted && target==="cloud"),
       ...(!this.hosted && { rights: { ...this.connector.rights(project), simulated: this.program !== runLocal } }),
       here: here || undefined,
       targetName: cfg.targetNames?.[key] || null,
@@ -655,6 +658,11 @@ export class Hub {
         check(!rows.length || rows[0].project === project, "Không tìm thấy cuộc trò chuyện trong dự án này.");
         await this.warm(project, task);
         return this.config(project, task);
+      case "attachment":
+        check(!cli && !peer && !this.suspended &&
+          (this.connector.here(project) || (this.hosted && this.connector.target(project)==="cloud")),
+          "Chọn nơi chạy trên máy đang mở hoặc dùng trang web với VPS.");
+        return uploadPart(log,project,a);
       case "models": {
         check(!cli && !peer, "Cần thao tác trên Hub.");
         const key = projectId(project);
@@ -1152,7 +1160,17 @@ export class Hub {
             "Nơi chạy hoặc thư mục đã đổi. Kiểm tra lại trước khi gửi.",
           );
         const id = peer?.request || a.id || uuid(), t = task || uuid(),
-          text = field(a.text, 24000), file = input(a.file), alias = cfg?.alias || "Chính";
+          text = field(a.text || (a.attachments && "Xem tệp đính kèm."), 24000), alias = cfg?.alias || "Chính";
+        let file=input(a.file);
+        if (a.attachments) {
+          check(!cli && !peer && !file && !this.suspended && target==="cloud" && (this.hosted || this.connector.here(project)),
+            "Tệp nằm tại nơi chạy đã chọn trước đó. Kiểm tra lại nơi chạy.");
+          const prior=log.events.get(id);
+          if(prior && prior.project===project && prior.task===t && prior.type==="user") return {task:t,id};
+          file=await attached(log,project,t,id,a.attachments);
+          check(!this.suspended && this.log===log && (this.hosted ? this.connector.target(project)==="cloud" : this.connector.here(project)),
+            "Nơi chạy vừa đổi. Chọn lại tệp.");
+        }
         check(isId(id) && isId(t), "Tin nhắn không hợp lệ. Tải lại trang rồi gửi lại.");
         // A page from before this version names an account for each step.
         const members = [...new Set(a.members ?? a.profileIds?.filter(Boolean))];

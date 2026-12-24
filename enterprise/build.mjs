@@ -46,6 +46,11 @@ await build({
   target: "node24",
   outfile: out + "/embedding.mjs",
 });
+await build({
+  entryPoints:["agent/document-worker.mjs"],format:"esm",bundle:true,platform:"node",target:"node24",
+  banner:{js:'import {createRequire as makeRequire} from "node:module";const require=makeRequire(import.meta.url);'},
+  outfile:out+"/document-worker.mjs"
+});
 const helper = ".local/Finora-Codex.exe";
 const helperHash = existsSync(helper) ? createHash("sha256").update(readFileSync(helper)).digest("hex") : "";
 await vite({

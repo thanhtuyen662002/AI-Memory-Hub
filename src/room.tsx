@@ -161,7 +161,8 @@ export function Room({ room, me, go, memory }: Props) {
     const { room, roster } = now.current,
       { say } = m;
     let { people } = m;
-    const file = m.file && { name: m.file.name, text: m.file.text };
+    const file = m.file && !m.file.refs && { name: m.file.name, text: m.file.text };
+    const attachments=m.file?.refs?.map(f=>f.id);
     if (say) {
       const v = await room.call("say", { id: m.id, text: m.text, file, ...(say !== true && { to: say }) });
       if (!v?.ended) return;
@@ -177,7 +178,7 @@ export function Room({ room, me, go, memory }: Props) {
       ...(m.fresh && { new: true }),
       text: m.text,
       members: people,
-      file,
+      file, attachments,
       ...(paid && { paid: true }),
     });
   }, []);
@@ -206,6 +207,11 @@ export function Room({ room, me, go, memory }: Props) {
       return;
     } finally { checking.current = false; }
     const {target, selected, accounts} = destination;
+    if(m.file?.refs && (target!=="cloud" || selected!==data?.selected || data?.running?.canSay)) {
+      restore();
+      room.fail("Kiểm tra nơi chạy và đợi lượt hiện tại kết thúc trước khi gửi tệp.");
+      return;
+    }
     const local = data && target === "local";
     follow.current = true;
     stay.current = now.current.older;

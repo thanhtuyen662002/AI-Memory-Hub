@@ -9,13 +9,14 @@ import { Mark, title } from "./marks";
 import { decoratedTag, nameIcon, scanTags } from "./mentions.mjs";
 import { ModelChoice, describe } from "./models";
 import { PeoplePicker, standing } from "./people";
-import type { Room } from "./room-state";
+import { combine,drop as dropUpload,upload } from "./uploads";
+import type { Room,Upload } from "./room-state";
 import { hosted } from "./transport";
 import { IconButton, Popover, cx } from "./ui";
 
 export type Outgoing = {
   text: string;
-  file?: { name: string; text: string; size: number };
+  file?: Upload;
   // Account ids, or the tag of one person while a run is going on.
   people: string[];
   to?: string;
@@ -205,20 +206,35 @@ export function Composer({
     for (const f of [...found].reverse()) next = next.slice(0, f.start) + next.slice(f.end).replace(/^\s+/, "");
     write({ text: next, people: [] });
   }
+  const [uploading,busyUpload]=useState(false);
+  const moving=useRef(false);
   const attach = useCallback(
-    async (files?: FileList | null) => {
-      const [f, more] = files || [];
-      if (!f) return;
-      if (draft.file) return warn(onlyOne);
-      warn(more ? onlyOne : "");
+    async (files?: FileList | null, bulk=false) => {
+      const list=Array.from(files || []), [f, more]=list;
+      if (!f || moving.current) return;
+      const advanced=data?.uploads && !crowd && (bulk || !!more || draft.file?.refs || !hosted || /\.(?:png|jpe?g|webp|gif|pdf|docx|xlsx|pptx)$/i.test(f.name));
+      if (draft.file && !(advanced && draft.file.refs)) return warn(onlyOne);
+      if(more && !advanced) return warn(onlyOne);
+      moving.current=true;
+      busyUpload(true);
+      warn("");
       try {
-        write({ file: await read(f) });
+        if (advanced) for(const f of list) {
+          if (/^image\/(?:jpeg|png|webp|gif)$/.test(f.type)) {
+            if (f.size>20000000) throw Error("Mỗi tệp tối đa 20 MB.");
+            const image=await createImageBitmap(f).catch(()=>{throw Error("Chưa đọc được tệp này. Kiểm tra định dạng ảnh.");});
+            const pixels=image.width*image.height; image.close();
+            if(pixels>24000000) throw Error("Kích thước ảnh quá lớn.");
+          }
+        }
+        const file=advanced ? await upload(room,list) : await read(f);
+        write({file});
         area.current?.focus();
       } catch (e) {
         warn((e as Error).message);
-      }
+      } finally {moving.current=false; busyUpload(false);}
     },
-    [write, draft.file],
+    [write, draft.file, room, data?.uploads, crowd],
   );
   // A file may be dropped anywhere in the room. The browser would open it instead.
   useEffect(() => {
@@ -234,7 +250,7 @@ export function Composer({
       hover(false);
       if (!e.dataTransfer?.files.length) return;
       e.preventDefault();
-      void attach(e.dataTransfer.files);
+      void attach(e.dataTransfer.files,true);
     };
     box.addEventListener("dragover", drag);
     box.addEventListener("dragleave", leave);
@@ -246,11 +262,11 @@ export function Composer({
     };
   }, [attach]);
   const words = (target ? plain.slice(target.end) : plain).trim();
-  const ready = !!words && words !== "@" && !!data && !blocked;
+  const ready = (!!words || !!draft.file) && words !== "@" && !!data && !blocked && !uploading && !draft.file?.refs?.some(f=>f.preview);
   function submit() {
     if (!ready) return;
     warn("");
-    send({ text: words, file: draft.file, people: crowd ? [] : chosen, to: target?.profile?.tag });
+    send({ text: words || "Xem tệp đính kèm.", file: draft.file, people: crowd ? [] : chosen, to: target?.profile?.tag });
     // After a press on the button one writes on. On a phone this would keep the keyboard open.
     if (matchMedia("(pointer: fine)").matches) area.current?.focus();
   }
@@ -306,7 +322,18 @@ export function Composer({
           <span>{hint}</span>
         </p>
       )}
-      {draft.file && (
+      {uploading && <p role="status">Đang tải tệp…</p>}
+      {draft.file?.refs?.some(f=>f.preview) && <p role="status">Chưa xác minh AI nào nhận ảnh trên máy này. Bỏ ảnh để gửi các tệp khác.</p>}
+      {draft.file?.refs?.map((f,i,refs)=><div className="chip" key={f.id}>
+        {f.preview ? <img width={40} height={40} style={{objectFit:"contain"}} alt={"Xem trước "+f.name} src={f.preview}/> : <FileText aria-hidden="true"/>}
+        <span>{f.name}</span><small>{Math.ceil(f.size/1000)} KB</small>
+        <IconButton size="s" label={"Bỏ "+f.name} disabled={uploading} onClick={()=>{
+          write({file:combine(refs.filter((_,j)=>i!==j))});
+          void dropUpload(room,f).catch(()=>warn("Chưa xóa được bản tải lên. Hub sẽ dọn sau."));
+          area.current?.focus();
+        }}><X/></IconButton>
+      </div>)}
+      {draft.file && !draft.file.refs && (
         <div className="chip">
           <FileText aria-hidden="true" />
           <span>{draft.file.name}</span>
@@ -398,7 +425,7 @@ export function Composer({
             // Text copied from Word or Excel also carries a picture of itself.
             if (!e.clipboardData.files.length || e.clipboardData.getData("text/plain")) return;
             e.preventDefault();
-            void attach(e.clipboardData.files);
+            void attach(e.clipboardData.files,true);
           }}
           onKeyDown={key}
         />
@@ -410,6 +437,7 @@ export function Composer({
         <input
           ref={input}
           type="file"
+          multiple={!!data?.uploads && !crowd}
           hidden
           tabIndex={-1}
           onChange={(e) => {

@@ -65,12 +65,13 @@ export async function message(hub, { project, task, id, text, members, agreed, f
     if (!known()) {
       place(hub, task);
       const labels = people.map(({ tag, name, agent }) => ({ tag, name, agent }));
+      file?.bind?.();
       const [stored] = log.addAll([
         [task, {
-          project, type: "user", source: "Bạn", alias, text, title: text.replace(/\s+/g, " ").slice(0, 90), file: file?.name,
+          project, type: "user", source: "Bạn", alias, text, title: text.replace(/\s+/g, " ").slice(0, 90), file: file?.name, ...(file?.refs && { attachments:file.refs }),
           ...(people.length > 0 && { people: labels.map((p) => p.tag), mentionLabels: labels }),
         }, { id }],
-        ...(file ? [fileRow(project, task, id, file)] : []),
+        ...(file && !file.refs ? [fileRow(project, task, id, file)] : []),
       ]);
       check(stored, "Cuộc trò chuyện này đã bị xóa.");
       suggest(log, project, task, known());
@@ -109,7 +110,7 @@ export class Room extends Run {
         limit: members.length > 2 ? 16 : members.length > 1 ? 12 : 10,
         auto,
         plans: now ? 2 : false,
-        context: JSON.stringify({ ...known, file, ...(old && { draft: inWords(old) }) }),
+        context: JSON.stringify({ ...known, file:file && {name:file.name,text:file.text}, ...(old && { draft: inWords(old) }) }),
       },
     };
   }

@@ -388,6 +388,7 @@ function Said({ e, accounts, children }: { e: Row; accounts: Account[]; children
     <div className="ask" id={"ev-" + e.id} tabIndex={-1}>
       <div className="bubble">
         <MentionText text={e.text} profiles={labels} />
+        {e.attachments?.map(f=><div key={f.id} style={{overflowWrap:"anywhere"}}>{f.name} · {Math.ceil(f.size/1000)} KB</div>)}
       </div>
       {children}
       <div className="askFoot">

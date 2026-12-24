@@ -611,6 +611,13 @@ async function files({ world, enter }) {
     await t.dialog.waitFor({ state: "detached" });
   }
 
+  // B4 · upload files without text on the web. The page sends one reference per file.
+  await p.locator('.composer input[type="file"]').setInputFiles(["list.csv","info.txt"].map(name=>({name,mimeType:"text/plain",buffer:Buffer.from("chè,123")})));
+  await button("Bỏ info.txt").waitFor();
+  await box.press("Enter");
+  await feed("Đã đọc tệp.").nth(2).waitFor();
+  await quiet(t);
+  assert.ok(w.calls.some(c=>c.prompt.includes("list.csv") && c.prompt.includes("info.txt") && c.prompt.includes("chè,123")));
   // Another PC answers for this project. It is on and does not fetch its messages yet.
   w.pulse("LAPTOP-02");
   await p.evaluate(() => (location.hash = "#settings/files"));

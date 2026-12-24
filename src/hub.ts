@@ -52,6 +52,7 @@ export type Row = {
   missing?: number | string[];
   reconciled?: boolean;
   file?: string;
+  attachments?: {id:string;name:string;size:number}[];
   ref?: string;
   // On a message: who it was for. On an answer: the last word of a run, or one
   // that was stopped halfway, and what the Hub now remembers because of it.
@@ -167,6 +168,7 @@ export type Machine = {
   me?: boolean;
 };
 export type View = {
+  uploads?: boolean;
   // Sent back unchanged with the next question, so only changes travel.
   seen?: Record<string, unknown>;
   same?: boolean;

@@ -216,6 +216,24 @@ try {
   await p.getByText(/\.gitignore · Chỉ có trên máy này/).first().waitFor();
   await tidy(p,"catalog");
   console.log("PASS · local inventory, both themes and widths");
+  await p.keyboard.press("Escape");
+  await settings.waitFor({state:"detached"});
+  const attach=p.locator('.composer input[type="file"]');
+  await attach.setInputFiles(["giá.csv","menu.txt"].map(name=>({name,mimeType:"text/plain",buffer:Buffer.from("giá,bánh")})));
+  await button("Bỏ giá.csv").waitFor();
+  await tidy(p,"uploads");
+  await button("Bỏ giá.csv").press("Enter");
+  await button("Bỏ menu.txt").press("Enter");
+  console.log("PASS · multi-file picker and removal by keyboard");
+  await p.getByRole("textbox",{name:"Tin nhắn"}).evaluate(async box=>{
+    const canvas=document.createElement("canvas"),clip=new DataTransfer();
+    canvas.width=20;canvas.height=10;
+    const b=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+    clip.items.add(new File([b],"mẫu.png",{type:"image/png"}));
+    box.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:clip}));
+  });
+  await p.waitForFunction(()=>document.querySelector('.chip img')?.naturalWidth>0,undefined,{timeout:4000});
+  await button("Bỏ mẫu.png").press("Enter");
   assert.deepEqual(issues, []);
 } catch (e) {
   console.log(e.stack, issues);
