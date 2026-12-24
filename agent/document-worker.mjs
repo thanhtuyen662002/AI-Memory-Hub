@@ -160,11 +160,13 @@ function pdf() {
   const names=raw.replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
   check(!/\/Encrypt\b/.test(names),locked);
   check(!/\/ObjStm\b/.test(names));
-  check(!/\/(?:JavaScript|JS|Launch|EmbeddedFiles?|OpenAction|RichMedia|AA|XFA)\b/.test(names),macro);
-  for(const filter of names.matchAll(/\/Filter\b\s*([^\s<]+\s*|\[[^\]]*\])/g)){
-    check(/^\/FlateDecode\b/.test(filter[1]) || /^\/Filter\s*\[\s*\/FlateDecode\s*\]/.test(names.slice(filter.index)));
-  }
+  check(!/\/(?:JavaScript|JS|Launch|EmbeddedFiles?|OpenAction|RichMedia|AA|XFA|Filespec|EF|FileAttachment|SubmitForm|GoToR|GoToE)\b/.test(names),macro);
   const objects=new Map([...raw.matchAll(/(?:^|\n)(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g)].map(m=>[m[1],m[2]]));
+  for (const obj of objects.values()) {
+    const dict=obj.split(/\bstream\b/,1)[0].replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
+    if(/\/Subtype\s*\/Image\b/.test(dict)) continue;
+    if(/\/Filter\b/.test(dict)) check(/\/Filter\s*(?:\/FlateDecode\b|\[\s*\/FlateDecode\s*\])/.test(dict));
+  }
   const pages=[];
   const seen=new Set();
   function collect(id){
@@ -185,11 +187,13 @@ function pdf() {
     const lines=[];
     for(const [,id] of ref.matchAll(/(\d+)\s+0\s+R/g)){
       const obj=objects.get(id);
-      check(obj && (!obj.includes("/Filter") || /\/Filter\s*(?:\[\s*)?\/FlateDecode\b/.test(obj)));
+      check(obj);
+      const dict=obj.split(/\bstream\b/,1)[0].replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
+      check(!dict.includes("/Filter") || /\/Filter\s*(?:\/FlateDecode\b|\[\s*\/FlateDecode\s*\])/.test(dict));
       const stream=/\bstream\r?\n([\s\S]*?)\r?\nendstream/.exec(obj);
       check(stream);
       const data=Buffer.from(stream[1],"latin1");
-      const block=obj.includes("/FlateDecode")?inflateSync(data,{maxOutputLength:8000000}):data;
+      const block=dict.includes("/FlateDecode")?inflateSync(data,{maxOutputLength:8000000}):data;
       bytes+=block.length;check(bytes<=32000000,huge);
       for(const match of block.toString("latin1").matchAll(/\bBT\b([\s\S]*?)\bET\b/g)){
         for(const [,hex] of match[1].matchAll(/<([\da-fA-F]+)>/g)){

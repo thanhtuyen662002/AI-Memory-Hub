@@ -16,7 +16,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c`, `8d4d93f`, `ecf2275` | [Vòng 14](soat/14-A2.md). R21–R23, R26 chưa đạt, giữ khóa. |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
-| B3 | Ảnh, PDF, Office và CSV | Đang làm |  |  |
+| B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Chưa làm | | |
 | C1 | Bàn làm việc | Chưa làm | | |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
@@ -218,6 +218,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:00:50 24/12/2026 UTC+7 · Codex · B3 [19-B3](soat/19-B3.md) Cần sửa. Nhận R36–R40. Bốn bài mới node --test tests/document.test.mjs hỏng trước sửa. Đóng gói hai thư viện đã có yauzl và pend (MIT, 56.488 byte chưa nén, 16.555 byte nén theo CompressedLength) để đọc luồng ZIP có trần thay cho giải nén tất cả. Không cài thêm.
 
 - 09:06:38 24/12/2026 UTC+7 · Codex · B3 [20-B3](soat/20-B3.md) Cần sửa. R36 và R40 hết. Nhận R37–R39, R41–R42. Bốn hồi quy document hỏng trước sửa gồm tệp có hành động, hai trang trắng, mảng byte, cụm từ chỉ phần ở dạng NFD.
+
+- 09:09:45 24/12/2026 UTC+7 · Codex · B3 [21-B3](soat/21-B3.md) Cần sửa · R41–R42 hết, nhận R43. node --test --test-name-pattern=R43 tests/document.test.mjs hỏng rồi sửa lọc PDF có ảnh minh họa và chặn thêm dạng tệp nhúng, 15 bài document, tsc và hai bản dựng qua. Đưa thay đổi cuối vào soát chặng. Ba vòng còn kẹt R37 bộ giải mã PDF phức tạp, R38 bộ nhận ảnh từng hãng chưa qua A1, R39 thiếu thử tài nguyên, chưa xác nhận S4/S8 cho mọi tệp. Không dùng tài khoản, không cài thêm. Sang B4 theo phiên 2.
 
 ## Bàn giao chặng
 

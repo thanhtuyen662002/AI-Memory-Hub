@@ -145,3 +145,9 @@ test("R42 · byte arrays are accepted by the fake adapter",async()=>{
   const a=new Uint8Array(PNG.sync.write(new PNG({width:1,height:1})));
   await visual("a.png",a,({bytes})=>assert.ok(Buffer.isBuffer(bytes)));
 });
+
+test("R37 R43 · embedded file denied, unrelated picture filter accepted",async()=>{
+  const pdf=obj=>Buffer.from("%PDF-1.5\n1 0 obj <</Type /Page /Contents 2 0 R>> endobj\n2 0 obj <<>>stream\nBT (sample) Tj ET\nendstream endobj\n3 0 obj <<"+obj+">> endobj\n%%EOF");
+  assert.match((await convert("a.pdf",pdf("/Subtype /Image /Filter /DCTDecode"))).text,/sample/);
+  await assert.rejects(convert("a.pdf",pdf("/Subtype /FileAttachment /FS <</Type /Filespec /EF <</F 2 0 R>>>>")),/thực thi/);
+});
