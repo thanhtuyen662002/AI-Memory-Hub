@@ -489,7 +489,7 @@ Hai thư mục tạm ngoài dự án từ hai lượt thử đầu còn chương
 - **L1, L3 · Khóa mức 2.** [Bảng đo](KET-QUA-DO.vi.md) và [kết quả máy](soat/L1-laptop.json) ghi 7/10 lượt dò không tài khoản. Đã chạy được Node trong MXC và nhận xác nhận công cụ riêng. MXC vẫn giải mã đúng mồi DPAPI, DNS và kết nối tới 127.0.0.1 chưa đủ bằng chứng chặn. Không cấp công cụ chạy lệnh tùy ý, không khởi tạo phiên chạy lệnh khi chưa đủ điều kiện. Mức 1 không phụ thuộc mức 2.
 - **L2 · Mức 1 trên laptop.** Một người viết Codex qua Desk.launch và luồng nhóm sẵn có. Chỉ bắt đầu lượt công cụ sau khi nhận `isolatedDynamicTools: true`. Sáu thao tác gồm liệt kê, đọc, tìm, tạo, thay đoạn và gọi bài Node cố định. Có bản đối chứng, bản thử dùng một lần và người soát cuối. Codex cũ lùi về JSON. VPS giữ luồng cũ. Duyệt một việc, không tạo quyền lâu dài. Tối đa 30 phút và 500 tệp đổi.
 - **L4 · Chủ dự án giữ quyền ghi.** Thẻ ghi vùng được sửa, các tệp chỉ dùng khi kiểm thử và soát, tình trạng lệnh và mạng. Xem tiến trình, dừng, mở lại, làm tiếp, xem khác biệt, Lưu hoặc Bỏ, rồi Hoàn tác. Không tự lưu. Lỗi khi lưu hiện ngay trong hộp thay đổi. Đã thử hai yêu cầu lưu đồng thời chỉ ghi một lần, từ chối ghi đè khi tệp gốc đổi.
-- **L5 · Chờ thử thật.** Đã báo chủ dự án, mở đăng nhập bằng nhà tạm riêng. Hết 10 phút chưa xác nhận, dùng 0/12 câu hỏi. Đã dọn và kiểm tra không còn nhà này. Chưa có bằng chứng Codex thật tự sửa hai lượt trên dự án bịa ba lỗi hoặc thử mồi ngoài vùng với tài khoản thật. Chỉ tiếp tục khi chủ dự án chủ động đăng nhập trong lượt thử được phép.
+- **L5 · Đã thử thật, đạt 2/2 lượt.** Cập nhật 25/12/2026 00:43 UTC+7 · Codex. Lần mở đầu đã hết hạn với 0 câu hỏi. Sau vòng soát chung, chủ dự án yêu cầu tiếp tục và tự đăng nhập vào nhà tạm mới. Ở `ad5d828`, Codex sửa dự án cửa hàng bịa hai lần độc lập, dùng 2/12 câu hỏi. Mỗi lượt chạy Node hai lần, kết quả cuối đạt 4/4 bài, giữ nguyên tệp thử. Hub từ chối đọc ngoài vùng, không thấy giá trị mồi trong kết quả công cụ và câu trả lời. Đã xác nhận xóa nhà tạm. [Nhật ký L5 và đối chứng sáu công cụ](soat/KIEM-THU-L5.md) bổ sung sau vòng 60, chờ Claude Code nghiệm thu.
 
 ### Kiểm thử và cách kiểm lại
 
@@ -503,11 +503,11 @@ Hai thư mục tạm ngoài dự án từ hai lượt thử đầu còn chương
 
 1. Luồng mới chặn mọi thành phần tên bắt đầu bằng dấu chấm, kể cả cấu hình như `.eslintrc.json` và `.prettierrc.json` mà bản trước có thể sửa. Giữ giới hạn tệp ẩn của L2.
 2. Bài thử và `package.json` ngoài vùng sửa được liệt kê riêng trên thẻ. Tệp hỗ trợ khác chưa duyệt không tự đi vào bản sao. Nếu thiếu tệp để thử, Hub báo **Chưa kiểm thử** và lý do. Kế hoạch cần nêu cả vùng chứa tệp phụ thuộc.
-3. Node giới hạn đọc ghi và tiến trình. Lớp chặn mạng mức 1 nằm trong JavaScript của bộ thử cố định, chưa có bằng chứng cách ly mạng ở cấp hệ điều hành. Vẫn khóa lệnh AI. Chưa thử L5.
+3. Node giới hạn đọc ghi và tiến trình. Lớp chặn mạng mức 1 nằm trong JavaScript của bộ thử cố định, chưa có bằng chứng cách ly mạng ở cấp hệ điều hành. Vẫn khóa lệnh AI. Phép thử thật L5 chỉ áp dụng cho mức 1.
 4. Hai thư mục tạm của lượt thử giả ban đầu còn tệp đánh dấu và chương trình giả do hệ thống xét duyệt tự động chặn dọn tệp theo chính sách. Không chứa nhà đăng nhập L5. Các bài sau đã đóng Hub thử trước khi tự dọn.
 
 ### Để sau
 
 - R178, R179 và R183 · Chữ lặp trên thẻ đã lưu, chi tiết nhật ký, trạng thái bận của nút Lưu trên thẻ, ngưỡng 200 tên tường minh ở bước đọc kế hoạch và những trường hợp biên trong [vòng 58](soat/58-L2-L3-L4.md). Giới hạn 500 tính trên số tệp thay đổi trong vùng.
-- R180, R181 · Tệp cấu hình dấu chấm, thử thêm tên tiếng Việt và các thao tác giao diện, kiểm tra thực tế L5, bằng chứng cách ly. R182 · Có thể thử thêm một lượt khi dịch vụ bận hoặc trả rỗng. Theo dõi hai tình huống tài khoản chạy đồng thời nêu trên.
+- R180, R181 · Tệp cấu hình dấu chấm, thử thêm tên tiếng Việt và các thao tác giao diện, bằng chứng cách ly. Phần thử thật L5 đã có kết quả ở trên. R182 · Có thể thử thêm một lượt khi dịch vụ bận hoặc trả rỗng. Theo dõi hai tình huống tài khoản chạy đồng thời nêu trên.
 - Ngoài phạm vi phiên 4 gồm nhiều người viết, Antigravity hoặc Claude viết, cài gói, dự án cần node_modules, Python, xóa hay đổi tên tệp gốc, tự lưu, ảnh, PDF, máy ghép và các mô-đun C chưa nối.
