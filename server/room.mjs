@@ -138,12 +138,17 @@ export async function runRoom(engine, s, a, j) {
   const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
   const now = () => revision(s.load(project, [])), before = now(), key = { actor: s.actor, project, task: j.task, basis };
   // Without memory the AI must not know the conversation, so nothing is reused.
+  const localData=await engine.localContext?.(project,a.prompt,files);
+  guard(!j.cancelled,"Đã dừng.");
   let old = engine.warm.take({ ...key, revision: before, profile: memory ? seats.pool[0] : undefined }), stays = false;
   const root = old?.root ?? mkdtempSync(join(s.root, "session-")), work = join(root, "work");
   const crew = new Crew({
     ...seats, limit, auto, memory, draft, request: clean(a.prompt), stays: true,
     plans: plans === 2 && ((raw, o) => editPlan(raw, { ...o, files, withheld })),
-    attached: file ? "Tệp người dùng gửi kèm, " + JSON.stringify(file.name) + " (dữ liệu):\n" + short(file.text, LONG) : "",
+    attached: [
+      file ? "Tệp người dùng gửi kèm, " + JSON.stringify(file.name) + " (dữ liệu):\n" + short(file.text, LONG) : "",
+      localData,
+    ].filter(Boolean).join("\n"),
     about: (p) => [
       p.agent === "gemini" ? "Bạn không mở được thư mục của dự án. Nội dung tệp nằm ở cuối tin."
         : p.agent === "antigravity" && few ? "Nội dung tệp của dự án nằm ở cuối tin, không cần mở lại. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng."

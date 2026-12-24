@@ -1,0 +1,23 @@
+const made=/^(?:node_modules|dist|build|target|out|coverage|vendor|__pycache__|\.venv|\.next|\.cache|bin|obj)$/i;
+const special=/^(?:\.gitignore|\.gitattributes|\.editorconfig|\.nvmrc|\.env\.example)$/i;
+const reserved=/^(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)/i;
+const privateName=/^\.?(?:id_(?:rsa|dsa|ecdsa|ed25519)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$)/i;
+const code=/\.(?:[cm]?[jt]sx?|css|scss|sass|less|html?|vue|svelte|astro|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|rb|swift|lua|r)$/i;
+const docs=/\.(?:mdx?|txt|json|sql|graphql|sh|ps1|toml|ya?ml|xml|gradle|ino|prisma|lock|svg|csproj|sln)$/i;
+export function localIssue(path, directory=false) {
+  if (!path || path.length>30000) return "Đường dẫn quá dài";
+  const parts=path.split("/");
+  for (const [i,n] of parts.entries()) {
+    const file=!directory && i===parts.length-1;
+    if (!n || n.length>255 || reserved.test(n) || /[ .]$|^\s|[<>:"\\|?*\x00-\x1f~\u202a-\u202e\u2066-\u2069]/.test(n))
+      return "Tên không dùng được trên Windows";
+    if (made.test(n)) return "Thư mục tạo tự động";
+    if (file && special.test(n)) continue;
+    if (/^\.(?:env|mcp)(?:[-_.]|$)/i.test(n) || (privateName.test(n) && !(file && code.test(n))))
+      return "Tên thường dùng cho nơi cất khóa";
+    if (n.startsWith(".") && !(file ? code.test(n)||docs.test(n) : /^\.github$/i.test(n))) return "Tệp hoặc thư mục ẩn";
+    if (file && !(code.test(n)||docs.test(n)||/^(?:Makefile|Dockerfile(?:\..+)?|go\.(?:mod|sum))$/i.test(n)))
+      return "Chưa hỗ trợ loại tệp này";
+  }
+  return "";
+}

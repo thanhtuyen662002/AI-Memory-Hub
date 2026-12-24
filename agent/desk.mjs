@@ -12,6 +12,7 @@ import { signIns } from "../server/profile-routing.mjs";
 import { drafts } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
 import { requireRight } from "./permissions.mjs";
+import { Worker } from "node:worker_threads";
 import { deskBox } from "./desk-box.mjs";
 import { locate } from "./runner.mjs";
 
@@ -92,6 +93,39 @@ export class Desk extends Engine {
   place(id) {
     const project = this.names.get(id), folder = project && this.hub.connector.binding(project);
     return { project, folder: folder && existsSync(folder) ? folder : "" };
+  }
+  scans = new Map();
+  async catalog(id,known,question) {
+    const { folder }=this.place(id), actor=this.actor;
+    guard(folder,noFolder);
+    const db=join(this.dir,"index-"+digest(actor+"/"+id)+".db");
+    while(this.scans.has(id)) await this.scans.get(id).done.catch(()=>{});
+    guard(actor===this.actor && !this.closed && !this.hub.suspended && folder===this.place(id).folder,"Dự án đã đổi.");
+    const worker=new Worker(new URL("./catalog-job.mjs",import.meta.url),{
+      workerData:{folder,db,key:this.hub.log.key,known,question},
+      resourceLimits:{maxOldGenerationSizeMb:384}
+    });
+    const done=new Promise((resolve,reject)=>{
+      worker.once("message",({answer,error})=>error ? reject(Error(error)) : resolve(answer));
+      worker.once("error",()=>reject(Error("Không lập được danh mục.")));
+      worker.once("exit",()=>reject(Error("Đã dừng đọc thư mục.")));
+    });
+    this.scans.set(id,{worker,done});
+    try {
+      const result=await done;
+      guard(!this.closed && !this.hub.suspended && actor===this.actor && folder===this.place(id).folder,"Dự án đã đổi.");
+      return result;
+    } finally { this.scans.delete(id); }
+  }
+  inventory(project) {
+    const id=key(project);
+    this.names.set(id,project);
+    const sync=this.hub.connector.mirror.paths(project);
+    return this.catalog(id,sync);
+  }
+  localContext(id,question,files) {
+    if (!this.place(id).folder) return "";
+    return this.catalog(id,new Set(files.map(f=>f.path)),question || "");
   }
   read(id) {
     const { folder } = this.place(id);
@@ -250,6 +284,7 @@ export class Desk extends Engine {
     if (this.closed) return;
     for (const j of this.jobs.values()) if (j.status === "running") this.halt(j);
     this.closed = true;
+    for(const {worker} of this.scans.values()) void worker.terminate();
     clearInterval(this.timer);
     for (const { child } of this.logins.values()) child.kill("SIGKILL");
     this.warm.end(() => true);

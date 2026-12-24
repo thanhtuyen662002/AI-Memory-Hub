@@ -1,6 +1,7 @@
 // Which files may go into a project, told before anything is sent. The VPS has the
 // same rules for names (server/files.mjs), and tests/settings.test.mjs compares both.
 // Only the VPS looks for keys and passwords inside a file.
+export { localIssue } from "../agent/catalog-rules.mjs";
 export const most = 600,
   large = 400000,
   cap = 3000000;

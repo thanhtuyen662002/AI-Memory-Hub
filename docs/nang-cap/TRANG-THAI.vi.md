@@ -13,9 +13,9 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
 | A1 | Bộ dò khả năng của máy | Chờ thử thật | `4b2218e`, `b3f39f1`, `0ece02d` | [Đồng ý](soat/09-A1.md). [Laptop phiên 2](KET-QUA-DO.vi.md) 1/5 lượt. Chưa đo PC, turn/start, kho giả. TCP, DNS và ống chưa đủ bằng chứng. S2 khóa. |
-| A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c` | [Vòng 12](soat/12-A2.md). Chưa cho nới quyền. |
+| A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c`, `8d4d93f`, `ecf2275` | [Vòng 14](soat/14-A2.md). R21–R23, R26 chưa đạt, giữ khóa. |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
-| B2 | Dự án lớn và tệp ẩn hợp lệ | Chưa làm | | |
+| B2 | Dự án lớn và tệp ẩn hợp lệ | Đang làm |  |  |
 | B3 | Ảnh, PDF, Office và CSV | Chưa làm | | |
 | B4 | Đính kèm trong tin nhắn | Chưa làm | | |
 | C1 | Bàn làm việc | Chưa làm | | |
@@ -45,6 +45,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 23/12/2026 23:33 UTC+7 · Codex. Chủ dự án đã cho phép dò cơ bản trên máy này, chưa cho dùng tài khoản AI thật. Đã chạy `node ops/probe-windows.mjs` tại `1ec1f88`, mã thoát 0, Git không đổi. [Kết quả](KET-QUA-DO.vi.md) và [JSON](soat/A1-co-ban-01.json). MXC báo sẵn sàng nhưng cả 11 yêu cầu đều trả lỗi RPC hoặc bị từ chối. Elevated quá thời gian. Chưa xác nhận cờ Antigravity. Dừng trước A2 vì chưa chứng minh được S2. Xin quyết định về lượt chẩn đoán bổ sung không tài khoản, không cài đặt, không đổi Windows. Chưa có căn cứ để đề nghị nâng cấp hoặc cấp quyền quản trị.
 
 23/12/2026 23:38 UTC+7 · Codex. Đã được phép chẩn đoán sâu không tài khoản, không cài đặt, không thay đổi Windows, không dùng quyền quản trị. Đối chiếu trợ giúp Antigravity, lược đồ app-server và lệnh cố định trong vùng tạm ở `c543184`. MXC từ chối trường cũ với mã -32600. Thử hồ sơ quyền tạm mới, lệnh con đọc được biến mồi của tiến trình cha. Elevated trả updateRequired. [Chi tiết và giới hạn phép đo](KET-QUA-DO.vi.md). Dừng theo A1, chưa mở A2. Đề xuất sửa bộ dò và kiểm tra lại với môi trường lệnh con tối thiểu. Chưa dùng tài khoản hay gọi phản biện mới.
+
+- Phiên 2 · R23 · Chưa chứng minh được đường đọc CLI Windows giữ S2–S4. Tạm khóa theo S1. Cần chủ dự án xác nhận ảnh hưởng đến hành vi đọc cũ trước khi phát hành. Không mở khóa bằng xác nhận thay cho phép đo.
 
 ## Mốc kiểm thử trước khi sửa
 
@@ -118,6 +120,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 00:46:36 24/12/2026 UTC+7 · Codex · A2 và N8 · Lấy nơi chạy hiện tại trước khi tạo tin, giữ kiểm tra phía Hub, thử cả hai tab. Dùng quyết định chung cho các mức, giữ khóa khi thiếu bằng chứng. Kiểm tra quyền tại máy, xác thực kênh điều khiển bằng thử thách một lần. N8 đã hỏng tại dòng 359 trên `c0611df` trước sửa.
 
+- 08:20:46 24/12/2026 UTC+7 · Codex · B2 · Dùng SQLite theo máy để lưu danh mục, dấu tệp và bản sao đã lọc, đọc theo yêu cầu trong phòng AI. Đồng bộ vẫn dùng server/files.mjs và mirror.paths. Đo bộ giả 5.000 tệp 200 MB và 20.000 tệp, kiểm tra liên kết, tệp ẩn và đường dài.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -144,6 +148,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 08:13:45 24/12/2026 UTC+7 · Codex · A2 sau 12 · bốn hồi quy R21, R23, R24, R25 hỏng trước rồi qua. R21 bộ đếm mất khi còn hồ sơ sẽ khóa, chưa có cấp qua web. R22 chưa chứng minh DACL/PID nên vẫn kẹt. R23 kiểm tra ở box VPS, khai báo ngữ cảnh rõ trong mẫu giả, sau khi thêm bước test, không mở CLI trên Windows. R24 kiểm tra cả web, đổi đích thì trả lại ô soạn. R25 ghi quyền vào SQLite theo máy và dự án, báo ngoại tuyến, kiểm tra mã lỗi S2 ngoài câu hiển thị. R26 còn thiếu ống thật và hai tab web. node --test tests/access-review.test.mjs tests/permissions.test.mjs tests/sandbox.test.mjs tests/codex-live.test.mjs tests/mirror.test.mjs, tsc, Vite, enterprise, destination-ui và hybrid-ui work qua. Gửi riêng nhật ký mục 8 của bản b99b91c cùng kết quả thử phần sửa mới.
 
 - 08:18:19 24/12/2026 UTC+7 · Codex · A2 sau 13 · node --test tests/browser-login.test.mjs tests/permissions.test.mjs tests/access-review.test.mjs hỏng trước, sau sửa qua, tsc và hai bản dựng qua. Nhận diện đăng nhập trình duyệt bằng operation, tách rightCode khỏi mã lỗi hệ thống, đọc bộ đếm riêng không dời tệp hỏng. R21–R23, R26 chưa thể xác nhận đầy đủ. Đối chiếu lại toàn bộ ở cuối chặng.
+
+- 08:26:19 24/12/2026 UTC+7 · Codex · B2 · node --test tests/catalog.test.mjs tests/mirror.test.mjs tests/root.test.mjs tests/files.test.mjs tests/settings.test.mjs tests/desk.test.mjs tests/room.test.mjs qua 101 bài, tsc, Vite, enterprise, node tests/desk-ui.mjs (axe sáng tối và 5 chiều rộng) qua. node tests/catalog-size.mjs đo bản sao mã hóa trong SQLite, chưa tính xuất thư mục C1. Lượt đầu 5.000 tệp 200 MB 15,309 giây, đỉnh RSS 90.116 KiB. Đổi một tệp 0,612 giây, 97.752 KiB. Tăng lên 20.000 tệp 499.999.999 byte 38,115 giây, 117.644 KiB. Chưa thử tệp khóa bởi Word, chưa đo PC thật.
 
 ## Kết quả soát
 
@@ -184,6 +190,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 08:12:27 24/12/2026 UTC+7 · Codex · A2 [12-A2](soat/12-A2.md) · Cần sửa. Nhận R21–R26. Bổ sung kiểm tra mất bộ đếm, ngữ cảnh, máy tắt và gửi lại. Vẫn kẹt xác thực tiến trình ở cấp Windows, xác minh web và đường CLI chỉ đọc chưa chứng minh S2–S4. Giữ khóa theo chỉ đạo phiên 2. Bằng chứng mục 8 đã gửi nhưng công cụ báo bị cắt phần cuối.
 
 - 08:18:19 24/12/2026 UTC+7 · Codex · A2 [13-A2](soat/13-A2.md) Cần sửa · R24 và R25 hết. Nhận R27, R28 và R21 (JSON hỏng bị dời đi khi đọc). R21–R23 và R26 còn kẹt như trên. Lần này kiểm tra lời báo qua safeError và tùy chọn thật của BrowserLogin với tiến trình giả.
+
+- 08:20:44 24/12/2026 UTC+7 · Codex · A2 [14-A2](soat/14-A2.md) Cần sửa · R27–R28, R24–R25 và đọc JSON hỏng đã hết. Nhận các phần còn kẹt R21 xác minh web, R22 DACL/PID, R23 đường CLI cũ, R26 hai tab web và ống thật. Giữ khóa, làm tiếp phần độc lập theo phiên 2.
 
 ## Bàn giao chặng
 

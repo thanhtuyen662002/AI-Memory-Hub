@@ -67,10 +67,10 @@ export const validPath = (path) => !pathIssue(path);
 const said = "a|an|and|are|be|characters?|empty|enter|for|incorrect|invalid|is|match|must|needed|new|no|not|of|or|passwords?|please|repeat|required|the|to|too|wrong|your";
 const phrase = RegExp("(?:passw(?:or)?d|secret|api[_-]?key|access[_-]?token)[\"']?\\s*[:=]\\s*([\"'])(?![<>]=?\\s?\\d+\\.\\d)(?:(?=[^\"'\\n]* )(?![^\"'\\n]*\\b(?:" + said + ")\\b)[\\x20-\\x7e]{8,}?|[A-Za-z\\d+/=-]{16,})\\1", "gi");
 const choice = /\s\?\s*["'`][^"'`\n]{0,80}$/;
-export function textIssue(text) {
+export function textIssue(text, limit = large) {
   if (typeof text !== "string" || text.includes("\u0000") || text.includes("\uFFFD"))
     return "Không phải văn bản UTF-8";
-  if (Buffer.byteLength(text) > large) return tooLarge;
+  if (Buffer.byteLength(text) > limit) return tooLarge;
   const at = secretsIn(text)[0]?.[0] ??
     [...text.matchAll(phrase)].find((m) => !choice.test(text.slice(Math.max(0, m.index - 100), m.index)))?.index;
   return at === undefined ? "" : "Có khóa hoặc mật khẩu ở dòng " + text.slice(0, at).split("\n").length;

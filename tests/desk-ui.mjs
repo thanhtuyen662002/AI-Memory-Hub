@@ -210,6 +210,12 @@ try {
   }
   process.env.LOCALAPPDATA = local;
   console.log("PASS · a second Antigravity signs in beside the one Windows keeps");
+  pc.put(project+"/.gitignore","tmp");
+  await p.evaluate(()=>location.hash="#settings/sync");
+  await button("Xem tệp trên máy").click();
+  await p.getByText(/\.gitignore · Chỉ có trên máy này/).first().waitFor();
+  await tidy(p,"catalog");
+  console.log("PASS · local inventory, both themes and widths");
   assert.deepEqual(issues, []);
 } catch (e) {
   console.log(e.stack, issues);
