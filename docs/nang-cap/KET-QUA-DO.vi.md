@@ -1,5 +1,14 @@
 # A1 · Kết quả dò Windows
 
+## Phiên 5 · K3 · Laptop · 25/12/2026
+
+Chỉ dùng dữ liệu giả. Windows 10.0.26300, Codex của Hub 0.180.0-alpha.5.1, Antigravity 1.6.4, Claude Code 2.1.353. Không dùng hồ sơ thật.
+
+1. `node ops/probe-windows.mjs` trả 0. Codex elevated vẫn cần cập nhật, chưa có đối chứng để cho chạy. mxc còn giải được mồi DPAPI. `node ops/prepare-elevated.mjs` chỉ hỏi tình trạng. Đã xem giao thức app-server, thử yêu cầu thiết lập bằng chương trình giả. Chưa chạy `--owner-setup`. Tùy chọn này dành riêng cho chủ máy, có thể hiện UAC và thay đổi tài khoản cục bộ, nhóm, quyền đăng nhập và quy tắc tường lửa. Xem [hướng dẫn Windows](https://developers.openai.com/codex/windows/). Lệnh gỡ `codex sandbox uninstall` có phạm vi cả máy, có thể ảnh hưởng thiết lập cũ. Hub không tự thiết lập hay gỡ.
+2. Docker Desktop Linux amd64. `node ops/measure-box.mjs` đạt 18 phép kiểm tra. Đối chứng trên máy đọc và ghi được trong và ngoài vùng, thấy mồi Hub, AI, trình duyệt, SSH, kho đăng nhập, thư mục khác và biến mồi, giải được DPAPI, phân giải DNS, nối TCP, 127.0.0.1 và ống. Trong Docker chỉ đọc ghi được bản sao làm việc. Không có PowerShell Windows để giải mồi, không thấy socket Docker trong cả hai lần. Đã dừng cả tiến trình con và kiểm tra vùng chạy đã mất. Đây là số đo trên máy này.
+3. `node ops/measure-packages.mjs` cần npm, SDK .NET 8.0.300 và ba ảnh chính thức theo mã trong agent/isolated-run.mjs. Thử game web, Python và dự án kho hàng xUnit bịa. Lần đầu bind có quyền ghi tạo liên kết Linux khó dọn trên Windows. Đã chuyển sang đầu vào chỉ đọc và bản làm việc trong RAM, xử lý thư mục NuGet, quyền chạy Vitest và giới hạn số luồng. Lần cuối cả sáu lệnh trả 0. npm test một bài, Vitest một bài, Vite dựng được, pytest một bài, dotnet build và test một bài. SDK có cảnh báo xác minh workload. Tải trước 53 mục npm, 5 wheel, 14 NuGet. Chỉ nhận danh sách cố định ở gốc, Python thuần, .NET hiện đại. Không thử dự án chỉ chạy trên Windows.
+4. Không tự bật. Khi Docker sẵn sàng, chủ máy có thể cấp cho một việc, riêng việc tải ảnh và gói cần chọn thêm. Hub tải từ kho công khai theo danh sách trước khi cài ngoại tuyến. Không mở mạng cho mã dự án. Mỗi lệnh dùng vùng mới, xóa kết quả ghi. Tối đa 40 lệnh, 120 giây mỗi lệnh, 2 GB RAM, 2 CPU. `node --test tests/isolated-round.mjs` qua Hub thật với Codex giả, chặn duyệt từ CLI, thử hỏng, sửa, thử đạt, Lưu, Hoàn tác và chặn khi lệnh cuối hỏng.
+
 ## Phiên 5 · K2 · Laptop · 25/12/2026
 
 Đo trong thư mục tạm, nguồn giả gồm 29.999 tệp VB trong 60 thư mục và một tệp bản đồ 5.000.000.000 byte. Tổng ban đầu 5.001.038.855 byte. Đã dọn nguồn và bản sao sau mỗi lần. Có thể đo lại từ gốc kho bằng `node ops/measure-project.mjs` khi còn hơn 16 GB trống. Luồng đồng bộ cũ trả 0 tệp, báo đã cắt danh sách.

@@ -37,9 +37,10 @@ export const allowedFile = (path, plan) =>
   safeText(path) === path &&
   inRegion(path, plan.paths);
 
-export function draftTools({ plan, original, hidden, get, update, test, blocked, log, overflow, disk, extra, change }) {
+export function draftTools({ plan, original, hidden, get, update, test, blocked, log, overflow, disk, extra, change, command }) {
   const binaryNames=new Set([...(disk?.metadata||[])].filter(([,m])=>m.binary).map(([p])=>p.normalize("NFC").toLowerCase()));
   const tools=extra ? {...operations,...diskTools} : operations;
+  if(command && extra)tools.hub_run=['Run one command offline on a disposable copy. family: node, python or dotnet. command: JSON array of arguments, e.g. ["npm","test"]. Files written by commands are discarded.',"family","command"];
   async function perform(name, args) {
     guard(Object.hasOwn(tools, name), "Hub không cấp công cụ này.");
     const keys = tools[name].slice(1);
@@ -57,6 +58,7 @@ export function draftTools({ plan, original, hidden, get, update, test, blocked,
         ),
       "Thiếu hoặc thừa tham số, hoặc sai kiểu.",
     );
+    if(name==="hub_run")return command(args);
     const files = get(),
       area = files.filter((f) => allowedFile(f.path, plan));
     const { path, offset, query, before, after, text } = args;
@@ -142,5 +144,5 @@ const operationsLabel = {
   hub_create: "Tạo",
   hub_replace: "Sửa",
   hub_test: "Chạy kiểm thử Node",
-  hub_move:"Chuyển",hub_delete:"Xóa trong bản nháp",hub_mkdir:"Tạo thư mục",hub_binary:"Thay tệp nhị phân",
+  hub_run:"Chạy trong Docker",hub_move:"Chuyển",hub_delete:"Xóa trong bản nháp",hub_mkdir:"Tạo thư mục",hub_binary:"Thay tệp nhị phân",
 };

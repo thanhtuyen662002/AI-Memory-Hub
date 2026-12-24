@@ -542,12 +542,12 @@ export function Room({ room, me, go, memory }: Props) {
               </Notice>
             )}
             {approval && task && (
-              <Approve
+              <Approve key={approval.id}
                 {...{ approval, project }}
                 busy={room.busy}
-                grant={() =>
+                grant={(box,download) =>
                   void act(() =>
-                    call("grant", { id: approval.id, confirmed: true }).catch((e) => {
+                    call("grant", { id: approval.id, confirmed: true, box, download }).catch((e) => {
                       // The card itself says that the files changed, and offers a new plan.
                       if (!/^Tệp đã đổi sau khi lập kế hoạch/.test((e as Error).message)) throw e;
                     }),

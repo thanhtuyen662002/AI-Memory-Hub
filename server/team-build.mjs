@@ -144,6 +144,13 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   // ran, what the reviewers objected to last and what the writer said to that.
   let { open = [], heard = 0, red = open.some((p) => p.kind === "test"), raised = open.filter((p) => p.kind === "review"), fixed = "" } = old || {};
   const root = mkdtempSync(join(s.root, "session-")), work = join(root, "work"), untouched = join(root, "base");
+  let box, lastCommand;
+  if(a.teamBuild.box){
+    try{
+      guard(disk && s.box && !from,"Chưa duyệt chạy lệnh trong bản nháp.");
+      box=s.box(j.project,j.id,original,root);
+    }catch(e){discard(root);throw e;}
+  }
   const room = (j.crew = new Room(plan, old?.notes));
   j.outputs = [];
   const seats = [...plan.parts, ...plan.reviewers].map((p, i) => ({
@@ -203,6 +210,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     }
   };
   j.halt = () => {
+    box?.stop();
     for (const x of seats) x.session?.close();
     for (const x of tests) x.child?.kill?.("SIGKILL");
   };
@@ -465,6 +473,23 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     active();
     const member=seat.member, tools=draftTools({
       plan, original, hidden, disk, extra,
+      command:box && (async args=>{
+        active();
+        const at=new Date().toISOString();
+        const name=safeText(args.family).slice(0,20);
+        const row={agent:"test",used:"Docker",role:"test",ok:false};
+        try{
+          const result=await box.run(args,staged,actions);
+          active();
+          row.ok=result.ok;
+          row.text="Codex · Docker "+name+" · "+safeText(result.label)+" · "+at+" · mã "+result.exit+"\n"+safeText(result.text);
+          return row.text;
+        }finally{
+          row.text??="Codex · Docker · "+at+" · chưa chạy xong.";
+          lastCommand=row;
+          j.outputs.push(row);
+        }
+      }),
       change(f){
         active();
         renderActions(work,[f]);
@@ -495,7 +520,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     });
     try {
       const result=await turn(seat, lines(
-        "Hãy thực hiện đúng việc đã duyệt trong bản nháp. Chỉ dùng công cụ Hub, không có lệnh tùy ý hay mạng.",
+        "Hãy thực hiện đúng việc đã duyệt trong bản nháp. Chỉ dùng công cụ Hub, không có mạng.",
+        box && "Dùng hub_run để kiểm thử, dựng dự án và sửa lại nếu lỗi. Môi trường đã duyệt: "+plan.disk.commands.families.map(f=>f.name).join(", "),
         safeText(request),safeText(plan.summary),safeText(seat.task),
         "Vùng đã duyệt: "+plan.paths.join(", "),testing,newWord(),
         "Đọc, sửa, chạy hub_test, sửa lỗi và thử lại trong cùng lượt. Kết thúc bằng tóm tắt, không trả JSON.",
@@ -684,6 +710,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       if (needs.length) return beyond(sentences(needs.map((p) => p.why)), [...new Set(needs.flatMap((p) => p.need))], open);
       if (!changed && !open.length && room.notes.length === funded)
         return stopped(undefined, "Không có thay đổi nào cần lưu. " + (j.outputs.findLast((o) => o.role === "writer")?.text || ""), []);
+      if (changed && !open.length && !waiting && lastCommand && !lastCommand.ok)
+        return stopped("test","Lệnh Docker cuối chưa đạt. Hãy kiểm tra rồi duyệt lại.",[{kind:"test",text:lastCommand.text.slice(0,1000)}]);
       if (changed && !open.length && !waiting) open = await check();
       if (changed && !open.length && !waiting) {
         const read = room.notes.length;
@@ -722,6 +750,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     room.done = true;
     j.halt();
     await baseline;
+    await box?.close();
     discard(root);
   }
 }

@@ -187,10 +187,12 @@ export function Approve({
   approval: Approval;
   project: string;
   busy: boolean;
-  grant: () => void;
+  grant: (box:boolean,download:boolean) => void;
   decline: () => void;
   replan: () => void;
 }) {
+  const [box,enable]=useState(false),[download,allow]=useState(false);
+  const families=a.disk?.commands?.families||[];
   const files = a.parts?.flatMap((p) => p.paths) || a.paths || [];
   // A reason without a risk, as agent/team-plan.mjs words it.
   const prose = "Chỉ sửa tài liệu";
@@ -215,9 +217,18 @@ export function Approve({
           {a.disk.bytes>10e9 ? "Duyệt để sao chép " : "Bản sao trên máy gồm "}{a.disk.count} tệp ({a.disk.bytes>1e9 ? (a.disk.bytes/1e9).toFixed(2)+" GB" : Math.ceil(a.disk.bytes/1e6)+" MB"}).
           {" "}Chỉ tệp thuộc phạm vi đồng bộ mới lên VPS. {a.disk.local>0 && a.disk.local+" tệp có định dạng chỉ dùng trên máy này."}
         </Notice>}
+        {!!families.length && <div className="part">
+          <label><input type="checkbox" checked={box} onChange={e=>{enable(e.target.checked);allow(false);}}/> Chạy lệnh trong Docker cho việc này</label>
+          {box && <>
+            <p>Lệnh có thể đọc toàn bộ bản sao đã lọc, không có mạng. Kết quả ghi của lệnh tự bỏ khi chạy xong.</p>
+            <label><input type="checkbox" checked={download} onChange={e=>allow(e.target.checked)}/> Cho tải gói</label>
+            <p>Hub chỉ tải ảnh Docker chính thức và các gói dưới đây từ npm, PyPI hoặc NuGet. Nếu tắt, cần có sẵn ảnh trên máy.</p>
+            {families.map(f=><details key={f.name}><summary>{f.name} · {f.packages.length} gói</summary><p style={{overflowWrap:"anywhere"}}>{f.problem || f.packages.join(", ") || "Không tải thêm gói."}</p></details>)}
+          </>}
+        </div>}
         {a.hubTools && (
           <p>Codex sửa và chạy thử trong một bản nháp, chỉ ở các tệp và thư mục dưới đây.
-            Lúc chạy thử không có mạng, và Codex không chạy được lệnh nào khác.
+            {box ? "Bạn đã chọn cho chạy thêm lệnh trong Docker." : "Lúc chạy thử không có mạng, và Codex không chạy được lệnh nào khác."}
             Bạn bấm <b>Lưu</b> thì tệp gốc mới đổi.</p>
         )}
         {a.parts?.map((p) => (
@@ -290,7 +301,7 @@ export function Approve({
             Lập lại kế hoạch
           </Button>
         ) : (
-          <Button kind="primary" busy={busy} onClick={grant}>
+          <Button kind="primary" busy={busy} onClick={()=>grant(box && !!families.length,box && download && !!families.length)}>
             Duyệt và làm
           </Button>
         )}

@@ -14,6 +14,9 @@ import { execute, perform } from "../server/sandbox.mjs";
 import { requireRight } from "./permissions.mjs";
 import { Worker } from "node:worker_threads";
 import { deskBox } from "./desk-box.mjs";
+import {commandSession} from "./box-session.mjs";
+import {commandCard} from "./box-packages.mjs";
+import {available} from "./isolated-run.mjs";
 import { diskSave, diskUndo } from "./disk-changes.mjs";
 import { locate } from "./runner.mjs";
 
@@ -90,11 +93,19 @@ export class Desk extends Engine {
       this.warm.stored(actor, id, data);
     };
     if(this.localDraft){
-      s.disk=(id,plan,job)=>{
+      s.disk=async(id,plan,job)=>{
         const {folder}=this.place(id);
         guard(folder,noFolder);
         const cache=join(s.root,"copy-"+digest(JSON.stringify([actor,id,folder])));
-        return this.readCopy(id,folder,cache,plan?.disk?.bytes,job);
+        const result=await this.readCopy(id,folder,cache,plan?.disk?.bytes,job);
+        if(!plan && await available().catch(()=>false))result.disk.commands=commandCard(result.files);
+        return result;
+      };
+      s.box=(id,job,files,root)=>{
+        const ticket=this.tickets.get(job);
+        this.tickets.delete(job);
+        guard(ticket && actor===this.actor && ticket.actor===actor && ticket.id===id && ticket.until>Date.now(),"Chưa duyệt chạy lệnh cho việc này.");
+        return commandSession(ticket,files,root);
       };
       s.undoDisk=(id,save,list)=>diskUndo(this,s,id,save,list);
     }
@@ -361,6 +372,11 @@ export class Desk extends Engine {
     return this.jobs.get(this.actor + id)?.project === k || !!this.past(s, k, id) ||
       s.load("saves" + k.slice(4), []).some((x) => x.id === id) || drafts(s, k).some((x) => x.id === id);
   }
+  tickets=new Map();
+  allowBox(project,job,card,download){
+    guard(this.actor && card?.families?.length && !this.closed,"Không có thẻ lệnh trên máy.");
+    this.tickets.set(job,{actor:this.actor,id:key(project),card:digest(JSON.stringify(card)),download,until:Date.now()+300000});
+  }
   pendingSaves=new Map();
   saveDraft(project,id,confirmed) {
     guard(!this.closed && this.actor && ![...this.jobs.values()].some(j=>j.project===key(project) && j.status==="running"),
@@ -398,6 +414,7 @@ export class Desk extends Engine {
     if (this.closed) return;
     for (const j of this.jobs.values()) if (j.status === "running") this.halt(j);
     this.closed = true;
+    this.tickets.clear();
     for(const {seat} of this.pendingSaves.values())seat.child?.kill?.("SIGKILL");
     for(const {worker} of [...this.scans.values(),...this.copies.values()]) void worker.terminate();
     clearInterval(this.timer);

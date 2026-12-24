@@ -1,0 +1,47 @@
+import {mkdtempSync} from "node:fs";
+import {join} from "node:path";
+import {guard,discard,materialize,digest} from "../server/files.mjs";
+import {clean} from "./secrets.mjs";
+import {renderActions} from "./disk-ops.mjs";
+import {acquire,installCommand,commandCard} from "./box-packages.mjs";
+import {available,ensureImage,runBox} from "./isolated-run.mjs";
+
+export function commandSession(ticket,files,root){
+  const card=commandCard(files);
+  guard(ticket.card===digest(JSON.stringify(card)),"Danh sách gói đã đổi. Hãy lập lại kế hoạch.");
+  const controller=new AbortController(),{signal}=controller;
+  const caches=new Map(),active=new Set();
+  let total=0;
+  async function run({family,command},current,actions){
+    guard(!signal.aborted && ++total<=40,"Đã dừng hoặc quá 40 lệnh.");
+    const platform=card.families.find(f=>f.name===family);
+    guard(platform && command.length<=12000,"Cần duyệt môi trường chạy.");
+    let args;
+    try{args=JSON.parse(command);}catch{}
+    guard(Array.isArray(args) && args.length>0 && args.length<=100 && args.every(a=>typeof a==="string" && !a.includes("\0")),"Lệnh phải là danh sách đối số JSON.");
+    guard(await available(),"Chưa có vùng chạy Docker Desktop. Không chạy lệnh.");
+    if(!caches.has(family)){
+      await ensureImage(family,ticket.download,signal);
+      const cache=ticket.download && !platform.problem && platform.packages.length ?
+        await acquire(join(mkdtempSync(join(root,"downloads-")),family),files,family,signal):null;
+      caches.set(family,cache);
+    }
+    const dir=mkdtempSync(join(root,"command-"));
+    try{
+      materialize(dir,current,true);
+      renderActions(dir,actions);
+      const cache=caches.get(family);
+      const commandArgs=installCommand(dir,files,family,cache,args);
+      const result=await runBox(dir,family,commandArgs,{signal});
+      return {...result,label:clean(args.join(" ")).slice(0,400)};
+    }finally{discard(dir);}
+  }
+  return {
+    async run(...args){
+      const task=run(...args);active.add(task);
+      try{return await task;}finally{active.delete(task);}
+    },
+    stop(){controller.abort();},
+    async close(){controller.abort();await Promise.allSettled([...active]);},
+  };
+}

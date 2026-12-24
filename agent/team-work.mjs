@@ -38,10 +38,14 @@ export class Build extends Run {
     // Rules bind those who write and review as well, and what was said before the
     // request may explain it.
     const { memory } = roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text), ask.at);
+    if(this.box){
+      check(connector.here(project) && edit.hubTools && edit.disk?.commands,"Chưa có thẻ chạy lệnh trên máy.");
+      connector.desk.allowBox(project,this.run,edit.disk.commands,this.box.download);
+    }
     return {
       agent: edit.parts[0].agent, task, models: this.tuning().models,
       teamBuild: {
-        plan: edit, request: requested(rows,plan,await attachmentReader(hub,rows)), memory, draft: from?.draft,
+        plan: edit, ...(this.box && {box:true}), request: requested(rows,plan,await attachmentReader(hub,rows)), memory, draft: from?.draft,
         analysis: rows.findLast((e) => e.run === plan.run && e.conclusion)?.text.slice(0, 12000),
       },
     };
@@ -127,14 +131,16 @@ async function start(build) {
   build.unwatched = there === "late";
   if (!there) throw build.error || Error("Đã dừng trước khi bắt đầu.");
 }
-export async function grant(hub, task, id) {
+export async function grant(hub, task, id,box) {
   const { log } = hub;
   await settled(hub, task);
   if (log.events.has(stable("granted/" + id)) || hub.runs.get(task)?.run === id) return;
   const plan = pending(log.rows(task));
   check(plan?.id === id, answered);
   place(hub, task);
-  await start(new Build(hub, plan));
+  const build=new Build(hub,plan);
+  build.box=box;
+  await start(build);
 }
 // "Nothing changed" is only true while nobody works on it, here or elsewhere.
 function quiet(hub, task, id, begun) {

@@ -79,7 +79,7 @@ class Stub {
                         Fields(tool["inputSchema"],"additionalProperties properties required type");
                         names.Add(tool["name"]);
                     }
-                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test hub_move hub_delete hub_mkdir hub_binary","tools");
+                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test hub_move hub_delete hub_mkdir hub_binary"+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
                 } else Fields(p,"approvalPolicy config cwd ephemeral sandbox");
                 result=new {thread=new {id="t"},model="fake",isolatedDynamicTools=writer && mode!="old"};
             } else if(method=="turn/start"){
@@ -111,9 +111,12 @@ class Stub {
                     }
                     Check(Tool("hub_read",new {path,offset=0}).Contains("25"),"original");
                     Tool("hub_replace",new {path,before="25",after="31"});
+                    if(File.Exists(Path.Combine(folder,"docker")))Check(Tool("hub_run",new {family="node",command="[\"npm\",\"test\"]"}).Contains("expected-thirty"),"docker red");
                     Check(Tool("hub_test",new {}).Contains("expected-thirty"),"red");
                     Tool("hub_replace",new {path,before="31",after="30"});
+                    if(File.Exists(Path.Combine(folder,"docker")))Check(Tool("hub_run",new {family="node",command="[\"npm\",\"test\"]"}).Contains("pass 1"),"docker green");
                     Check(Tool("hub_test",new {}).Contains("pass 1"),"green");
+                    if(File.Exists(Path.Combine(folder,"last-red")))Tool("hub_run",new {family="node",command="[\"node\",\"-e\",\"process.exit(1)\"]"});
                     answer="Changed rule.";
                 }else if(text.Contains("TEAM_REVIEW")){
                     Check(text.Contains(path) && File.ReadAllText(path).Contains("30"),"diff");
