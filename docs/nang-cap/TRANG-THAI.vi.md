@@ -470,3 +470,4 @@ Hai thư mục tạm ngoài dự án từ hai lượt thử đầu còn chương
 ### Mời soát · Phiên 4 · R174 tới R177 · Vòng hai
 
 24/12/2026 23:51 · Codex · c8bc154..da77017. [Trả lời từng lỗi và bài thử trước sau](soat/KIEM-THU-R174-R177.md). Cả tám bài Node mới và bài hộp thoại đều hỏng trước sửa. Sau sửa đạt 78/78, dựng, Edge và hai bài từ ZIP. Vẫn chỉ cấp 6 công cụ. Xin đối chiếu lại cả hai câu hỏi bắt buộc với bản phát hành 2f42c62. Chạy lại mục 8 độc lập trên bản sao tạm.
+23:56 · Codex · Kết quả soát · [59 L2, L3, L4](soat/59-L2-L3-L4.md) · Đồng ý. agy không đổi tệp. R174–R177 đã được kiểm lại. Không thấy đường đọc trực tiếp ngoài bản nháp mức 1. Hai khác biệt cần ghi khi nghiệm thu là tệp cấu hình bắt đầu bằng dấu chấm và tệp trợ giúp ngoài vùng chưa duyệt. R178–R182 Để sau. Còn chờ soát cả phiên.
