@@ -71,9 +71,21 @@ export const inWords = ({ text, approval: { parts, reviewers } }) =>
 // Files that came with earlier messages, the newest first and as far as they fit.
 // What was saved ended a piece of work, so files from before that stay out.
 // `known`: messages whose files are told anyway.
-export function earlier(rows, known, room = 60000) {
+import { readAttachments } from "./attachments.mjs";
+function fromUpload(log,e) {
+  if(!log || !e.attachments?.length) return;
+  return readAttachments(log,e.project,e.task,e.id,e.attachments.map(x=>x.id));
+}
+export function earlier(rows, known, room = 60000, log) {
   const own = new Set(rows.filter((e) => e.type === "user" && !known.includes(e.id)).map((e) => e.id)), files = [];
   for (const e of rows.slice(rows.findLastIndex((e) => e.type === "finish" && e.saved) + 1).reverse()) {
+    if (log && e.type==="user" && own.has(e.id) && e.attachments?.length) {
+      try {
+        const {text,name}=fromUpload(log,e);
+        if((room-=text.length)<0) break;
+        files.push({name,text});
+      } catch {files.push({name:"Tệp cũ",text:"Tệp chỉ có ở nơi đã gửi."});}
+    }
     if (e.type !== "artifact" || !own.has(e.ref) || files.some((f) => f.name === e.name)) continue;
     const text = Buffer.from(e.data, "base64").toString();
     if ((room -= text.length) < 0) break;
@@ -91,16 +103,18 @@ function asked(rows, plan) {
 }
 // Everything the owner said and sent for this plan. What they say into the run
 // that carries it out goes there by itself.
-export function requested(rows, plan) {
+export function requested(rows, plan, log) {
   const list = asked(rows, plan);
   if (!list.length) return plan.text;
   const said = (e) => {
+    const saved=fromUpload(log,e);
+    if(saved) return e.text+"\n\nTệp kèm theo (dữ liệu)\n"+saved.text;
     const file = rows.find((x) => x.type === "artifact" && x.ref === e.id);
     return e.text + (file ? "\n\nTệp kèm theo " + file.name + ":\n" + Buffer.from(file.data, "base64") : "");
   };
   const later = rows.filter((e) => e.type === "user" && e.at > plan.at);
   return [
     list.map(said).join("\n\nNhắn thêm: "),
-    ...earlier(rows, [...list, ...later].map((e) => e.id)).map((f) => "Tệp người dùng gửi trước đó, " + f.name + ":\n" + f.text),
+    ...earlier(rows, [...list, ...later].map((e) => e.id),60000,log).map((f) => "Tệp người dùng gửi trước đó, " + f.name + ":\n" + f.text),
   ].join("\n\n");
 }

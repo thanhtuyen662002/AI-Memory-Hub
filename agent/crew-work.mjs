@@ -66,14 +66,20 @@ export async function message(hub, { project, task, id, text, members, agreed, f
       place(hub, task);
       const labels = people.map(({ tag, name, agent }) => ({ tag, name, agent }));
       file?.bind?.();
-      const [stored] = log.addAll([
+      let stored;
+      try {
+        [stored] = log.addAll([
         [task, {
           project, type: "user", source: "Bạn", alias, text, title: text.replace(/\s+/g, " ").slice(0, 90), file: file?.name, ...(file?.refs && { attachments:file.refs }),
           ...(people.length > 0 && { people: labels.map((p) => p.tag), mentionLabels: labels }),
         }, { id }],
         ...(file && !file.refs ? [fileRow(project, task, id, file)] : []),
       ]);
-      check(stored, "Cuộc trò chuyện này đã bị xóa.");
+        check(stored, "Cuộc trò chuyện này đã bị xóa.");
+      } catch(e) {
+        if(!known()) file?.unbind?.();
+        throw e;
+      }
       suggest(log, project, task, known());
       const room = new Room(hub, known());
       void room.go(() => room.order(members, file, recall));
@@ -98,7 +104,7 @@ export class Room extends Run {
     check(lead, gone);
     if (!members.length) this.lead = lead.id;
     const { used, ...known } = recall
-      ? { ...roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text)), earlier: earlier(rows, [ask.id]) }
+      ? { ...roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text)), earlier: earlier(rows, [ask.id],60000,log) }
       : { used: [] };
     this.used = used;
     const { models, auto } = this.tuning();

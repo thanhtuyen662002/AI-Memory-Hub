@@ -219,11 +219,12 @@ try {
   await p.keyboard.press("Escape");
   await settings.waitFor({state:"detached"});
   const attach=p.locator('.composer input[type="file"]');
-  await attach.setInputFiles(["giá.csv","menu.txt"].map(name=>({name,mimeType:"text/plain",buffer:Buffer.from("giá,bánh")})));
+  await attach.setInputFiles(["giá.csv","menu.txt",...Array.from({length:8},(_,i)=>"thêm-"+i+".txt")].map(name=>({name,mimeType:"text/plain",buffer:Buffer.from("giá,bánh")})));
   await button("Bỏ giá.csv").waitFor();
   await tidy(p,"uploads");
   await button("Bỏ giá.csv").press("Enter");
   await button("Bỏ menu.txt").press("Enter");
+  for(let i=0;i<8;i++)await button("Bỏ thêm-"+i+".txt").press("Enter");
   console.log("PASS · multi-file picker and removal by keyboard");
   await p.getByRole("textbox",{name:"Tin nhắn"}).evaluate(async box=>{
     const canvas=document.createElement("canvas"),clip=new DataTransfer();

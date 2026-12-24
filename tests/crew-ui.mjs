@@ -618,6 +618,9 @@ async function files({ world, enter }) {
   await feed("Đã đọc tệp.").nth(2).waitFor();
   await quiet(t);
   assert.ok(w.calls.some(c=>c.prompt.includes("list.csv") && c.prompt.includes("info.txt") && c.prompt.includes("chè,123")));
+  await p.locator('.composer input[type="file"]').setInputFiles({name:"big.txt",mimeType:"text/plain",buffer:Buffer.alloc(70000,65)});
+  await button(/Tải theo phần/).click();
+  await button("Bỏ big.txt").click();
   // Another PC answers for this project. It is on and does not fetch its messages yet.
   w.pulse("LAPTOP-02");
   await p.evaluate(() => (location.hash = "#settings/files"));

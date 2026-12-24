@@ -325,7 +325,7 @@ async function site() {
 }
 
 // Asking changes nothing. Everything else is refused, and counts as something done.
-const asks = new Set("resume salt sessions infra view search artifact changes hybrid.state hybrid.info hybrid.cloudQuotas hybrid.heads hybrid.download hybrid.versions".split(" "));
+const asks = new Set("resume salt sessions infra view destination search artifact changes hybrid.state hybrid.info hybrid.cloudQuotas hybrid.heads hybrid.download hybrid.versions".split(" "));
 const nameOf = ({ op, data }) => (op !== "hub" ? op : data.op === "hybrid" ? "hybrid." + data.action : data.op);
 const refuse = { status: 409, body: { error: "Bản thử không lưu thay đổi." } };
 const device = "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile";

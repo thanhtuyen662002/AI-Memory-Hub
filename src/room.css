@@ -1621,3 +1621,11 @@ ul.paths code {
     overflow-y: auto;
   }
 }
+
+.uploadList {
+  min-width: 0;
+  max-height: min(24dvh, 180px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.uploadList img {flex: none;}

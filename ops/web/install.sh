@@ -6,8 +6,8 @@ root=/opt/finora-web
 release=$root/releases/$(date -u +%Y%m%d%H%M%S)
 sudo -n install -d -m755 "$root/releases" "$release/public"
 sudo -n install -m644 public/* "$release/public"
-sudo -n install -m644 server.mjs engine.mjs embedding.mjs Caddyfile "$release"
-for file in server engine embedding; do "$root/../ai-memory-hub/node/bin/node" --check "$release/$file.mjs"; done
+sudo -n install -m644 server.mjs engine.mjs embedding.mjs document-worker.mjs Caddyfile "$release"
+for file in server engine embedding document-worker; do "$root/../ai-memory-hub/node/bin/node" --check "$release/$file.mjs"; done
 if ! test -d "$root/cli"; then
  for item in codex:codex antigravity:agy claudecode:claude; do
   agent=${item%:*}

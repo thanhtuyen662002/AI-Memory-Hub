@@ -40,7 +40,7 @@ export class Build extends Run {
     return {
       agent: edit.parts[0].agent, task, models: this.tuning().models,
       teamBuild: {
-        plan: edit, request: requested(rows, plan), memory, draft: from?.draft,
+        plan: edit, request: requested(rows, plan,log), memory, draft: from?.draft,
         analysis: rows.findLast((e) => e.run === plan.run && e.conclusion)?.text.slice(0, 12000),
       },
     };

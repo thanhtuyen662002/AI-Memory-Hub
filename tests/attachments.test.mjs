@@ -23,14 +23,14 @@ function part(bytes,ref,n) {
 }
 test("B4 · interrupted, duplicate and forged parts, scope, reservation, delete",async t=>{
   const log=setup(t),send=a=>transfer(log,project,a),task=uuid(),msg=uuid();
-  const bytes=Buffer.from("sample\n".repeat(10000)),a=begin(bytes),{ref}=a;
+  const bytes=Buffer.from("sample\n".repeat(80000)),a=begin(bytes),{ref}=a;
   send(a);send(a);
   const piece=part(bytes,ref,0);
   send(piece);send(piece);
   assert.throws(()=>send({...piece,hash:"wrong"}));
   assert.throws(()=>transfer(log,"other",piece));
   await assert.rejects(attached(log,project,task,msg,[ref]),/chưa tải/);
-  send(part(bytes,ref,1));
+  await send(part(bytes,ref,1));
   const file=await attached(log,project,task,msg,[ref]);
   assert.match(file.text,/Chỉ trích/);
   file.bind(); file.bind();
@@ -54,8 +54,9 @@ test("B4 · 10 files, 50 MB, 500 MB reserved separately, wrong full hash and sec
   for(const secret of [true,false]){
     const raw=Buffer.from(secret?'password = "1234567890abcdef"':"one");
     const a=begin(secret?raw:Buffer.from("two"));
-    send(a);send(part(raw,a.ref,0));
-    await assert.rejects(take([a.ref]),secret?/riêng/:/chưa tải/);
+    send(a);
+    await assert.rejects(async()=>send(part(raw,a.ref,0)),secret?/riêng/:/chưa tải/);
+    await assert.rejects(take([a.ref]),/chưa tải/);
   }
 });
 test("B4 · local room stores references only, duplicate send runs once, erasure cascades",async t=>{
@@ -74,7 +75,8 @@ test("B4 · local room stores references only, duplicate send runs once, erasure
     refs.push(a.ref);
   }
   const msg={op:"run",project,id,task,new:true,text:"",attachments:refs,members:[],target:"cloud"};
-  await hub.dispatch(msg);await hub.dispatch(msg);
+  await Promise.all([hub.dispatch(msg),hub.dispatch(msg)]);
+  await hub.dispatch(msg);
   await until(()=>!hub.runs.size);
   assert.equal(seen.length,1);
   assert.match(seen[0],/menu.txt[\s\S]*giá.csv[\s\S]*28000/);
@@ -83,4 +85,43 @@ test("B4 · local room stores references only, duplicate send runs once, erasure
   assert.ok(!rows.some(x=>x.type==="artifact"));
   await hub.dispatch({op:"delete",project,task});
   await assert.rejects(attached(hub.log,project,task,id,refs));
+});
+
+import { readFileSync } from "node:fs";
+test("R44 · 50 MB in ten files fits web request rate and worker ships",()=>{
+  assert.ok(Math.ceil(50000000/partSize)+20<180);
+  for(const p of ["ops/web/install.sh","ops/web/deploy.mjs"])assert.match(readFileSync(p,"utf8"),/document-worker\.mjs/);
+  assert.match(readFileSync("enterprise/http.mjs","utf8"),/attachment/);
+});
+test("R46 · vault and Windows names blocked; unverified parts stay off disk",async t=>{
+  const log=setup(t),bytes=Buffer.from('password = "1234567890abcdef"');
+  const send=a=>transfer(log,project,a);
+  for(const p of ["CON.txt","id_ed25519","service-account.json"]) await assert.rejects(async()=>send(begin(bytes,uuid(),p)));
+  const a=begin(bytes);await send(a);
+  await assert.rejects(async()=>send(part(bytes,a.ref,0)),/riêng/);
+  const db=new DatabaseSync(join(log.dir,"attachments.db"));
+  try {assert.equal(db.prepare("select count(*) n from parts").get().n,0);}finally{db.close();}
+});
+test("R47 · rolled-back message releases the reservation for a different retry",async t=>{
+  const log=setup(t),bytes=Buffer.from("test"),a=begin(bytes);
+  await transfer(log,project,a);await transfer(log,project,part(bytes,a.ref,0));
+  const file=await attached(log,project,uuid(),uuid(),[a.ref]);
+  file.bind();file.unbind();
+  (await attached(log,project,uuid(),uuid(),[a.ref])).bind();
+});
+
+import { upload } from "../src/uploads.ts";
+test("R48 · retry a lost response once, clean up on permanent network loss",async t=>{
+  const log=setup(t), file=new File(["tên,giá\n".repeat(50001)],"bảng.csv");
+  for(const online of [true,false]){
+    let lost=false,dropped=0;
+    const room={draft:{},call:async(_,a)=>{
+      const result=await transfer(log,project,a);
+      if(a.action==="part" && (!lost || !online)){lost=true;throw Error("offline");}
+      if(a.action==="drop")dropped++;
+      return result;
+    }};
+    if(online)assert.equal((await upload(room,[file])).refs.length,1);
+    else {await assert.rejects(upload(room,[file]),/offline/);assert.equal(dropped,1);}
+  }
 });

@@ -169,6 +169,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 09:15:15 24/12/2026 UTC+7 · Codex · B4 · node --test tests/attachments.test.mjs tests/rooms.test.mjs tests/ops.test.mjs qua 11. Tsc, Vite, enterprise, desk-ui và crew-ui files qua, kể cả gửi chỉ tệp, bỏ bàn phím và dán ảnh (hỏng trước vì URL blob bị chính sách trang chặn, sau dùng ảnh thu nhỏ). H38 1.058.217 byte. Kho riêng theo người, kiểm từng phần, xóa theo tin, 10 tệp/50 MB và 500 MB. Chưa chuyển tệp lớn tới máy ghép từ xa, chưa gửi ảnh thật hoặc đồng bộ ảnh thu nhỏ khi chưa chứng minh S8. Chọn một tệp chữ trên web vẫn dùng luồng cũ. Kéo thả và nhiều tệp dùng kho mới ở nơi chạy hỗ trợ.
 
+- 09:28:57 24/12/2026 UTC+7 · Codex · B4 · R44 480 KB mỗi phần và bổ sung worker vào danh sách đóng gói web, không triển khai. R45 có nút tải theo phần cho tệp lớn, chọn thêm được từng tệp. Kẹt truyền khác máy và ảnh theo A1. R46 phần chưa duyệt chỉ ở RAM có trần, lưu chữ lọc mã hóa, ảnh chưa tải lên. R47 đọc theo tham chiếu, thu hồi sau lỗi, dọn khi mở lại, xóa khi bỏ. R48 mất mạng giữa lúc tải, gửi đồng thời, 10 tệp và phím. Tsc, Vite, enterprise, nhóm đơn vị, desk-ui, crew-ui files qua. web-layout lần đầu hỏng write, sau sửa node tests/web-layout.mjs write qua 27 màn hình. Chạy lại toàn bộ cuối chặng. H38 1.059.848 byte.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -224,6 +226,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:06:38 24/12/2026 UTC+7 · Codex · B3 [20-B3](soat/20-B3.md) Cần sửa. R36 và R40 hết. Nhận R37–R39, R41–R42. Bốn hồi quy document hỏng trước sửa gồm tệp có hành động, hai trang trắng, mảng byte, cụm từ chỉ phần ở dạng NFD.
 
 - 09:09:45 24/12/2026 UTC+7 · Codex · B3 [21-B3](soat/21-B3.md) Cần sửa · R41–R42 hết, nhận R43. node --test --test-name-pattern=R43 tests/document.test.mjs hỏng rồi sửa lọc PDF có ảnh minh họa và chặn thêm dạng tệp nhúng, 15 bài document, tsc và hai bản dựng qua. Đưa thay đổi cuối vào soát chặng. Ba vòng còn kẹt R37 bộ giải mã PDF phức tạp, R38 bộ nhận ảnh từng hãng chưa qua A1, R39 thiếu thử tài nguyên, chưa xác nhận S4/S8 cho mọi tệp. Không dùng tài khoản, không cài thêm. Sang B4 theo phiên 2.
+
+- 09:28:57 24/12/2026 UTC+7 · Codex · B4 [22-B4](soat/22-B4.md) Cần sửa. Nhận R44–R48. node --test tests/attachments.test.mjs hỏng trước sửa trần lượt tải, tên nguy hiểm, trả lại quyền dùng tệp khi lưu lỗi. web-layout.mjs hỏng nhóm write do máy chủ giả chưa biết trả lời destination của N8. Cho phép đọc destination trong máy chủ giả, giữ nguyên mọi khẳng định và lỗi mạng.
 
 ## Bàn giao chặng
 

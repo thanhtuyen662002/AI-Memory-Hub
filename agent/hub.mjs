@@ -122,7 +122,10 @@ export class Hub {
       this.ping();
       if (push) this.soon();
     }, hostedKey);
-    this.log.onErase=task=>eraseAttachments(this.log,task);
+    this.log.onErase=task=>{
+      try {eraseAttachments(this.log,task);} catch {this.issue="Chưa dọn xong tệp đã xóa.";}
+    };
+    if (this.log.deleted.size) this.log.onErase();
     this.hosted = !!hostedKey&&!companion;
     this.companion=companion;
     this.inbox = this.hosted ? { running: new Set(), settings: {} } : new Inbox(dir, this.log);

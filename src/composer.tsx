@@ -208,12 +208,15 @@ export function Composer({
   }
   const [uploading,busyUpload]=useState(false);
   const moving=useRef(false);
+  const [largeFile,offer]=useState<{file:File;key:string}>();
   const attach = useCallback(
-    async (files?: FileList | null, bulk=false) => {
+    async (files?: FileList | File[] | null, bulk=false) => {
       const list=Array.from(files || []), [f, more]=list;
       if (!f || moving.current) return;
-      const advanced=data?.uploads && !crowd && (bulk || !!more || draft.file?.refs || !hosted || /\.(?:png|jpe?g|webp|gif|pdf|docx|xlsx|pptx)$/i.test(f.name));
-      if (draft.file && !(advanced && draft.file.refs)) return warn(onlyOne);
+      const advanced=data?.uploads && !crowd && (bulk || !!more || draft.file || !hosted || /\.(?:png|jpe?g|webp|gif|pdf|docx|xlsx|pptx)$/i.test(f.name));
+      if (draft.file && !advanced) return warn(onlyOne);
+      if (advanced && draft.file && !draft.file.refs) list.unshift(new File([draft.file.text],draft.file.name,{type:"text/plain"}));
+      offer(undefined);
       if(more && !advanced) return warn(onlyOne);
       moving.current=true;
       busyUpload(true);
@@ -231,6 +234,7 @@ export function Composer({
         write({file});
         area.current?.focus();
       } catch (e) {
+        if (!advanced && data?.uploads && !crowd && f.size>60000 && f.size<=20000000) offer({file:f,key:room.key});
         warn((e as Error).message);
       } finally {moving.current=false; busyUpload(false);}
     },
@@ -322,9 +326,12 @@ export function Composer({
           <span>{hint}</span>
         </p>
       )}
-      {uploading && <p role="status">Đang tải tệp…</p>}
-      {draft.file?.refs?.some(f=>f.preview) && <p role="status">Chưa xác minh AI nào nhận ảnh trên máy này. Bỏ ảnh để gửi các tệp khác.</p>}
-      {draft.file?.refs?.map((f,i,refs)=><div className="chip" key={f.id}>
+      {largeFile?.key===room.key && data?.uploads && !crowd && <div className="boxNote">
+        <button className="btn" type="button" onClick={()=>void attach([largeFile.file],true)}>Tải theo phần · {largeFile.file.name}</button>
+      </div>}
+      {uploading && <p className="boxNote" role="status">Đang tải tệp…</p>}
+      {draft.file?.refs?.some(f=>f.preview) && <p className="boxNote warn" role="status">Chưa xác minh AI nào nhận ảnh trên máy này. Bỏ ảnh để gửi các tệp khác.</p>}
+      {draft.file?.refs && <div className="uploadList">{draft.file.refs.map((f,i,refs)=><div className="chip" key={f.id}>
         {f.preview ? <img width={40} height={40} style={{objectFit:"contain"}} alt={"Xem trước "+f.name} src={f.preview}/> : <FileText aria-hidden="true"/>}
         <span>{f.name}</span><small>{Math.ceil(f.size/1000)} KB</small>
         <IconButton size="s" label={"Bỏ "+f.name} disabled={uploading} onClick={()=>{
@@ -332,7 +339,7 @@ export function Composer({
           void dropUpload(room,f).catch(()=>warn("Chưa xóa được bản tải lên. Hub sẽ dọn sau."));
           area.current?.focus();
         }}><X/></IconButton>
-      </div>)}
+      </div>)}</div>}
       {draft.file && !draft.file.refs && (
         <div className="chip">
           <FileText aria-hidden="true" />
@@ -431,7 +438,7 @@ export function Composer({
         />
       </div>
       <div className="tools">
-        <IconButton label="Đính kèm tệp văn bản" onClick={() => input.current?.click()}>
+        <IconButton label={data?.uploads ? "Đính kèm tệp" : "Đính kèm tệp văn bản"} onClick={() => input.current?.click()}>
           <Paperclip />
         </IconButton>
         <input

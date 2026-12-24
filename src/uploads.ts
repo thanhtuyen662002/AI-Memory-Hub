@@ -5,6 +5,7 @@ export const combine=(refs:Attachment[]):Upload|undefined=>refs.length ? {
   refs,name:refs.map(x=>x.name).join(", "),size:refs.reduce((s,x)=>s+x.size,0),text:""
 } : undefined;
 export async function drop(room:Room,f:Attachment) {
+  if (f.preview) return;
   await room.call("attachment",{action:"drop",ref:f.id,task:""});
 }
 export async function upload(room:Room,files:File[]) {
@@ -19,11 +20,15 @@ export async function upload(room:Room,files:File[]) {
       const item:Attachment={id:ref,name:f.name,size:f.size};
       pending.push(item);
       const send=(action:string,data:object)=>room.call("attachment",{ref,action,task:"",...data});
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) {
       await send("begin",{name:f.name,size:f.size,hash:await hash(bytes)});
-      for(let i=0,n=0;i<bytes.length;i+=60000,n++){
-        const part=bytes.slice(i,i+60000);
-        const payload={n,hash:await hash(part),data:btoa(String.fromCharCode(...part))};
+      for(let i=0,n=0;i<bytes.length;i+=480000,n++){
+        const part=bytes.slice(i,i+480000);
+        let binary="";
+        for(let p=0;p<part.length;p+=8192) binary+=String.fromCharCode(...part.subarray(p,p+8192));
+        const payload={n,hash:await hash(part),data:btoa(binary)};
         try {await send("part",payload);} catch {await send("part",payload);}
+      }
       }
       if(/^(?:image\/(?:png|jpeg|webp|gif))$/.test(f.type)) {
         const bitmap=await createImageBitmap(f);

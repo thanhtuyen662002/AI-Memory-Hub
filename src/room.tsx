@@ -244,7 +244,7 @@ export function Room({ room, me, go, memory }: Props) {
       open: view,
       retry: async (e, f) => {
         const { key } = now.current.room;
-        let file: Outgoing["file"];
+        let file: Outgoing["file"]=e.attachments?.length ? { refs:e.attachments, name:e.file||"Tệp",text:"",size:e.attachments.reduce((n,f)=>n+f.size,0) } : undefined;
         const load = async () => {
           const { name, data } = await call("artifact", { ref: f!.id });
           const bytes = bytesOf(data);

@@ -19,6 +19,7 @@ const archive = execFileSync(
     "server.mjs",
     "engine.mjs",
     "embedding.mjs",
+    "document-worker.mjs",
     "public/hub.svg",
     "public/Finora-Windows.zip",
     "public/Finora-Windows.json",
