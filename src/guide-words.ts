@@ -46,6 +46,7 @@ export const topics: Topic[] = [
       "Không ưng thì bấm **Hoàn tác**, rồi xác nhận.",
     ],
     tips: [
+      "Khi AI chạy trong Hub Windows: xong việc thì tệp gốc vẫn chưa đổi. Bấm **Xem thay đổi**, rồi chọn **Lưu** hoặc **Bỏ**.",
       "Kết quả chưa đạt: dự án chưa đổi gì. Chọn **Làm tiếp**, **Xem bản nháp** hoặc **Bỏ**.",
       "Hoàn tác được 5 lần lưu gần nhất của mỗi dự án.",
       "Chỉ tài khoản Codex sửa được tệp. Các AI khác trả lời và soát lại.",

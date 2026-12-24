@@ -50,7 +50,8 @@ Mọi thao tác giống trang web. Khác ở chỗ AI chạy trên PC hoặc lap
 
 1. Ở trang Hub Windows, bấm **Trò chuyện với AI trên máy này**.
 2. Mở **Cài đặt**, **Tài khoản AI**, chọn AI và đăng nhập. Mỗi máy đăng nhập một lần, phiên đăng nhập chỉ nằm ở máy đó.
-3. Nhắn tin. AI đọc thư mục của dự án, và chỉ sửa tệp khi bạn bấm **Duyệt và làm**.
+3. Nhắn tin. AI đọc thư mục của dự án. Muốn sửa tệp thì Hub hỏi trước, bấm **Duyệt và làm** nếu đồng ý.
+4. Codex sửa và chạy thử trong một bản nháp. Xong thì bấm **Xem thay đổi**, rồi chọn **Lưu** hoặc **Bỏ**. Bấm **Lưu** thì tệp gốc mới đổi, và vẫn **Hoàn tác** được.
 
 Trò chuyện, Ghi nhớ và tệp tự sang VPS và các máy khác. Sang laptop thì mở Hub Windows ở đó và nhắn tiếp trong cùng cuộc trò chuyện.
 

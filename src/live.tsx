@@ -6,6 +6,7 @@ import {
   Clock3,
   CornerDownRight,
   FilePlus2,
+  Folder,
   FileText,
   ShieldCheck,
 } from "lucide-react";
@@ -165,7 +166,7 @@ function Paths({ paths, added }: { paths: string[]; added?: string[] }) {
         const fresh = added?.includes(p);
         return (
           <li key={p}>
-            {fresh ? <FilePlus2 aria-hidden="true" /> : <FileText aria-hidden="true" />}
+            {fresh ? <FilePlus2 aria-hidden="true" /> : p.endsWith("/") ? <Folder aria-hidden="true" /> : <FileText aria-hidden="true" />}
             <code dir="ltr">{p}</code>
             {fresh && <Badge>Tạo mới</Badge>}
           </li>
@@ -211,9 +212,9 @@ export function Approve({
       </header>
       <div className="approveBody" tabIndex={0}>
         {a.hubTools && (
-          <p>Chỉ cho việc này, Codex được đọc và sửa trong các tệp, thư mục bên dưới.
-            AI soát đọc cả dự án và không sửa gì. Hub chạy kiểm thử Node không có mạng. Hub khóa lệnh khác vì chưa xác nhận được cách ly an toàn.
-            Bạn xem thay đổi rồi bấm <b>Lưu</b> thì tệp gốc mới đổi.</p>
+          <p>Codex sửa và chạy thử trong một bản nháp, chỉ ở các tệp và thư mục dưới đây.
+            Lúc chạy thử không có mạng, và Codex không chạy được lệnh nào khác.
+            Bạn bấm <b>Lưu</b> thì tệp gốc mới đổi.</p>
         )}
         {a.parts?.map((p) => (
           <div className="part" key={p.name + p.paths.join()}>
