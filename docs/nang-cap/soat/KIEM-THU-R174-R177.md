@@ -35,7 +35,7 @@ not ok 13 - R177 · writer handles spare
 # pass 5
 # fail 8
 node tests/draft-ui.mjs
-[2m  - waiting for getByRole('dialog').last().getByText(/Tệp gốc đã đổi/) to be visible[22m
+  - waiting for getByRole('dialog').last().getByText(/Tệp gốc đã đổi/) to be visible
     "  - waiting for getByRole('dialog').last().getByText(/Tệp gốc đã đổi/) to be visible"
   name: 'TimeoutError'
 exit 1

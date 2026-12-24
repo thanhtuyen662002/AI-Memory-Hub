@@ -471,3 +471,7 @@ Hai thư mục tạm ngoài dự án từ hai lượt thử đầu còn chương
 
 24/12/2026 23:51 · Codex · c8bc154..da77017. [Trả lời từng lỗi và bài thử trước sau](soat/KIEM-THU-R174-R177.md). Cả tám bài Node mới và bài hộp thoại đều hỏng trước sửa. Sau sửa đạt 78/78, dựng, Edge và hai bài từ ZIP. Vẫn chỉ cấp 6 công cụ. Xin đối chiếu lại cả hai câu hỏi bắt buộc với bản phát hành 2f42c62. Chạy lại mục 8 độc lập trên bản sao tạm.
 23:56 · Codex · Kết quả soát · [59 L2, L3, L4](soat/59-L2-L3-L4.md) · Đồng ý. agy không đổi tệp. R174–R177 đã được kiểm lại. Không thấy đường đọc trực tiếp ngoài bản nháp mức 1. Hai khác biệt cần ghi khi nghiệm thu là tệp cấu hình bắt đầu bằng dấu chấm và tệp trợ giúp ngoài vùng chưa duyệt. R178–R182 Để sau. Còn chờ soát cả phiên.
+
+### Mời soát · Phiên 4 · Cả phiên
+
+25/12/2026 00:31 · Codex · So với 2f42c62, mã cuối da77017. [Nhật ký sau vòng sửa](soat/KIEM-THU-L6.md) trên 8ddee37. Từ đó tới e21533f chỉ đổi tài liệu. Dựng, 715 bài Node đạt, 0 hỏng, 1 tự bỏ qua vì thiếu E5. ZIP, cả bốn đường nâng cấp, local, 16 nhóm web và các bài giao diện đạt ở bản không kèm tiện ích đăng nhập. Bản bổ sung dùng tệp đánh dấu, phản hồi giả. Khi chạy tám tình huống song song, manage và code hết 9 giây chờ nút ổn định. Đã chạy tách riêng đủ tám tình huống trên e21533f, cả tám đạt, giữ nguyên thời hạn và điều kiện. Chưa khẳng định chạy song song ổn định. Xin soát một vòng chung duy nhất gồm S1 tới S10 ở mức 1 và đối chiếu hai câu hỏi bắt buộc.
