@@ -29,7 +29,7 @@ export const topics: Topic[] = [
       "Chọn AI: gõ @ rồi chọn tên, tối đa 4 AI. AI đầu tiên phụ trách. Không gọi ai thì Hub tự chọn.",
       "Nhắn thêm khi AI đang làm: cứ viết và gửi, không cần chờ xong.",
       "Dừng giữa chừng: bấm **Dừng**. Muốn chạy lại thì bấm **Gửi lại**.",
-      "Gửi kèm tệp: bấm **Đính kèm tệp văn bản**, nhận tệp .txt, .md hoặc .csv đến 60 KB.",
+      "Gửi kèm tệp: bấm **Đính kèm tệp**, hoặc kéo thả tệp vào khung chat. Mỗi tin nhận 10 tệp chữ, Word, Excel hoặc PowerPoint, mỗi tệp đến 20 MB. PDF thường chưa đọc được, hãy lưu thành Word.",
       "Đổi model: bấm **Model tự động** dưới ô tin nhắn. Để nguyên thì Hub chọn model hợp với từng việc.",
       "Tìm lại: gõ vào **Tìm cuộc trò chuyện**. Chưa thấy thì bấm **Tìm trong mọi dự án**.",
       "Hub luôn hỏi trước khi dùng tài khoản tính phí. Chỉ bấm **Gửi và chấp nhận phí** nếu bạn đồng ý.",
@@ -78,7 +78,7 @@ export const topics: Topic[] = [
     ],
     tips: [
       "Dự án nhận mã nguồn và tệp văn bản: mỗi tệp đến 400 KB, mỗi dự án đến 600 tệp và 3 MB.",
-      "Ảnh, PDF, tệp Office, CSV và tệp có thể chứa mật khẩu không được nhận.",
+      "Ảnh, PDF, tệp Office, CSV và tệp có thể chứa mật khẩu không được tải lên dự án. Muốn AI đọc tệp Office thì gửi kèm trong tin nhắn.",
       "Không dùng nữa thì bấm **Ẩn dự án này**. Tệp vẫn còn và có thể hiện lại.",
       "Đưa cuộc trò chuyện cũ từ ChatGPT, Claude hoặc Gemini vào ở mục **Nhập hội thoại**.",
     ],

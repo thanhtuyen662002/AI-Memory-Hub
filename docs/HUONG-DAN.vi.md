@@ -35,7 +35,7 @@ Xong thì trang Hub Windows hiện "Đồng bộ máy này". Từ đó Hub tự 
 
 - **Tệp nằm ngoài thư mục con** không được đồng bộ. Đổi tên thư mục của dự án thì Hub coi là dự án mới.
 - **Giới hạn:** mỗi tệp đến 400 KB, mỗi dự án đến 600 tệp và 3 MB.
-- **Ở lại trên máy:** ảnh, PDF, tệp Office, CSV, thư mục có tên bắt đầu bằng dấu chấm và tệp có thể chứa mật khẩu. Các AI không thấy những tệp này.
+- **Ở lại trên máy:** ảnh, PDF, tệp Office, CSV, thư mục có tên bắt đầu bằng dấu chấm và tệp có thể chứa mật khẩu. AI chạy ngay trên máy này đọc được tệp Word, Excel, PowerPoint và CSV khi bạn nhắc đúng tên tệp trong câu hỏi. AI trên web và máy khác không thấy chúng.
 - **Xóa một tệp** thì các máy khác cũng xóa theo. Hub giữ một bản trên máy trước khi xóa hay thay.
 
 ### Khi Hub cần bạn quyết định
