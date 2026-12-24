@@ -1172,30 +1172,38 @@ export class Hub {
         const id = peer?.request || a.id || uuid(), t = task || uuid(),
           text = field(a.text || (a.attachments && "Xem tệp đính kèm."), 24000), alias = cfg?.alias || "Chính";
         let file=input(a.file);
-        if (a.attachments) {
-          check(!cli && !peer && !file && !this.suspended && target==="cloud" && (this.hosted || this.companion),
-            "Tệp nằm tại nơi chạy đã chọn trước đó. Kiểm tra lại nơi chạy.");
-          const prior=log.events.get(id);
-          if(prior && prior.project===project && prior.task===t && prior.type==="user") return {task:t,id};
-          const selectedAtStart=this.connector.target(project);
-          if (this.companion && selectedAtStart==="cloud") {
-            const response=await this.call("/api/attachment",JSON.stringify({project,task:t,msg:id,action:"resolve",ids:a.attachments}));
-            const data=await response.json();
-            check(response.ok && data.refs && data.text,data.error || "Chưa đọc được tệp trên VPS.");
-            file={name:data.name,text:data.text,refs:data.refs};
-          } else file=await attached(log,project,t,id,a.attachments);
-          check(!this.suspended && this.log===log && this.connector.target(project)===selectedAtStart,
-            "Nơi chạy vừa đổi. Chọn lại tệp.");
-        }
         check(isId(id) && isId(t), "Tin nhắn không hợp lệ. Tải lại trang rồi gửi lại.");
         // A page from before this version names an account for each step.
         const members = [...new Set(a.members ?? a.profileIds?.filter(Boolean))];
         check(members.length <= 4, "Mỗi tin nhắn gửi cho tối đa 4 AI.");
-        if (target === "cloud")
-          return message(this, {
-            project, task: t, id, text, members, file, alias,
-            agreed: a.paid === true, recall: a.context !== false,
-          });
+        let release;
+        try {
+          if (a.attachments) {
+            check(!cli && !peer && !file && !this.suspended && target==="cloud" && (this.hosted || this.companion),
+              "Tệp nằm tại nơi chạy đã chọn trước đó. Kiểm tra lại nơi chạy.");
+            const prior=log.events.get(id);
+            if(prior && prior.project===project && prior.task===t && prior.type==="user") return {task:t,id};
+            const selectedAtStart=this.connector.target(project);
+            if (this.companion && selectedAtStart==="cloud") {
+              const token=uuid();
+              release=()=>this.call("/api/attachment",JSON.stringify({project,task:t,action:"release",token}));
+              const response=await this.call("/api/attachment",JSON.stringify({project,task:t,msg:id,action:"resolve",ids:a.attachments,token}));
+              const data=await response.json();
+              check(response.ok && data.refs && data.text,data.error || "Chưa đọc được tệp trên VPS.");
+              file={name:data.name,text:data.text,refs:data.refs};
+            } else file=await attached(log,project,t,id,a.attachments);
+            check(!this.suspended && this.log===log && this.connector.target(project)===selectedAtStart,
+              "Nơi chạy vừa đổi. Chọn lại tệp.");
+          }
+          if (target === "cloud")
+            return await message(this, {
+              project, task: t, id, text, members, file, alias,
+              agreed: a.paid === true, recall: a.context !== false,
+            });
+        } catch(error) {
+          if (release && !log.events.has(id)) await release().catch(()=>{});
+          throw error;
+        }
         check(a.members || !members.length, "Tài khoản VPS chỉ dùng khi dự án chạy trên VPS.");
         const known = log.events.get(id);
         if (known) return { task: known.task, id };

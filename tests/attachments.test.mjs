@@ -117,7 +117,7 @@ test("R48 · retry a lost response once, clean up on permanent network loss",asy
     let lost=false,dropped=0;
     const room={draft:{},call:async(_,a)=>{
       const result=await transfer(log,project,a);
-      if(a.action==="part" && (!lost || !online)){lost=true;throw Error("offline");}
+      if(a.action==="part" && (!lost || !online)){lost=true;throw new TypeError("offline");}
       if(a.action==="drop")dropped++;
       return result;
     }};
@@ -196,4 +196,59 @@ test("R53 · resolve on the VPS reserves the conversation, next turn can recall 
   const {attachmentReader}=await import("../agent/attachments.mjs");
   const row={task,project,id:msg,type:"user",text:"hi",attachments:[{id:a.ref}]};
   assert.match(requested([row],{ref:msg},await attachmentReader(hub,[row])),/nội dung/);
+});
+
+test("N15 · rejecting a final part preserves the first error and removes the upload", async t => {
+  const log = setup(t), actions = [];
+  const room = { draft:{}, call: async (_, a) => {
+    actions.push(a.action);
+    return transfer(log, project, a);
+  }};
+  await assert.rejects(upload(room, [new File(['password = "1234567890abcdef"'], "sample.txt")]), /thông tin riêng/);
+  assert.deepEqual(actions, ["begin", "part", "drop"]);
+});
+
+test("N15 · a failed resolution cannot reserve even the first complete file", async t => {
+  const log = setup(t), bytes = Buffer.from("nội dung"), a = begin(bytes), b = begin(bytes);
+  for (const item of [a,b]) transfer(log, project, item);
+  await transfer(log, project, part(bytes, a.ref, 0));
+  await assert.rejects(attached(log, project, uuid(), uuid(), [a.ref,b.ref], true), /chưa tải/);
+  await transfer(log, project, part(bytes, b.ref, 0));
+  const answer = await attached(log, project, uuid(), uuid(), [a.ref,b.ref], true);
+  assert.equal(answer.refs.length, 2);
+});
+
+test("N15 · Windows to VPS releases the reservation before a new conversation retries", async t => {
+  const {hub} = (await world(t)).machine("pc");
+  await hub.dispatch({op:"hybrid",project,action:"configure",target:"cloud"});
+  const bytes = Buffer.from("giá"), a = begin(bytes);
+  for (const op of [a,part(bytes,a.ref,0)]) await hub.dispatch({op:"attachment",project,...op});
+  const send = members => hub.dispatch({op:"run",project,target:"cloud",id:uuid(),text:"Xem",members,attachments:[a.ref]});
+  await assert.rejects(send([uuid()]), e => !/chưa tải/.test(e.message));
+  const resolve = task => hub.call("/api/attachment", JSON.stringify({project,task,msg:uuid(),action:"resolve",ids:[a.ref]}));
+  assert.equal((await resolve(uuid())).ok,true);
+  assert.equal((await resolve(uuid())).ok,false);
+});
+
+test("N15 · a rejected 50 MB batch releases all files, stale rollback cannot undo a retry", async t => {
+  const log=setup(t), bytes=Buffer.from("x"), items=[begin(bytes),begin(bytes),begin(bytes)];
+  const ids=items.map(a=>a.ref);
+  for(const a of items) {
+    transfer(log,project,a);
+    await transfer(log,project,part(bytes,a.ref,0));
+  }
+  // Exercise the declared-size guard without allocating 60 MB.
+  const db=new DatabaseSync(join(log.dir,"attachments.db"));
+  try {
+    db.exec("UPDATE files SET size=20000000");
+    await assert.rejects(attached(log,project,uuid(),uuid(),ids,true),/50 MB/);
+    db.exec("UPDATE files SET size=1");
+  } finally { db.close(); }
+  const { releaseAttachments }=await import("../agent/attachments.mjs");
+  const task=uuid(), token=uuid();
+  await attached(log,project,task,uuid(),ids,true,token);
+  releaseAttachments(log,project,task,token);
+  await attached(log,project,task,uuid(),ids,true,uuid());
+  releaseAttachments(log,project,task,token);
+  await assert.rejects(attached(log,project,uuid(),uuid(),ids,true),/chưa tải/);
 });

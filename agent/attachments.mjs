@@ -15,7 +15,7 @@ const valid=x=>typeof x==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{
 function store(log,use) {
   const db=new DatabaseSync(dbPath(log));
   try {
-    db.exec("PRAGMA busy_timeout=3000; PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,project TEXT,name TEXT,size INTEGER,hash TEXT,at INTEGER,task TEXT,msg TEXT); CREATE TABLE IF NOT EXISTS parts(id TEXT REFERENCES files(id) ON DELETE CASCADE,n INTEGER,body TEXT,PRIMARY KEY(id,n));BEGIN IMMEDIATE");
+    db.exec("PRAGMA busy_timeout=3000; PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,project TEXT,name TEXT,size INTEGER,hash TEXT,at INTEGER,task TEXT,msg TEXT); CREATE TABLE IF NOT EXISTS parts(id TEXT REFERENCES files(id) ON DELETE CASCADE,n INTEGER,body TEXT,PRIMARY KEY(id,n));CREATE TABLE IF NOT EXISTS holds(id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE, token TEXT);BEGIN IMMEDIATE");
     db.prepare("DELETE FROM files WHERE msg IS NULL AND at<?").run(Date.now()-86400000);
     const result=use(db);
     db.exec("COMMIT");
@@ -153,13 +153,20 @@ export async function attachmentReader(hub,rows) {
   }
   return {resolved};
 }
-export function readAttachments(log,project,task,msg,ids,reserve=false) {
+// An unsuccessful sender may release only its own provisional reservation.
+export function releaseAttachments(log,project,task,token) {
+  guard(valid(task) && valid(token),bad);
+  store(log,db=>{
+    db.prepare("UPDATE files SET task=NULL WHERE project=? AND task=? AND msg IS NULL AND id IN (SELECT id FROM holds WHERE token=?)").run(project,task,token);
+    db.prepare("DELETE FROM holds WHERE token=? AND id IN (SELECT id FROM files WHERE project=? AND task IS NULL)").run(token,project);
+  });
+}
+export function readAttachments(log,project,task,msg,ids,reserve=false,token=msg) {
   guard(existsSync(dbPath(log)),bad);
   guard(valid(task) && valid(msg) && Array.isArray(ids) && ids.length && ids.length<=10 && new Set(ids).size===ids.length && ids.every(valid),"Mỗi tin tối đa 10 tệp khác nhau.");
   const files=store(log,db=>ids.map(id=>{
     const row=db.prepare("SELECT * FROM files WHERE project=? AND id=?").get(project,id);
     guard(row && (!row.task || row.task===task),bad);
-    if(reserve && !row.task) db.prepare("UPDATE files SET task=? WHERE id=?").run(task,id);
     return row;
   }));
   guard(files.reduce((n,f)=>n+f.size,0)<=50000000,"Mỗi tin tối đa 50 MB.");
@@ -174,6 +181,16 @@ export function readAttachments(log,project,task,msg,ids,reserve=false) {
     const max=Math.floor(52000/files.length);
     snippets.push(JSON.stringify(f.name)+"\n"+text.slice(0,max)+(text.length>max?"\n[Chỉ trích phần đầu]":""));
   }
+  // Claim all the verified versions together. A concurrent drop, replacement or
+  // different conversation wins before this transaction, never halfway through.
+  if (reserve) store(log, db=>{
+    guard(valid(token),bad);
+    for(const f of files) if(!f.task) {
+      guard(db.prepare("UPDATE files SET task=? WHERE id=? AND project=? AND hash=? AND name=? AND size=? AND task IS NULL AND msg IS NULL")
+        .run(task,f.id,project,f.hash,f.name,f.size).changes===1,bad);
+      db.prepare("INSERT INTO holds VALUES(?,?)").run(f.id,token);
+    }
+  });
   let bound=false;
   const refs=files.map(({id,name,size})=>({id,name,size}));
   return {refs,text:snippets.join("\n\n"),name:refs.map(x=>x.name).join(", ").slice(0,150),

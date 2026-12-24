@@ -28,7 +28,14 @@ export async function upload(room:Room,files:File[]) {
         let binary="";
         for(let p=0;p<part.length;p+=8192) binary+=String.fromCharCode(...part.subarray(p,p+8192));
         const payload={n,hash:await hash(part),data:btoa(binary)};
-        try {await send("part",payload);} catch {await send("part",payload);}
+        try {
+          await send("part",payload);
+        } catch (error) {
+          // fetch rejects network failures with TypeError. HTTP refusals carry
+          // the Hub's explanation and may already have removed the upload.
+          if (!(error instanceof TypeError)) throw error;
+          await send("part",payload);
+        }
       }
       }
       if(isPicture(f)) {

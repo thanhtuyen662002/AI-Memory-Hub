@@ -2,7 +2,7 @@ import { mkdirSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { arch, totalmem, freemem, uptime, availableParallelism } from "node:os";
 import { createHmac, randomUUID } from "node:crypto";
-import { transfer,readAttachments,bindAttachments } from "../agent/attachments.mjs";
+import { transfer,readAttachments,bindAttachments,releaseAttachments } from "../agent/attachments.mjs";
 import { Hub } from "../agent/hub.mjs";
 import { unreachable } from "../agent/network.mjs";
 import { stable, clean, open, seal } from "../agent/log.mjs";
@@ -379,8 +379,12 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       if (a.op === "status") return status();
       if(a.op==="attachment") {
         guard(typeof data?.project==="string" && data.project.trim() && data.project.length<=80);
+        if(data.action==="release") {
+          releaseAttachments(r.hub.log,clean(data.project),data.task,data.token);
+          return {};
+        }
         if(data.action==="resolve") {
-          const {name,text,refs}=readAttachments(r.hub.log,clean(data.project),data.task,data.msg,data.ids,true);
+          const {name,text,refs}=readAttachments(r.hub.log,clean(data.project),data.task,data.msg,data.ids,true,data.token);
           return {name,text,refs};
         }
         return await transfer(r.hub.log,clean(data.project),data);
