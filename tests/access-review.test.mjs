@@ -45,7 +45,10 @@ test("R24 · selecting the companion keeps raw destination separate from the roo
 test("R25 · native radios and tooltip-only descriptions are not allowed",()=>{
   assert.equal(source("src/settings-files.tsx").includes('<input type="radio"'),false);
   assert.doesNotMatch(source("src/composer.tsx"),/title=\{data.rights/);
-  assert.match(source("src/room-local.tsx"),/locked/);
+  assert.doesNotMatch(source("src/room-local.tsx"), /locked/);
+  assert.match(source("src/room-local.tsx"), /Cho Codex sửa tệp trong thư mục/);
+  assert.match(source("src/room-local.tsx"), /Chạy kiểm thử ở bước cuối/);
+  assert.doesNotMatch(source("agent/hub.mjs"), /this\.program\s*[!=]==?|simulated/);
 });
 test("R26 · no privilege request by CLI, peers or generated responses",async t=>{
   const {hub}= (await world(t)).machine("pc");

@@ -591,7 +591,7 @@ export function Room({ room, me, go, memory }: Props) {
                     }
                   : cloud
                     ? undefined
-                    : { ordered: "Codex làm, Antigravity phản biện nếu máy này có.", tools: <LocalTools locked={data?.rights?.simulated ? undefined : data?.rights?.blocked} plan={plan} change={setPlan} /> }
+                    : { ordered: "Codex làm, Antigravity phản biện nếu máy này có.", tools: <LocalTools plan={plan} change={setPlan} /> }
               }
             />
           </div>

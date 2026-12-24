@@ -26,7 +26,9 @@ export class Desk extends Engine {
     if (!["login","limits","cli","test"].includes(opts.operation)) throw Error("Không nhận ra thao tác.");
     const service = opts.operation==="login" || opts.operation==="limits";
     if (service && !["app-server","usage","login"].includes(opts.params?.[0])) throw Error("Không nhận ra thao tác.");
-    requireRight({ ai:opts.id, action: service ? "account" : opts.operation,
+    requireRight({ ai:opts.id, action: service ? "account"
+      : opts.draft !== undefined || opts.write ? "command"
+      : opts.operation === "test" ? "deskTest" : "read",
       project:service ? "account" : opts.project, machine:this.hub.log.device });
     return deskBox(opts);
   };

@@ -185,9 +185,11 @@ export async function run({
   signal,
   onStep,
   onDelta,
-  write = false, project, machine,
+  write = false, project, machine, draft,
 }) {
-  requireRight({ project, machine, ai:id, action:write ? "write" : id==="gemini" ? "read" : id==="test" ? "test" : "cli" });
+  // The original folder workflow has its own approval and revision checks in Hub.
+  if (draft !== undefined) requireRight({ project, machine, ai:id, action:write ? "write" : id==="test" ? "test" : "cli" });
+  if (!cwd || !signal) throw Error("Thiếu thư mục hoặc phiên chạy.");
   const flags = modelArgs(id, models);
   if (id === "gemini") {
     const token = process.env.GEMINI_API_KEY;
@@ -231,7 +233,7 @@ export async function run({
           "--skip-git-repo-check",
           "--ephemeral",
           "--sandbox",
-          modeFor(id),
+          write ? "workspace-write" : modeFor(id),
           "-",
         ]
       : id === "antigravity"

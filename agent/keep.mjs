@@ -1,8 +1,7 @@
 // Keep one paired session on this Windows account, and open the Hub at sign-in.
 // Windows encrypts the session (DPAPI), so another account or PC cannot read it.
-import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { linkSync, unlinkSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { replaceFile } from "./member.mjs";
@@ -34,25 +33,6 @@ function powershell(lines, input) {
     { input, encoding: "utf8", windowsHide: true, timeout: 60000, stdio: ["pipe", "pipe", "ignore"] },
   ).trim();
 }
-// Only the Hub's Windows account may open this per-installation secret.
-// Exclusive creation prevents a second launcher replacing the first key.
-export function controlKey(dir) {
-  mkdirSync(dir, { recursive:true });
-  const file = join(dir, "control.dpapi");
-  if (!existsSync(file)) {
-    const raw = randomBytes(32), temp = file + "." + randomBytes(12).toString("hex");
-    try {
-      writeFileSync(temp, dpapi("Protect",raw.toString("base64")), { flag:"wx", mode:0o600, flush:true });
-      linkSync(temp,file);
-      return raw;
-    } catch (e) { if (e.code !== "EEXIST") throw e; }
-    finally { if (existsSync(temp)) unlinkSync(temp); }
-  }
-  const key = Buffer.from(dpapi("Unprotect", readFileSync(file,"utf8")), "base64");
-  if (key.length!==32) throw Error("Không xác minh được Hub Windows.");
-  return key;
-}
-
 export const whole = (s) =>
   /^[a-f0-9-]{36}$/.test(s?.id) &&
   /^[a-f0-9-]{36}$/.test(s?.sid) &&

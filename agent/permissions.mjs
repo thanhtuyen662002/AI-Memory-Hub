@@ -14,6 +14,8 @@ export function decide({ project, machine, ai, action, level = "read" } = {}) {
   const deny = reason => ({ decision: "deny", reason });
   if (![project,machine].every(x=>typeof x==="string" && x.trim()) || !levels.includes(level) ||
       !(modes.has(ai) || ai === "test")) return deny("Không xác minh được quyền.");
+  if (action === "deskTest" && ai === "test")
+    return { decision:"allow", reason:"Kiểm thử Node cố định của Hub Windows" };
   if (action === "vpsTest" && machine==="vps" && ai==="test")
     return {decision:"allow",reason:"Bài kiểm tra cố định của máy chủ"};
   if (["read","suggest","account"].includes(action) && ai !== "test")

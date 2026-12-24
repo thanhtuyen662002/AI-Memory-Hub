@@ -53,10 +53,10 @@ test("A2 · fake Hub ignores foreign, modified and replayed wake messages",()=>{
     assert.ok(!accept(key,n,forged));
   assert.ok(!accept(key,challenge(),msg));
 });
-test("A2 · no legacy writes, CLI tools or project scripts before isolation",async t=>{
+test("A2 · no new draft writes, CLI tools or project scripts before isolation",async t=>{
   for (const id of ["codex","antigravity","claudecode","test"]) {
-    await assert.rejects(run({...scope,id,write:true}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
-    await assert.rejects(run({...scope,id}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
+    await assert.rejects(run({...scope,draft:"new",id,write:true}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
+    await assert.rejects(run({...scope,draft:"new",id}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
   }
   const {mkdtempSync,rmSync}=await import("node:fs");
   const {tmpdir}=await import("node:os");
@@ -66,5 +66,5 @@ test("A2 · no legacy writes, CLI tools or project scripts before isolation",asy
   const desk=new Desk({dir,log:{key:randomBytes(32),device:"A"}});
   t.after(()=>desk.close());
   for(const id of ["test","codex","antigravity","claudecode"])
-    assert.throws(()=>desk.launch({work:dir,project:scope.project,id,operation:"cli"}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
+    assert.throws(()=>desk.launch({draft:"new",work:dir,project:scope.project,id,operation:"cli"}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
 });

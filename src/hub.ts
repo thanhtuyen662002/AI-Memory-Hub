@@ -185,7 +185,7 @@ export type View = {
   models?: Models;
   autoModel?: boolean;
   selected?: string;
-  rights?: { level: "read"; blocked: string; canRevoke?: boolean; simulated?: boolean };
+  rights?: { level: "read"; blocked: string; canRevoke?: boolean };
   target?: string;
   // The AIs work on this very PC, with accounts of its own.
   here?: boolean;

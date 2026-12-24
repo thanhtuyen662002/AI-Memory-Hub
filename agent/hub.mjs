@@ -44,8 +44,7 @@ import {
 import { mark, news } from "./watch.mjs";
 import { card, pending } from "./approval.mjs";
 import { transfer as uploadPart,attached,eraseAttachments } from "./attachments.mjs";
-import { requireRight } from "./permissions.mjs";
-import { run as runLocal, revision, installed } from "./runner.mjs";
+import { run, revision, installed } from "./runner.mjs";
 import { mentions } from "../src/mentions.mjs";
 import { preferences, withTuning } from "./models.mjs";
 import { Room, fileRow, message } from "./crew-work.mjs";
@@ -135,7 +134,7 @@ export class Hub {
     // What was said in the folder of a project belongs to that project.
     if (companion) this.inbox.owner = (cwd) => this.projectAt(cwd);
     // Starts a program of this PC. The tests put one of their own here.
-    this.program = runLocal;
+    this.program = run;
     this.installed = installed;
     this.last = 0;
     this.online = false;
@@ -405,7 +404,7 @@ export class Hub {
       target,
       selected:this.connector.target(project),
       uploads:here || ((this.hosted || this.companion) && target==="cloud"),
-      ...(!this.hosted && { rights: { ...this.connector.rights(project), simulated: this.program !== runLocal } }),
+      ...(!this.hosted && { rights: this.connector.rights(project) }),
       here: here || undefined,
       targetName: cfg.targetNames?.[key] || null,
       models: cfg.models?.[key] || {},
@@ -1259,8 +1258,6 @@ export class Hub {
         // Runs on the VPS cost this PC nothing.
         check([...this.runs.values()].filter((r) => !r.cloud).length < 2,
           "Đang có 2 lượt chạy trên máy này. Đợi một lượt xong rồi gửi lại.");
-        if (this.program === runLocal) for (const ai of a.flow)
-          requireRight({ project, machine:this.log.device, ai, action:a.write ? "write" : ai==="gemini" ? "read" : ai==="test" ? "test" : "cli" });
         const folder = cfg?.folder || "";
         if (folder)
           check(
@@ -1427,10 +1424,7 @@ export class Hub {
         .rows(task)
         .filter((e) => e.revision)
         .at(-1);
-      // A real Windows run cannot execute Git on the original repository.
-      // Injected programs still exercise the legacy revision protocol.
-      const tracked = folder && this.program !== runLocal;
-      const before = tracked ? await revision(cwd) : null;
+      const before = folder ? await revision(cwd) : null;
       const invoke = (options) => this.program({ ...options, project, machine: this.log.device, models: withTuning(models, options.id, options.tuning) });
       let delegated;
       if (peer && !tagged?.auto && (write || flow.includes("test"))) {
@@ -1489,9 +1483,6 @@ export class Hub {
         });
         delegated = validatePlan(result.text, allowed, auto);
         if (ticked && delegated.at(-1).source !== "test") delegated.push({ source: "test", review: false, write: false });
-        if (this.program === runLocal) for (const step of delegated)
-          requireRight({project, machine:this.log.device, ai:step.source,
-            action:step.write ? "write" : step.source==="test" ? "test" : step.source==="gemini" ? "read" : "cli"});
         flow = delegated.map((s) => s.source);
         write = delegated.some((s) => s.write);
         repair = repair && ticked && write;
@@ -1732,7 +1723,7 @@ export class Hub {
           }
         }
       }
-      const rev = tracked ? await revision(cwd) : null;
+      const rev = folder ? await revision(cwd) : null;
       if (latestTest && latestTest.revision !== rev) confirmed = false;
       add(
         {
