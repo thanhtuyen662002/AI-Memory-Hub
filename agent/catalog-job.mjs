@@ -36,7 +36,10 @@ function room({files,withheld,version,bytes,read}) {
   // Keep legacy JSON edits on their original snapshot. No main-thread rescans.
   const legacy=scan(folder).files;
   const named=new Set(legacy.map(x=>x.path));
-  const attached=extraContext({files,read},question,named) || selectedExcerpts({files,read},question);
+  let exact="";
+  try{exact=extraContext({files,read},question,named);}catch{exact="Một số tệp vừa đổi. Hãy kiểm tra lại danh mục.";}
+  const related=selectedExcerpts({files,read},question);
+  const attached=[exact,related.length+exact.length<23000?related:related?"Còn đoạn chưa gửi do giới hạn độ dài.":""].filter(Boolean).join("\n");
   const asked=question.normalize("NFC").toLowerCase();
   const documents=files.filter(f=>f.document && asked.includes(f.path.split("/").at(-1).normalize("NFC").toLowerCase()));
   const folders=Map.groupBy(files,f=>f.path.split("/").slice(0,-1).slice(0,3).join("/")||"gốc");

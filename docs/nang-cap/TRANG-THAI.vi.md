@@ -197,6 +197,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:20:14 24/12/2026 UTC+7 · Codex · B1 · `node --test tests/project-reader.test.mjs tests/catalog.test.mjs tests/permissions.test.mjs`, tsc, Vite, enterprise đạt. Mẫu 300 tệp 23 cấp và 3 tệp không nêu tên. Chỉ đường đọc không lệnh. S2 chưa đạt, chưa mở CLI, Git, cài đặt hay MCP cho tài khoản thật.
 
+- 10:24:49 24/12/2026 UTC+7 · Codex · B1 · Bộ thử B1, catalog, permissions, tsc, Vite và enterprise đạt. Kiểm tra lại chữ hoa và dựng đạt. Chưa nối MCP stdio thật, Git phải chờ S2. UI kiểm lại ở bộ chung.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -272,6 +274,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:16:05 24/12/2026 UTC+7 · Codex · C5 [30-C5](soat/30-C5.md) Cần sửa. Nhận R65–68. Ba bài đơn vị và gửi lựa chọn UI hỏng trước sửa. Bổ sung điều kiện soát, bỏ tệp cuối, thoát khi lỗi và gửi phiên bản. Chưa tích hợp ứng dụng thật do S2 và thiếu kênh duyệt đích.
 
 - 10:19:28 24/12/2026 UTC+7 · Codex · C5 [31-C5](soat/31-C5.md) Cần sửa · Nhận R65–69. R69 hỏng trước sửa, đã sửa và gửi id khi thao tác trên kết quả. `node --test tests/decision.test.mjs` 7 đạt, `node tests/decision-ui.mjs`, tsc và build đạt. Chưa nối thẻ vào ứng dụng thật, xác nhận độc lập, kiểm tra bản sạch sau loại tệp, khác biệt dòng và hai máy. Soát lại cùng chặng.
+
+- 10:24:48 24/12/2026 UTC+7 · Codex · B1 [32-B1](soat/32-B1.md) Cần sửa. Nhận R70–74. R70/71 hỏng trước sửa, bổ sung bộ xử lý yêu cầu giả, phân trạng thái, tìm NFC và bỏ tệp không đọc được, giữ chữ hoa khi trả đoạn. R72 CLI thật vẫn bắt buộc chặn qua A2. R73 nút chưa cho phép dùng. Không cài đặt Windows.
 
 ## Bàn giao chặng
 

@@ -37,6 +37,8 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
           <Segmented cards label="Mức quyền của dự án" value="read" onChange={() => {}} disabled
             options={[{ value:"read", label:"Chỉ đọc và đề xuất" }, { value:"draft", label:"Làm trong bản nháp" },
               { value:"auto", label:"Tự lưu khi đạt" }]} />
+          <p>Máy chưa chứng minh được lệnh chỉ đọc trong bản nháp. Hub vẫn đọc và tìm trong danh mục khi chưa bật lệnh.</p>
+          <Button disabled>Bật chạy lệnh an toàn</Button>
           {room.data.rights.canRevoke && <Button onClick={() => void room.act(() => room.call("lowerRights"))}>
             Hủy quyền đã cấp trước đây
           </Button>}

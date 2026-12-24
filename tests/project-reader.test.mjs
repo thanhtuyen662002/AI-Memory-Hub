@@ -32,3 +32,20 @@ test("B1 · isolation status is never proof of S2",()=>{
   assert.match(readStatus({git:false}).history,/thiếu/);
   assert.match(readStatus().history,/cách ly/);
 });
+
+test("R70 · isolation modes and fake MCP tool requests",async()=>{
+  assert.notEqual(readStatus({mode:"missing"}).reason,readStatus({mode:"denied"}).reason);
+  const {readerRequest}=await import("../agent/project-reader.mjs");
+  const idx={files:[{path:"a.md"}],read:()=>"giá"};
+  const ask=(name,args)=>readerRequest(idx,{jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}});
+  assert.match(ask("search",{word:"giá"}).result.content[0].text,/a.md/);
+  assert.ok(ask("command",{}).error);
+  assert.match(ask("history",{}).result.content[0].text,/cách ly/);
+});
+test("R71 · short, folded and decomposed query survives unreadable and over-budget files",()=>{
+  const files=[17000000,17000000,100,100].map((size,i)=>({path:i+".md",size}));
+  const read=p=>{if(p==="2.md")throw Error("changed");return p==="3.md"?"Mã 123":"plain";};
+  const out=selectedExcerpts({files,read},"MÃ".normalize("NFD"));
+  assert.match(out,/Mã 123/);
+  assert.match(out,/2\/4/);
+});
