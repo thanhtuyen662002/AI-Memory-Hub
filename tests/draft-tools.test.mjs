@@ -107,3 +107,15 @@ test("L2 · reject deleted originals and a concurrent change during save", () =>
   calls = 0;
   assert.throws(() => saveReviewed(storage, "work-x", "id"), /đã đổi/);
 });
+
+test("L3 · arbitrary commands stay locked independent of requested level, tool name or RPC parameters", async () => {
+  const { toolSpecs } = await import("../agent/draft-tools.mjs");
+  const { decide } = await import("../agent/permissions.mjs");
+  assert.deepEqual(toolSpecs.map(t=>t.name),["hub_list","hub_read","hub_find","hub_create","hub_replace","hub_test"]);
+  const tools=draftTools({plan:{paths:["src/"]},get:()=>[],hidden:[],log:()=>{}});
+  for (const level of ["read","draft","auto"]) {
+    assert.equal(decide({project:"test",machine:"laptop",ai:"codex",level,action:"command"}).decision,"deny");
+    for (const name of ["command/exec","hub_exec","hub_test"])
+      assert.equal((await tools.call(name,{level,command:["node","--test"],network:true})).success,false);
+  }
+});
