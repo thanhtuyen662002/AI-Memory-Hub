@@ -317,6 +317,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 12:02:02 24/12/2026 UTC+7 · Codex · N9 · Kiểm tra toàn chặng phát hiện `node tests/web-layout.mjs` (PAGES=2) hỏng rail, `node tests/enterprise-ui.mjs` hỏng tương phản dark new-password. Thêm viền bàn phím tức thời tại ô Tin nhắn và chờ kết thúc chuyển màu trước axe của portal-fixture. Tsc, Vite, enterprise đạt. `node tests/web-layout.mjs` đủ 16 nhóm đạt ở cấu hình mặc định, `node tests/web-layout.mjs rail` thêm 2 lần đạt. `node tests/enterprise-ui.mjs` 3 lần liên tiếp đạt các phần có trong bản thử.
 
+- 12:04:41 24/12/2026 UTC+7 · Codex · Chặng 1 · **Chờ soát**. [40-CHANG](soat/40-CHANG.md) công cụ trả mã 3, HTTP 429 hết hạn mức lúc 12:04 UTC+7. Không có kết luận cho nhóm đầu hay cả chặng. Git vẫn sạch ở `461a3b1`. Đã báo chủ dự án. Không đổi model hoặc tài khoản.
+
 ## Bàn giao chặng
 
 Codex ghi ở đây.
