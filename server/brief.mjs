@@ -10,6 +10,7 @@ export const quote = (t) => t.replace(/^\[(?=(.{0,30}))/gm, (bracket, next) => (
 
 // What the project holds, so that no turn is spent on a look around.
 export function projectMap(files, withheld = [], detailsOnly = false) {
+  if (detailsOnly && !files.length) return "";
   if (!files.length && !withheld.length) return "Dự án chưa có tệp nào.";
   const paths = files.map((f) => f.path).sort(), size = files.reduce((n, f) => n + f.text.length, 0);
   let tree = paths.join(", ");

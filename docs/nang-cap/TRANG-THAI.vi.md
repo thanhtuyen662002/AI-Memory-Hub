@@ -15,7 +15,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | A1 | Bộ dò khả năng của máy | Chờ thử thật | `4b2218e`, `b3f39f1`, `0ece02d` | [Đồng ý](soat/09-A1.md). [Laptop phiên 2](KET-QUA-DO.vi.md) 1/5 lượt. Chưa đo PC, turn/start, kho giả. TCP, DNS và ống chưa đủ bằng chứng. S2 khóa. |
 | A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c`, `8d4d93f`, `ecf2275` | [Vòng 14](soat/14-A2.md). R21–R23, R26 chưa đạt, giữ khóa. |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
-| B2 | Dự án lớn và tệp ẩn hợp lệ | Đang làm |  |  |
+| B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
 | B3 | Ảnh, PDF, Office và CSV | Chưa làm | | |
 | B4 | Đính kèm trong tin nhắn | Chưa làm | | |
 | C1 | Bàn làm việc | Chưa làm | | |
@@ -204,6 +204,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 08:40:25 24/12/2026 UTC+7 · Codex · B2 [16-B2](soat/16-B2.md) Cần sửa · R30, R32 đã hết. Nhận R29, R31, R33, R34. node --test tests/catalog.test.mjs hỏng trước sửa do hỏng dữ liệu, trang đầu giấu .env và chờ quét không có cách dừng.
 
 - 08:49:04 24/12/2026 UTC+7 · Codex · B2 [17-B2](soat/17-B2.md) Cần sửa · Nhận R29/R31/R33/R34. node --test --test-name-pattern=R[23][19] tests/catalog.test.mjs hỏng trước khi sửa với trang SQLite hỏng, thiếu trang và lý do giữ tệp bị đẩy xuống cuối.
+
+- 08:52:35 24/12/2026 UTC+7 · Codex · B2 [18-B2](soat/18-B2.md) Đồng ý. Nhận R35 nhẹ. node --test --test-name-pattern=R35 tests/catalog.test.mjs hỏng trước sửa, sau sửa cả catalog, tsc, Vite và enterprise qua.
 
 ## Bàn giao chặng
 

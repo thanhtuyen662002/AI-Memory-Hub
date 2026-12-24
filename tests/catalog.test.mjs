@@ -216,3 +216,6 @@ test("R31 · SQLite overflow page damage after index traversal repairs the snaps
   writeFileSync(db,bytes);
   assert.equal(catalog(folder,db,key,i=>i.read("a.md")),data);
 });
+
+import { projectMap } from "../server/brief.mjs";
+test("R35 · no contradiction when only local files exist",()=>assert.equal(projectMap([],[],true),""));
