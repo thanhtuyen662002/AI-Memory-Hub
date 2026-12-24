@@ -61,17 +61,17 @@ sudo() {
 }
 readlink() { cat now; }
 sleep() { :; }
-curl() { case "$*" in */execute) echo 403;; *) return "$DEAD";; esac; }
+curl() { case "$*" in */execute) echo 403;; *) echo x >> asked; if test "$(wc -l < asked)" -le "$SLOW"; then return 28; fi; return "$DEAD";; esac; }
 ss() { echo "127.0.0.1:47840 "; }
 ` + script.slice(from));
-  const run = (engine, { busy = 0, dead = 0 } = {}) => {
+  const run = (engine, { busy = 0, dead = 0, slow = 0 } = {}) => {
     for (const name of ["old", "new"]) mkdirSync(join(dir, name), { recursive: true });
     writeFileSync(join(dir, "new/engine.mjs"), "2");
     rmSync(join(dir, "old/engine.mjs"), { force: true });
     if (engine) writeFileSync(join(dir, "old/engine.mjs"), engine);
-    rmSync(join(dir, "said"), { force: true });
+    for (const name of ["said", "asked"]) rmSync(join(dir, name), { force: true });
     const at = execFileSync(bash, ["-c", 'cd "$1" && echo "$PWD/old" > now && pwd', "x", dir], { encoding: "utf8" }).trim();
-    const { status } = spawnSync(bash, [join(dir, "part.sh")], { env: { ...process.env, BUSY: String(busy), DEAD: String(dead) } });
+    const { status } = spawnSync(bash, [join(dir, "part.sh")], { env: { ...process.env, BUSY: String(busy), DEAD: String(dead), SLOW: String(slow) } });
     assert(!existsSync(join(dir, "updating")));
     const said = existsSync(join(dir, "said")) ? readFileSync(join(dir, "said"), "utf8").trim().split("\n").map((x) => x.replace(/finora-|\.service/g, "")) : [];
     return [status, readFileSync(join(dir, "now"), "utf8").trim().replace(at + "/", ""), said];
@@ -79,6 +79,9 @@ ss() { echo "127.0.0.1:47840 "; }
   // Only the website is new. Nobody waits, and the AIs go on.
   assert.deepEqual(run("2", { busy: 75 }), [0, "new", ["restart web", "restart https"]]);
   assert.deepEqual(run("2", { dead: 7 }), [7, "old", ["restart web", "restart web https"]]);
+  // It reads its conversations first and answers late. That is no fault.
+  assert.deepEqual(run("2", { slow: 12 }), [0, "new", ["restart web", "restart https"]]);
+  assert.deepEqual(run("2", { slow: 99 }), [28, "old", ["restart web", "restart web https"]]);
   // Their program is new, too.
   assert.deepEqual(run("1"), [0, "new", ["idle?", "restart engine", "restart web", "restart https"]]);
   assert.deepEqual(run("1", { busy: 75 }), [75, "old", ["idle?"]]);

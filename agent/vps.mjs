@@ -73,7 +73,7 @@ export function connect({ host, privateKey, pin, port = 22 }) {
       .on("error", fail)
       .once("close", () => reject(Error("Kết nối VPS đã đóng.")));
     client.once("ready", () => {
-      const run = (cmd, input = "") =>
+      const run = (cmd, input = "", limit = 20000) =>
         new Promise((ok, bad) => {
           const fail = () => {
             clearTimeout(timer);
@@ -82,7 +82,7 @@ export function connect({ host, privateKey, pin, port = 22 }) {
           const timer = setTimeout(() => {
             fail();
             client.destroy();
-          }, 20000);
+          }, limit);
           client.exec(cmd, (err, ch) => {
             if (err) return fail();
             let data = "";

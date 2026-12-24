@@ -175,7 +175,7 @@ test("three accounts of Codex sign in through the browser of the PC, each with a
   desk.scope(desk.actor).save("profiles", []);
   desk.launch = ({ id, home, work, params, ...rest }, _, find) => {
     if (params[0] === "login") return spawn(process.execPath, ["-e", params[1] === "--device-auth"
-      ? 'console.log("https://auth.openai.com/codex/device ABCD-12345"); setTimeout(() => {}, 300)'
+      ? 'console.log("https://auth.openai.com/codex/device ABCD-12345"); setTimeout(() => {}, 60000)'
       : 'process.stdin.on("data", (d) => process.exit(String(d).includes("good") ? 0 : 1))'], { cwd: work });
     assert.deepEqual(params, ["app-server"]);
     homes.push(home);

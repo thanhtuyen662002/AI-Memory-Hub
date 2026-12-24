@@ -58,6 +58,9 @@ try {
     if (seed) await client.run("umask 077; cat > " + tmp + "/initial", seed);
     const result = await client.run(
       "cd " + tmp + " && { bash install.sh 2>&1 || echo DEPLOY_FAILED; }",
+      "",
+      // It waits up to a minute for the website, and may have to go back.
+      180000,
     );
     console.log(result);
     if (result.includes("DEPLOY_FAILED")) process.exitCode = 1;
