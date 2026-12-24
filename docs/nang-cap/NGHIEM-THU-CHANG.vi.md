@@ -10,7 +10,7 @@ Biên bản mới nhất ở trên. Mã lỗi đánh số tiếp, không dùng l
 
 - **Bản này làm hỏng thứ đang dùng được.** Mọi AI bằng dòng lệnh trên Hub Windows bị khóa (N10), và Hub đang cài không tự cập nhật lên được (N11).
 - Đợt C (C1 tới C6) có mã và bài thử nhưng không chương trình nào của Hub gọi tới (N13). Chủ dự án chưa dùng được gì từ đó.
-- Có phần dùng được ngay sau khi gỡ khóa: danh mục tệp B2, trích đoạn B1, đính kèm nhiều tệp B4, N8, N9. Danh mục và trích đoạn đã thử trên đường thật với AI giả: dự án hơn 700 tệp, AI nhận đúng nội dung tệp mà bản đang phát hành bỏ sót.
+- Có phần dùng được ngay sau khi gỡ khóa: danh mục tệp B2, trích đoạn B1, đính kèm nhiều tệp B4, N8, N9. Danh mục và trích đoạn đã thử trên đường thật với AI giả: dự án hơn 700 tệp, AI giả nhận đúng nội dung tệp cần tìm. Cùng câu hỏi đó ở `5f450c8` thì không nhận được.
 - Bàn giao trung thực: Codex và Antigravity đều tự ghi "chưa đạt" và đã nêu đúng N10 (R23), chờ quyết định.
 
 **Đổi cách làm từ phiên 3: mỗi phiên kết thúc bằng một bản phát hành được.** Hai phiên đầu làm rộng cả 12 việc nên không việc nào tới tay người dùng.
@@ -23,8 +23,8 @@ Trên bản sao sạch ở `041b63e`, dữ liệu bịa, AI giả. Máy đang b�
 | --- | --- |
 | `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` | Đạt |
 | `node --test tests/*.test.mjs` | 678 đạt, 1 hỏng, 1 bỏ qua (E5, như cũ). Bài hỏng là "three accounts of Codex sign in", hết giờ chờ khi máy quá tải, chạy riêng thì đạt |
-| Các bộ thử giao diện | Đạt đủ: 16 nhóm `web-layout`, 10 nhóm `local`, `hybrid-ui work` ba lần liền và 12 bộ còn lại. `library`, `mirror-ui`, `desk-ui` hỏng một lần khi máy quá tải, đạt khi chạy ít luồng hơn |
-| `finora-windows-ui.mjs` | `connect` đạt. `update` mới → mới đạt |
+| Các bộ thử giao diện | Đạt đủ: 16 nhóm `web-layout`, 10 nhóm `local`, `hybrid-ui work` ba lần liền và 12 bộ còn lại. `library`, `mirror-ui`, `desk-ui` hết giờ chờ một lần và trang của nhóm `notes` sập một lần khi máy quá tải, đạt khi chạy lại với ít luồng hơn |
+| `finora-windows-ui.mjs` | `connect`, `stay` đạt. `update` mới → mới đạt |
 | **Bản đang phát hành (`5f450c8`) tự cập nhật lên bản này** | **Hỏng**, N11 |
 | **Hỏi AI trên máy, dùng đường khởi động thật** | **Hỏng**, N10. Cùng bài đó đạt ở `5f450c8` |
 | Đọc tài liệu giống thật | PDF do Edge in ra và tệp XLSX mẫu có thêm `xl/printerSettings` đều bị từ chối, N14 |
