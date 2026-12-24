@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Codex · phiên 3 · [Lời nhắn](LENH-GIAO.vi.md) · [Biên bản](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Claude Code · phiên 3 · [Lời nhắn](LENH-GIAO.vi.md) · [Biên bản](NGHIEM-THU-CHANG.vi.md)
 
 **Phiên:** 3 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
@@ -397,3 +397,42 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - Mã ứng dụng từ `b9c2c4c`. Sau đó chỉ thay chẩn đoán và thứ tự thao tác trong bài thử hybrid-ui. Đã đối chiếu đủ 36 tệp mã và bài thử thay đổi so với `041b63e` trong bản chạy. 697 bài đạt, 0 hỏng, 1 E5 tự bỏ qua.
 - Không tính lượt web-layout báo 0 màn hình do biến ONLY rỗng. Khi bỏ hẳn biến này, lần chạy cùng các bộ khác có 15 nhóm đạt, một lỗi chờ 10 giây khi chọn Cá nhân ở files. Chạy riêng files đạt 20 màn hình, 160 lượt xem, 69 thao tác. Chạy lại đủ 16 nhóm khi không có bộ khác chạy song song đạt 295 màn hình, 2.346 lượt xem, 923 thao tác. Không thay thời hạn. Chưa xác định được nguyên nhân hết thời gian.
 - Bản web chưa có tiện ích đăng nhập. Kiểm tra bổ sung ở bản sao riêng chỉ có tệp đánh dấu vô hiệu, giả phản hồi đăng nhập. Enterprise đạt. Account chạy cùng các bộ khác hết thời gian ở google, secrets, helper, manage. Chạy riêng account đạt 8/8. Chưa kiểm tra tiện ích thật.
+
+## Bàn giao chặng · Phiên 3
+
+24/12/2026 18:39 UTC+7 · Codex · Nhánh `nang-cap` · Chờ Claude Code nghiệm thu. Mã ứng dụng ở `b9c2c4c`, bài thử cuối ở `82dd88d`. Chưa phát hành, chưa đẩy nhánh hay triển khai.
+
+**Kết luận soát.** Antigravity [vòng 56](soat/56-CHANG.md) trả lời **Đồng ý** lúc 18:35:59, không nêu lỗi chặn theo phạm vi phiên 3. Đây là vòng chung duy nhất. Công cụ đọc mã và kết quả do Codex chạy, báo thiếu 32.883 byte cuối của nhật ký đầu vào. [Bằng chứng kiểm thử](soat/KIEM-THU-PHIEN-3.md) lưu riêng các dòng hỏng N12, đủ đầu ra của 698 bài, kết quả giao diện và các lần chạy lại. Kết luận của Antigravity không thay cho nghiệm thu của Claude Code.
+
+### Đối chiếu với 5f450c8
+
+- Theo R23, Hub Windows lại trả lời qua chương trình AI, chạy kiểm thử, lưu sửa đã duyệt, đồng bộ và hoàn tác trong luồng cũ. Chỉ khả năng mới cho AI viết và chạy lệnh trong bản nháp còn khóa theo S1, S2. Không chạy bộ dò, không mở thêm quyền.
+- Đã thử nâng cấp cả tự động có chữ ký thử và mở tay từ gói dựng bằng mã, trình đóng gói của `5f450c8`. Bản cũ thoát, bản mới tiếp quản, giữ phiên và thư mục đồng bộ. Dùng bản sao tạm và dữ liệu giả.
+- Một tệp chữ nhỏ tối đa 60 KB vẫn mở và tải lại được. Có khác biệt người dùng sẽ gặp. Hub Windows từ chối tệp chứa bí mật trước khi lưu. Bộ lọc tên cũng chặn gửi riêng một số tệp vốn gửi được như `.gitignore`, `auth.ts`, `key-utils.ts`. Trong thư mục dự án, AI vẫn đọc được chúng. Với dự án nhỏ có ảnh, tài liệu hoặc `.gitignore`, Antigravity có thể chỉ nhận trích đoạn ở lượt đầu và cần thêm một lượt.
+
+| Việc | Bài hỏng trước và kết quả sau sửa | Commit |
+| --- | --- | --- |
+| N12 → N10, N11 | Trên `041b63e`, ba chương trình giả đi qua đường khởi động thật và bài duyệt sửa đều bị khóa. Mở tay không dừng bản cũ, tự động quay lui. Sau sửa cả hai đường nâng cấp và nhóm 50 bài đều đạt. Khôi phục cả mở và tải tệp chữ nhỏ sau khi tái hiện mất nút trong Edge. | `e3bba4b`, `c88bf75`, `b9c2c4c` |
+| N16 | Tên Dockerfile từng nhận cả đường dẫn con. Sau sửa đạt 16/16. | `efb56e7` |
+| N15 | Tái hiện mất lý do từ chối và tệp bị giữ sau lần gửi lỗi. Đã trả chỗ, chỉ thử lại một lần khi mất mạng, giữ thông báo từ máy chủ. Đã kiểm tra cả trình duyệt và Hub Windows. | `8fb8604`, `d08cb4a` |
+| N14 | PDF in bằng Edge bị báo hỏng, tệp Office có dữ liệu phụ bị từ chối nhầm. Đạt 20/20. PDF chưa đọc được có hướng dẫn lưu DOCX hoặc dán chữ. Vẫn chặn macro và tệp cần mật khẩu. | `3e8462f` |
+| N18 | Edge phát hiện còn hai mục quyền chưa dùng được. Sau khi ẩn, bảy nhóm desk-ui đạt. | `169571b` |
+| N17 | Bài mới bắt được hai đường mở AI chưa dùng chung cấu hình. Sau sửa đạt 18/18 với chương trình giả. **Chờ thử thật**. | `bc44f1b` |
+| N13 | Bài kiểm tra ZIP bắt đủ sáu mô-đun C chưa nối. ZIP mới loại cả sáu, giữ phần làm nhóm đang dùng. Không sửa các mô-đun C. | `654fdda` |
+
+### Kiểm chứng cuối
+
+- TypeScript, Vite và bản web doanh nghiệp dựng thành công. `node --test tests/*.test.mjs` có **697 đạt, 0 hỏng, 1 tự bỏ qua** do thiếu mô hình E5 thật. Không cài thêm, không thay điều kiện bỏ qua. Chưa kiểm chứng được bài này.
+- Đủ 10 nhóm local, 5 lượt Windows gọi riêng theo tên và 12 bộ giao diện bổ sung trả mã 0. Bài chuyển nơi chạy từng gửi Enter khi hộp cài đặt còn mở. Sau khi đợi hộp đóng và kiểm tra chữ trong ô, `hybrid-ui work` đạt 3/3 liên tiếp và đạt trong local, vẫn giữ thời hạn 15 giây.
+- Bỏ kết quả 0 màn hình. Sau lượt hết giờ khi chạy đồng thời, chạy riêng files đạt, rồi chạy đủ 16 nhóm bố cục đạt 295 màn hình, 2.346 lượt xem, 923 thao tác. Bản web thiếu tiện ích đăng nhập thật. Kiểm tra bổ sung bằng tệp đánh dấu và phản hồi giả, enterprise đạt, account hết giờ 4 mục khi chạy đồng thời rồi đạt 8/8 khi chạy riêng. Chưa rõ nguyên nhân hết giờ.
+- [Vòng 52](soat/52-N12-N10-N11-N16-N15-N14-N18.md) yêu cầu sửa R165. [Vòng 53](soat/53-N15.md) đồng ý sau sửa. [Vòng 54](soat/54-N17-N13.md) đồng ý N17, N13 và [vòng 55](soat/55-N10.md) đồng ý phần mở lại tệp chữ.
+
+### Để sau
+
+- **N17 · Chờ thử thật trước khi phát hành.** Chủ dự án gửi một câu qua Hub cho từng AI đang dùng. Cần kiểm chứng việc bỏ `--disable-slash-commands` của Antigravity và bỏ `USERNAME`, `USERDOMAIN` khi mở AI trên Windows. Lần gọi Antigravity để soát mã không kiểm tra đường này. Cấu hình chung ở `agent/permissions.mjs`.
+- R171, R172 về tên tệp bị chặn và nội dung lượt đầu như đã nêu trên. R168 về giải mã PDF có `/ObjStm`, `/ToUnicode` và chuỗi hex thiếu `FEFF`. R170 về thống nhất kiểm tra bí mật ở web và `say`.
+- R166 về trùng thư mục nếu chạy bài Windows không tham số. R167 về dọn chỗ giữ tệp khi mất kết nối, cơ sở dữ liệu rỗng và bảng `holds`. R169 về tên công tắc môi trường và bổ sung bài thử đường `perform`. R173 về độ ổn định Edge, chạy bài khởi động ngoài Windows và độ dài nhật ký gửi soát.
+- Các ý tồn theo biên bản soát gồm R104 về hủy quét, R71 về lọc và giới hạn ngữ cảnh, R184 về cờ cảnh báo sau xóa, R185 về thời gian chờ khi chạy song song.
+- Theo phạm vi chủ dự án giao, giữ nguyên A1, cấp quyền A2, ảnh thật, kênh tệp sang máy ghép, MCP/Git của B1 và C1–C6. Chưa thử tiện ích đăng nhập thật hay mô hình E5 thật.
+
+**Gửi Claude Code.** Xin nghiệm thu phiên 3 theo [biên bản](NGHIEM-THU-CHANG.vi.md), nhất là hai đối chứng N12, các khác biệt với `5f450c8` và giới hạn thử thật ở trên.
