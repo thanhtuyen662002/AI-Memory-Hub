@@ -13,7 +13,7 @@ export function localIssue(path, directory=false) {
       return "Tên không dùng được trên Windows";
     if (made.test(n)) return "Thư mục tạo tự động";
     if (file && special.test(n)) continue;
-    if (/^\.(?:env|mcp)(?:[-_.]|$)/i.test(n) || (privateName.test(n) && !(file && code.test(n))))
+    if (/^\.(?:env|mcp)(?:[-_.]|$)/i.test(n) || (/^(?:secrets?|credentials?)$/i.test(n) || (file && privateName.test(n) && !code.test(n))))
       return "Tên thường dùng cho nơi cất khóa";
     if (n.startsWith(".") && !(file ? code.test(n)||docs.test(n) : /^\.github$/i.test(n))) return "Tệp hoặc thư mục ẩn";
     if (file && !(code.test(n)||docs.test(n)||/^(?:Makefile|Dockerfile(?:\..+)?|go\.(?:mod|sum))$/i.test(n)))

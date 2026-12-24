@@ -1,11 +1,10 @@
 // Which files may go into a project, told before anything is sent. The VPS has the
 // same rules for names (server/files.mjs), and tests/settings.test.mjs compares both.
 // Only the VPS looks for keys and passwords inside a file.
-export { localIssue } from "../agent/catalog-rules.mjs";
 export const most = 600,
   large = 400000,
   cap = 3000000;
-const made = /^(?:node_modules|dist|build|target|out|coverage|vendor|__pycache__)$/i;
+const made = /^(?:node_modules|dist|build|target|out|coverage|vendor|bin|obj|__pycache__)$/i;
 const device = /^(?:aux|prn|con|nul|(?:lpt|com)[0-9])(?:\.|$)/i;
 const store = /^(?:secret|credential)s?$/i;
 const vault =
@@ -13,7 +12,7 @@ const vault =
 const code =
   /\.(?:[cm]?[jt]sx?|css|scss|sass|less|html?|vue|svelte|astro|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|rb|swift|lua|r)$/i;
 const readable =
-  /(\.(tsx?|jsx?|mjs|cjs|css|scss|sass|less|html?|mdx?|txt|json|vue|svelte|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|sql|graphql|rb|sh|ps1|toml|ya?ml|xml|swift|lua|r|gradle|ino|prisma|astro|lock|svg)|^Dockerfile|^Makefile)$/i;
+  /(\.(tsx?|jsx?|mjs|cjs|css|scss|sass|less|html?|mdx?|txt|json|vue|svelte|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|sql|graphql|rb|sh|ps1|toml|ya?ml|xml|swift|lua|r|gradle|ino|prisma|astro|lock|svg|sln|csproj)|(?:^|\/)(?:go\.(?:mod|sum)|Dockerfile(?:\..+)?|Makefile))$/i;
 
 const hidden = (name: string, file: boolean) =>
   name.startsWith(".") && !(file && readable.test(name) && !/^\.(?:env|mcp)(?:[-_.]|$)/i.test(name));

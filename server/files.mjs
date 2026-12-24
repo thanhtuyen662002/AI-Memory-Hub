@@ -20,7 +20,7 @@ export const guard = (ok, msg = "Yêu cầu không hợp lệ.") => {
 export const cap = 3000000;
 const most = 600, large = 400000, listed = 200, walk = 12000;
 const tooLarge = "Lớn hơn 400 KB";
-const made = /^(?:node_modules|dist|build|target|out|coverage|vendor|__pycache__)$/i;
+const made = /^(?:node_modules|dist|build|target|out|coverage|vendor|bin|obj|__pycache__)$/i;
 const foreign = "Không phải tệp mã hoặc văn bản";
 const device = /^(?:aux|prn|con|nul|(?:lpt|com)[0-9])(?:\.|$)/i;
 // Data files with such a name usually hold keys. In program code the name says
@@ -30,7 +30,7 @@ const vault =
 const code =
   /\.(?:[cm]?[jt]sx?|css|scss|sass|less|html?|vue|svelte|astro|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|rb|swift|lua|r)$/i;
 const readable =
-  /(\.(tsx?|jsx?|mjs|cjs|css|scss|sass|less|html?|mdx?|txt|json|vue|svelte|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|sql|graphql|rb|sh|ps1|toml|ya?ml|xml|swift|lua|r|gradle|ino|prisma|astro|lock|svg)|^Dockerfile|^Makefile)$/i;
+  /(\.(tsx?|jsx?|mjs|cjs|css|scss|sass|less|html?|mdx?|txt|json|vue|svelte|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|sql|graphql|rb|sh|ps1|toml|ya?ml|xml|swift|lua|r|gradle|ino|prisma|astro|lock|svg|sln|csproj)|(?:^|\/)(?:go\.(?:mod|sum)|Dockerfile(?:\..+)?|Makefile))$/i;
 
 const store = /^(?:secret|credential)s?$/i;
 // A config file such as .eslintrc.json belongs to the project, .env and .mcp.json do not.

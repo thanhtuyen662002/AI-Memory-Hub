@@ -151,6 +151,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 08:26:19 24/12/2026 UTC+7 · Codex · B2 · node --test tests/catalog.test.mjs tests/mirror.test.mjs tests/root.test.mjs tests/files.test.mjs tests/settings.test.mjs tests/desk.test.mjs tests/room.test.mjs qua 101 bài, tsc, Vite, enterprise, node tests/desk-ui.mjs (axe sáng tối và 5 chiều rộng) qua. node tests/catalog-size.mjs đo bản sao mã hóa trong SQLite, chưa tính xuất thư mục C1. Lượt đầu 5.000 tệp 200 MB 15,309 giây, đỉnh RSS 90.116 KiB. Đổi một tệp 0,612 giây, 97.752 KiB. Tăng lên 20.000 tệp 499.999.999 byte 38,115 giây, 117.644 KiB. Chưa thử tệp khóa bởi Word, chưa đo PC thật.
 
+- 08:35:14 24/12/2026 UTC+7 · Codex · B2 · R29 dùng bản đồ và phiên bản theo danh mục, chỉ kèm đoạn có tên trong câu hỏi, nút Dừng ngắt luồng. Thư mục phiên cũ vẫn là phần JSON, công cụ đọc tiếp thuộc B1. R30 cập nhật cả hai bộ lọc. R31 giới hạn 20 MB mỗi tệp, tách DB hỏng và phân trang. R32 so tên và bỏ mục chưa có trên VPS. R33 thử tệp khóa độc quyền, hai lượt, thay đổi giữa chừng, trên 600 tệp trong phòng. Lệnh như lần trước qua 106 bài, giao diện, hai bản dựng và tsc. Bản sao SQLite 14,856 giây (89.464 KiB), lượt cập nhật 0,481 giây (95.956 KiB), mốc 20.000 tệp 33,157 giây (157.624 KiB). Mục 8 chạy lại ở cuối chặng theo phiên 2.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -192,6 +194,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 08:18:19 24/12/2026 UTC+7 · Codex · A2 [13-A2](soat/13-A2.md) Cần sửa · R24 và R25 hết. Nhận R27, R28 và R21 (JSON hỏng bị dời đi khi đọc). R21–R23 và R26 còn kẹt như trên. Lần này kiểm tra lời báo qua safeError và tùy chọn thật của BrowserLogin với tiến trình giả.
 
 - 08:20:44 24/12/2026 UTC+7 · Codex · A2 [14-A2](soat/14-A2.md) Cần sửa · R27–R28, R24–R25 và đọc JSON hỏng đã hết. Nhận các phần còn kẹt R21 xác minh web, R22 DACL/PID, R23 đường CLI cũ, R26 hai tab web và ống thật. Giữ khóa, làm tiếp phần độc lập theo phiên 2.
+
+- 08:35:13 24/12/2026 UTC+7 · Codex · B2 [15-B2](soat/15-B2.md) Cần sửa. Nhận R29–R33 về nguồn bản đồ, dừng, tệp hợp lệ, hỏng danh mục, bộ nhớ, phân trang, so tên và kiểm thử. Bốn hồi quy trong catalog và desk hỏng trước sửa (node --test --test-name-pattern=R[23][0-9] tests/catalog.test.mjs tests/desk.test.mjs).
 
 ## Bàn giao chặng
 

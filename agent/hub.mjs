@@ -673,7 +673,7 @@ export class Hub {
         check(!cli, "Cần thao tác trên Hub.");
         if (a.action==="inventory") {
           check(!this.hosted && !peer && this.connector.desk,"Chỉ xem trên máy có thư mục.");
-          return this.connector.desk.inventory(project);
+          return this.connector.desk.inventory(project,a.offset);
         }
         return this.connector.act(project, a).finally(() => {
           if (["account", "add", "finishLogin", "drop", "limits", "route", "retry", "codexToken"].includes(a.action)) this.renew("accounts");

@@ -94,23 +94,23 @@ const tint = (tone: Say["tone"]): Tone | undefined => (tone === "warn" || tone =
 const report = (say: Say, text = say.text + ".") =>
   toast(text, say.tone === "good" || say.tone === "warn" || say.tone === "bad" ? say.tone : "info");
 
-type Inventory = { count:number; local:string[]; withheld:{path:string;why:string}[] };
+type Inventory = { localCount:number; heldCount:number; count:number; local:string[]; withheld:{path:string;why:string}[] };
 function OnDisk({project}:{project:string}) {
   const [list,set]=useState<Inventory>(), [message,tell]=useState(""), [page,go]=useState(0), [busy,wait]=useState(false);
-  async function inspect() {
-    wait(true); tell(""); set(undefined); go(0);
-    try { set(await hub("hybrid",{project,action:"inventory"})); }
+  async function inspect(offset=0) {
+    wait(true); tell(""); set(undefined); go(offset);
+    try { set(await hub("hybrid",{project,action:"inventory",offset})); }
     catch(e) { tell(problem(e)); }
     finally { wait(false); }
   }
   const rows=list ? [...list.local.map(path=>({path,why:"Chỉ có trên máy này"})), ...list.withheld] : [];
-  return <Group title="Tệp AI có thể đọc trên máy" hint="Trên máy tối đa 20.000 tệp và 500 MB. Phần đồng bộ tối đa 600 tệp và 3 MB.">
+  return <Group title={"Tệp AI có thể đọc trên máy · "+project} hint="Trên máy tối đa 20.000 tệp và 500 MB. Phần đồng bộ tối đa 600 tệp và 3 MB.">
     <Button disabled={busy} onClick={()=>void inspect()}>{busy?"Đang kiểm tra…":"Xem tệp trên máy"}</Button>
-    <div role="status">{message || (list && (list.count+" tệp đọc được, "+list.local.length+" chỉ trên máy, "+list.withheld.length+" mục giữ lại."))}</div>
-    {rows.length>0 && <><ul style={{overflowWrap:"anywhere"}}>{rows.slice(page,page+30).map((f,i)=>
+    <div role="status">{message || (list && (list.count+" tệp đọc được, "+list.localCount+" chỉ trên máy, "+list.heldCount+" mục giữ lại."))}</div>
+    {rows.length>0 && <><ul style={{overflowWrap:"anywhere"}}>{rows.map((f,i)=>
       <li key={i}>{f.path} · {f.why}</li>)}</ul>
-      {page>0 && <Button onClick={()=>go(page-30)}>Trang trước</Button>}
-      {page+30<rows.length && <Button onClick={()=>go(page+30)}>Trang sau</Button>}</>}
+      {page>0 && <Button onClick={()=>void inspect(page-30)}>Trang trước</Button>}
+      {list && page+30<list.localCount+list.heldCount && <Button onClick={()=>void inspect(page+30)}>Trang sau</Button>}</>}
   </Group>;
 }
 
@@ -380,8 +380,8 @@ function Rules({ title = "Tệp nào được đồng bộ?", children }: { titl
         {children}
         <p>
           Hub đồng bộ mã nguồn và tệp văn bản, mỗi tệp đến 400 KB, mỗi dự án đến 600 tệp và 3 MB. Ảnh, PDF, tệp Office, thư
-          mục có tên bắt đầu bằng dấu chấm và tệp có thể chứa mật khẩu ở lại trên máy. AI bạn chọn đọc được các tệp đã đồng
-          bộ.
+          mục ẩn và tệp có thể chứa mật khẩu ở lại trên máy. AI trên máy có thể đọc thêm tệp đã lọc như .gitignore và các tệp trong .github.
+          Tệp có khóa hoặc mật khẩu sẽ bị giữ lại.
         </p>
       </div>
     </Fold>

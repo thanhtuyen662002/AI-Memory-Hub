@@ -50,7 +50,67 @@ test("B2 · same project on two machines has separate local and sync lists",asyn
     const result=await hub.dispatch({op:"hybrid",project:p,action:"inventory"});
     assert.deepEqual(result.local.sort(),name==="pc"?[".gitignore"]:[".gitignore","a.md"]);
     const id=[...hub.connector.desk.names.keys()].find(k=>hub.connector.desk.names.get(k)===p);
-    assert.match(await hub.connector.desk.localContext(id,".gitignore",[]),new RegExp(name));
+    assert.match(await hub.connector.desk.localContext(id,".gitignore",{}).then(x=>x.attached),new RegExp(name));
     await assert.rejects(hub.dispatch({op:"hybrid",project:p,action:"inventory"},false,{from:"x"}));
   }
+});
+
+import { localIssue } from "../agent/catalog-rules.mjs";
+import { pathIssue } from "../server/files.mjs";
+import { readChecked,regular } from "../agent/catalog.mjs";
+test("R30 · code directories and project markers",()=>{
+  for(const path of ["src/auth/login.ts","src/tokens/color.ts","x/Makefile","a/Dockerfile.dev","x/go.mod","go.sum","x/a.csproj","x/a.sln"]) {
+    assert.equal(localIssue(path),"",path);
+    assert.equal(pathIssue(path),"",path);
+  }
+  for(const p of ["bin/a.js","obj/b.js","secret/hidden.txt"]) assert.ok(pathIssue(p));
+});
+test("R31 · rebuild broken db, withhold collisions and very large files, reject change during open",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"broken-")),root=join(dir,"root"),db=join(dir,"i.db");
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:4}));
+  mkdirSync(root);
+  writeFileSync(db,"not a database");
+  writeFileSync(join(root,"Quán.md"),"abc");
+  const s=regular(root,"Quán.md");
+  writeFileSync(join(root,"Quán.md"),"changed");
+  assert.throws(()=>readChecked(root,"Quán.md",s));
+  writeFileSync(join(root,"Quán.md".normalize("NFD")),"abc");
+  writeFileSync(join(root,"large.md"),Buffer.alloc(20000001));
+  catalog(root,db,randomBytes(32),i=>{
+    assert.equal(i.files.length,1);
+    assert.ok(i.withheld.some(x=>/20 MB/.test(x.why)));
+    assert.ok(i.withheld.some(x=>/trùng/.test(x.why)));
+  });
+});
+test("R32 R33 · simultaneous inventory requests and null sync hashes",async t=>{
+  const {hub,root}=(await world(t)).machine("pc");
+  const {stable}=await import("../agent/log.mjs");
+  const project="A",id=stable("workspace:"+project);
+  mkdirSync(root,{recursive:true});
+  hub.bindings[id]={folder:root};
+  for (const p of ["b.md","a.md"]) writeFileSync(join(root,p),"abc");
+  hub.connector.mirror.cfg[id]={files:{"A.md":"hash","b.md":null}};
+  const both=await Promise.all([1,2].map(()=>hub.connector.desk.inventory(project)));
+  for(const item of both) assert.deepEqual(item.local,["b.md"]);
+});
+
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+test("R33 · Windows exclusive file lock affects one file only",async t=>{
+  if(process.platform!=="win32") return;
+  const dir=mkdtempSync(join(tmpdir(),"busy-")),root=join(dir,"files");
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:4}));
+  mkdirSync(root);
+  for(const p of ["open.md","busy.md"]) writeFileSync(join(root,p),"sample");
+  const child=spawn("powershell.exe",["-NoProfile","-NonInteractive","-Command",
+    "$f=[IO.File]::Open('busy.md','Open','Read','None'); try {[Console]::WriteLine('ready'); [Console]::ReadLine() | Out-Null} finally {$f.Dispose()}"],
+    {cwd:root,windowsHide:true});
+  const ended=once(child,"exit");
+  try {
+    await Promise.race([once(child.stdout,"data"),ended.then(()=>{throw Error("lock failed")})]);
+    catalog(root,join(dir,"files.db"),randomBytes(32),i=>{
+      assert.deepEqual(i.files.map(f=>f.path),["open.md"]);
+      assert.match(i.withheld[0].why,/khóa/);
+    });
+  } finally { child.stdin.end("\n"); await ended; }
 });

@@ -167,8 +167,9 @@ export class Mirror {
   enabled(project) {
     return !!this.cfg[this.id(project)];
   }
-  paths(project) {
-    return new Set(Object.keys(this.cfg[this.id(project)]?.files || {}));
+  paths(project, present = false) {
+    const files=this.cfg[this.id(project)]?.files || {};
+    return new Set(Object.keys(files).filter(p=>!present || !!files[p]));
   }
   // A run on this machine works in the folder of its project. The others go on.
   paused(project) {

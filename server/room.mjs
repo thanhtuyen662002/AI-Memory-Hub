@@ -132,13 +132,15 @@ function single(engine, p, opts, actor, run, tune, files, few) {
 export async function runRoom(engine, s, a, j) {
   const project = j.project, { limit, auto, plans } = a.crew, context = read(a.crew.context), { memory, draft, file } = context;
   const seats = roomPool(engine.accounts(s, project), s.load("routes", {})[project], a.crew.members, a.crew.lead);
-  const { files, withheld } = engine.project(s, project), { folder, papers } = beside(context, files), map = projectMap(files, withheld);
+  const local=await engine.localContext?.(project,a.prompt,j);
+  const {files,withheld}=local || engine.project(s,project);
+  const {folder,papers}=beside(context,files), map=local?.map || projectMap(files,withheld);
   const size = [...papers, ...files].reduce((n, x) => n + x.text.length, 0), few = size > 0 && size <= 30000;
   // The rules and the team. An open session would go on with one that is gone.
   const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
-  const now = () => revision(s.load(project, [])), before = now(), key = { actor: s.actor, project, task: j.task, basis };
+  const now = () => revision(s.load(project, [])), before = local?.version ?? now(), key = { actor: s.actor, project, task: j.task, basis };
   // Without memory the AI must not know the conversation, so nothing is reused.
-  const localData=await engine.localContext?.(project,a.prompt,files);
+  const localData=local?.attached;
   guard(!j.cancelled,"Đã dừng.");
   let old = engine.warm.take({ ...key, revision: before, profile: memory ? seats.pool[0] : undefined }), stays = false;
   const root = old?.root ?? mkdtempSync(join(s.root, "session-")), work = join(root, "work");
@@ -199,7 +201,7 @@ export async function runRoom(engine, s, a, j) {
     for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
     Object.assign(j, { crew, events: crew.events, halt: () => crew.stop(), stage: "", step: "" });
     const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = now();
-    stays = !!session && !session.closed && after === before && !j.rest;
+    stays = !!session && !session.closed && (local ? after===revision(files) : after===before) && !j.rest;
     if (stays) engine.warm.keep({ ...key, profile: crew.lead.profile, revision: before, session, told, root });
     else crew.shut(crew.lead);
     return { ...summary, revision: after };

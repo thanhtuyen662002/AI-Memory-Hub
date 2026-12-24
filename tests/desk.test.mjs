@@ -357,3 +357,19 @@ test("the tests of a draft stay in their own folder", async (t) => {
   assert.match(report.failures.at(-1).error, /khong-co/);
   assert.ok(!existsSync(join(dir, "moi.txt")));
 });
+
+test("R29 R33 · question reaches a file beyond sync, and stop interrupts scanning",async t=>{
+  const {pc,send,asked}=await pair(t,()=>"Đã đọc");
+  const {desk}=pc.hub.connector;
+  for(let i=0;i<602;i++) pc.put(project+"/src/data/"+i+".md","Ví dụ\n".repeat(800));
+  pc.put(project+"/.github/guide.md","Bánh đậu xanh");
+  await send(pc,"Xem guide.md");
+  assert.ok(asked.some(x=>x.prompt.includes("Bánh đậu xanh") && /60[3-9] tệp/.test(x.prompt) && !x.prompt.includes("không xem được, đừng đoán nội dung: .github")));
+  const id=[...desk.names.keys()].find(k=>desk.names.get(k)===project);
+  const job={};
+  const wait=desk.localContext(id,"guide.md",job);
+  job.cancelled=true;
+  job.halt?.();
+  await assert.rejects(wait,/dừng/);
+  assert.equal(desk.scans.size,0);
+});

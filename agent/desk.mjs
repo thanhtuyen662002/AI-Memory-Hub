@@ -95,14 +95,15 @@ export class Desk extends Engine {
     return { project, folder: folder && existsSync(folder) ? folder : "" };
   }
   scans = new Map();
-  async catalog(id,known,question) {
+  async catalog(id,known,question,job={},offset=0) {
     const { folder }=this.place(id), actor=this.actor;
     guard(folder,noFolder);
     const db=join(this.dir,"index-"+digest(actor+"/"+id)+".db");
     while(this.scans.has(id)) await this.scans.get(id).done.catch(()=>{});
     guard(actor===this.actor && !this.closed && !this.hub.suspended && folder===this.place(id).folder,"Dự án đã đổi.");
+    guard(!job.cancelled,"Đã dừng.");
     const worker=new Worker(new URL("./catalog-job.mjs",import.meta.url),{
-      workerData:{folder,db,key:this.hub.log.key,known,question},
+      workerData:{folder,db,key:this.hub.log.key,known,question,offset},
       resourceLimits:{maxOldGenerationSizeMb:384}
     });
     const done=new Promise((resolve,reject)=>{
@@ -110,22 +111,24 @@ export class Desk extends Engine {
       worker.once("error",()=>reject(Error("Không lập được danh mục.")));
       worker.once("exit",()=>reject(Error("Đã dừng đọc thư mục.")));
     });
+    job.halt=()=>void worker.terminate();
     this.scans.set(id,{worker,done});
     try {
       const result=await done;
       guard(!this.closed && !this.hub.suspended && actor===this.actor && folder===this.place(id).folder,"Dự án đã đổi.");
       return result;
-    } finally { this.scans.delete(id); }
+    } finally { this.scans.delete(id); delete job.halt; }
   }
-  inventory(project) {
+  inventory(project,offset=0) {
+    guard(Number.isSafeInteger(offset) && offset>=0 && offset<=100000);
     const id=key(project);
     this.names.set(id,project);
-    const sync=this.hub.connector.mirror.paths(project);
-    return this.catalog(id,sync);
+    const sync=this.hub.connector.mirror.paths(project,true);
+    return this.catalog(id,sync,undefined,{},offset);
   }
-  localContext(id,question,files) {
-    if (!this.place(id).folder) return "";
-    return this.catalog(id,new Set(files.map(f=>f.path)),question || "");
+  localContext(id,question,job) {
+    if (!this.place(id).folder) return;
+    return this.catalog(id,null,question || "",job);
   }
   read(id) {
     const { folder } = this.place(id);
