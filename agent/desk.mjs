@@ -514,7 +514,7 @@ export class Desk extends Engine {
     if (this.closed) return;
     for (const j of this.jobs.values()) if (j.status === "running") this.halt(j);
     this.direct?.halt?.();
-    this.database.stop();
+    this.database?.stop();
     this.closed = true;
     this.tickets?.clear();
     for(const {seat} of this.pendingSaves.values())seat.child?.kill?.("SIGKILL");

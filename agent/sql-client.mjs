@@ -19,7 +19,7 @@ try {
  $c=New-Object System.Data.SqlClient.SqlConnection $b.ConnectionString
  $c.Open()
  try{
-  if($c.Database -cne $cfg.database){throw 'database'}
+  if($c.Database -ine $cfg.database){throw 'database'}
   $cmd=$c.CreateCommand()
   $cmd.CommandTimeout=15
   $cmd.CommandText="SELECT CASE WHEN IS_MEMBER('db_owner')=1 OR IS_MEMBER('db_datawriter')=1 OR EXISTS (SELECT 1 FROM fn_my_permissions(NULL,'DATABASE') WHERE permission_name IN ('INSERT','UPDATE','DELETE','ALTER','CONTROL')) OR EXISTS (SELECT 1 FROM sys.tables t WHERE HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(t.schema_id))+'.'+QUOTENAME(t.name),'OBJECT','UPDATE')=1 OR HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(t.schema_id))+'.'+QUOTENAME(t.name),'OBJECT','INSERT')=1 OR HAS_PERMS_BY_NAME(QUOTENAME(SCHEMA_NAME(t.schema_id))+'.'+QUOTENAME(t.name),'OBJECT','DELETE')=1) THEN 1 ELSE 0 END"
@@ -43,7 +43,7 @@ try {
     $row=@{}
     for($i=0;$i -lt $r.FieldCount;$i++){
      $name=$r.GetName($i)
-     if(($data.config.mask -contains $name) -or ($name -match 'password|secret|token|passw|apikey|credential|privatekey|connectionstring')){$v='***'}
+     if(($data.config.mask -contains $name.Normalize()) -or (($name.Normalize() -replace '[-_ ]','') -match 'password|secret|token|passw|apikey|credential|privatekey|connectionstring|matkhau|mậtkhẩu|pwd')){$v='***'}
      elseif($r.IsDBNull($i)){$v=$null}
      elseif($r.GetFieldType($i) -eq [string]){
       $buf=New-Object char[] 4097

@@ -6,12 +6,13 @@ import {safeText} from "./draft-tools.mjs";
 const schema=`SELECT TOP (201) SCHEMA_NAME(o.schema_id) AS [Schema],o.name AS [Object],o.type_desc AS [Type],
  c.name AS [Column],TYPE_NAME(c.user_type_id) AS DataType, k.name AS KeyName, f.name AS ForeignKeyName
  FROM sys.objects o LEFT JOIN sys.columns c ON c.object_id=o.object_id
- LEFT JOIN sys.index_columns i ON i.object_id=o.object_id AND i.column_id=c.column_id
- LEFT JOIN sys.key_constraints k ON k.parent_object_id=i.object_id AND k.unique_index_id=i.index_id
+ LEFT JOIN (SELECT kc.name,ic.object_id,ic.column_id FROM sys.key_constraints kc
+   JOIN sys.index_columns ic ON kc.parent_object_id=ic.object_id AND kc.unique_index_id=ic.index_id) k
+   ON k.object_id=o.object_id AND k.column_id=c.column_id
  LEFT JOIN sys.foreign_key_columns r ON r.parent_object_id=o.object_id AND r.parent_column_id=c.column_id
  LEFT JOIN sys.foreign_keys f ON f.object_id=r.constraint_object_id
  WHERE o.type IN ('U','V','P') AND o.is_ms_shipped=0 ORDER BY o.name,c.column_id`;
-const name="[A-Za-z_][A-Za-z_0-9]{0,127}",table=name+"\\."+name;
+const name="[A-Za-z_][A-Za-z_0-9]{0,127}",table="(?![sS][yY][sS]\\.|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]_[sS][cC][hH][eE][mM][aA]\\.)"+name+"\\.(?![sS][yY][sS])"+name;
 const val="(?:-?[0-9]{1,15}(?:\\.[0-9]{1,8})?|N?'[\\p{L}\\p{M}0-9 ._,-]{0,200}')";
 const where=" WHERE ("+name+") = "+val;
 const match=pattern=>new RegExp("^"+pattern+"$","u");
@@ -20,8 +21,8 @@ const update=match("UPDATE "+table+" SET "+name+" = "+val+where);
 const remove=match("DELETE FROM "+table+where);
 const insert=match("INSERT INTO "+table+" \\("+name+"(?:, "+name+"){0,12}\\) VALUES \\("+val+"(?:, "+val+"){0,12}\\)");
 const add=match("ALTER TABLE "+table+" ADD "+name+" (?:int|date|bit|nvarchar\\([1-9][0-9]{0,2}\\)) NULL");
-const privateColumn=(key,c)=>/password|secret|token|passw|apikey|credential|privatekey|connectionstring/i.test(key) ||
-  c.mask.some(x=>x.toLowerCase()===key.toLowerCase());
+const privateColumn=(key,c)=>/password|secret|token|passw|apikey|credential|privatekey|connectionstring|matkhau|mậtkhẩu|pwd/i.test(key.normalize("NFC").replace(/[-_ ]/g,"")) ||
+  c.mask.some(x=>x.normalize("NFC").toLowerCase()===key.normalize("NFC").toLowerCase());
 export function sqlConfig(a){
   const {server,database,label,auth,user,password}=a;
   guard(typeof server==="string" && /^(?:\(localdb\)\\[a-zA-Z0-9_-]+|[a-zA-Z0-9.-]+(?:\\[a-zA-Z0-9_]+|,\d{1,5})?)$/.test(server) &&
@@ -35,6 +36,10 @@ export function sqlConfig(a){
 export function sqlRequest({query,expected},config){
   guard(typeof query==="string" && query.length<=2000 && !/[\p{C}]/u.test(query) && safeText(query)===query,"Câu SQL không phù hợp.");
   if(query==="SCHEMA")return {query,statement:schema,write:false};
+  if(match("SCHEMA "+table).test(query)){
+    const [owner,object]=query.slice(7).split(".");
+    return {query,statement:schema.replace("ORDER BY",`AND SCHEMA_NAME(o.schema_id)=N'${owner}' AND o.name=N'${object}' ORDER BY`),write:false};
+  }
   const read=select.exec(query),ddl=add.test(query),predicate=read || update.exec(query) || remove.exec(query);
   guard(predicate || ddl || insert.test(query),"Chỉ nhận SCHEMA hoặc một câu mẫu, viết hoa từ khóa, ghi rõ dbo.TenBang.");
   if(predicate?.[1])guard(!privateColumn(predicate[1],config),"Không lọc theo cột đã che.");

@@ -101,7 +101,16 @@ class Stub {
                     string data=Tool("hub_sql",new {query="SELECT * FROM dbo.Items",expected=""});
                     Check(data.Contains("4201") && !data.Contains("51010"),"sql filtered");
                 }
-                if(writer && multi){
+                if(!writer && (text.Contains("HubSQLResult") || text.Contains("DBTrial-"))){
+                  if(text.Contains("HubSQLResult")){
+                    Check(text.Contains("Items") || text.Contains("Price") || text.Contains("changed") || text.Contains("trả lại"),"SQL data");
+                    answer="DB result received.";
+                  }else{
+                    Check(text.Contains("hub_sql"),"SQL is available");
+                    var q=text.Contains("DBTrial-schema")?"SCHEMA":text.Contains("DBTrial-read")?"SELECT * FROM dbo.Items":"UPDATE dbo.Items SET Price = 43 WHERE Id = 1";
+                    answer=json.Serialize(new {hub_sql=new {query=q,expected=q.StartsWith("UPDATE")?(text.Contains("DBTrial-mismatch")?"2":"1"):""}});
+                  }
+                }else if(writer && multi){
                     string current=Tool("hub_read",new {path,offset=0});
                     if(current.Contains("25")){
                       Tool("hub_replace",new {path,before="25",after="32"});

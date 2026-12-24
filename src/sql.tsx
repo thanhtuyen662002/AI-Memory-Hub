@@ -14,7 +14,7 @@ export function SqlSettings(where:Place){
   const [state,set]=useState<Info>(),[error,fail]=useState(""),[busy,wait]=useState(false);
   const [server,host]=useState(""),[database,base]=useState(""),[auth,mode]=useState("windows");
   const [user,name]=useState(""),[password,secret]=useState(""),[label,mark]=useState("Thật"),[mask,hide]=useState("");
-  useEffect(()=>{let live=true;send(where,"status").then(v=>{if(live)set(v);},e=>{if(live)fail(said(e));});return ()=>{live=false;};},[where.project,where.folder,where.device]);
+  useEffect(()=>{let live=true;send(where,"status").then(v=>{if(live){fail("");set(v);}},e=>{if(live)fail(said(e));});return ()=>{live=false;};},[where.project,where.folder,where.device]);
   async function change(save:boolean){
     if(!await ask({title:save?"Dùng kết nối cho "+where.project+"?":"Gỡ kết nối SQL?",
       text:save?server+" · "+database+" · "+label+". "+warning:"Xóa thông tin đăng nhập đã lưu trên máy này.",action:save?"Lưu kết nối":"Gỡ"}))return;
@@ -24,7 +24,7 @@ export function SqlSettings(where:Place){
       set(result);
     }catch(e){fail(said(e));}finally{wait(false);secret("");}
   }
-  return <Group title="SQL Server" hint="Một kết nối riêng trên máy này. Hub luôn hỏi trước mỗi truy vấn của người viết bản nháp.">
+  return <Group title="SQL Server" hint="Một kết nối riêng trên máy này. Hub luôn hỏi trước mỗi truy vấn ở mức Bản nháp.">
     {state?.database && <>
       <p style={{overflowWrap:"anywhere"}}>{state.label} · {state.server} · {state.database} · {state.auth==="windows"?"Windows":"SQL"}</p>
       <p>Cột che thêm · {state.mask || "Chưa chọn"}</p>
@@ -58,7 +58,7 @@ DENY EXECUTE TO [HubReader];`}</pre>
 export function SqlApproval(where:Place){
   const [state,set]=useState<Info>(),[error,fail]=useState(""),[busy,wait]=useState(false);
   useEffect(()=>{let live=true;
-    const refresh=()=>send(where,"status").then(v=>{if(live)set(v);},e=>{if(live)fail(said(e));});
+    const refresh=()=>send(where,"status").then(v=>{if(live){fail("");set(v);}},e=>{if(live)fail(said(e));});
     void refresh();const timer=setInterval(refresh,2500);
     return ()=>{live=false;clearInterval(timer);};
   },[where.project,where.folder,where.device]);
@@ -66,17 +66,20 @@ export function SqlApproval(where:Place){
   async function answer(allow:boolean){
     if(!item)return;
     wait(true);
-    try{set(await send(where,"answer",{ticket:item.id,allow}));}catch(e){fail(said(e));}finally{wait(false);}
+    try{set(await send(where,"answer",{ticket:item.id,allow}));fail("");}catch(e){fail(said(e));}finally{wait(false);}
   }
   if(!item || item.until<=Date.now())return error?<Notice tone="bad">{error}</Notice>:null;
   return <section className="fileText" aria-label="Duyệt SQL" style={{maxHeight:"40vh",overflow:"auto",whiteSpace:"normal"}}>
-    <strong>{state.label} · {state.server} · {state.database}</strong>
+    <h3>{item.write?"Thay đổi dữ liệu hoặc cấu trúc":item.query.startsWith("SCHEMA")?"Xem cấu trúc SQL Server":"Truy vấn đọc"}</h3>
+    <strong style={{overflowWrap:"anywhere"}}>{state.label==="Thật"?"CƠ SỞ DỮ LIỆU THẬT":state.label} · {state.server} · {state.database}</strong>
     <p>{warning} {state.writable?"Tài khoản ghi được.":"Chưa xác minh quyền chỉ đọc."}</p>
     <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{item.statement}</pre>
     {item.write && <Notice tone="warn">{item.expected===-1?"Thay đổi cấu trúc.":"Dự kiến "+item.expected+" dòng."} Sau khi ghi, Hoàn tác tệp không khôi phục dữ liệu SQL.</Notice>}
     <p>Hết hạn lúc {new Date(item.until).toLocaleTimeString("vi")}</p>
+    <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
     <Button disabled={busy} onClick={()=>void answer(false)}>Từ chối</Button>
     <Button kind={item.write?"danger":"primary"} disabled={busy} onClick={()=>void answer(true)}>Duyệt một lần</Button>
+    </div>
     {error && <Notice tone="bad">{error}</Notice>}
   </section>;
 }

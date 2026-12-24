@@ -73,3 +73,13 @@ test("K5 · local Codex requests SQL from an approved draft, owner sees one card
   assert.ok(rows().some(x=>x.type==="test" && x.text.includes("SQL")));
   assert.doesNotMatch(JSON.stringify(rows()),/"Price":4201|"Phone":51010/);
 });
+
+test("R227 · no system views, repeat indexes, or common secret columns",()=>{
+  const c=sqlConfig({...config,mask:"ĐiệnThoại"});
+  for(const source of ["sys.databases","Sys.sql_modules","INFORMATION_SCHEMA.TABLES","dbo.sysobjects"]){
+    assert.throws(()=>sqlRequest({query:"SELECT * FROM "+source},c));
+  }
+  assert.match(sqlRequest({query:"SCHEMA dbo.Items"},c).statement,/Items/);
+  const fields=["api_key","private_key","connection_string","mat_khau","pwd","ĐiệnThoại".normalize("NFD")];
+  assert.doesNotMatch(JSON.stringify(sqlResult([Object.fromEntries(fields.map(k=>[k,"exposed"]))],c)),/exposed/);
+});

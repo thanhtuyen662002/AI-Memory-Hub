@@ -54,10 +54,30 @@ try {
   await btn("Thêm kết nối SQL").click();
   await p.getByLabel("Máy chủ SQL").fill("(localdb)\\Dummy");
   await p.getByLabel("Cơ sở dữ liệu",{exact:true}).fill("tempdb");
+  await choose(p,"Xác thực","SQL");
+  await p.getByLabel("Tên đăng nhập SQL").fill("demo");
+  await p.getByLabel("Mật khẩu SQL",{exact:true}).fill("dummy-value");
+  await tidy(p,"sql-login");
   await btn("Lưu kết nối SQL").click();
   await btn("Lưu kết nối",dialog).click();
   await btn("Gỡ kết nối").waitFor();
   await tidy(p,"sql-local");
+  await p.evaluate(()=>location.hash="#work");
+  await p.getByRole("textbox",{name:"Tin nhắn"}).waitFor();
+  const d=hub.connector.desk,s=d.scope(d.actor),id=[...d.names].find(([,v])=>v===project)[0];
+  d.database.execute=async()=>({rows:[],writable:true});
+  const propose=d.database.tools(s,id,"example",()=>true,hub.connector.binding(project));
+  for(const write of [false,true]){
+    const pending=propose(write?{query:"UPDATE dbo.Items SET Price = 42 WHERE Id = 1",expected:"1"}:{query:"SCHEMA",expected:""});
+    pending.catch(()=>{});
+    assert.ok(hub.state(project,"").projectAccess?.sql);
+    await p.getByText(write?"Thay đổi dữ liệu hoặc cấu trúc":"Xem cấu trúc SQL Server",{exact:true}).waitFor();
+    await tidy(p,write?"sql-write":"sql-read");
+    await btn(write?"Từ chối":"Duyệt một lần").click();
+    if(write)await assert.rejects(pending);else await pending;
+    await btn("Duyệt một lần").waitFor({state:"hidden"});
+  }
+  await p.evaluate(()=>location.hash="#settings/files");
   await btn("Gỡ kết nối").click();
   await btn("Gỡ",dialog).click();
   await btn("Thêm kết nối SQL").waitFor();

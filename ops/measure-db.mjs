@@ -38,6 +38,24 @@ try{
   assert.equal((await ask("ALTER TABLE dbo.Items ADD Score int NULL","-1")).changed,-1);
   assert.equal((await ask("INSERT INTO dbo.Items (Id, Price) VALUES (2, 7)","1")).changed,1);
   assert.equal((await ask("DELETE FROM dbo.Items WHERE Id = 2","1")).changed,1);
+  const {fixture}=await import("../tests/draft-fixture.mjs"),{project,until}=await import("../tests/run-world.mjs");
+  const cleanup=[];
+  try{
+    const {hub,profile,diag}=await fixture({after:f=>cleanup.push(f)},{path:"src/price.ts",old:"price=25",files:{}});
+    const desk=hub.connector.desk,opts={project,folder:hub.connector.binding(project),device:hub.log.device};
+    desk.sql({...opts,action:"save",confirmed:true,connection:{server,database:"tempdb",auth:"windows",mask:"Phone",label:"Thử"}});
+    for(const kind of ["schema","read","mismatch","write"]){
+      const {task}=await hub.dispatch({op:"run",project,id:randomUUID(),members:[profile.id],target:"cloud",text:"DBTrial-"+kind});
+      await until(()=>hub.state(project,task).projectAccess?.sql || !hub.runs.size,"SQL card",400);
+      const item=desk.sql({...opts,action:"status"}).pending;
+      assert.ok(item,"Missing SQL proposal for "+kind);
+      desk.sql({...opts,action:"answer",ticket:item.id,allow:true});
+      await until(()=>!hub.runs.size,"room",400);
+      assert.ok(hub.log.rows(task).some(x=>x.text?.includes("DB result received.")),diag(task));
+      assert.equal((await read()).rows[0].Price,kind==="write"?43:42);
+    }
+    console.log("PASS mock Codex in local Desk: schema, read, rollback, approved update without file plan");
+  }finally{for(const f of cleanup)await f();}
   console.log("PASS add nullable column, insert, delete");
   console.log("PASS schema, mask, privilege, decline, transaction rollback, approval, reread");
 }finally{
