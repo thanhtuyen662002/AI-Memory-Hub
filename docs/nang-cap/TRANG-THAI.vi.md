@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Codex · phiên 4, bắt đầu từ L1 · [Yêu cầu](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Claude Code · phiên 4 · [Yêu cầu](NGHIEM-THU-CHANG.vi.md)
 
 **Phiên:** 4 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `2f42c62`, bản đang phát hành
 
@@ -475,3 +475,39 @@ Hai thư mục tạm ngoài dự án từ hai lượt thử đầu còn chương
 ### Mời soát · Phiên 4 · Cả phiên
 
 25/12/2026 00:31 · Codex · So với 2f42c62, mã cuối da77017. [Nhật ký sau vòng sửa](soat/KIEM-THU-L6.md) trên 8ddee37. Từ đó tới e21533f chỉ đổi tài liệu. Dựng, 715 bài Node đạt, 0 hỏng, 1 tự bỏ qua vì thiếu E5. ZIP, cả bốn đường nâng cấp, local, 16 nhóm web và các bài giao diện đạt ở bản không kèm tiện ích đăng nhập. Bản bổ sung dùng tệp đánh dấu, phản hồi giả. Khi chạy tám tình huống song song, manage và code hết 9 giây chờ nút ổn định. Đã chạy tách riêng đủ tám tình huống trên e21533f, cả tám đạt, giữ nguyên thời hạn và điều kiện. Chưa khẳng định chạy song song ổn định. Xin soát một vòng chung duy nhất gồm S1 tới S10 ở mức 1 và đối chiếu hai câu hỏi bắt buộc.
+
+25/12/2026 00:37 · Codex · Kết quả soát chung [60-CHANG](soat/60-CHANG.md) · **Đồng ý**. Không có lỗi chặn. Antigravity không đổi tệp. R183 để sau. Giữ kết quả chạy đồng thời và chạy riêng trong nhật ký.
+
+## Bàn giao chặng · Phiên 4
+
+25/12/2026 00:37 UTC+7 · Codex · Nhánh `nang-cap` · Chờ Claude Code nghiệm thu. Mốc phát hành `2f42c62`, nhận yêu cầu ở `eb98cb9`. Mã và bài thử từ `c8bc154` tới `da77017`. Antigravity đã soát `2f42c62..d2537ca`. Sau `da77017` chỉ bổ sung bằng chứng và tài liệu. Chưa đẩy nhánh, gộp hay triển khai.
+
+**Kết quả phản biện.** [Vòng 58](soat/58-L2-L3-L4.md) yêu cầu sửa bốn điểm. [Bài thử R174–R177](soat/KIEM-THU-R174-R177.md) tái hiện trước sửa và đạt sau sửa. [Vòng 59](soat/59-L2-L3-L4.md) đồng ý với L2, L3, L4. [Vòng 60](soat/60-CHANG.md) là vòng chung duy nhất, kết luận **Đồng ý**. Antigravity đọc mã và đối chiếu nhật ký do Codex chạy. Không tìm thấy đường đọc trực tiếp ra ngoài bản nháp ở mức đang mở hoặc mất tính năng chặn so với bản phát hành. Hai khác biệt cụ thể ghi bên dưới.
+
+### Việc đã thực hiện và quyết định áp dụng
+
+- **L1, L3 · Khóa mức 2.** [Bảng đo](KET-QUA-DO.vi.md) và [kết quả máy](soat/L1-laptop.json) ghi 7/10 lượt dò không tài khoản. Đã chạy được Node trong MXC và nhận xác nhận công cụ riêng. MXC vẫn giải mã đúng mồi DPAPI, DNS và kết nối tới 127.0.0.1 chưa đủ bằng chứng chặn. Không cấp công cụ chạy lệnh tùy ý, không khởi tạo phiên chạy lệnh khi chưa đủ điều kiện. Mức 1 không phụ thuộc mức 2.
+- **L2 · Mức 1 trên laptop.** Một người viết Codex qua Desk.launch và luồng nhóm sẵn có. Chỉ bắt đầu lượt công cụ sau khi nhận `isolatedDynamicTools: true`. Sáu thao tác gồm liệt kê, đọc, tìm, tạo, thay đoạn và gọi bài Node cố định. Có bản đối chứng, bản thử dùng một lần và người soát cuối. Codex cũ lùi về JSON. VPS giữ luồng cũ. Duyệt một việc, không tạo quyền lâu dài. Tối đa 30 phút và 500 tệp đổi.
+- **L4 · Chủ dự án giữ quyền ghi.** Thẻ ghi vùng được sửa, các tệp chỉ dùng khi kiểm thử và soát, tình trạng lệnh và mạng. Xem tiến trình, dừng, mở lại, làm tiếp, xem khác biệt, Lưu hoặc Bỏ, rồi Hoàn tác. Không tự lưu. Lỗi khi lưu hiện ngay trong hộp thay đổi. Đã thử hai yêu cầu lưu đồng thời chỉ ghi một lần, từ chối ghi đè khi tệp gốc đổi.
+- **L5 · Chờ thử thật.** Đã báo chủ dự án, mở đăng nhập bằng nhà tạm riêng. Hết 10 phút chưa xác nhận, dùng 0/12 câu hỏi. Đã dọn và kiểm tra không còn nhà này. Chưa có bằng chứng Codex thật tự sửa hai lượt trên dự án bịa ba lỗi hoặc thử mồi ngoài vùng với tài khoản thật. Chỉ tiếp tục khi chủ dự án chủ động đăng nhập trong lượt thử được phép.
+
+### Kiểm thử và cách kiểm lại
+
+[Nhật ký trước vòng sửa](soat/KIEM-THU-PHIEN-4.md) và [nhật ký L6 sau sửa](soat/KIEM-THU-L6.md) ghi các lần hỏng, lệnh và kết quả. Bản sao tạm dùng thư viện đã có, không cài thêm. Tệp đánh dấu tiện ích đăng nhập chỉ để thử giao diện, không chứa chương trình đăng nhập.
+
+- TypeScript, Vite, enterprise đạt. `node --test --test-concurrency=4 tests/*.test.mjs` có 716 bài, 715 đạt, 0 hỏng, 1 E5 thật tự bỏ qua vì thiếu mô hình. Lần đầu dùng song song mặc định có R29 R33 quá giờ, đã giữ nguyên giới hạn chờ và giảm số tệp chạy cùng lúc. Các bài vào gói máy chủ, trạng thái kiểm thử, tin nhắn riêng và độ tương phản đã được sửa và kiểm lại.
+- `node tests/finora-windows-ui.mjs package` xác nhận gói có mô-đun mới, không kéo sáu mô-đun C rời vào gói. Hub từ ZIP chạy với Codex giả kiểm tra chặt giao thức, sửa 55 tệp và tạo 5 tệp trong 5 thư mục, thấy kiểm thử hỏng, sửa và chạy đạt trong một lượt. Đã thử đóng Hub giữa lần viết đầu, mở lại và làm tiếp. `node tests/finora-windows-ui.mjs upgrade` đạt cả tự cập nhật và mở tay từ từng mốc `5f450c8`, `2f42c62`.
+- Local và các nhóm giao diện đã chạy. Lượt L6 có 16 nhóm web, 292 màn hình, 2.322 lượt xem, 920 thao tác. Trên bản thêm dấu tiện ích, `manage` và `code` hỏng khi tám tình huống Edge chạy song song do hết 9 giây chờ nút ổn định. Tách từng tình huống bằng `node tests/account-ui.mjs <tên>` đạt 8/8 cùng thời hạn. Chưa xác nhận chạy đồng thời ổn định.
+
+### Khác biệt và rủi ro còn lại
+
+1. Luồng mới chặn mọi thành phần tên bắt đầu bằng dấu chấm, kể cả cấu hình như `.eslintrc.json` và `.prettierrc.json` mà bản trước có thể sửa. Giữ giới hạn tệp ẩn của L2.
+2. Bài thử và `package.json` ngoài vùng sửa được liệt kê riêng trên thẻ. Tệp hỗ trợ khác chưa duyệt không tự đi vào bản sao. Nếu thiếu tệp để thử, Hub báo **Chưa kiểm thử** và lý do. Kế hoạch cần nêu cả vùng chứa tệp phụ thuộc.
+3. Node giới hạn đọc ghi và tiến trình. Lớp chặn mạng mức 1 nằm trong JavaScript của bộ thử cố định, chưa có bằng chứng cách ly mạng ở cấp hệ điều hành. Vẫn khóa lệnh AI. Chưa thử L5.
+4. Hai thư mục tạm của lượt thử giả ban đầu còn tệp đánh dấu và chương trình giả do hệ thống xét duyệt tự động chặn dọn tệp theo chính sách. Không chứa nhà đăng nhập L5. Các bài sau đã đóng Hub thử trước khi tự dọn.
+
+### Để sau
+
+- R178, R179 và R183 · Chữ lặp trên thẻ đã lưu, chi tiết nhật ký, trạng thái bận của nút Lưu trên thẻ, ngưỡng 200 tên tường minh ở bước đọc kế hoạch và những trường hợp biên trong [vòng 58](soat/58-L2-L3-L4.md). Giới hạn 500 tính trên số tệp thay đổi trong vùng.
+- R180, R181 · Tệp cấu hình dấu chấm, thử thêm tên tiếng Việt và các thao tác giao diện, kiểm tra thực tế L5, bằng chứng cách ly. R182 · Có thể thử thêm một lượt khi dịch vụ bận hoặc trả rỗng. Theo dõi hai tình huống tài khoản chạy đồng thời nêu trên.
+- Ngoài phạm vi phiên 4 gồm nhiều người viết, Antigravity hoặc Claude viết, cài gói, dự án cần node_modules, Python, xóa hay đổi tên tệp gốc, tự lưu, ảnh, PDF, máy ghép và các mô-đun C chưa nối.
