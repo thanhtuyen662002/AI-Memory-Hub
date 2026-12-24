@@ -299,7 +299,7 @@ async function start(s) {
           raw += b;
           if (raw.length > 4096) return send(413, {});
         }
-        const { op } = JSON.parse(raw);
+        const input=JSON.parse(raw),{op}=input;
         if (op === "state") {
           const known = gate.valid(req);
           if (!known) {
@@ -321,6 +321,35 @@ async function start(s) {
             companion: true,
             build: update.own?.at,
           });
+        }
+        if(["projectChallenge","projectAccess","undoDirect"].includes(op) && gate.valid(req)){
+          const desk=hub.connector.desk;
+          if(hub.suspended || hub.updating || !desk.live)return send(403,{});
+          try{
+            if(op==="projectChallenge"){
+              if(input.project && (!hub.connector.here(input.project) || !hub.connector.binding(input.project)))
+                return send(400,{error:"Hãy chọn thư mục trên máy."});
+              const r=await post({op},s);
+              if(!r.ok || !gate.valid(req))return send(403,{error:"Cần xác nhận lại tài khoản."});
+              const {salt,email,otp}=await r.json();
+              const bytes=input.project?(await desk.directCopy(input.project,"size")).bytes:0;
+              return send(200,{salt,email,otp,device:hub.log.device,bytes});
+            }
+            if(op==="undoDirect" && input.recover===true && input.confirmed===true){
+              if(desk.busy || hub.runs.size || input.folder!==hub.connector.binding(input.project) ||
+                input.device!==hub.log.device || !desk.accessStatus(input.project).recover)return send(403,{});
+              const job=desk.direct={project:input.project,folder:input.folder};
+              try{return send(200,await desk.directCopy(input.project,"after",job));}
+              finally{delete desk.direct;hub.ping();}
+            }
+            if(op==="undoDirect")return input.confirmed===true?send(200,desk.undoDirect(input)):send(403,{});
+            return send(200,await desk.selectAccess(input,async()=>{
+              const r=await post({op:"confirmProject",proof:input.proof,code:input.code},s);
+              const data=await r.json();
+              if(!r.ok)throw Error(data.error || "Chưa xác nhận được tài khoản.");
+              return data.verified===true && gate.valid(req) && !hub.suspended && !hub.updating;
+            }));
+          }catch(e){return send(400,{error:e.code?"Chưa thực hiện được trên máy này.":e.message});}
         }
         if (op === "logout" && gate.valid(req)) {
           hide(true);

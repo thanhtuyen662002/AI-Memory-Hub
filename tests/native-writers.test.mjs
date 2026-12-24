@@ -143,3 +143,34 @@ test("K4 · original per-profile launch path for all three full consoles with in
     assert.equal(pc.get(project+"/fixture.txt"),"demo");
   }
 });
+
+test("R215 · valid final Claude JSON with a short introduction, empty calls, and Windows name collisions",async()=>{
+  const {draftConversation,mergeBranches}=await import("../agent/draft-tools.mjs");
+  const result=await draftConversation("demo",{specs:[]},async()=>({text:'Done\n{"note":"ready","calls":[]}'}),()=>{});
+  assert.equal(result.text,"ready");
+  assert.throws(()=>mergeBranches([],[[{path:"a.ts",text:"a"}],[{path:"A.ts",text:"b"}]]));
+  assert.throws(()=>mergeBranches([],[[{path:"a.ts",text:"a"}],[{path:"a.ts",text:"b".repeat(20000)}]]));
+});
+test("R214 R216 · whitespace cannot bypass read, state available while native, read restored and checkpoint usable",async t=>{
+  const {hub,pc,profile}=await fixture(t,{path:"one.js",old:"v=25",files:{}});
+  const c=hub.connector,d=c.desk;
+  const opts={project,folder:c.binding(project),device:hub.log.device,profile:profile.id,warning:true};
+  await d.selectAccess({...opts,level:"read"});
+  await assert.rejects(d.ask("start",{project:" "+project+" ",job:randomUUID(),task:randomUUID(),teamBuild:{plan:{}}}),/Chỉ đọc/i);
+  await assert.rejects(hub.dispatch({op:"run",project,flow:["test"],text:"demo",write:true},false,{from:"other"}),/Chỉ đọc/i);
+  await d.selectAccess({...opts,level:"full"},async()=>true,async()=>{
+    assert.ok((await hub.dispatch({op:"hybrid",project,action:"state"})).local);
+    pc.put(project+"/one.js","v=35");
+  });
+  assert.equal(d.level(project),"read");
+  assert.equal(d.undoDirect(opts).count,1);
+  assert.equal(pc.get(project+"/one.js"),"v=25");
+  await d.directCopy(project,"before");
+  pc.put(project+"/one.js","v=45");
+  assert.equal(d.accessStatus(project).recover,true);
+  assert.throws(()=>d.undoDirect(opts));
+  await d.directCopy(project,"after");
+  assert.equal(d.accessStatus(project).undo,true);
+  assert.equal(d.undoDirect(opts).count,1);
+  assert.equal(pc.get(project+"/one.js"),"v=25");
+});

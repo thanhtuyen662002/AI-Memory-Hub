@@ -150,6 +150,12 @@ export function createPortal(dir, key, workspace) {
     }
     const { u, s } = deviceSession(ctx);
     pace(s.id, 150);
+    if(a.op==="projectChallenge")return {salt:u.salt,email:u.email,otp:!!u.otp};
+    if(a.op==="confirmProject"){
+      await confirmOwner(u,a);
+      deviceSession(ctx);
+      return {verified:true};
+    }
     // A PC connected before names were sent tells its own with every pulse.
     if (a.op === "hybrid" && a.data?.op === "pulse") named(s.id, plain(a.data.name));
     if (a.op === "hybrid" && a.data?.op === "start")

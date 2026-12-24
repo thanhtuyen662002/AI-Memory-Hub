@@ -574,6 +574,7 @@ export class Connector {
           r.local.has(path) ? digest(r.local.get(path)) : null,
         ]),
       );
+      guard(!this.desk?.direct,"Đang làm trong thư mục thật. Đợi AI đóng trước khi tải.");
       applyFiles(r.root, files, old, (items) => {
         const dir = join(this.hub.dir, "backups");
         mkdirSync(dir, { recursive: true });

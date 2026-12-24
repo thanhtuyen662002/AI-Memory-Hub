@@ -1,3 +1,4 @@
+import {accessProblem} from "./permissions.mjs";
 import { join, resolve, basename, dirname, extname, sep } from "node:path";
 import {
   mkdirSync,
@@ -406,7 +407,7 @@ export class Hub {
       selected:this.connector.target(project),
       uploads:here || ((this.hosted || this.companion) && target==="cloud"),
       ...(!this.hosted && { rights: this.connector.rights(project) }),
-      ...(here && this.member && this.connector.desk?.accessStatus && {projectAccess:this.connector.desk.accessStatus(project)}),
+      ...(here && this.member && this.connector.desk?.live && this.connector.desk.accessStatus && {projectAccess:this.connector.desk.accessStatus(project)}),
       here: here || undefined,
       targetName: cfg.targetNames?.[key] || null,
       models: cfg.models?.[key] || {},
@@ -658,10 +659,11 @@ export class Hub {
         "Không tìm thấy cuộc trò chuyện trong dự án này.",
       );
     const add = (data, opt) => log.add(task, { project, ...data }, opt);
-    if(this.connector.desk?.direct && ["grant","resume","saveDraft","run","undo","project","bind","hybrid","destinationChange"].includes(a.op))
-      throw Error("Đang làm trong thư mục thật. Hãy đóng cửa sổ AI trước.");
-    if(["grant","resume","saveDraft","undo"].includes(a.op) && this.connector.here(project))
-      check(this.connector.desk.level?.(project)!=="read","Chỉ đọc. Hãy chọn Bản nháp để sửa tệp.");
+    const desk=this.connector.desk;
+    if(desk && (desk.direct || ["grant","resume","saveDraft","undo","run"].includes(a.op))){
+      const why=accessProblem(desk.level?.(project) ?? "draft",a,!!desk.direct);
+      check(!why,why);
+    }
     switch (a.op) {
       case "view":
         check(!rows.length || rows[0].project === project, "Không tìm thấy cuộc trò chuyện trong dự án này.");

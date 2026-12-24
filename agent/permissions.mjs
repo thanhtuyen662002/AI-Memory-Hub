@@ -132,7 +132,18 @@ export function localAccess(record,active=false){
 export function directAllowed(request,host){
   const {project,device,folder,level}=request;
   return !!(host.actor && !host.closed && !host.hub.suspended && device===host.hub.log.device &&
-    typeof project==="string" && project.trim() && project.length<=80 && host.hub.connector.here(project) &&
+    typeof project==="string" && project.trim()===project && project.length>0 && project.length<=80 && host.hub.connector.here(project) &&
     folder && folder===host.hub.connector.binding(project) &&
     ["read","draft","full"].includes(level) && (level!=="full" || request.warning===true));
+}
+
+export function accessProblem(level,a,busy){
+  if(busy && (["grant","resume","saveDraft","run","undo","start","project","bind","destinationChange"].includes(a.op) ||
+      (a.op==="hybrid" && a.action!=="state")))return "Đang làm trong thư mục thật. Hãy đóng cửa sổ AI trước.";
+  if(level!=="draft" && (["grant","resume","saveDraft","undo"].includes(a.op) ||
+    (["run","start"].includes(a.op) && (a.write || a.teamBuild || a.agent==="test" ||
+       (Array.isArray(a.flow) && a.flow.includes("test")) ||
+       (Array.isArray(a.sequence) && a.sequence.some(x=>x?.write || x?.agent==="test"))))))
+    return "Chỉ đọc. Hãy chọn Bản nháp để sửa tệp.";
+  return "";
 }

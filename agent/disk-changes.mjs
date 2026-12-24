@@ -219,7 +219,7 @@ export function beginDirect(s,id,folder){
     }));
     guard(JSON.stringify(before.entries)===JSON.stringify(inventory(folder).entries),"Dự án đã đổi trong khi lập mốc.");
     const name="direct-"+id,old=s.load(name,null);
-    s.save("direct-marker-"+id,null);
+    s.save("direct-marker-"+id,"pending-"+digest(folder));
     s.save(name,{root:digest(folder),files,at:Date.now(),running:true});
     if(old)removeBlocks(s,old.files.flatMap(f=>[f.fromBytes,f.to]));
     return files;
@@ -241,7 +241,7 @@ export function finishDirect(s,id,folder,files){
     guard(JSON.stringify(after.entries)===JSON.stringify(inventory(folder).entries),"Tệp vừa đổi, còn mốc trước khi chạy.");
     s.save("direct-"+id,{root:digest(folder),files:changed,at:Date.now(),running:false});
   }catch(e){removeBlocks(s,refs);throw e;}
-  if(changed.length)s.save("direct-marker-"+id,digest(folder));
+  s.save("direct-marker-"+id,changed.length?digest(folder):null);
   removeBlocks(s,unused);
   return changed.length;
 }

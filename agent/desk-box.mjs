@@ -82,7 +82,10 @@ export function openInteractive(opts,job){
   if(!Object.hasOwn(switches,id) || opts.key || opts.accessToken)throw Error("Tài khoản không phù hợp.");
   const exe=locate(id);
   const notice="Chờ người dùng giao việc. Luôn hỏi trước khi sửa hoặc xóa dữ liệu thật, gửi, đăng, mua, thanh toán, git push hoặc xóa ngoài dự án. Chủ máy tự nhập mật khẩu, mã xác minh và xác nhận quản trị.";
-  const env={...deskEnv(opts),HUB_PROGRAM:exe,HUB_NATIVE_ARGS:switches[id]+' "'+notice+'"',HUB_WORK:work};
+  const args=switches[id]+(id==="claudecode"?' --append-system-prompt "'+notice+'"':"");
+  const env={...deskEnv(opts),HUB_PROGRAM:exe,HUB_NATIVE_ARGS:args,HUB_WORK:work};
+  for(const dir of [env.TEMP,env.APPDATA,env.LOCALAPPDATA,env.CODEX_HOME,env.CLAUDE_CONFIG_DIR])
+    if(dir)mkdirSync(dir,{recursive:true});
   delete env.CI;
   delete env.TERM;
   const script=[
@@ -98,6 +101,6 @@ export function openInteractive(opts,job){
     job.halt=()=>end(child,child.kill);
     const failed=()=>reject(Error("AI đã dừng. Hãy xem lại tệp và mốc hoàn tác."));
     child.once("error",failed);
-    child.once("close",code=>code===0?resolve():failed());
+    child.once("close",code=>[0,130,3221225786,-1073741510].includes(code)?resolve():failed());
   });
 }

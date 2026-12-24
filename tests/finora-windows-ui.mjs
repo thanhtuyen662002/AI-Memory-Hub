@@ -167,6 +167,24 @@ async function connect() {
   assert.ok(existsSync(join(folder, "Cá nhân")) && existsSync(w.session) && existsSync(w.atSignIn));
   assert.ok(!w.seen.some((a) => JSON.stringify(a).includes(password)), "the password reached the program");
 
+  // R213 · The packaged companion has its own gate. Use that HTTP route
+  // and the actual paired device server, never the personal Hub test gate.
+  const access = args => p.evaluate(async input=>{
+    const response=await fetch("/hub/account",{method:"POST",headers:{"Content-Type":"application/json","X-Hub-Session":localStorage.getItem("hub-session")},body:JSON.stringify(input)});
+    return {status:response.status,data:await response.json()};
+  },args);
+  const challenge=await access({op:"projectChallenge"});
+  assert.equal(challenge.status,200);
+  const {proof}=await derive(password,challenge.data.salt,email);
+  const base={op:"projectAccess",project:"Cá nhân",folder:join(folder,"Cá nhân"),device:challenge.data.device};
+  for(const level of ["read","draft"])assert.equal((await access({...base,level})).data.level,level);
+  const direct={...base,level:"full",warning:true,profile:"missing"};
+  assert.match((await access({...direct,proof:"0".repeat(64)})).data.error,/Mật khẩu/);
+  assert.match((await access({...direct,proof})).data.error,/tài khoản đăng nhập/);
+  assert.match((await access({...base,op:"undoDirect",confirmed:true})).data.error,/Không có mốc/);
+  assert.ok(!w.seen.some(a=>JSON.stringify(a).includes(password)));
+  console.log("PASS · K4 real Windows gate, device authentication, wrong proof refused, no CLI launched");
+
   // A new folder on this PC is a project of the account.
   mkdirSync(join(folder, "Dự án mới"));
   write(join(folder, "Dự án mới", "a.md"), "từ máy này\n");

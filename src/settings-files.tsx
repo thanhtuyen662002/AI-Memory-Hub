@@ -22,6 +22,7 @@ import type { Room } from "./room-state";
 import { Lost } from "./settings-accounts";
 import { Group, Line, Lines } from "./settings-parts";
 import { Upload, choose, dropped, names } from "./settings-upload";
+import {derive} from "../enterprise/crypto.mjs";
 import {account} from "./this-pc";
 import { hosted } from "./transport";
 import { Button, Check, Secret, Dialog, Empty, Fold, Input, Menu, Notice, SearchBox, Select, Waiting, ask, cx, toast } from "./ui";
@@ -479,23 +480,34 @@ function Reader({ path, load, close }: { path: string; load: () => Promise<Map<s
 function ProjectAccess({data,room}:{data:Vps;room:Room}){
   const state=room.data!.projectAccess!, folder=room.data!.folder;
   const [full,setFull]=useState(false),[password,type]=useState(""),[warning,warn]=useState(false);
+  const [code,enter]=useState("");
   const [profile,pick]=useState(""),[waiting,wait]=useState(false),[message,show]=useState("");
   const ready=data.profiles.filter(p=>p.enabled!==false && p.state==="ready" && !["api","token"].includes(p.method) &&
     ["codex","antigravity","claudecode"].includes(p.agent));
   const active=waiting || state.level==="full";
-  function reset(){type("");warn(false);pick("");setFull(false);}
+  function reset(){type("");enter("");warn(false);pick("");setFull(false);}
   async function change(level:string){
     if(level==="full" && !full){setFull(true);return;}
-    const undo=level==="undo";
-    if(undo && !(await ask({title:"Hoàn tác lần làm trực tiếp?",text:"Khôi phục các tệp thuộc mốc gần nhất trong thư mục này. Tệp mới thuộc mốc sẽ bị xóa.",action:"Hoàn tác",danger:true})))return;
+    const recovering=level==="recover",undo=level==="undo" || recovering;
+    if(recovering && !(await ask({title:"Đã đóng cửa sổ AI?",text:"Mọi tệp thay đổi từ lúc lập mốc, kể cả tệp bạn tự sửa, sẽ được tính vào lần hoàn tác. Chỉ tiếp tục nếu AI đã dừng.",action:"So lại tệp"})))return;
+    if(undo && !recovering && !(await ask({title:"Hoàn tác lần làm trực tiếp?",text:"Khôi phục các tệp thuộc mốc gần nhất trong thư mục này. Tệp mới thuộc mốc sẽ bị xóa.",action:"Hoàn tác",danger:true})))return;
     wait(true);
     show("");
     const params={project:room.project,folder,device:data.local.device,
-      ...(undo?{confirmed:true}:level==="full"?{level,password,profile,warning}:{level})};
+      ...(undo?{confirmed:true,recover:recovering}:level==="full"?{level,profile,warning}:{level})};
     reset();
     try{
+      if(level==="full"){
+        const auth=await account("projectChallenge",{project:room.project});
+        if(auth.bytes>1e10 && !(await ask({title:"Sao chép "+weight(auth.bytes)+"?",text:"Cần đủ chỗ cho bản sao và mốc hoàn tác.",action:"Cho phép"})))return;
+        Object.assign(params,{approvedBytes:auth.bytes});
+        if(auth.device!==data.local.device)throw Error("Máy đã đổi.");
+        if(auth.otp && !/^\d{6}$/.test(code))throw Error("Cần mã 6 chữ số từ ứng dụng xác thực.");
+        const {proof}=await derive(password,auth.salt,auth.email);
+        Object.assign(params,{proof,code});
+      }
       const result=await account(undo?"undoDirect":"projectAccess",params);
-      show(undo?"Đã hoàn tác "+result.count+" tệp.":level==="full"?"Đã kết thúc. Có "+result.count+" tệp thay đổi trong mốc.":"Đã lưu lựa chọn trên máy này.");
+      show(recovering?"Đã so lại "+result.count+" tệp. Chưa hoàn tác.":undo?"Đã hoàn tác "+result.count+" tệp.":level==="full"?"Đã kết thúc. Có "+result.count+" tệp thay đổi trong mốc.":"Đã lưu lựa chọn trên máy này.");
     }catch(e){show(said(e));}finally{wait(false);}
   }
   return <Group title="Quyền AI trên máy này" hint={"Chỉ áp dụng cho "+room.project+" trên máy đang mở."}>
@@ -511,12 +523,14 @@ function ProjectAccess({data,room}:{data:Vps;room:Room}){
         <Select label="Tài khoản mở cửa sổ AI" value={profile} onChange={pick} options={[{value:"",label:"Chọn tài khoản"},...ready.map(p=>({value:p.id,label:p.name}))]} />
         <Check label="Tôi hiểu và cho phép làm trực tiếp trong phiên này" checked={warning} onChange={warn}/>
         <Secret label="Mật khẩu Hub" autoComplete="current-password" maxLength={256} value={password} onChange={type}/>
+        <Secret label="Mã xác minh nếu đã bật" autoComplete="one-time-code" maxLength={6} value={code} onChange={enter}/>
         <Button kind="danger" disabled={!warning || !profile || !password} onClick={()=>void change("full")}>Mở cửa sổ AI</Button>
       </> : <p>Hãy đăng nhập bằng chương trình AI trên máy trước.</p>}
       <Button onClick={reset}>Hủy</Button>
     </>}
     {active && <Notice>Đang thực hiện. Đóng cửa sổ AI sau khi xong việc để Hub kiểm tra tệp.</Notice>}
-    {state.undo && state.level==="draft" && !full && <Button disabled={active} onClick={()=>void change("undo")}>Hoàn tác lần làm trực tiếp</Button>}
+    {state.recover && !active && <Button onClick={()=>void change("recover")}>So lại mốc đang dở</Button>}
+    {state.undo && state.level!=="full" && !full && <Button disabled={active} onClick={()=>void change("undo")}>Hoàn tác lần làm trực tiếp</Button>}
     {message && <p role="status">{message}</p>}
   </Group>;
 }

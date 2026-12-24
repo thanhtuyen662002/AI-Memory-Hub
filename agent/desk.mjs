@@ -11,13 +11,13 @@ import { digest, discard, guard, scan } from "../server/files.mjs";
 import { signIns } from "../server/profile-routing.mjs";
 import { drafts, saveReviewed } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
-import { requireRight,localAccess,directAllowed } from "./permissions.mjs";
+import { requireRight,localAccess,directAllowed,accessProblem } from "./permissions.mjs";
 import { Worker } from "node:worker_threads";
 import { deskBox,openInteractive } from "./desk-box.mjs";
 import {commandSession} from "./box-session.mjs";
 import {commandCard} from "./box-packages.mjs";
 import {available} from "./isolated-run.mjs";
-import { diskSave, diskUndo,beginDirect,finishDirect,restoreDirect } from "./disk-changes.mjs";
+import { diskSave, diskUndo,restoreDirect } from "./disk-changes.mjs";
 import { locate } from "./runner.mjs";
 
 const key = (project) => "work-" + digest(project);
@@ -373,7 +373,8 @@ export class Desk extends Engine {
       s.load("saves" + k.slice(4), []).some((x) => x.id === id) || drafts(s, k).some((x) => x.id === id);
   }
   level(project){
-    if(!this.actor)return "read";
+    if(!this.actor || typeof project!=="string")return "read";
+    project=project.trim();
     try{
       const saved=this.scope(this.actor).load("access-"+key(project));
       return localAccess(saved,this.direct?.project===project);
@@ -381,7 +382,23 @@ export class Desk extends Engine {
   }
   accessStatus(project){
     const s=this.scope(this.actor),folder=this.hub.connector.binding(project);
-    return {level:this.level(project),undo:s.load("direct-marker-"+key(project),null)===digest(folder)};
+    try{
+      const marker=s.load("direct-marker-"+key(project.trim()),null);
+      return {level:this.level(project),undo:marker===digest(folder),recover:marker==="pending-"+digest(folder)};
+    }catch{return {level:"read",undo:false};}
+  }
+  async directCopy(project,phase,job={},approvedBytes=0){
+    const actor=this.actor,id=key(project),folder=this.hub.connector.binding(project),dir=this.dir;
+    const cache=join(dir,"copy-"+digest(JSON.stringify([actor,id,folder])));
+    const worker=new Worker(new URL("./direct-copy.mjs",import.meta.url),{workerData:{folder,cache,id,actor,dir,key:this.key,phase,approvedBytes}});
+    job.halt=()=>void worker.terminate();
+    try{
+      return await new Promise((resolve,reject)=>{
+        worker.once("message",m=>m.error?reject(Error(m.error)):resolve(m));
+        worker.once("error",()=>reject(Error("Không lập được mốc tệp.")));
+        worker.once("exit",()=>reject(Error("Đã dừng lập mốc.")));
+      });
+    }finally{delete job.halt;}
   }
   async selectAccess(request,verify,launch){
     const {project,folder,level,profile}=request,actor=this.actor,id=key(project);
@@ -404,22 +421,23 @@ export class Desk extends Engine {
     this.hub.ping();
     try{
       const check=()=>guard(actor===this.actor && directAllowed(request,this) && !this.hub.runs.size,"Dự án hoặc phiên đăng nhập đã đổi.");
-      const cache=join(s.root,"copy-"+digest(JSON.stringify([actor,id,folder])));
-      await this.readCopy(id,folder,cache,request.approvedBytes,job);
-      check();
-      const before=beginDirect(s,id,folder);
+      guard(!this.accessStatus(project).recover,"Cần kiểm tra mốc dở trước khi mở phiên mới.");
+      await this.directCopy(project,"before",job,Number.isSafeInteger(request.approvedBytes)?request.approvedBytes:0);
       let count;
       try{
         check();
         if(launch)await launch(p,folder);
         else await openInteractive(this.options(s,p,folder),job);
-      }finally{count=finishDirect(s,id,folder,before);}
+      }finally{
+        guard(this.hub.connector.binding(project)===folder && actor===this.actor,"Đã đổi thư mục hoặc tài khoản.");
+        ({count}=await this.directCopy(project,"after",job));
+      }
       return {count};
     }finally{delete this.direct;this.hub.ping();}
   }
   undoDirect(request){
     const {project,folder}=request,id=key(project);
-    guard(directAllowed({...request,level:"draft"},this) && this.level(project)!=="read" && !this.busy && !this.hub.runs.size,"Không thể hoàn tác lúc này.");
+    guard(directAllowed({...request,level:"draft"},this) && !this.busy && !this.hub.runs.size,"Không thể hoàn tác lúc này.");
     this.names.set(id,project);
     const count=restoreDirect(this,this.scope(this.actor),id,folder);
     this.hub.ping();
@@ -453,12 +471,11 @@ export class Desk extends Engine {
   }
   async ask(op, args) {
     guard(!this.closed, "Hub đang đóng.");
-    if(op==="undo")guard(!this.direct && this.level(args.project)!=="read","Không thể hoàn tác lúc này.");
-    if(op==="start"){
-      guard(!this.direct,"Đang chạy AI trong thư mục thật.");
-      const read=this.level(args.project || "Cá nhân")==="read";
-      guard(!read || (!args.teamBuild && !args.write && args.agent!=="test" && !args.sequence?.some(x=>x.write || x.agent==="test")),"Chỉ đọc. Không thể sửa hoặc chạy thử.");
-      if(read && args.crew)args={...args,crew:{...args.crew,plans:0}};
+    if(typeof args.project==="string")args={...args,project:args.project.trim()};
+    if(op==="start" || op==="undo"){
+      const level=this.level(args.project || "Cá nhân"), why=accessProblem(level,{...args,op},!!this.direct);
+      guard(!why,why);
+      if(level==="read" && args.crew)args={...args,crew:{...args.crew,plans:0}};
     }
     this.names.set(key(args.project || "Cá nhân"), args.project || "Cá nhân");
     try {

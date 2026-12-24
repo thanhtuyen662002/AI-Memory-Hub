@@ -146,7 +146,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   let { open = [], heard = 0, red = open.some((p) => p.kind === "test"), raised = open.filter((p) => p.kind === "review"), fixed = "" } = old || {};
   const root = mkdtempSync(join(s.root, "session-")), work = join(root, "work"), untouched = join(root, "base");
   let box, lastCommand;
-  const failedCommands=new Set();
+  const failedCommands=new Set(), verifyCommands=new Map();
   if(a.teamBuild.box){
     try{
       guard(disk && s.box && !from,"Chưa duyệt chạy lệnh trong bản nháp.");
@@ -161,7 +161,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   }));
   const writers = seats.slice(0, plan.parts.length), reviewers = seats.slice(writers.length);
   const wrote = new Set([...writers.map((w) => w.profile.id), ...(old?.wrote || [])]);
-  const writerName=()=>writers.map(w=>w.profile.agent==="codex"?"Codex":"Claude Code").join(", ");
+  const writerName=seat=>(seat || writers[0]).profile.agent==="codex"?"Codex":"Claude Code";
   const people = new Set(), swapped = [], touched = new Set();
   let staged = original, overflow = old?.overflow || false, ready = false, fallback = false, expired = false;
   const writerDir = join(root,"writer");
@@ -178,7 +178,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   // no file may stay open any longer.
   const tests = new Set(), audit = [];
   let force = false;
-  const run = async (dir,snapshot=staged) => {
+  const run = async (dir,snapshot=staged,by) => {
     active();
     const seat = { steps: [] }, source = dir===untouched ? "Bản gốc" : "Bản nháp";
     // Tests never run in the copy that will be reviewed or saved.
@@ -197,7 +197,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         return result;
       } finally {
         if (manual) {
-          const log = source+" · "+writerName()+" · node --test"+(force?" --test-force-exit":"")+" · "+started+" · mã "+(result?.report?.exit ?? "chưa có");
+          const log = source+" · "+(by?writerName(by)+" @"+by.member.tag:writers.length>1?"Hub":writerName())+" · node --test"+(force?" --test-force-exit":"")+" · "+started+" · mã "+(result?.report?.exit ?? "chưa có");
           audit.push(log);
         }
       }
@@ -234,7 +234,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     seat.gone.add(seat.profile.id);
     const pool = accounts(), spent = spentSubscription(pool);
     return pool.find((p) => !(spent && p.method === "subscription") && p.method !== "api" && !(p.blocked > Date.now()) && !seat.gone.has(p.id) &&
-      (seat.paths ? writerAllowed(p.agent,manual && !fallback) && !reviewers.some((r) => r.profile.id === p.id) : !wrote.has(p.id) && !others.has(p.id)));
+      (seat.paths ? !others.has(p.id) && writerAllowed(p.agent,manual && !fallback) && !reviewers.some((r) => r.profile.id === p.id) : !wrote.has(p.id) && !others.has(p.id)));
   };
   const about = (seat) => lines(
     "Bạn là " + JSON.stringify("@" + seat.member.tag) + " trong một nhóm AI. Người dùng đã duyệt kế hoạch dưới đây.",
@@ -504,11 +504,12 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
           const result=await box.run(args,seat.branch || staged,actions);
           active();
           row.ok=result.ok;
-          row.text=writerName()+" · Docker "+name+" · "+safeText(result.label)+" · "+at+" · mã "+result.exit+"\n"+safeText(result.text);
+          if(seat.branch && row.ok)verifyCommands.set(JSON.stringify([seat.member.tag,args]),()=>tools.call("hub_run",args));
+          row.text=writerName(seat)+" @"+member.tag+" · Docker "+name+" · "+safeText(result.label)+" · "+at+" · mã "+result.exit+"\n"+safeText(result.text);
           return row.text;
         }catch(e){
           const reason=j.cancelled?"Đã dừng.":e.code?"Không mở được vùng chạy hoặc gói đã duyệt.":flat(safeText(e.message),500);
-          row.text=writerName()+" · Docker "+name+" · "+label+" · "+at+" · "+reason;
+          row.text=writerName(seat)+" @"+member.tag+" · Docker "+name+" · "+label+" · "+at+" · "+reason;
           throw e;
         }finally{
           if(row.ok)failedCommands.delete(seat);
@@ -527,7 +528,16 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       get:()=>seat.branch || staged, blocked:shut, overflow:()=>{ overflow=true; },
       update(files) {
         active();
-        if(seat.branch){seat.branch=files;return;}
+        if(seat.branch){
+          seat.branch=files;
+          const saved=staged;
+          try{
+            const partial=mergeBranches(saved,writers.filter(w=>w.branch).map(w=>w.branch));
+            staged=partial.files;
+            keep([...partial.open,...writers.map((w,i)=>({kind:"lost",seat:i,text:"Tiếp tục phần viết đang dở."}))],true);
+          }finally{staged=saved;}
+          return;
+        }
         const before=staged;
         staged=files;
         keep([{kind:"lost",seat:0,text:"Tiếp tục phần viết đang dở."}],true);
@@ -537,7 +547,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         active();
         if(plan.untested) return "Chưa kiểm thử. " + plan.untested;
         if(seat.branch){
-          const result=await run(work,seat.branch);
+          const result=await run(work,seat.branch,seat);
           const text="Bản riêng của "+member.name+" · "+safeText(result.text || "").slice(-8000);
           j.outputs.push({agent:"test",used:"Node.js",role:"test",ok:!!result.ok,text});
           return text;
@@ -549,7 +559,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       log(text) {
         active();
         member.step=j.step=text;
-        j.steps.push(writerName()+" · "+text);
+        j.steps.push(writerName(seat)+" · "+text);
       },
     });
     try {
@@ -558,7 +568,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         box && "Dùng hub_run để kiểm thử, dựng dự án và sửa lại nếu lỗi. Môi trường đã duyệt: "+plan.disk.commands.families.map(f=>f.name).join(", "),
         safeText(request),safeText(plan.summary),safeText(seat.task),
         "Vùng đã duyệt: "+scope.paths.join(", "),testing,newWord(),
-        "Đọc, sửa, chạy hub_test, sửa lỗi và thử lại trong cùng lượt. Kết thúc bằng tóm tắt, không trả JSON.",
+        "Đọc, sửa, chạy hub_test, sửa lỗi và thử lại trong cùng lượt. Kết thúc bằng tóm tắt.",
         question.includes("Bản nháp chưa đạt") && numbered(open),
         seat.profile.agent==="claudecode" && "Dùng định dạng calls và note của Hub cho mọi lượt.",
       ), undefined, tools);
@@ -745,6 +755,13 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       if (needs.length) return beyond(sentences(needs.map((p) => p.why)), [...new Set(needs.flatMap((p) => p.need))], open);
       if (!changed && !open.length && room.notes.length === funded)
         return stopped(undefined, "Không có thay đổi nào cần lưu. " + (j.outputs.findLast((o) => o.role === "writer")?.text || ""), []);
+      if(changed && !open.length && !waiting && verifyCommands.size){
+        for(const verify of verifyCommands.values()){
+          const outcome=await verify();
+          if(!outcome.success || !lastCommand?.ok)
+            return stopped("test","Chưa xác nhận được lệnh Docker trên bản gộp.",[{kind:"test",text:outcome.text.slice(0,1000)}]);
+        }
+      }
       if (changed && !open.length && !waiting && lastCommand && !lastCommand.ok)
         return stopped("test","Lệnh Docker cuối chưa đạt. Hãy kiểm tra rồi duyệt lại.",[{kind:"test",text:lastCommand.text.slice(0,1000)}]);
       if (changed && !open.length && !waiting) open = await check();

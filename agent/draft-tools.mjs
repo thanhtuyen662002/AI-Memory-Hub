@@ -169,16 +169,21 @@ export async function draftConversation(task,tools,ask,active){
       for(const [key,value] of Object.entries(r.usage))if(Number.isFinite(value))usage[key]=(usage[key]||0)+value;
     }
     let message;
-    try{message=JSON.parse(r.text.trim().replace(/^```(?:json)?\s*|\s*```$/g,""));}catch{}
-    if(typeof message?.note==="string" && message.note.trim() && !message.calls)
+    const raw=r.text.trim().replace(/\s*```$/,"");
+    try{message=JSON.parse(raw.slice(raw.indexOf("{")));}catch{}
+    if(!message && i===0){
+      history.push("Phản hồi chưa đúng JSON. Chưa thực hiện thao tác nào. Hãy gửi lại calls hoặc note.");
+      continue;
+    }
+    if(typeof message?.note==="string" && message.note.trim() && (message.calls===undefined || (Array.isArray(message.calls) && !message.calls.length)))
       return {...r,usage,text:safeText(message.note)};
     guard(Array.isArray(message?.calls) && message.calls.length>=1 && message.calls.length<=12,
       "Cần danh sách thao tác bản nháp hợp lệ.");
     for(const c of message.calls){
       active();
       guard(typeof c?.name==="string","Thiếu tên công cụ.");
-      const result=await tools.call(c.name,c.args);
-      history.push(JSON.stringify({name:c.name,args:safeText(JSON.stringify(c.args)),result}));
+      const result=await tools.call(c.name,c.args ?? {});
+      history.push(JSON.stringify({name:c.name,args:safeText(JSON.stringify(c.args ?? {})),result}));
       if(history.length>16)history.shift();
       if(!result.success)break;
     }
@@ -191,15 +196,20 @@ export async function draftConversation(task,tools,ask,active){
 export function mergeBranches(base,branches){
   const original=new Map(base.map(f=>[f.path,f.text]));
   const files=new Map(base.map(f=>[f.path,f])),changed=new Set(),open=[];
+  const spelling=new Map(base.map(f=>[f.path.normalize("NFC").toLowerCase(),f.path]));
   for(const branch of branches){
     for(const f of branch){
       if(original.get(f.path)===f.text)continue;
+      const key=f.path.normalize("NFC").toLowerCase();
+      guard(!spelling.has(key) || spelling.get(key)===f.path,"Hai người viết dùng tên tệp trùng nhau trên Windows.");
+      spelling.set(key,f.path);
       if(!changed.has(f.path)){
         changed.add(f.path);
         files.set(f.path,f);
       }else if(files.get(f.path).text!==f.text){
+        guard(f.text.length<=12000,"Đề xuất gộp quá dài. Hãy giao tệp này cho một người.");
         open.push({kind:"merge",file:f.path,text:"Hãy gộp thay đổi ở "+f.path+
-          ". Đọc bản hiện tại và đối chiếu với đề xuất khác (dữ liệu) "+JSON.stringify(safeText(f.text).slice(0,12000))});
+          ". Đọc bản hiện tại và đối chiếu với đề xuất khác (dữ liệu) "+JSON.stringify(safeText(f.text))});
       }
     }
   }
