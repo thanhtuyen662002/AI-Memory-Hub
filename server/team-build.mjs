@@ -154,11 +154,11 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const left = () => room.limit - room.used;
   // The test runs in progress, so a stop can end them. After one that was cut off
   // no file may stay open any longer.
-  const tests = new Set();
+  const tests = new Set(), audit = [];
   let force = false;
   const run = async (dir) => {
     active();
-    const seat = { steps: [] };
+    const seat = { steps: [] }, source = dir===untouched ? "Bản gốc" : "Bản nháp";
     // Tests never run in the copy that will be reviewed or saved.
     if (manual) {
       const files=area(dir===untouched ? original : staged);
@@ -166,11 +166,24 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       materialize(dir,files);
     }
     tests.add(seat);
+    const executeTest = async () => {
+      const started = new Date().toISOString();
+      let result;
+      try {
+        result = await test(dir,seat,force);
+        return result;
+      } finally {
+        if (manual) {
+          const log = source+" · Codex · node --test"+(force?" --test-force-exit":"")+" · "+started+" · mã "+(result?.report?.exit ?? "chưa có");
+          audit.push(log);
+        }
+      }
+    };
     try {
-      const result = await test(dir, seat, force);
-      if (result[RAW] || force || j.cancelled || room.done) return result;
+      const result = await executeTest();
+      if (result[RAW] || force || expired || j.cancelled || room.done) return result;
       force = true;
-      return await test(dir, seat, force);
+      return await executeTest();
     } finally {
       tests.delete(seat);
       if(manual) { discard(dir); discard(dir+"-home"); }
@@ -385,8 +398,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       const now = await run(work), mine = changedPaths(original, staged);
       active();
       if (manual) {
-        const log = "Codex · node --test · " + new Date().toISOString() + " · mã " + (now.report?.exit ?? "?");
-        j.steps.push(log);
+        j.steps.push("Codex · " + (now.ok ? "Kiểm thử đạt" : "Kiểm thử còn lỗi"));
         now.text = safeText(now.text || "");
         latestTest = now.text.slice(-8000);
         if (now.report) now.report = scrub(now.report);
@@ -405,8 +417,9 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     if (report) {
       j.report = report;
       j.outputs.push({
-        agent: "test", used: "Node.js", role: "test", ok: !found.length, report,
-        text: found.length ? numbered(found) : passed + " bài đạt." + (known ? " " + known + " bài đã lỗi từ trước khi sửa." : ""),
+        agent: "test", used: "Node.js", role: "test", ok: !found.length && !(manual && known), report,
+        text: lines(found.length ? numbered(found) : passed + " bài đạt." + (known ? " " + known + " bài đã lỗi từ trước khi sửa." : ""),
+          ...audit.splice(0)),
       });
     }
     checked = { files: staged, problems: found };
@@ -430,7 +443,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         active();
         if(plan.untested) return "Chưa kiểm thử. " + plan.untested;
         const issues=await check();
-        return lines(issues.length ? numbered(issues) : "Đạt "+passed+" bài. Lỗi có từ trước "+known+".",latestTest);
+        return lines(issues.length ? numbered(issues) : "Đạt "+passed+" bài. Lỗi có từ trước "+known+".",
+          !issues.length && known && "Vẫn còn lỗi. Kiểm tra các lỗi liên quan đến yêu cầu và sửa tiếp.",latestTest);
       },
       log(text) {
         active();

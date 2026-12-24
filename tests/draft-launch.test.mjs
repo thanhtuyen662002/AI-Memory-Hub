@@ -39,6 +39,9 @@ test(
     }
     const { task, act } = await draft("new");
     assert.ok(existsSync(join(cli, "written")));
+    const tested = hub.log.rows(task).filter(e=>e.type==="test");
+    assert.deepEqual(tested.map(e=>e.ok),[false,true]);
+    for (const row of tested) assert.match(row.text,/Codex · node --test · .* · mã [01]/);
     await Promise.all([act("saveDraft"), act("saveDraft")]);
     const saved = hub.log.rows(task).filter((e) => e.save);
     assert.equal(saved.length, 1);
