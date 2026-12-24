@@ -1,16 +1,16 @@
 // The packed Windows program from its first page to the end of its connection,
 // against the real website on this machine. The fixture replaces the way out,
 // the browser and other programs, so no AI starts and nothing is reached.
-// Three parts at the same time: node tests/finora-windows-ui.mjs connect | stay | update
+// Windows packages: node tests/finora-windows-ui.mjs connect | stay | update | upgrade
 // Start it from PowerShell: the tar of Git Bash knows no ZIP files.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { once } from "node:events";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -31,9 +31,9 @@ const dir = mkdtempSync(join(tmpdir(), "finora-ui-")),
   password = "test-only password",
   run = promisify(execFile),
   zip = join(dir, "Hub.zip");
-const until = async (what, found) => {
+const until = async (what, found, attempts = 150) => {
   for (let i = 0; !(await found()); i++) {
-    assert.ok(i < 150, "never: " + what);
+    assert.ok(i < attempts, "never: " + what);
     await delay(200);
   }
 };
@@ -44,7 +44,7 @@ const { browser, end } = await edge(),
   open = [];
 
 // A website of its own with one signed-in account, and a PC with the package.
-async function pc(name) {
+async function pc(name, initial = zip) {
   const base = join(dir, name);
   mkdirSync(base);
   const engine = new Engine(base, randomBytes(32).toString("hex"), async () => {
@@ -103,13 +103,13 @@ async function pc(name) {
   ctx.sid = (await t.act("activate", { ticket, email, proof, ...(await createVault(wrap, email)) })).sid;
   await t.hub({ op: "sync" });
 
-  t.unpack = async (to) => {
+  t.unpack = async (to, archive = zip) => {
     await packed;
     mkdirSync(join(w.dir, to));
-    await run(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", zip], { cwd: join(w.dir, to), windowsHide: true });
+    await run(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", archive], { cwd: join(w.dir, to), windowsHide: true });
     return join(w.dir, to);
   };
-  t.pack = await t.unpack("Hub của tôi");
+  t.pack = await t.unpack("Hub của tôi", initial);
   w.root = pathToFileURL(t.pack + "/");
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
@@ -218,8 +218,8 @@ async function connect() {
 }
 
 // A PC that is connected already, until the website ends its connection.
-async function stay() {
-  const { name, w, p, act, hub, device, unpack, box, click, synced, write, cloud, errors } = await pc("stay");
+async function stay(initial) {
+  const { name, w, p, act, hub, device, unpack, box, click, synced, write, cloud, errors } = await pc("stay", initial);
   const home = join(w.dir, "AI-Memory-Hub", "finora"),
     verifier = randomBytes(32).toString("hex"),
     { code } = await hub({ op: "pairWindows", challenge: digest(verifier) });
@@ -251,7 +251,9 @@ async function stay() {
   w.root = pathToFileURL((await newer) + "/");
   program = w.boot();
   await p.goto(await program.next());
+  await until("old Hub exits on manual takeover", () => older.child.exitCode !== null);
   assert.equal((await older.gone)[0], 0);
+  assert.equal(program.child.exitCode, null);
   await synced();
   assert.ok(readFileSync(w.atSignIn, "utf16le").includes(await newer));
   const devices = (await act("sessions")).items.filter((x) => x.device === "Finora Windows");
@@ -280,8 +282,8 @@ async function stay() {
 
 // The website has a newer package. The Hub takes it by itself, and the page that
 // is open goes on where it was.
-async function update() {
-  const { name, w, p, pack, hub, device, unpack, box, click, synced, site, act, errors } = await pc("update");
+async function update(initial) {
+  const { name, w, p, pack, hub, device, unpack, box, click, synced, site, act, errors } = await pc("update", initial);
   const home = join(w.dir, "AI-Memory-Hub", "finora"), verifier = randomBytes(32).toString("hex"),
     { code } = await hub({ op: "pairWindows", challenge: digest(verifier) }), { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const card = (at) => JSON.stringify({ at, key: publicKey.export({ type: "spki", format: "pem" }) }), now = Date.now();
@@ -313,6 +315,10 @@ async function update() {
   await synced();
   const mark = p.url().split("#")[0];
   await p.evaluate(() => (window.before = true));
+  await until("old Hub exits after automatic update", () => {
+    assert.ok(!existsSync(join(home, "update", "failed.json")), "old Hub rolled back the signed update");
+    return again.child.exitCode !== null;
+  }, 500);
   assert.equal((await again.gone)[0], 0);
   // The page reloads itself at the same address, and is still signed in.
   await until("the page of the new Hub", () => p.evaluate(() => !window.before).catch(() => false));
@@ -332,7 +338,36 @@ async function update() {
   console.log("PASS · update: a signed package from the website takes over by itself, the open page goes on");
 }
 
-const parts = { connect, stay, update };
+// Build the published source, including its own packager, without installing
+// anything. Both paths must cross versions, even if the first one fails.
+async function upgrade() {
+  const src = join(dir, "published"), archive = join(dir, "published.tar"), previous = join(dir, "published.zip");
+  mkdirSync(src);
+  await run("git", ["archive", "--format=tar", "-o", archive, "5f450c8"], { cwd: process.env.HUB_TEST_REPO || process.cwd(), windowsHide: true });
+  const opts = { cwd: src, windowsHide: true };
+  await run(join(process.env.SystemRoot, "System32/tar.exe"), ["-xf", archive], opts);
+  const deps = join(src, "node_modules");
+  symlinkSync(resolve("node_modules"), deps, "junction");
+  try {
+    await run(process.execPath, [join(deps, "vite/bin/vite.js"), "build"], opts);
+    await run("pwsh.exe", ["-NoProfile", "-File", "ops/Package-Windows.ps1", "-Out", previous], opts);
+  } finally {
+    unlinkSync(deps);
+  }
+  const errors = [];
+  for (const scenario of [stay, update]) {
+    try {
+      await scenario(previous);
+      console.log("PASS · 5f450c8 → current · " + scenario.name);
+    } catch (error) {
+      console.error("FAIL · 5f450c8 → current · " + scenario.name, error);
+      errors.push(error);
+    }
+  }
+  if (errors.length) throw new AggregateError(errors, "Windows upgrade");
+}
+
+const parts = { connect, stay, update, upgrade };
 try {
   await Promise.all(Object.keys(parts).filter((k) => !process.argv[2] || process.argv[2] === k).map((k) => parts[k]()));
 } catch (e) {

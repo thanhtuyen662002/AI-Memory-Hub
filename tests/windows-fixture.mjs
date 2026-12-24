@@ -34,6 +34,11 @@ export async function windows(root = new URL("../", import.meta.url)) {
   // encryption of the session and the link in the Start menu.
   const shim = join(dir, "shim.mjs");
   writeFileSync(shim, `
+    // Detached updater children must also exit if their fixture goes away.
+    import { existsSync } from "node:fs";
+    setInterval(() => {
+      if (!existsSync(new URL(import.meta.url))) process.exit(1);
+    }, 200).unref();
     import { syncBuiltinESMExports } from "node:module";
     import cp from "node:child_process";
     import http from "node:http";
@@ -111,6 +116,7 @@ export async function windows(root = new URL("../", import.meta.url)) {
       for (const c of children) if (c.exitCode === null && c.signalCode === null) (c.kill(), await once(c, "exit"));
       server.closeAllConnections();
       server.close();
+      rmSync(shim, { force: true });
       rmSync(dir, { recursive: true, force: true, maxRetries: 6 });
     },
   };

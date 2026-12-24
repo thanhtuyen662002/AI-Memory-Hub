@@ -17,12 +17,10 @@ const project = "Quán Mây", people = [person("Mây"), person("Bơ", "antigravi
 // Plays the AIs of a Hub. The tests of a draft run for real, on this PC.
 function play(m, answer = edits) {
   const { desk } = m.hub.connector, asked = [];
+  const perform = desk.perform;
   desk.live = false;
   desk.perform = async (opts, seat, prompt) => {
-    if (opts.id === "test") {
-      const { code, out } = await execute(deskBox({ ...opts, params: testArgs }));
-      return testReport(out, code);
-    }
+    if (opts.id === "test") return perform(opts, seat, prompt);
     asked.push({ prompt, home: opts.home, work: opts.work });
     return { text: await answer(prompt, opts) };
   };
