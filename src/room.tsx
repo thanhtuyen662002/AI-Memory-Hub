@@ -195,8 +195,11 @@ export function Room({ room, me, go, memory }: Props) {
     if (typed) room.write({ text:"", file:undefined, people:undefined },key);
     let destination;
     try {
+      const shown = costly(m.people, data?.accounts);
+      if (hosted && shown.length && !(await agreed(m.people,shown))) return restore();
       destination = await room.destination(m.people.length > 0);
-      if (!(await agreed(m.people, destination.accounts)) || room.key !== now.current.room.key) return restore();
+      const changed = costly(m.people,destination.accounts).filter(a=>!hosted || !shown.some(b=>b.id===a.id && b.name===a.name));
+      if (!(await agreed(m.people, changed)) || room.key !== now.current.room.key) return restore();
     } catch (error) {
       restore();
       room.fail((error as Error).message);
@@ -335,7 +338,17 @@ export function Room({ room, me, go, memory }: Props) {
       away={roster.find((p) => p.state === "login" && m.people.includes(p.id))?.name}
       connect={() => settings("accounts")}
       name={roster.find((p) => p.tag === m.say)}
-      again={(s) => void room.send(s, deliver)}
+      again={(s) => void room.act(async () => {
+        if (s.project !== room.project) return;
+        const next = await room.destination(s.people.length > 0);
+        if (room.key !== now.current.room.key) return;
+        if (next.selected !== s.selected || next.target !== s.target) {
+          room.unsend(s);
+          throw Error("Nơi chạy đã đổi. Tin đã về ô soạn để bạn kiểm tra và gửi lại.");
+        }
+        if (await agreed(s.people,next.accounts))
+          await room.send({...s,...{target:next.target,selected:next.selected},paid:!!costly(s.people,next.accounts).length},deliver);
+      })}
     />
   ));
   return (

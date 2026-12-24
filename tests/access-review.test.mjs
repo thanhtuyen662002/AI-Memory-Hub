@@ -55,3 +55,39 @@ test("R26 · no privilege request by CLI, peers or generated responses",async t=
   await assert.rejects(hub.dispatch(request),/không hợp lệ/i);
   assert.equal(hub.connector.rights(project).level,"read");
 });
+
+import { readdirSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
+import { Bridge } from "../server/bridge.mjs";
+test("R21 · missing counter may never be reused as initial version",async t=>{
+  const {hub}= (await world(t)).machine("pc");
+  hub.rightsKey=randomBytes(32);
+  hub.connector.rights(project,true);
+  unlinkSync(join(hub.dir,readdirSync(hub.dir).find(n=>n.startsWith("access-"))));
+  assert.equal(hub.connector.rights(project).version,undefined);
+  assert.equal(hub.connector.rights(project).level,"read");
+  assert.throws(()=>hub.connector.rights(project,true));
+});
+test("R23 · missing scope is denied",()=>{
+  assert.throws(()=>policy.readerMode({id:"codex"}));
+  assert.throws(()=>policy.readerMode({id:"codex",project}));
+});
+test("R25 · rights survive restart for both mirror and machine projects",t=>{
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  const device=randomUUID(),p=randomUUID(),m=randomUUID(),actor=randomUUID();
+  new Bridge({db},"k").peers(actor,{op:"pulse",device,name:"A",projects:[p],rights:"read",
+    mirror:[{project:m,files:2,waiting:0,at:0}]});
+  const b=new Bridge({db},"k");
+  const [d]=b.peers(actor,{op:"devices",device}).devices;
+  assert.equal(d.rights,"read");
+  assert.deepEqual(new Set(d.rightProjects),new Set([p,m]));
+  b.forget(actor,b.users.get(actor).devices,device);
+  assert.equal(db.prepare("select count(*) n from computer_rights").get().n,0);
+});
+test("R24 · hosted preflight and retry must not bypass destination",()=>{
+  assert.doesNotMatch(source("src/room-state.ts"),/hosted && !selection/);
+  assert.doesNotMatch(source("src/room.tsx"),/again=.{0,25}room.send\(s, deliver/);
+});

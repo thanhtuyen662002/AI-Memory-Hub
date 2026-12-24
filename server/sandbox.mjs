@@ -10,7 +10,7 @@ import {
 import { createInterface } from "node:readline";
 import { names, current, helpersOf } from "./arm.mjs";
 import { guard } from "./files.mjs";
-import { readerMode } from "../agent/permissions.mjs";
+import { readerMode, requireRight } from "../agent/permissions.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 import { preferences, modelArgs, reportedModel } from "../agent/models.mjs";
 import { tokens, codexLimits, agyLimits } from "../agent/meter.mjs";
@@ -69,6 +69,7 @@ export function byKey(home) {
 // What Codex runs by itself never sees the token.
 export const unseen = ["-c", 'shell_environment_policy.inherit="core"', "-c", 'shell_environment_policy.exclude=["CODEX_ACCESS_TOKEN"]', "--disable", "shell_snapshot"];
 export function box({
+  project, operation,
   bin,
   home,
   work,
@@ -79,6 +80,9 @@ export function box({
   params,
   timeout = 360000,
 }) {
+  const service = operation==="login" || operation==="limits";
+  const action = service ? "account" : operation==="test" ? "vpsTest" : operation==="cli" ? "read" : undefined;
+  requireRight({project:service ? "account" : project, machine:"vps", ai:id, action});
   const test = id === "test";
   const file = test ? node : join(bin, id, current(bin, id), names[id]);
   guard(existsSync(file), "VPS chưa cài chương trình của AI này. Quản trị viên cài trên web, trong Cài đặt → Máy chủ.");

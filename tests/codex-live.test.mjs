@@ -7,7 +7,7 @@ import { codexApp } from "./codex-app.mjs";
 
 const start = (reply, opts = {}, own) => {
   const { apps, launch } = codexApp(reply, own), seat = { step: "", partial: "" };
-  const session = new CodexSession({ id: "codex", ...opts }, seat, launch);
+  const session = new CodexSession({ id: "codex", machine:"vps", project:"fake", ...opts }, seat, launch);
   return { session, seat, app: apps[0] };
 };
 

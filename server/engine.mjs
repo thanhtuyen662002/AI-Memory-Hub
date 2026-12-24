@@ -169,6 +169,7 @@ export class Engine {
   }
   options(s, p, work) {
     return {
+      machine:"vps",
       id: p.agent,
       key: p.key,
       accessToken: p.method === "token" ? p.token : undefined,

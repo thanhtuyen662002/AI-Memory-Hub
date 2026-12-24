@@ -27,7 +27,7 @@ async function run(id, events, { code = 0, log = "", job = { steps: [], whole: t
     })();
     return child;
   };
-  const out = await perform({ id, models }, job, "hỏi", launch).catch((e) => e);
+  const out = await perform({ id, models, machine:"vps", project:"fake" }, job, "hỏi", launch).catch((e) => e);
   return { out, opts, job };
 }
 const claude = (text) => ({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
@@ -99,7 +99,7 @@ test("Gemini answers as it writes, and a broken connection keeps what came", asy
       }));
     };
   };
-  const ask = (job = { steps: [], whole: true }) => perform({ id: "gemini", key: "k" }, job, "hỏi");
+  const ask = (job = { steps: [], whole: true }) => perform({ id: "gemini", key: "k", machine:"vps", project:"fake" }, job, "hỏi");
   const all = line("Một ") + line("hai ba bốn.", { finishReason: "STOP" });
   // The pieces of the network do not match the lines.
   answer([all.slice(0, 40), all.slice(40, 95), all.slice(95)]);

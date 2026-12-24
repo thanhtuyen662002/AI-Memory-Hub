@@ -50,8 +50,8 @@ test("A2 · fake Hub ignores foreign, modified and replayed wake messages",()=>{
 });
 test("A2 · no legacy writes, CLI tools or project scripts before isolation",async t=>{
   for (const id of ["codex","antigravity","claudecode","test"]) {
-    await assert.rejects(run({...scope,id,write:true}),/S2/);
-    await assert.rejects(run({...scope,id}),/S2/);
+    await assert.rejects(run({...scope,id,write:true}),{code:"S2",message:/khóa chạy lệnh\.$/});
+    await assert.rejects(run({...scope,id}),{code:"S2",message:/khóa chạy lệnh\.$/});
   }
   const {mkdtempSync,rmSync}=await import("node:fs");
   const {tmpdir}=await import("node:os");
@@ -61,5 +61,5 @@ test("A2 · no legacy writes, CLI tools or project scripts before isolation",asy
   const desk=new Desk({dir,log:{key:randomBytes(32),device:"A"}});
   t.after(()=>desk.close());
   for(const id of ["test","codex","antigravity","claudecode"])
-    assert.throws(()=>desk.launch({work:dir,project:scope.project,id,operation:"cli"}),/S2/);
+    assert.throws(()=>desk.launch({work:dir,project:scope.project,id,operation:"cli"}),{code:"S2",message:/khóa chạy lệnh\.$/});
 });

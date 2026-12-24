@@ -92,8 +92,8 @@ function within(job, ms) {
 const thread = ({ id, title, at, state, version, imported, machine, vps, needsApproval, remoteStep, remoteAgent }) => ({
   id, title, at, state, version, imported, machine, vps, needsApproval, remoteStep, remoteAgent,
 });
-const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], mirror = [], rights }) => ({
-  id, name, live, projects, rights,
+const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], mirror = [], rights, rightProjects }) => ({
+  id, name, live, projects, rights, rightProjects,
   files: mirror.reduce((n, m) => n + m.files, 0),
   waiting: mirror.reduce((n, m) => n + m.waiting, 0),
   issue: mirror.find((m) => m.issue)?.issue,
@@ -1449,10 +1449,10 @@ export class Hub {
           onDelta: () => {},
         });
         delegated = validatePlan(result.text, allowed, auto);
+        if (ticked && delegated.at(-1).source !== "test") delegated.push({ source: "test", review: false, write: false });
         if (this.program === runLocal) for (const step of delegated)
           requireRight({project, machine:this.log.device, ai:step.source,
             action:step.write ? "write" : step.source==="test" ? "test" : step.source==="gemini" ? "read" : "cli"});
-        if (ticked && delegated.at(-1).source !== "test") delegated.push({ source: "test", review: false, write: false });
         flow = delegated.map((s) => s.source);
         write = delegated.some((s) => s.write);
         repair = repair && ticked && write;

@@ -8,7 +8,7 @@ const conflict = "Tài khoản vừa thay đổi. Đóng ô này rồi mở lạ
 const expired = "Phiên xác minh đã hết hạn. Hãy thử lại.";
 export async function verifyToken(bin, token) {
   try {
-    const p = box({ bin, id:"codex", verifying:true, timeout:23000,
+    const p = box({ operation:"login", bin, id:"codex", verifying:true, timeout:23000,
       params:["login","--with-access-token"] });
     const {code} = await execute(p,{input:token+"\n"});
     return code === 0;

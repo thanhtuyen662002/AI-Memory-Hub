@@ -136,8 +136,6 @@ export function useRoom() {
   const destination = useCallback(async (roster: boolean) => {
     const selection = choices.current.get(project);
     if (selection) await selection.saved;
-    if (hosted && !selection)
-      return { target:data?.target, selected:data?.selected, accounts:data?.accounts };
     const current = await rpc("destination", { project, roster });
     if (current.selected !== (selection?.target ?? data?.selected ?? data?.target)) {
       if (choices.current.get(project) === selection) choices.current.delete(project);

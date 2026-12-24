@@ -42,8 +42,9 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
           </Button>}
         </Group>
       )}
-      {data?.devices.filter(d => d.rights==="read" && d.id!==data.local.device && d.projects.includes(data.local.id))
-        .map(d => <Group key={d.id} title={"Quyền AI trên " + d.name}><p>Chỉ đọc và đề xuất</p></Group>)}
+      {data?.devices.filter(d => d.rights==="read" && d.id!==data.local.device && (d.rightProjects?.includes(data.local.id) || d.projects.includes(data.local.id) || d.mirror?.some(m=>m.project===data.local.id)))
+        .map(d => <Group key={d.id} title={"Quyền AI trên " + d.name}><p>Chỉ đọc và đề xuất</p>
+          {!d.live && <p>Máy đang ngoại tuyến. Chưa thể cấp thêm quyền.</p>}</Group>)}
       {!data ? (
         error ? <Lost error={error} /> : <Waiting lines={5} />
       ) : data.offline ? (

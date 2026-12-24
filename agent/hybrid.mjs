@@ -98,8 +98,11 @@ export class Connector {
     const counter = "access-" + digest(k) + ".json";
     const last = readState(this.hub,counter);
     const record = this.cfg.rights?.[k];
-    let version = Number.isSafeInteger(last?.version) && last.version>0 && last.version<Number.MAX_SAFE_INTEGER
-      && last.tag===auth.lower(last.version-1).tag ? last.version : 0;
+    if (!auth.valid(last) && (record !== undefined || existsSync(join(this.hub.dir,counter)))) {
+      if (lower) throw Error("Không xác minh được lịch sử quyền. Máy chỉ cho đọc.");
+      return { ...status, damaged:true };
+    }
+    let version = auth.valid(last) ? last.version : 0;
     if (lower) {
       const revoked = auth.lower(version);
       replaceFile(this.hub.dir, counter, JSON.stringify(revoked));
@@ -107,7 +110,7 @@ export class Connector {
       this.cfg.rights = { ...this.cfg.rights, [k]:revoked };
       this.save();
     }
-    return { ...status, version, canRevoke: !lower && version>0 && auth.read(record,version)!=="read" };
+    return { ...status, version, canRevoke: !lower && version>0 && record?.tag===last.tag && auth.read(record,version)!=="read" };
   }
   binding(p) {
     return this.hub.bindings[projectId(p)]?.folder || "";

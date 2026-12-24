@@ -13,7 +13,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
 | A1 | Bộ dò khả năng của máy | Chờ thử thật | `4b2218e`, `b3f39f1`, `0ece02d` | [Đồng ý](soat/09-A1.md). [Laptop phiên 2](KET-QUA-DO.vi.md) 1/5 lượt. Chưa đo PC, turn/start, kho giả. TCP, DNS và ống chưa đủ bằng chứng. S2 khóa. |
-| A2 | Ba mức quyền | Chưa làm | | |
+| A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c` | [Vòng 12](soat/12-A2.md). Chưa cho nới quyền. |
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chưa làm | | |
 | B3 | Ảnh, PDF, Office và CSV | Chưa làm | | |
@@ -141,6 +141,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 01:21:58 24/12/2026 UTC+7 · Codex · A2 · Mục 8 trên cùng bản dựng cuối. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt. `node --test tests/*.test.mjs` đạt 570, lỗi 0, bỏ qua 1 E5. `node tests/local.mjs`, `node tests/web-layout.mjs`, `node tests/finora-windows-ui.mjs` connect, update, stay đều đạt. `node tests/hybrid-ui.mjs work` đạt 3/3 và `node tests/destination-ui.mjs` đạt. Lượt trước lỗi handoff, rooms, ops, swift, consent, xác nhận phí và menu 844 đã dẫn tới sửa. Ghi nhận đăng nhập giả một lần trượt URL, N4 hết 5s khi hai bộ web cùng chạy. Không đổi thời gian chờ, cả hai đạt khi chạy riêng bộ đơn vị. Còn rủi ro khi quá tải.
 
+- 08:13:45 24/12/2026 UTC+7 · Codex · A2 sau 12 · bốn hồi quy R21, R23, R24, R25 hỏng trước rồi qua. R21 bộ đếm mất khi còn hồ sơ sẽ khóa, chưa có cấp qua web. R22 chưa chứng minh DACL/PID nên vẫn kẹt. R23 kiểm tra ở box VPS, khai báo ngữ cảnh rõ trong mẫu giả, sau khi thêm bước test, không mở CLI trên Windows. R24 kiểm tra cả web, đổi đích thì trả lại ô soạn. R25 ghi quyền vào SQLite theo máy và dự án, báo ngoại tuyến, kiểm tra mã lỗi S2 ngoài câu hiển thị. R26 còn thiếu ống thật và hai tab web. node --test tests/access-review.test.mjs tests/permissions.test.mjs tests/sandbox.test.mjs tests/codex-live.test.mjs tests/mirror.test.mjs, tsc, Vite, enterprise, destination-ui và hybrid-ui work qua. Gửi riêng nhật ký mục 8 của bản b99b91c cùng kết quả thử phần sửa mới.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -176,6 +178,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 00:46:17 24/12/2026 UTC+7 · Codex · [10 · N9](soat/10-N9.md) · **Đồng ý** tại `c0611df`, Git không đổi. Nhận R19 và R20 nhẹ. Khôi phục ngay cả khi phép đo hỏng và chờ có thời hạn. Tách sang `node tests/theme-transition-ui.mjs`. Đã bắt lỗi phục hồi, bỏ cách đợi dùng điều kiện bất đồng bộ vì đo trúng màu trung gian, so với giao diện gốc của thiết bị. Đạt cả 2 bài gồm matchMedia, thay hiệu ứng và hết giờ.
 
 - 01:00:49 24/12/2026 UTC+7 · Codex · [11 · A2](soat/11-A2.md) · **Cần sửa** tại `4d6d53a`, Git không đổi. Nhận R21–R26. Tái hiện biên nhận cũ, máy chủ giả, thiếu loại thao tác, đổi VPS về Hub Windows và giao diện quyền. Không mở lệnh để khôi phục đường CLI chưa xác minh.
+
+- 08:12:27 24/12/2026 UTC+7 · Codex · A2 [12-A2](soat/12-A2.md) · Cần sửa. Nhận R21–R26. Bổ sung kiểm tra mất bộ đếm, ngữ cảnh, máy tắt và gửi lại. Vẫn kẹt xác thực tiến trình ở cấp Windows, xác minh web và đường CLI chỉ đọc chưa chứng minh S2–S4. Giữ khóa theo chỉ đạo phiên 2. Bằng chứng mục 8 đã gửi nhưng công cụ báo bị cắt phần cuối.
 
 ## Bàn giao chặng
 

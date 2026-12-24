@@ -39,22 +39,23 @@ export class Bridge {
     accounts.db.exec(
       "CREATE TABLE IF NOT EXISTS computers(actor TEXT,id TEXT,name TEXT,at INTEGER,mirror TEXT,PRIMARY KEY(actor,id))",
     );
+    accounts.db.exec("CREATE TABLE IF NOT EXISTS computer_rights(actor TEXT,id TEXT,projects TEXT,PRIMARY KEY(actor,id))");
     // Kept apart from the machines, so the release before this one still runs.
     accounts.db.exec("CREATE TABLE IF NOT EXISTS computer_builds(actor TEXT,id TEXT,build INTEGER,PRIMARY KEY(actor,id))");
   }
   // Machines that are off stay in the list, also after a restart of the service.
   known(actor) {
     const user = { devices: new Map(), requests: new Map() };
-    for (const { id, name, at, mirror, build } of this.accounts.db
-      .prepare("SELECT c.*,b.build FROM computers c LEFT JOIN computer_builds b ON b.actor=c.actor AND b.id=c.id WHERE c.actor=?")
+    for (const { id, name, at, mirror, build, allowed } of this.accounts.db
+      .prepare("SELECT c.*,b.build,r.projects allowed FROM computers c LEFT JOIN computer_rights r ON r.actor=c.actor AND r.id=c.id LEFT JOIN computer_builds b ON b.actor=c.actor AND b.id=c.id WHERE c.actor=?")
       .all(actor))
-      user.devices.set(id, { id, name, at, projects: [], mirror: JSON.parse(mirror), build: build ?? undefined });
+      user.devices.set(id, { id, name, at, projects: [], ...(allowed && {rights:'read',rightProjects:JSON.parse(allowed)}), mirror: JSON.parse(mirror), build: build ?? undefined });
     this.users.set(actor, user);
     return user;
   }
   forget(actor, devices, id) {
     devices.delete(id);
-    for (const table of ["computers", "computer_builds"]) this.accounts.db.prepare("DELETE FROM " + table + " WHERE actor=? AND id=?").run(actor, id);
+    for (const table of ["computers", "computer_builds", "computer_rights"]) this.accounts.db.prepare("DELETE FROM " + table + " WHERE actor=? AND id=?").run(actor, id);
   }
   peers(actor, a) {
     guard(uuid(a.device));
@@ -81,6 +82,11 @@ export class Bridge {
         const [away] = [...devices.values()].filter((x) => !live(x)).sort((x, y) => x.at - y.at);
         guard(away, "Đã có 32 máy đang kết nối.");
         this.forget(actor, devices, away.id);
+      }
+      if (d.rights) d.rightProjects=[...new Set([...d.projects,...d.mirror.map(m=>m.project)])].sort();
+      if (JSON.stringify(old?.rightProjects)!==JSON.stringify(d.rightProjects)) {
+        if (d.rights) this.accounts.db.prepare("INSERT OR REPLACE INTO computer_rights VALUES(?,?,?)").run(actor,me,JSON.stringify(d.rightProjects));
+        else this.accounts.db.prepare("DELETE FROM computer_rights WHERE actor=? AND id=?").run(actor,me);
       }
       // Once a minute is enough for a list that must survive a restart.
       const fresh = now - (old?.kept || 0) < 60000;

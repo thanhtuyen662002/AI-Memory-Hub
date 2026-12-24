@@ -14,6 +14,8 @@ export function decide({ project, machine, ai, action, level = "read" } = {}) {
   const deny = reason => ({ decision: "deny", reason });
   if (![project,machine].every(x=>typeof x==="string" && x.trim()) || !levels.includes(level) ||
       !(modes.has(ai) || ai === "test")) return deny("Không xác minh được quyền.");
+  if (action === "vpsTest" && machine==="vps" && ai==="test")
+    return {decision:"allow",reason:"Bài kiểm tra cố định của máy chủ"};
   if (["read","suggest","account"].includes(action) && ai !== "test")
     return { decision:"allow", reason:"Chỉ đọc và đề xuất" };
   if (action === "saveProposal" && ai !== "test")
@@ -22,12 +24,12 @@ export function decide({ project, machine, ai, action, level = "read" } = {}) {
   return deny("Thao tác chưa được cấp quyền.");
 }
 export function readerMode(opts) {
-  requireRight({project:opts.project ?? "session", machine:opts.machine ?? "vps", ai:opts.id, action:"read"});
+  requireRight({project:opts.project, machine:opts.machine, ai:opts.id, action:"read"});
   return modeFor(opts.id);
 }
 export function requireRight(request) {
   const answer = decide(request);
-  if (answer.decision !== "allow") throw Error(answer.reason + (answer.reason === locked ? " (S2)" : ""));
+  if (answer.decision !== "allow") throw Object.assign(Error(answer.reason), {code:answer.reason===locked ? "S2" : "DENIED"});
 }
 export function ceiling(project,machine) {
   const {reason} = decide({project,machine,ai:"codex",action:"command"});
@@ -67,6 +69,10 @@ export function authority(key, identity, clock = Date.now) {
     lower(version) {
       if (!valid(version)) throw Error("Phiên bản không hợp lệ.");
       return { level:"read", version:version+1, tag:sign(key,"profile",[...scope,"read",version+1]) };
+    },
+    valid(profile) {
+      return valid(profile?.version) && profile.version<Number.MAX_SAFE_INTEGER && levels.includes(profile.level)
+        && matches(profile.tag,sign(key,"profile",[...scope,profile.level,profile.version]));
     },
     read(profile, version) {
       const {level,tag} = profile || {};
