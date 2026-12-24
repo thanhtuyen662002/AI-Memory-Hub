@@ -3,11 +3,11 @@
 import { randomUUID } from "node:crypto";
 import { clean } from "./secrets.mjs";
 import { seal,open } from "./log.mjs";
-import { locked,decide } from "./permissions.mjs";
+import { locked,decide,modeFor } from "./permissions.mjs";
 import { guard,textIssue } from "../server/files.mjs";
 
 const allowed=s=>typeof s==="string" && s.trim() && s.length<=4096 &&
-  !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(s) && !textIssue(s) && clean(s)===s;
+  !/[\x00-\x1f\x7f-\x9f\p{Cf}]/u.test(s) && !textIssue(s) && clean(s)===s;
 const denied=new Set(["network","dns","stdin","escape","kill","writeHost","spawn"]);
 export class Rehearsal {
   #running=new Map();
@@ -21,7 +21,7 @@ export class Rehearsal {
   decline(id,receipt){
     const item=this.#running.get(id);
     if(!item?.waiting || this.owner(receipt,item.card)!==true)return false;
-    item.stop();return true;
+    item.stop("Đã từ chối");return true;
   }
   stop(id){
     const item=this.#running.get(id);
@@ -31,7 +31,7 @@ export class Rehearsal {
   answer(id,receipt){
     const item=this.#running.get(id);
     if(!item?.waiting || this.clock()>=item.deadline || this.owner(receipt,item.card)!==true)return false;
-    item.waiting=false;item.resume(true);return true;
+    item.waiting=false;item.invalidate();item.resume(true);return true;
   }
   async run({actor,name,command,reason,ask=false,events,limit=600000}){
     guard(!this.#closed && this.active<8 &&
@@ -41,7 +41,7 @@ export class Rehearsal {
     const card=Object.freeze({actor,id,name,command,reason,at,simulation:true,blocked:locked});
     let resume,stopped=false,cause="Đã dừng",handle;
     const wait=new Promise(done=>{resume=done;});
-    const item={card,deadline:at+(ask?600000:limit),waiting:!!ask,resume,stop:()=>{stopped=true;item.waiting=false;resume(false);item.end?.();}};
+    const item={card,deadline:at+(ask?600000:limit),waiting:!!ask,resume,invalidate:()=>{epoch++;this.cancel(handle);},stop:reason=>{if(stopped)return;item.invalidate();if(reason)cause=reason;stopped=true;item.waiting=false;resume(false);item.end?.();}};
     this.#running.set(id,item);
     const emit=(status,more={})=>this.notify({...card,status,...more});
     const finish=(status,code,output="")=>{
@@ -50,13 +50,14 @@ export class Rehearsal {
       this.#log.push(row);this.notify(structuredClone(row));
       return structuredClone(row);
     };
-    const expire=()=>{cause="Hết thời gian";item.stop();};
+    let epoch=0;
+    const expire=n=>()=>{if(n===epoch)item.stop("Hết thời gian");};
     try{
-      handle=this.timer(expire,ask?600000:limit);
+      handle=this.timer(expire(epoch),ask?600000:limit);
       if(ask){
         emit("Chờ duyệt");
         if(!await wait || stopped)return finish(cause,null);
-        this.cancel(handle);item.deadline=this.clock()+limit;handle=this.timer(expire,limit);
+        this.cancel(handle);item.deadline=this.clock()+limit;handle=this.timer(expire(epoch),limit);
       }
       if(stopped)return finish(cause,null);
       emit("Đang mô phỏng");
@@ -64,8 +65,8 @@ export class Rehearsal {
       // send a prefix which a later fragment can turn into a credential.
       const chunks=[];
       const filtered=()=>{
-        const raw=chunks.join("");
-        if(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(raw))return "[đã ẩn]";
+        const raw=chunks.join("").replaceAll("\r\n","\n");
+        if(/[\x00-\x08\x0b-\x1f\x7f-\x9f\p{Cf}]/u.test(raw))return "[đã ẩn]";
         const text=clean(raw);
         return textIssue(text,2000000)?"[đã ẩn]":text;
       };
@@ -93,11 +94,13 @@ export class Rehearsal {
 
 const audit=(id,base)=>({id,base,kind:"simulation"});
 export function activity(bench,id){
+  if(!bench.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='simulation'").get())return [];
   return bench.db.prepare("SELECT id,body FROM simulation WHERE job=? ORDER BY rowid").all(id)
     .map(row=>open(bench.key,{...audit(row.id,id),blob:row.body}));
 }
 export async function simulate(bench,job,work,options={}){
-  guard(bench.opened.has(job.id) && job.copies.length===1,"Cần một bản nháp đang mở.");
+  const slot=options.slot??0;
+  guard(bench.opened.has(job.id) && Number.isInteger(slot) && job.copies[slot],"Cần một bản nháp đang mở.");
   bench.db.exec("CREATE TABLE IF NOT EXISTS simulation(id TEXT PRIMARY KEY,job TEXT REFERENCES jobs(id) ON DELETE CASCADE,body TEXT)");
   const pending=new Set();
   const host=new Rehearsal({...options,notify:row=>{
@@ -106,15 +109,16 @@ export async function simulate(bench,job,work,options={}){
     options.notify?.(row);
   }});
   const run=spec=>{
-    guard(job.config.writers.includes(spec.actor) &&
-      decide({project:bench.project,machine:"local",ai:spec.actor,action:"command"}).decision==="deny",
+    modeFor(spec.actor);
+    guard(job.config.writers[slot]===spec.actor &&
+      decide({project:bench.project,machine:"local",ai:spec.actor,action:"command"}).reason===locked,
       "Chỉ hỗ trợ mô phỏng khi khóa lệnh.");
     const result=host.run(spec);
     pending.add(result);
     result.then(()=>pending.delete(result),()=>pending.delete(result));
     return result;
   };
-  try{return await work({run,cwd:job.copies[0],env:Object.freeze({}),stop:id=>host.stop(id),
+  try{return await work({run,cwd:job.copies[slot],env:Object.freeze({}),stop:id=>host.stop(id),
     answer:(id,receipt)=>host.answer(id,receipt),decline:(id,receipt)=>host.decline(id,receipt)});}
   finally{host.close();await Promise.allSettled(pending);}
 }

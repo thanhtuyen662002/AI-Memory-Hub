@@ -83,3 +83,16 @@ test("R77 R81 · fake repair loop in a physical C1 draft, shutdown and encrypted
     job.release();
   }
 });
+
+test("R82 R83 · Windows lines, formatting characters, explicit rejection and older databases",async t=>{
+  const {example}=await import("./bench-fixture.mjs");
+  const {activity}=await import("../agent/rehearsal.mjs");
+  const {bench}=example(t,0);
+  let id;
+  const h=new Rehearsal({owner:()=>true,notify:e=>{id=e.id;}});
+  assert.equal((await h.run({...command,events:[out("lỗi\r\nhai"),exit(1)]})).output,"lỗi\nhai");
+  await assert.rejects(h.run({...command,command:"echo \u200b",events:[]}));
+  const p=h.run({...command,events:[],ask:true});h.decline(id,true);
+  assert.equal((await p).status,"Đã từ chối");
+  assert.deepEqual(activity(bench,"none"),[]);
+});

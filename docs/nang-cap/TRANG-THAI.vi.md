@@ -19,7 +19,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
 | C1 | Bàn làm việc | Cần sửa | `1a90216` → `df57f72` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
-| C2 | Viết, chạy, xem lỗi, sửa tiếp | Đang làm |  |  |
+| C2 | Viết, chạy, xem lỗi, sửa tiếp | Cần sửa | `dc1aede` → `ea8094f` | [Cần sửa](soat/35-C2.md). Giữ dòng Windows, chặn ký tự ẩn và tách từ chối khỏi dừng. |
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
 | C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `6eb8b1a` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
@@ -286,6 +286,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:28:06 24/12/2026 UTC+7 · Codex · B1 [33-B1](soat/33-B1.md) Cần sửa · Nhận R75–76, hai bài hỏng trước sửa. `node --test tests/project-reader.test.mjs`, tsc, Vite, enterprise đạt. R70–74 còn thiếu MCP stdio và Git trong cách ly, thử công cụ thật, xử lý thiết lập. Không tự mở. Chuyển thay đổi cuối sang soát chặng.
 
 - 10:33:14 24/12/2026 UTC+7 · Codex · C2 [34-C2](soat/34-C2.md) Cần sửa. Nhận R77–81. Hai bài đỏ trước sửa. Mô phỏng nối C1 và A2, sổ SQLite mã hóa, không env kế thừa, dừng server giả cuối việc, ẩn toàn bộ khối có mã điều khiển, tách thời hạn. Chưa đủ S2, chưa truyền trực tiếp hay nối phòng thật.
+
+- 10:37:06 24/12/2026 UTC+7 · Codex · C2 [35-C2](soat/35-C2.md) Cần sửa · Nhận R82–83, hồi quy hỏng trước sửa. `node --test tests/rehearsal.test.mjs` 6 đạt, tsc và build đạt. R77–81 còn kết nối phòng, truyền kết quả, biên nhận, UI, kiểm thử thực tế. Giữ khóa S2. Gửi lại thay đổi cuối ở vòng chung.
 
 ## Bàn giao chặng
 
