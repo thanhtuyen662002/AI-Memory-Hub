@@ -69,3 +69,36 @@ test(
     assert.equal(existsSync(join(cli, "error")), false);
   },
 );
+
+test("L2 · closing the Hub during the first write keeps the draft for the next start",
+  { skip: process.platform !== "win32" }, async (t) => {
+    const { pc, hub, profile, cli, diag } = await fixture(t);
+    writeFileSync(join(cli, "mode"), "stop");
+    const { task } = await hub.dispatch({
+      op: "run", project, text: "Please update all prices", id: randomUUID(), members: [profile.id], target: "cloud",
+    });
+    await until(() => !hub.runs.size, "plan", 50);
+    const plan = hub.log.rows(task).find((e) => e.type === "plan");
+    assert.ok(plan?.approval.hubTools, diag(task));
+    await hub.dispatch({ op: "grant", project, task, id: plan.id, confirmed: true });
+    await until(() => existsSync(join(cli, "stop.ready")), "first write", 50);
+    const pending = hub.log.rows(task).findLast((e) => e.type === "finish");
+    hub.suspended = true;
+    hub.connector.desk.close();
+    await until(() => !hub.runs.size, "closed", 100);
+    const again = await pc.restart();
+    await again.go(2);
+    const next = again.hub;
+    const finish = () => next.log.rows(task).findLast((e) => e.type === "finish" && e.ref === plan.id && e.id !== pending?.id);
+    await until(() => !next.runs.size && finish(), "interrupted write", 50);
+    const kept = finish();
+    assert.ok(kept.draft && !kept.ready, kept.text);
+    const { files } = await next.dispatch({ op: "changes", project, task, id: kept.id });
+    assert.equal(files.length, 1);
+    writeFileSync(join(cli, "mode"), "resume");
+    await next.dispatch({ op: "resume", project, task, id: kept.id, confirmed: true });
+    await until(() => !next.runs.size, "resume", 100);
+    assert.ok(finish().ready, finish().text);
+    assert.equal(again.get(project + "/g0/p0.mjs"), "export const price=25;");
+    assert.equal(existsSync(join(cli, "error")), false);
+  });
