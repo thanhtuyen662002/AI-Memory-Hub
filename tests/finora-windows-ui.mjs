@@ -1,7 +1,7 @@
 // The packed Windows program from its first page to the end of its connection,
 // against the real website on this machine. The fixture replaces the way out,
 // the browser and other programs, so no AI starts and nothing is reached.
-// Windows packages: node tests/finora-windows-ui.mjs connect | stay | update | upgrade
+// Windows packages: node tests/finora-windows-ui.mjs connect | stay | update | upgrade | package
 // Start it from PowerShell: the tar of Git Bash knows no ZIP files.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -40,7 +40,7 @@ const until = async (what, found, attempts = 150) => {
 // Packed as for a release, but not over the package that lies in .local.
 const packed = run("pwsh.exe", ["-NoProfile", "-File", join("ops", "Package-Windows.ps1"), "-Out", zip], { windowsHide: true });
 packed.catch(() => {});
-const { browser, end } = await edge(),
+const { browser, end } = process.argv[2] === "package" ? { end: async () => {} } : await edge(),
   open = [];
 
 // A website of its own with one signed-in account, and a PC with the package.
@@ -367,7 +367,16 @@ async function upgrade() {
   if (errors.length) throw new AggregateError(errors, "Windows upgrade");
 }
 
-const parts = { connect, stay, update, upgrade };
+async function contents() {
+  await packed;
+  const { stdout } = await run(join(process.env.SystemRoot, "System32/tar.exe"), ["-tf", zip], { windowsHide: true });
+  const paths = stdout.trim().split(/\r?\n/);
+  assert.ok(paths.includes("agent/finora.mjs") && paths.includes("agent/team-work.mjs"));
+  assert.deepEqual(paths.filter(p => /^agent\/(workbench|history|decision|rehearsal|work-team|project-checks)\.mjs$/.test(p)), []);
+  console.log("PASS · Windows ZIP excludes the six disconnected modules");
+}
+
+const parts = { connect, stay, update, upgrade, package: contents };
 try {
   await Promise.all(Object.keys(parts).filter((k) => !process.argv[2] || process.argv[2] === k).map((k) => parts[k]()));
 } catch (e) {

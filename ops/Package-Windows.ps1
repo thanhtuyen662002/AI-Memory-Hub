@@ -28,6 +28,8 @@ try {
             $_.Extension -in '.js','.mjs','.html','.svg','.png','.woff2','.css' -or $_.Name -eq 'manifest.json'
         } | ForEach-Object { (Resolve-Path -Relative $_.FullName).Substring(2).Replace('\','/') })
     }
+    # Unconnected draft modules stay in the source tree until a later release.
+    $files = @($files | Where-Object { $_ -notmatch '^agent/(workbench|history|decision|rehearsal|work-team|project-checks)\.mjs$' })
     if ($files -notcontains 'agent/direct.mjs' -or $files -notcontains 'dist/index.html') { throw 'Missing build' }
     & $tar -a -cf $zip @files
     if ($LASTEXITCODE -ne 0) { throw 'ZIP failed' }
