@@ -18,7 +18,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
-| C1 | Bàn làm việc | Chưa làm | | |
+| C1 | Bàn làm việc | Đang làm |  |  |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
@@ -126,6 +126,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 09:09:47 24/12/2026 UTC+7 · Codex · B4 · Lưu riêng từng phần đã mã hóa theo người tại máy nhận, kiểm SHA-256, giới hạn 500 MB, xóa cùng cuộc trò chuyện. Giữ tương thích luồng một tệp cũ. Thêm chọn nhiều tệp, kéo thả, dán, bỏ từng mục, tin chỉ có tệp. Không gửi ảnh tới AI khi chưa xác minh.
 
+- 09:46:01 24/12/2026 UTC+7 · Codex · C1 · Dựng thư mục nháp riêng, mốc bất biến mã hóa, tự so nội dung, kiểm chắc tên và liên kết, hỗ trợ nhiều người và xung đột, không đưa vào đường chạy thật khi chưa chứng minh S2 và bảo vệ Windows. C6 bổ sung ghi và hoàn tác.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -174,6 +176,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:35:40 24/12/2026 UTC+7 · Codex · B4 · R45 thêm đường Hub Windows tới VPS đã thử bằng máy chủ giả, máy ghép khác chưa có kênh truyền tệp riêng. R47 khóa ràng buộc đầu tiên và báo thiếu tệp khi máy khác duyệt. R48 thêm kéo thả, đồng thời, 10 tệp, chưa đo bản cũ cài riêng. R49 tính dung lượng đã lưu và đặt trần nhận theo người, chặn mất mảnh đầu. R50 kiểm tra cả đuôi ảnh, không cộng trùng. Nhóm attachments/rooms/ops qua 19, tsc, Vite, enterprise, desk-ui, crew-ui files qua, gói 1.060.195 byte. Cuối chặng chạy lại web-layout.
 
 - 09:41:32 24/12/2026 UTC+7 · Codex · B4 · R45 tách kho khi đích là VPS, mảnh 960 KB. R51 chờ lần đồng bộ cũ rồi chạy lại, gắn theo mã bằng SQL. R52 khóa số luồng tài liệu và trần tổng. node --test tests/attachments.test.mjs tests/rooms.test.mjs tests/ops.test.mjs, tsc, Vite, enterprise và node tests/crew-ui.mjs files qua. Còn kẹt máy ghép, thumbnail và tương thích bản cũ, chưa mở ảnh.
+
+- 09:47:58 24/12/2026 UTC+7 · Codex · C1 · node --test tests/workbench.test.mjs ban đầu hỏng nối lặp đường dẫn cha, đã sửa. node --test tests/workbench.test.mjs tests/draft.test.mjs và tsc, Vite, enterprise qua. Tạo và mở lại mốc mã hóa, so 60 tệp trong 5 thư mục, chặn đổi quyền, tên cấm, link, thiếu chỗ, gộp qua AI giả. Chưa nối người viết thật vì S2, DACL/PID, DPAPI và chưa chứng minh reparse/ADS mọi bước. C6 làm tiếp lưu và hoàn tác.
 
 ## Kết quả soát
 
