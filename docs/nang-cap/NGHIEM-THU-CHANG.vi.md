@@ -1,4 +1,136 @@
-# Nghiệm thu chặng 1 · Phiên 1
+# Nghiệm thu chặng 1
+
+Biên bản mới nhất ở trên. Mã lỗi đánh số tiếp, không dùng lại.
+
+# Phiên 2
+
+24/12/2026 · Claude Code · nhánh `nang-cap`, `1064a4c..041b63e`
+
+## Kết luận: chưa đạt, không phát hành
+
+- **Bản này làm hỏng thứ đang dùng được.** Mọi AI bằng dòng lệnh trên Hub Windows bị khóa (N10), và Hub đang cài không tự cập nhật lên được (N11).
+- Đợt C (C1 tới C6) có mã và bài thử nhưng không chương trình nào của Hub gọi tới (N13). Chủ dự án chưa dùng được gì từ đó.
+- Có phần dùng được ngay sau khi gỡ khóa: danh mục tệp B2, trích đoạn B1, đính kèm nhiều tệp B4, N8, N9. Danh mục và trích đoạn đã thử trên đường thật với AI giả: dự án hơn 700 tệp, AI nhận đúng nội dung tệp mà bản đang phát hành bỏ sót.
+- Bàn giao trung thực: Codex và Antigravity đều tự ghi "chưa đạt" và đã nêu đúng N10 (R23), chờ quyết định.
+
+**Đổi cách làm từ phiên 3: mỗi phiên kết thúc bằng một bản phát hành được.** Hai phiên đầu làm rộng cả 12 việc nên không việc nào tới tay người dùng.
+
+## Đã kiểm tra
+
+Trên bản sao sạch ở `041b63e`, dữ liệu bịa, AI giả. Máy đang bận việc khác nên có lượt chậm.
+
+| Phép thử | Kết quả |
+| --- | --- |
+| `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` | Đạt |
+| `node --test tests/*.test.mjs` | 678 đạt, 1 hỏng, 1 bỏ qua (E5, như cũ). Bài hỏng là "three accounts of Codex sign in", hết giờ chờ khi máy quá tải, chạy riêng thì đạt |
+| Các bộ thử giao diện | Đạt đủ: 16 nhóm `web-layout`, 10 nhóm `local`, `hybrid-ui work` ba lần liền và 12 bộ còn lại. `library`, `mirror-ui`, `desk-ui` hỏng một lần khi máy quá tải, đạt khi chạy ít luồng hơn |
+| `finora-windows-ui.mjs` | `connect` đạt. `update` mới → mới đạt |
+| **Bản đang phát hành (`5f450c8`) tự cập nhật lên bản này** | **Hỏng**, N11 |
+| **Hỏi AI trên máy, dùng đường khởi động thật** | **Hỏng**, N10. Cùng bài đó đạt ở `5f450c8` |
+| Đọc tài liệu giống thật | PDF do Edge in ra và tệp XLSX mẫu có thêm `xl/printerSettings` đều bị từ chối, N14 |
+| Dựng lại R53, R114, R124 | Cả ba còn |
+
+Không chạy Codex, Antigravity hay Claude Code thật, không chạy lại bộ dò.
+
+## Lỗi phải sửa
+
+### N10 · Nặng · Khóa luôn cả việc hỏi đáp đang dùng được
+
+`agent/desk.mjs:25-32` gọi `requireRight` với `action: "cli"`, và `agent/permissions.mjs:23` luôn từ chối. Kết quả: mọi câu hỏi cho Codex, Antigravity, Claude trên Hub Windows đều trả "Hub đang khóa chạy lệnh", AI không được mở. Bước kiểm thử của việc sửa đã duyệt (`operation: "test"`) và luồng cũ ở `agent/hub.mjs:1262`, `agent/runner.mjs:190` cũng bị khóa.
+
+Trái điều kiện của A2: "nâng cấp từ bản cũ giữ nguyên hành vi", mức đầu tiên là "như hiện nay".
+
+**Quyết định, trả lời R23:** khóa S1, S2 chỉ áp cho khả năng **mới** (AI chạy lệnh và viết trong bản nháp C1). Những gì bản `5f450c8` làm được thì giữ y nguyên, gồm hỏi đáp, sửa đã duyệt, kiểm thử bản nháp và luồng Codex trên máy.
+
+### N11 · Nặng · Hub đang cài không cập nhật lên được
+
+`agent/finora.mjs` đổi tên ống theo khóa mới và đổi cách nói chuyện. Bản cũ nghe ở tên cũ nên bản mới không nhờ bản cũ nhường chỗ được. Dựng lại:
+
+- Tự cập nhật: "The new Hub did not take over", quay về bản cũ và ghi nhớ là bản hỏng nên không thử lại.
+- Mở bản mới bằng tay: 3 trên 4 lượt, bản cũ vẫn chạy ít nhất 12 giây sau khi bản mới mở trang, tức hai Hub dùng chung một dữ liệu. Lượt còn lại cả hai đều thoát, chưa rõ vì sao. Đối chứng mới → mới thì bản cũ đóng ngay.
+
+**Sửa.** Trả ống và `me` về đúng như `5f450c8`, bỏ `controlKey`. Khóa DPAPI không chặn được chương trình chạy cùng tài khoản Windows, nên lợi ích không đáng. Bảo vệ thật là không cho lệnh của AI chạm tới ống, thuộc phần cách ly C2. Khép R22 theo hướng này.
+
+**Bài thử bắt buộc, giữ lâu dài:** cập nhật từ gói đóng ở `5f450c8` lên bản mới, cả tự động và mở tay. `git archive 5f450c8`, dựng, đóng gói vào thư mục tạm, rồi dùng khung của `tests/finora-windows-ui.mjs`.
+
+### N12 · Nặng · Bài thử đi vòng qua đúng chỗ hỏng
+
+- Mọi bài hỏi đáp trên máy đều thay `desk.launch` hoặc `desk.perform`. `tests/permissions.test.mjs:69` còn khẳng định việc khóa là đúng.
+- `agent/hub.mjs` rẽ nhánh theo `this.program === runLocal`: có bài thử thì chạy một đường, sản phẩm thật chạy đường khác.
+- `finora-windows-ui update` chỉ cập nhật một bản lên chính nó.
+
+**Sửa.** Bỏ mọi rẽ nhánh theo "đang được thử hay không". Thêm ít nhất một bài cho mỗi AI đi từ `dispatch` tới lúc tiến trình được mở bằng `desk.launch` thật, với tệp `agy.exe`, `codex.exe`, `claude.exe` giả trong `LOCALAPPDATA` tạm. Chỉ thay chương trình ngoài, không thay hàm của Hub.
+
+### N13 · Nặng · Đợt C chưa nối vào Hub
+
+`workbench`, `history`, `decision`, `rehearsal`, `work-team`, `project-checks`, `src/decision.tsx`, `src/rehearsal.tsx` chỉ được bài thử và lẫn nhau gọi tới. Kiểm bằng cách gom mọi tệp mà `agent/finora.mjs` và `server/engine.mjs` nạp.
+
+**Phiên 3 không đụng vào chúng.** Giữ nguyên mã, không sửa thêm, không đưa vào gói Windows. Phiên 4 sẽ nối một đường nhỏ chạy trọn.
+
+### N14 · Vừa · Tài liệu thật bị từ chối, lý do sai
+
+- PDF in từ Edge: "Tệp hỏng". `agent/document-worker.mjs` không đọc phông có `/ToUnicode` và `/ObjStm`, tức phần lớn PDF hiện nay (R37).
+- XLSX có `xl/printerSettings/*.bin`, thứ Excel hay tự thêm: bị coi là có mã thực thi. Biểu đồ trong Word và PowerPoint có `embeddings/*.xlsx` cũng khớp luật đó (đọc từ mã, chưa thử bằng tệp).
+
+**Sửa.** Bỏ qua phần không đọc thay vì từ chối cả tệp. Chỉ từ chối khi có `vbaProject` hoặc mật khẩu. PDF: đọc được `/ToUnicode` và `/ObjStm`. Nếu chưa làm được thì báo đúng "Hub chưa đọc được loại PDF này, hãy lưu thành DOCX hoặc dán chữ", không báo tệp hỏng. Bài thử dùng PDF do Edge in ra lúc chạy.
+
+### N15 · Vừa · Đính kèm bị kẹt sau lỗi và mất lý do
+
+- R53: gửi lỗi rồi thì tệp bị giữ cho cuộc trò chuyện cũ, gửi lại báo "Tệp chưa tải xong".
+- R124: tệp bị từ chối, `src/uploads.ts` tự gửi lần hai và lần này che mất lý do thật. Chỉ thử lại khi lỗi mạng.
+
+### N16 · Vừa · Lọt tệp qua tên thư mục
+
+R114: `Dockerfile.dev/run.bat` được nhận. Đổi thành `Dockerfile(?:\.[^/]+)?` ở `server/files.mjs` và `src/file-rules.ts`.
+
+### N17 · Vừa · Hai thay đổi chưa ai thử với AI thật
+
+Bỏ cờ `--disable-slash-commands` của Antigravity (cả trên VPS) và bỏ biến `USERNAME`, `USERDOMAIN`. Lý do hợp lý, nhưng có thể đổi cách AI trả lời hoặc đăng nhập. Giữ, ghi **Chờ thử thật**, làm bằng một chỗ sửa để dễ trả lại. Chủ dự án nhắn thử một câu cho mỗi AI trước khi phát hành.
+
+### N18 · Nhẹ · Hiện thứ chưa dùng được
+
+Cài đặt hiện ba mức quyền bị mờ và nút **Bật chạy lệnh an toàn** không bấm được. Kế hoạch ghi quyền chưa làm xong thì chưa hiện. Ẩn cả nhóm **Quyền AI trên máy này** và dòng "Chỉ đọc" tương ứng ở ô soạn tới khi có mức thứ hai dùng được.
+
+## N1 tới N9
+
+N1 tới N8 đã sửa, có bài hỏng trước. N9 đã sửa. R94, R154, R155 về bộ dò để lại, không chặn phiên 3.
+
+Kết quả đo S2 tốt hơn phiên 1: trong MXC, biến mồi vắng mặt khi lọc; `cmd` đọc ghi được trong vùng và bị từ chối ngoài vùng. Còn thiếu mạng, DNS, ống, DPAPI (đối chứng Node hỏng trong vùng) và đường `turn/start` với AI thật. Để phiên 4.
+
+## Phiên 3 · Bản phát hành đầu tiên
+
+**Đích.** Chủ dự án cài lên và thấy: AI trên máy đọc được dự án lớn, gửi được nhiều tệp và tài liệu, không mất gì đang có.
+
+| Thứ tự | Việc | Xong khi |
+| --- | --- | --- |
+| 1 | N12, viết bài trước | Bài hỏi đáp qua đường thật và bài cập nhật từ `5f450c8` đều **hỏng** trên mã hiện tại |
+| 2 | N10, N11 | Hai bài trên đạt |
+| 3 | N16, N15, N14, N18, N17 | Mỗi lỗi có bài hỏng trước, đạt sau |
+| 4 | Dọn | Mô-đun đợt C không nằm trong gói Windows. Không còn đường nào của sản phẩm gọi thử nghiệm |
+| 5 | Toàn bộ kiểm thử, soát, bàn giao | Như mục 8 của kế hoạch, thêm hai bài mới |
+
+**Không làm ở phiên 3:** A1, cấp quyền A2, ảnh thật (B3), kênh tệp sang máy ghép (R45), MCP của B1, mọi việc C1 tới C6. Ghi lại là để sau, không sửa.
+
+**Luật soát của phiên 3**
+
+- Chỉ lỗi làm hỏng thứ người dùng chạm tới trong bản này mới chặn. Lỗi ở mã chưa nối, lỗi Nhẹ và ý mở rộng thì ghi vào danh sách để sau.
+- Tối đa hai vòng cho mỗi lỗi, một vòng cho cả phiên.
+- Antigravity phải đối chiếu với `5f450c8`: có việc gì trước làm được mà nay không.
+
+## Phiên 4 · Một đường chạy trọn
+
+Codex sửa và chạy lệnh trong bản nháp C1 bằng MXC trên laptop, người dùng xem khác biệt rồi bấm **Lưu** hoặc **Hoàn tác**. Chỉ một AI viết, một máy, một dự án Node. Cần đo `turn/start` bằng một tài khoản Codex thật, nên phải xin phép chủ dự án trước. Antigravity viết, nhiều người viết và kiểm tra Python để sau.
+
+## Điều kiện nghiệm thu phiên 3
+
+1. Hai bài mới của N12 đạt, và đã có bằng chứng chúng hỏng trên `041b63e`.
+2. Toàn bộ kiểm thử đạt, không bài nào bị bỏ hay làm yếu.
+3. Không còn lỗi chặn theo luật soát ở trên.
+4. Có danh sách "để sau" và mục "Bàn giao chặng" cho phiên 3.
+
+---
+
+# Phiên 1
 
 23/12/2026 · Claude Code · nhánh `nang-cap`, `6029c87..d066aab`
 

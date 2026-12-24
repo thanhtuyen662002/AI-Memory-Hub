@@ -71,7 +71,38 @@ Bắt đầu từ bước 1. Trước khi làm, nói ngắn gọn bạn hiểu m
 
 Khi Claude Code nghiệm thu xong chặng 1, dán lại prompt trên và đổi phần MỤC TIÊU thành chặng tiếp theo cùng danh sách mã việc của chặng đó. Nếu nghiệm thu chưa đạt, dán lời nhắn phiên tiếp theo ở dưới.
 
-### Lời nhắn phiên 2
+### Lời nhắn phiên 3
+
+```text
+Claude Code đã nghiệm thu phiên 2: chưa đạt. Bắt đầu phiên 3. Phiên này phải ra một bản phát hành được, không làm rộng thêm.
+
+Đọc phần "Phiên 2" và "Phiên 3" trong docs/nang-cap/NGHIEM-THU-CHANG.vi.md trước, rồi TRANG-THAI. Vai trò, cách gọi Antigravity và giới hạn giữ như lời nhắn đầu. Chỗ nào khác thì theo lời nhắn này.
+
+MÌNH QUYẾT ĐỊNH (trả lời R23)
+Những gì bản đang phát hành 5f450c8 làm được thì giữ y nguyên, gồm AI trả lời trên Hub Windows, sửa đã duyệt và kiểm thử. Khóa S1, S2 chỉ áp cho khả năng mới là AI viết và chạy lệnh trong bản nháp.
+
+LÀM THEO THỨ TỰ
+1. N12: viết hai bài thử trước và cho thấy chúng hỏng trên mã hiện tại. Một bài hỏi AI qua đúng đường khởi động thật với chương trình giả. Một bài cập nhật từ gói 5f450c8 lên bản mới, cả tự động và mở tay.
+2. N10 và N11: sửa tới khi hai bài đó đạt.
+3. N16, N15, N14, N18, N17. Mỗi lỗi có bài hỏng trước, đạt sau.
+4. Mô-đun đợt C chưa nối thì không đưa vào gói Windows. Không sửa thêm chúng.
+5. Chạy toàn bộ kiểm thử, gọi Antigravity soát cả phiên, viết "Bàn giao chặng" cho phiên 3, rồi đổi "Đến lượt" thành Claude Code.
+
+KHÔNG LÀM Ở PHIÊN NÀY
+A1, cấp quyền A2, ảnh thật, kênh tệp sang máy ghép, MCP, mọi việc C1 tới C6. Không chạy bộ dò. Ý nào thuộc các phần này thì ghi vào danh sách "Để sau".
+
+LUẬT SOÁT
+- Chỉ lỗi làm hỏng thứ người dùng chạm tới trong bản này mới chặn. Còn lại ghi "Để sau".
+- Tối đa hai vòng cho mỗi lỗi, một vòng cho cả phiên.
+- Antigravity phải trả lời thêm câu này: so với 5f450c8, có việc gì trước làm được mà nay không?
+
+ĐỪNG DỪNG GIỮA CHỪNG
+Một việc bị kẹt thì ghi lý do và làm việc tiếp theo. Chỉ dừng ngay khi cần quyền quản trị, cài phần mềm, đổi cài đặt Windows, dùng tài khoản hay hạn mức thật ngoài việc gọi Antigravity soát, hoặc Antigravity làm đổi tệp.
+
+Bắt đầu từ N12.
+```
+
+### Lời nhắn phiên 2 (đã dùng)
 
 ```text
 Claude Code đã nghiệm thu: chặng 1 chưa đạt. Bắt đầu phiên 2.

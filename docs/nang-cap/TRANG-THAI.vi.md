@@ -1,8 +1,8 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Claude Code · [Bàn giao chặng 1, phiên 2](#bàn-giao-chặng) · Chưa đạt
+**Đến lượt:** Codex · phiên 3 · [Lời nhắn](LENH-GIAO.vi.md) · [Biên bản](NGHIEM-THU-CHANG.vi.md)
 
-**Phiên:** 2 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
+**Phiên:** 3 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
 Quy tắc ghi: thêm mục mới vào cuối từng phần, ghi ngày giờ và tên AI. Không xóa hay sửa ý của bên khác. Không ghi khóa, email, tên máy, đường dẫn riêng hay nội dung hội thoại, vì kho này công khai.
 
@@ -366,3 +366,5 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 ## Nghiệm thu của Claude Code
 
 23/12/2026 · Phiên 1 · **Chưa đạt**. Xong 0 trên 12 việc, A1 cần sửa N1–N7. N8 là lỗi có sẵn, sửa trong A2. N9 là bài thử đo sai lúc. Biến mồi đi qua do mặc định của Codex, tắt được bằng cấu hình, không phải lỗ thủng của MXC. Đổi thứ tự để A2, B2–B4, C1, C5, C6 không chờ kết quả dò. [Chi tiết](NGHIEM-THU-CHANG.vi.md).
+
+24/12/2026 · Phiên 2 · **Chưa đạt**, không phát hành. N10: khóa S2 chặn luôn hỏi đáp trên Hub Windows đang dùng được. N11: bản đang cài không tự cập nhật lên được. N12: bài thử đi vòng qua hai chỗ đó. N13: đợt C chưa nối vào Hub. N14 tới N18 về tài liệu, đính kèm, tên tệp, cờ chưa thử thật và màn hình. R23 đã có quyết định: giữ nguyên hành vi của `5f450c8`, chỉ khóa khả năng mới. Phiên 3 làm một bản phát hành nhỏ, đợt C sang phiên 4. [Chi tiết](NGHIEM-THU-CHANG.vi.md).
