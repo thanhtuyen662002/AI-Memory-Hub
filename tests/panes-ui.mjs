@@ -140,6 +140,8 @@ async function small({ world, enter }) {
   await t.feed("Đã xem: Chào bạn").waitFor();
   for (const [width, height] of [[945, 949], [390, 844], [320, 568]]) {
     await t.size(width, height);
+    // The side bar closes a moment after the window has become narrow.
+    if (width < 700) await gone(".rail");
     await fits(p, String(width));
     const c = await area(".composer");
     assert(c.height <= 112 && c.y + c.height <= height, width + ": message box " + JSON.stringify(c));
