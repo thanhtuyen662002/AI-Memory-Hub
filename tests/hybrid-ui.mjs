@@ -356,7 +356,18 @@ async function work({ world, visit }) {
   await until(() => hub.connector.target(shop) === "cloud", "the place");
   await p.keyboard.press("Escape");
   await say("Đọc tệp giá giúp mình.");
-  await text(/^VPS đọc: /).first().waitFor({ timeout: 15000 });
+  try {
+    await text(/^VPS đọc: /).first().waitFor({ timeout: 15000 });
+  } catch (error) {
+    // This fixture uses synthetic messages only. Distinguish a held draft,
+    // a wrong destination and a reply that failed to appear on the page.
+    console.error("work", {
+      destination: hub.connector.target(shop), local: pc.did,
+      draft: await box.inputValue(), events: hub.log.all.slice(-8).map(e=>[e.type,e.state,e.text?.slice(0,100)]),
+      page: (await p.locator("body").innerText()).slice(-650),
+    });
+    throw error;
+  }
   assert.equal(await text(/^VPS đọc: /).first().innerText(), "VPS đọc: export const gia = 7;");
   assert.deepEqual(pc.did, ["codex"], "the program of this PC was used as well");
   await t.look("answer", [390]);
