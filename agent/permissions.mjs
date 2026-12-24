@@ -29,7 +29,7 @@ export function readerMode(opts) {
 }
 export function requireRight(request) {
   const answer = decide(request);
-  if (answer.decision !== "allow") throw Object.assign(Error(answer.reason), {code:answer.reason===locked ? "S2" : "DENIED"});
+  if (answer.decision !== "allow") throw Object.assign(Error(answer.reason), {rightCode:answer.reason===locked ? "S2" : "DENIED"});
 }
 export function ceiling(project,machine) {
   const {reason} = decide({project,machine,ai:"codex",action:"command"});

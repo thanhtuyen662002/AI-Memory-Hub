@@ -96,9 +96,11 @@ export class Connector {
     if (!owner || !Buffer.isBuffer(key)) return { ...status, legacy:true };
     const auth = authority(key, { owner, machine, project:k });
     const counter = "access-" + digest(k) + ".json";
-    const last = readState(this.hub,counter);
+    let last;
+    try { last = JSON.parse(readFileSync(join(this.hub.dir,counter),"utf8")); }
+    catch (error) { if (error.code!=="ENOENT") last = null; }
     const record = this.cfg.rights?.[k];
-    if (!auth.valid(last) && (record !== undefined || existsSync(join(this.hub.dir,counter)))) {
+    if (!auth.valid(last) && (record !== undefined || last !== undefined)) {
       if (lower) throw Error("Không xác minh được lịch sử quyền. Máy chỉ cho đọc.");
       return { ...status, damaged:true };
     }

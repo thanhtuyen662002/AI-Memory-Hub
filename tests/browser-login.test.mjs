@@ -14,6 +14,8 @@ test("Codex callback is single-use, private and bound to one actor, session and 
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const e = new Engine(dir,"a".repeat(64));
   const {code,state,url} = mockLogin(e);
+  const start=e.browser.start;
+  e.browser.start=opts=>{ assert.equal(opts.operation,"login","R27"); return start(opts); };
   for (const bad of [url+"&state=x",url.replace("S256","plain"),url.replace("1455","9999"),url.replace(".com/",".com.evil/")])
     assert.throws(()=>authorization(bad));
   const actor=randomUUID(), sid=randomUUID();

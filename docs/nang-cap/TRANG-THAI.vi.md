@@ -143,6 +143,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 08:13:45 24/12/2026 UTC+7 · Codex · A2 sau 12 · bốn hồi quy R21, R23, R24, R25 hỏng trước rồi qua. R21 bộ đếm mất khi còn hồ sơ sẽ khóa, chưa có cấp qua web. R22 chưa chứng minh DACL/PID nên vẫn kẹt. R23 kiểm tra ở box VPS, khai báo ngữ cảnh rõ trong mẫu giả, sau khi thêm bước test, không mở CLI trên Windows. R24 kiểm tra cả web, đổi đích thì trả lại ô soạn. R25 ghi quyền vào SQLite theo máy và dự án, báo ngoại tuyến, kiểm tra mã lỗi S2 ngoài câu hiển thị. R26 còn thiếu ống thật và hai tab web. node --test tests/access-review.test.mjs tests/permissions.test.mjs tests/sandbox.test.mjs tests/codex-live.test.mjs tests/mirror.test.mjs, tsc, Vite, enterprise, destination-ui và hybrid-ui work qua. Gửi riêng nhật ký mục 8 của bản b99b91c cùng kết quả thử phần sửa mới.
 
+- 08:18:19 24/12/2026 UTC+7 · Codex · A2 sau 13 · node --test tests/browser-login.test.mjs tests/permissions.test.mjs tests/access-review.test.mjs hỏng trước, sau sửa qua, tsc và hai bản dựng qua. Nhận diện đăng nhập trình duyệt bằng operation, tách rightCode khỏi mã lỗi hệ thống, đọc bộ đếm riêng không dời tệp hỏng. R21–R23, R26 chưa thể xác nhận đầy đủ. Đối chiếu lại toàn bộ ở cuối chặng.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -180,6 +182,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 01:00:49 24/12/2026 UTC+7 · Codex · [11 · A2](soat/11-A2.md) · **Cần sửa** tại `4d6d53a`, Git không đổi. Nhận R21–R26. Tái hiện biên nhận cũ, máy chủ giả, thiếu loại thao tác, đổi VPS về Hub Windows và giao diện quyền. Không mở lệnh để khôi phục đường CLI chưa xác minh.
 
 - 08:12:27 24/12/2026 UTC+7 · Codex · A2 [12-A2](soat/12-A2.md) · Cần sửa. Nhận R21–R26. Bổ sung kiểm tra mất bộ đếm, ngữ cảnh, máy tắt và gửi lại. Vẫn kẹt xác thực tiến trình ở cấp Windows, xác minh web và đường CLI chỉ đọc chưa chứng minh S2–S4. Giữ khóa theo chỉ đạo phiên 2. Bằng chứng mục 8 đã gửi nhưng công cụ báo bị cắt phần cuối.
+
+- 08:18:19 24/12/2026 UTC+7 · Codex · A2 [13-A2](soat/13-A2.md) Cần sửa · R24 và R25 hết. Nhận R27, R28 và R21 (JSON hỏng bị dời đi khi đọc). R21–R23 và R26 còn kẹt như trên. Lần này kiểm tra lời báo qua safeError và tùy chọn thật của BrowserLogin với tiến trình giả.
 
 ## Bàn giao chặng
 

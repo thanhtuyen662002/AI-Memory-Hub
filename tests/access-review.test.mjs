@@ -70,6 +70,15 @@ test("R21 · missing counter may never be reused as initial version",async t=>{
   assert.equal(hub.connector.rights(project).level,"read");
   assert.throws(()=>hub.connector.rights(project,true));
 });
+test("R21 · invalid counter may not start a fresh sequence without a profile",async t=>{
+  const {hub}= (await world(t)).machine("pc");
+  hub.rightsKey=randomBytes(32);
+  hub.connector.rights(project,true);
+  delete hub.connector.cfg.rights;
+  const {writeFileSync}=await import("node:fs");
+  writeFileSync(join(hub.dir,readdirSync(hub.dir).find(n=>n.startsWith("access-"))),"{");
+  assert.throws(()=>hub.connector.rights(project,true));
+});
 test("R23 · missing scope is denied",()=>{
   assert.throws(()=>policy.readerMode({id:"codex"}));
   assert.throws(()=>policy.readerMode({id:"codex",project}));

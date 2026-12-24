@@ -5,6 +5,11 @@ import { authority, challenge, reply, accept, decide, extras, levels, ceiling } 
 import { deskEnv } from "../agent/desk-box.mjs";
 import { run } from "../agent/runner.mjs";
 import { Desk } from "../agent/desk.mjs";
+import { safeError } from "../server/engine.mjs";
+import { requireRight, locked } from "../agent/permissions.mjs";
+test("R28 · preserve plain language on the way to the UI",()=>{
+  assert.throws(()=>requireRight({...scope,ai:"codex",action:"cli"}),e=>safeError(e)===locked);
+});
 const scope = { project:"Nhà", machine:"A", owner:"a" };
 test("A2 · every ceiling and flag fails closed for unverified tools", () => {
   for (const level of [...levels,"bad"]) for (let mask=0;mask<16;mask++)
@@ -50,8 +55,8 @@ test("A2 · fake Hub ignores foreign, modified and replayed wake messages",()=>{
 });
 test("A2 · no legacy writes, CLI tools or project scripts before isolation",async t=>{
   for (const id of ["codex","antigravity","claudecode","test"]) {
-    await assert.rejects(run({...scope,id,write:true}),{code:"S2",message:/khóa chạy lệnh\.$/});
-    await assert.rejects(run({...scope,id}),{code:"S2",message:/khóa chạy lệnh\.$/});
+    await assert.rejects(run({...scope,id,write:true}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
+    await assert.rejects(run({...scope,id}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
   }
   const {mkdtempSync,rmSync}=await import("node:fs");
   const {tmpdir}=await import("node:os");
@@ -61,5 +66,5 @@ test("A2 · no legacy writes, CLI tools or project scripts before isolation",asy
   const desk=new Desk({dir,log:{key:randomBytes(32),device:"A"}});
   t.after(()=>desk.close());
   for(const id of ["test","codex","antigravity","claudecode"])
-    assert.throws(()=>desk.launch({work:dir,project:scope.project,id,operation:"cli"}),{code:"S2",message:/khóa chạy lệnh\.$/});
+    assert.throws(()=>desk.launch({work:dir,project:scope.project,id,operation:"cli"}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
 });

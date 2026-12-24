@@ -72,7 +72,7 @@ export class BrowserLogin {
       const opts = engine.options(scope, item, work);
       x.home = join(x.work, "profile");
       x.destination = opts.home;
-      const child = x.child = this.start({ ...opts, home:x.home, params: ["login"], timeout: lifetime });
+      const child = x.child = this.start({ ...opts, operation:"login", home:x.home, params: ["login"], timeout: lifetime });
       let ready, fail;
       const link = new Promise((ok, bad) => { ready = ok; fail = bad; });
       let log = "";
