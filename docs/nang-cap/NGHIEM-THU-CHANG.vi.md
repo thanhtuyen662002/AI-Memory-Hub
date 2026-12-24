@@ -2,6 +2,47 @@
 
 Biên bản mới nhất ở trên. Mã lỗi đánh số tiếp, không dùng lại.
 
+# Phiên 4
+
+25/12/2026 · Claude Code · nhánh `nang-cap`, `eb98cb9..6638792`, cộng bốn sửa khi nghiệm thu
+
+## Kết luận: đạt, phát hành
+
+Đủ năm điều kiện của phiên 4. Codex trên máy tự đọc, sửa, chạy thử, thấy lỗi và sửa tiếp trong một lượt. Chủ dự án xem khác biệt rồi bấm **Lưu** hoặc **Bỏ**. Chạy lệnh tùy ý (mức 2) vẫn khóa, vì vùng cách ly của Windows chưa chặn được DPAPI và chưa chứng minh được DNS, `127.0.0.1`.
+
+## Đã kiểm tra
+
+Trên bản sao sạch, dữ liệu bịa, AI giả.
+
+| Phép thử | Kết quả |
+| --- | --- |
+| `tsc`, `vite build`, `enterprise/build.mjs` | Đạt |
+| `node --test tests/*.test.mjs` | 717 đạt, 0 hỏng, 1 bỏ qua (E5, như cũ) |
+| `finora-windows-ui.mjs` | `connect`, `stay`, `update`, `package` đạt. `upgrade` đạt cả tự động và mở tay, từ `5f450c8` và từ `2f42c62` |
+| Giao diện | 16 nhóm `web-layout` (295 màn hình), 10 nhóm `local`, 13 bộ còn lại đều đạt. `aside` của `crew-ui` hỏng một lần khi máy bận, xem dưới |
+| Dữ liệu riêng trong 19 lượt ghi mới | Không thấy email, tên máy, đường dẫn riêng, khóa |
+| Hai lượt Codex thật (L5) | Đọc mã của phép thử và nhật ký. Codex chạy, chủ dự án tự đăng nhập. Claude Code không chạy lại |
+
+`aside` cho AI giả trả lời trước khi tin nhắn riêng tới phòng, giống lỗi Codex đã sửa ở `talk`. Nay hai bài dùng chung cách đợi, 12 trên 12 cảnh đạt khi máy vẫn bận.
+
+## Claude Code đã sửa khi nghiệm thu
+
+Mỗi chỗ có bài hỏng trước, đạt sau. Ba chỗ đầu làm mất việc `2f42c62` làm được.
+
+- **N19:** tệp cấu hình như `.eslintrc.json` bị chặn theo dấu chấm đầu tên. Nay theo `pathIssue` như cũ, `.env`, `.mcp.json` và thư mục ẩn vẫn bị chặn. Việc này đã được ghi ở "Khác biệt", nhưng luật là giữ nguyên.
+- **N20:** bài thử ngoài vùng cần tệp phụ thì thành "Chưa kiểm thử". Nay bản chạy thử có thêm mọi tệp mà bài thử nhắc tới, và thẻ duyệt nêu tên chúng. AI soát lại thấy cả dự án để tìm chỗ bị ảnh hưởng. Công cụ của người viết vẫn chỉ trong vùng.
+- **N21:** bấm **Lưu** xong thì bộ nhớ chung không có ghi nhận, các cuộc trò chuyện khác vẫn tưởng chưa làm. Khi bản nháp chưa lưu, AI ở tin sau cũng không biết. Bấm **Lưu** trên trang web cho bản nháp của máy khác thì báo lỗi khó hiểu, nay nói mở Hub Windows ở máy nào.
+- **N22:** lưu hoặc hoàn tác hơn 25 tệp thì chốt an toàn của đồng bộ giữ lại, các máy khác không nhận được và lượt sửa sau bị chặn. Bản cũ tối đa 20 tệp nên không gặp. Nay điều chủ dự án vừa bấm đi thẳng lên VPS, thay đổi hàng loạt từ nơi khác vẫn phải hỏi.
+- Thẻ duyệt viết ngắn hơn. Trang hướng dẫn có bước **Lưu** hoặc **Bỏ**.
+
+## Còn lại, không chặn phát hành
+
+- Chỉ dự án chạy được `node --test` mà không cần `node_modules` mới tự thử được. Dự án khác vẫn sửa được, thẻ ghi "Chưa kiểm thử" kèm lý do.
+- Máy khác nhận hơn 25 tệp đổi cùng lúc thì vẫn hỏi trước khi ghi vào thư mục của máy đó. Đây là chốt an toàn có sẵn.
+- Bản gốc có tệp nào đổi trước khi bấm **Lưu** thì phải lập lại kế hoạch, kể cả khi tệp đó không nằm trong bản nháp.
+- Chưa thử trọn đường bằng Codex thật từ tin nhắn tới nút **Lưu** trên Hub đã cài. L5 mới thử phiên viết và công cụ.
+- Danh sách "Để sau" trong [bàn giao](TRANG-THAI.vi.md) giữ nguyên, trừ R180 đã xong ở N19.
+
 # Phiên 3
 
 24/12/2026 · Claude Code · nhánh `nang-cap`, `0261adc..14781dd`, cộng ba sửa nhỏ khi nghiệm thu

@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Claude Code · phiên 4 · [Yêu cầu](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Claude Code · chuẩn bị phiên 5 · [Biên bản phiên 4](NGHIEM-THU-CHANG.vi.md)
 
 **Phiên:** 4 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `2f42c62`, bản đang phát hành
 
@@ -370,6 +370,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 24/12/2026 · Phiên 2 · **Chưa đạt**, không phát hành. N10: khóa S2 chặn luôn hỏi đáp trên Hub Windows đang dùng được. N11: bản đang cài không tự cập nhật lên được. N12: bài thử đi vòng qua hai chỗ đó. N13: đợt C chưa nối vào Hub. N14 tới N18 về tài liệu, đính kèm, tên tệp, cờ chưa thử thật và màn hình. R23 đã có quyết định: giữ nguyên hành vi của `5f450c8`, chỉ khóa khả năng mới. Phiên 3 làm một bản phát hành nhỏ, đợt C sang phiên 4. [Chi tiết](NGHIEM-THU-CHANG.vi.md).
 
 24/12/2026 · Phiên 3 · **Đạt**, phát hành. N10 tới N18 đã hết. Claude Code sửa thêm R171, R172 và trả hai biến của N17 để giữ đủ cách làm của `5f450c8`. Còn lại ghi ở "Còn lại, không chặn phát hành". [Chi tiết](NGHIEM-THU-CHANG.vi.md).
+
+25/12/2026 · Phiên 4 · **Đạt**, phát hành. Codex tự sửa và tự thử trong bản nháp, chủ dự án bấm Lưu hoặc Bỏ. Mức 2 vẫn khóa. Claude Code sửa thêm N19 tới N22 để giữ đủ việc `2f42c62` làm được. [Chi tiết](NGHIEM-THU-CHANG.vi.md).
 
 ## Phiên 3 · Nhật ký Codex
 
