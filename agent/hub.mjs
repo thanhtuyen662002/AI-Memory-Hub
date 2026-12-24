@@ -43,7 +43,7 @@ import {
 } from "./memory.mjs";
 import { mark, news } from "./watch.mjs";
 import { card, pending } from "./approval.mjs";
-import { transfer as uploadPart,attached,eraseAttachments } from "./attachments.mjs";
+import { transfer as uploadPart,attached,checkInline,eraseAttachments } from "./attachments.mjs";
 import { offline, unreachable } from "./network.mjs";
 import { run, revision, installed } from "./runner.mjs";
 import { mentions } from "../src/mentions.mjs";
@@ -1181,6 +1181,7 @@ export class Hub {
         const id = peer?.request || a.id || uuid(), t = task || uuid(),
           text = field(a.text || (a.attachments && "Xem tệp đính kèm."), 24000), alias = cfg?.alias || "Chính";
         let file=input(a.file);
+        if (file && this.companion && target==="cloud" && !peer && !cli) checkInline(a.file);
         check(isId(id) && isId(t), "Tin nhắn không hợp lệ. Tải lại trang rồi gửi lại.");
         // A page from before this version names an account for each step.
         const members = [...new Set(a.members ?? a.profileIds?.filter(Boolean))];

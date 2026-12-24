@@ -213,7 +213,8 @@ export function Composer({
     async (files?: FileList | File[] | null, bulk=false) => {
       const list=Array.from(files || []), [f, more]=list;
       if (!f || moving.current) return;
-      const advanced=data?.uploads && !crowd && (bulk || !!more || draft.file || !hosted || /\.(?:png|jpe?g|webp|gif|pdf|docx|xlsx|pptx)$/i.test(f.name));
+      // One small text file can still be opened and downloaded from a message.
+      const advanced=data?.uploads && !crowd && ((hosted ? bulk : f.size>60000) || !!more || draft.file || isPicture(f) || /\.(?:pdf|docx|xlsx|pptx)$/i.test(f.name));
       if (draft.file && !advanced) return warn(onlyOne);
       if (advanced && draft.file && !draft.file.refs) list.unshift(new File([draft.file.text],draft.file.name,{type:"text/plain"}));
       offer(undefined);

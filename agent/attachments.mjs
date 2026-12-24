@@ -23,6 +23,19 @@ function store(log,use) {
   } finally { db.close(); }
 }
 const label=(f,n)=>({id:f.id,task:f.project,device:f.hash,kind:"attachment-v1",base:[n,f.name,f.size]});
+function checkName(name) {
+  guard(typeof name==="string" && name.trim() && name.length<=150 && !/[\/\\:\x00-\x1f\u202a-\u202e]/.test(name) && clean(name)===name && !textIssue(name),"Tên tệp không dùng được.");
+  guard(!/^(?:\.|(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)|(?:id_(?:rsa|ed25519|ecdsa|dsa)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$))|[ .]$|^\s|[<>|?*~]/i.test(name),"Tên tệp có thể chứa thông tin riêng.");
+}
+function checkBody(text) {
+  guard(text.trim() && !textIssue(text,24000000) && !/[\x00-\x08\x0e-\x1f]/.test(text),"Có tệp trống, không phải văn bản hoặc chứa thông tin riêng.");
+}
+// Single small Windows text files keep their original open/download action.
+// Check them before the legacy cleaner could mask a reason for refusing one.
+export function checkInline(file) {
+  checkName(file.name);
+  checkBody(file.text);
+}
 function upload(log,f,db) {
   const {id,project,name,size,hash}=f;
   const old=db.prepare("SELECT * FROM files WHERE id=?").get(id);
@@ -30,8 +43,7 @@ function upload(log,f,db) {
     guard(!old.msg && old.name===name && old.size===size && old.hash===hash && old.project===project,bad);
     return;
   }
-  guard(typeof name==="string" && name.trim() && name.length<=150 && !/[\/\\:\x00-\x1f\u202a-\u202e]/.test(name) && clean(name)===name && !textIssue(name),"Tên tệp không dùng được.");
-  guard(!/^(?:\.|(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)|(?:id_(?:rsa|ed25519|ecdsa|dsa)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$))|[ .]$|^\s|[<>|?*~]/i.test(name),"Tên tệp có thể chứa thông tin riêng.");
+  checkName(name);
   guard(Number.isSafeInteger(size) && size>0 && size<=20000000 && /^[\da-f]{64}$/.test(hash),"Mỗi tệp tối đa 20 MB.");
   const {total,count}=db.prepare(usage).get();
   guard(total+size<=limit && count<20000,"Đã hết chỗ lưu tệp. Mỗi người có 500 MB riêng cho tệp.");
@@ -66,7 +78,7 @@ async function finish(log,f,item) {
       try { text=new TextDecoder(encoding,{fatal:true}).decode(bytes); }
       catch { text=new TextDecoder("windows-1258").decode(bytes).normalize("NFC"); }
     }
-    guard(text.trim() && !textIssue(text,24000000) && !/[\x00-\x08\x0e-\x1f]/.test(text),"Có tệp trống, không phải văn bản hoặc chứa thông tin riêng.");
+    checkBody(text);
     guard(pending.get(item.key)===item,bad);
     store(log,db=>{
       const row=db.prepare("SELECT * FROM files WHERE id=?").get(f.id);

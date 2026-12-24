@@ -252,3 +252,13 @@ test("N15 · a rejected 50 MB batch releases all files, stale rollback cannot un
   releaseAttachments(log,project,task,token);
   await assert.rejects(attached(log,project,uuid(),uuid(),ids,true),/chưa tải/);
 });
+
+test("Windows inline text retains name and content checks before being added to chat", async t=>{
+  const {hub}=(await world(t)).machine("pc");
+  await hub.dispatch({op:"hybrid",project,action:"configure",target:"cloud"});
+  for (const file of [{name:"credentials.json",text:"data"},{name:"a.txt",text:'password = "1234567890abcdef"'}]) {
+    const id=uuid();
+    await assert.rejects(hub.dispatch({op:"run",project,id,text:"Xem",members:[],target:"cloud",file}),/riêng/);
+    assert.equal(hub.log.events.has(id),false);
+  }
+});

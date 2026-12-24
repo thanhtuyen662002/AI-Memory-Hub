@@ -130,9 +130,19 @@ try {
   console.log("PASS · the main button leads to the room, an AI is signed in on this PC only");
 
   assert.equal(await p.getByText("Chỉ đọc và đề xuất", { exact:true }).count(), 0);
+  const note = "Giá mới 30 nghìn";
+  await p.locator('.composer input[type="file"]').setInputFiles({name:"ghi chú.txt", mimeType:"text/plain", buffer:Buffer.from(note)});
+  await p.locator(".composer .chip").getByText("ghi chú.txt").waitFor();
   await pc.say("Tăng giá cà phê lên 30 nghìn");
   await button(/^Duyệt/).waitFor();
   assert.equal(pc.get(menu), files[0].text);
+  await button("ghi chú.txt").click();
+  const viewer = p.getByRole("dialog").last();
+  assert.equal(await viewer.locator("pre").textContent(), note);
+  const [download] = await Promise.all([p.waitForEvent("download"), button("Tải xuống", viewer).click()]);
+  assert.equal(readFileSync(await download.path(), "utf8"), note);
+  await p.keyboard.press("Escape");
+  await viewer.waitFor({state:"detached"});
   await tidy(p, "desk-plan");
   await button(/^Duyệt/).click();
   await p.getByText(/Đã lưu 1 tệp/).first().waitFor();
