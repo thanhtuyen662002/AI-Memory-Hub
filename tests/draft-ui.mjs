@@ -68,7 +68,14 @@ try {
   await p.getByText(/Đã hoàn tác 60 tệp/).waitFor();
   assert.equal(pc.get(project + "/g0/p0.mjs"), "export const price=25;");
   await ask("Thử bảng giá mới");
-  await btn("Bỏ").click();
+  await btn("Xem thay đổi").last().click();
+  await btn("Lưu", dialog).waitFor();
+  pc.put(project + "/g0/p0.mjs", "export const price=80;");
+  await btn("Lưu", dialog).click();
+  await dialog.getByText(/Tệp gốc đã đổi/).waitFor({timeout:5000});
+  assert.equal(pc.get(project + "/g0/p0.mjs"), "export const price=80;");
+  pc.put(project + "/g0/p0.mjs", "export const price=25;");
+  await btn("Bỏ", dialog).click();
   const discard=btn("Bỏ bản nháp", dialog);
   await themes(p,async scheme=>{
     await discard.hover();
