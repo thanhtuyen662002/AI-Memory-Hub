@@ -87,7 +87,7 @@ export function chooseProfiles(profiles, agent, route) {
       ) &&
       p.state === "ready",
   );
-  return fallback ? [first, fallback] : [first];
+  return fallback && first.method !== "subscription" ? [first, fallback] : [first];
 }
 export async function withBackup(list, run, block) {
   for (const p of list) {
@@ -738,7 +738,8 @@ export class Engine {
         return status();
       }
       case "add": {
-        guard(this.ways.includes(a.method) && (a.method !== "browser" || a.agent === "codex"), "Cách đăng nhập không hợp lệ.");
+        guard(this.ways.includes(a.method) && (a.method !== "browser" || a.agent === "codex") &&
+          (a.method !== "subscription" || a.agent === "claudecode"), "Cách đăng nhập không hợp lệ.");
         guard(
           providers.includes(a.agent) && profiles.length < 30,
           "Tối đa 30 tài khoản AI.",
@@ -770,7 +771,7 @@ export class Engine {
           if (item.agent !== "codex") item.state = "ready";
         } else
           guard(
-            ["codex", "antigravity"].includes(a.agent),
+            ["codex", "antigravity"].includes(a.agent) || (a.agent === "claudecode" && a.method === "subscription"),
             "Dùng khóa API riêng của bạn.",
           );
         const latest = s.load("profiles", []);
@@ -799,6 +800,10 @@ export class Engine {
         return { ok: true };
       }
       // The same card signs in again, after a failed or an expired login.
+      case "claudeLogout":
+        idle();
+        guard(this.ways.includes("subscription") && p.agent === "claudecode" && p.method === "subscription" && p.state === "ready", "Chỉ đăng xuất Claude Code trên máy này.");
+        return this.claudeLogout(s,p);
       case "retry":
         idle();
         guard(p.state !== "ready" || p.issue, "Tài khoản này đang dùng được.");
@@ -810,7 +815,15 @@ export class Engine {
         return { id: p.id };
       case "drop": {
         idle();
-        this.logins.get(p.id)?.child.kill("SIGKILL");
+        const activeLogin = this.logins.get(p.id);
+        if (activeLogin && p.method === "subscription") {
+          guard(!activeLogin.logout,"Đang đăng xuất.");
+          this.logins.delete(p.id);
+          activeLogin.child.kill("SIGKILL");
+          await activeLogin.done;
+          return this.handle(actor,a);
+        }
+        activeLogin?.child.kill("SIGKILL");
         s.save(
           "profiles",
           retainTags(profiles).filter((x) => x.id !== p.id),
@@ -830,6 +843,9 @@ export class Engine {
       case "limits": {
         idle();
         guard(accounts.find((x) => x.id === p.id).enabled && p.state === "ready" && p.method !== "api", "Tài khoản này không có hạn mức để xem.");
+        // Claude Code does not supply quota figures. An empty refresh must
+        // never undo a quota error from an actual turn.
+        if (p.method === "subscription") return { limits:[] };
         const work = mkdtempSync(join(s.root, "check-"));
         try {
           const limits = await this.withTokenStatus(s,p,()=>cloudLimits(this.options(s, p, work), this.launch));

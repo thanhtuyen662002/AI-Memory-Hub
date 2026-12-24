@@ -93,7 +93,24 @@ class Stub {
             if(method!="turn/start")continue;
             string text=p["input"][0]["text"];
             string answer;
-            if(writer)answer=Write();
+            if(mode=="sample"){
+                string path=File.ReadAllText(Path.Combine(folder,"sample"));
+                if(writer){
+                    Check(Tool("hub_read",new {path,offset=0}).Contains("25"),"original");
+                    Tool("hub_replace",new {path,before="25",after="31"});
+                    Check(Tool("hub_test",new {}).Contains("expected-thirty"),"red");
+                    Tool("hub_replace",new {path,before="31",after="30"});
+                    Check(Tool("hub_test",new {}).Contains("pass 1"),"green");
+                    answer="Changed rule.";
+                }else if(text.Contains("TEAM_REVIEW")){
+                    Check(text.Contains(path) && File.ReadAllText(path).Contains("30"),"diff");
+                    answer=json.Serialize(new {ok=true,note="Reviewed",issues=new object[0]});
+                }else if(text.Contains("saved-question")){
+                    Check((text.Contains("Đã lưu 1 tệp") || text.Contains("Đã lưu 1")) && text.Contains(path),"saved context");
+                    Check(File.ReadAllText(path).Contains("30"),"saved value");
+                    answer="Confirmed saved rule 30";
+                }else answer="Propose\n```hub\n"+json.Serialize(new {edit=new {mode="draft",summary="Adjust rule",work=new[]{new {member="a1",paths=new[]{path},task="Change 25 to 30"}}}})+"\n```";
+            }else if(writer)answer=Write();
             else if(text.Contains("TEAM_REVIEW")){
                 Check(text.Contains("g0/p0.mjs"),"review");
                 // Who checks can look for other places that use what changed.

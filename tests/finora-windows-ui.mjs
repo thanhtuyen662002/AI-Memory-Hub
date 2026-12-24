@@ -342,7 +342,7 @@ async function update(initial) {
 // anything. Both paths must cross versions, even if the first one fails.
 async function upgrade() {
   const errors=[];
-  for (const revision of ["5f450c8","2f42c62"]) {
+  for (const revision of ["5f450c8","2f42c62","c9f2323"]) {
     try { await upgradeFrom(revision); }
     catch(e) { errors.push(e); }
   }
@@ -387,6 +387,18 @@ async function contents() {
   const unpacked=join(dir,"unpacked");
   mkdirSync(unpacked);
   await run(join(process.env.SystemRoot,"System32/tar.exe"),["-xf",zip],{cwd:unpacked,windowsHide:true});
+  const samples = await run(process.execPath,["--test","tests/project-roundtrip.test.mjs"],{
+    env:{...process.env,HUB_DRAFT_PACKAGE:unpacked},windowsHide:true,
+  });
+  assert.match(samples.stdout,/pass 3\b/);
+  assert.match(samples.stdout,/skipped 0\b/);
+  console.log("PASS · ZIP Windows Godot, ERP and Vite round trips");
+  const claude = await run(process.execPath,["--test","tests/claude-local.test.mjs"],{
+    env:{...process.env,HUB_DRAFT_PACKAGE:unpacked},windowsHide:true,
+  });
+  assert.match(claude.stdout,/two local Claude sign-ins/);
+  assert.match(claude.stdout,/skipped 0\b/);
+  console.log("PASS · ZIP launches two independent fake Claude accounts");
   const check = await run(process.execPath,["--test","tests/draft-launch.test.mjs"],{
     env:{...process.env,HUB_DRAFT_PACKAGE:unpacked},windowsHide:true,
   });

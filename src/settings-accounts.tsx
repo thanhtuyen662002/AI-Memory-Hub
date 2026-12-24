@@ -1,6 +1,6 @@
 // The AI accounts on the VPS, or on this PC when the AIs work here: who may work here, what is left, who steps in.
 import { useEffect, useState } from "react";
-import { CloudOff, Ellipsis, ExternalLink, KeyRound, LogIn, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { CloudOff, Ellipsis, ExternalLink, KeyRound, LogIn, LogOut, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { condition, gauge, known, lineup, low, paid, providers, usable } from "./account-words";
 import { AgentName } from "./agent-tags";
 import { clock } from "./hub";
@@ -196,6 +196,10 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
                           icon: <KeyRound />,
                           run: () => connect({ id: p.id, token: true }),
                         },
+                      here && !hosted && p.method === "subscription" && p.state === "ready" && {
+                        label: "Đăng xuất Claude Code", icon: <LogOut />,
+                        run: () => void act(p.id, () => call("claudeLogout", { id: p.id }), "Đã đăng xuất " + p.name + "."),
+                      },
                       { label: "Gỡ khỏi " + at, icon: <Trash2 />, danger: true, apart: true, run: () => void remove(p) },
                     ]}
                   >
@@ -206,7 +210,7 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
             })}
           </Lines>
         ) : (
-          <Offers pick={(agent) => connect({ agent })} />
+          <Offers here={here} pick={(agent) => connect({ agent })} />
         )}
       </Group>
 

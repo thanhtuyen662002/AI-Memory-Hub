@@ -36,6 +36,11 @@ function chosen(rows, { profiles = [], routes = {} }) {
     free = able.filter((p) => !paid(p)),
     set = Object.values(routes),
     last = rows.findLast((e) => e.type === "start" && e.lead)?.lead;
+  const previous = profiles.find(p=>ready(p) && p.id === last) ||
+    profiles.find(p=>ready(p) && p.id === routes.codex?.primary) ||
+    profiles.find(p=>ready(p) && set.some(r=>r.primary === p.id));
+  if (previous?.method === "subscription" && (previous.blockedUntil || previous.blocked) > Date.now())
+    throw Object.assign(Error(previous.name+" đã hết hạn mức. Hãy chọn tài khoản khác."),{kind:"quota"});
   const lead =
     free.find((p) => p.id === last) ||
     free.find((p) => p.id === routes.codex?.primary) ||

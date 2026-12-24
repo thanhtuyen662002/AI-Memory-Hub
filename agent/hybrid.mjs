@@ -751,7 +751,7 @@ export class Connector {
         if(p.state!=="ready" || p.enabled===false) continue;
         const failed = this.quotaFailures.get(p.id) || 0;
         const limits=p.limits || [];
-        if(p.method!=="api" && !this.checking.has(p.id) &&
+        if(p.method!=="api" && p.method!=="subscription" && !this.checking.has(p.id) &&
           (a.force || (Date.now()-failed>60000 && Date.now()-(p.checked||0)>90000))) {
           this.quotaQueue.set(p.id,project);
         }
@@ -909,6 +909,10 @@ export class Connector {
         { id: stable("shared/" + project + a.id) },
       );
       return { ok: true };
+    }
+    if (action === "claudeLogout" || (action === "add" && a.method === "subscription")) {
+      guard(this.here(project) && !this.hub.hosted && !this.hub.suspended, "Chỉ dùng Claude Code trên máy này.");
+      return this.desk.ask(action,{ ...a,project });
     }
     if (action === "codexToken") {
       guard(this.here(project), "Cần thao tác trên trang web.");

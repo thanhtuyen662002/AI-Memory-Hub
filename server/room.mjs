@@ -28,6 +28,9 @@ export function roomPool(accounts, routes = {}, members, lead) {
     return seats(...named);
   }
   const chosen = (key) => [routes.codex, ...Object.values(routes)].map((r) => r && all.find((p) => p.id === r[key]));
+  const preferred = free.find(p=>p.id===lead) || chosen("primary").find(p=>free.includes(p));
+  if (preferred?.method === "subscription" && blocked(preferred))
+    throw refusal(preferred.name+" đã hết hạn mức. Hãy chọn tài khoản khác.","quota",preferred.name);
   const spare = chosen("backup").find((p) => p && !blocked(p));
   const first = [free.find((p) => p.id === lead), ...chosen("primary"), ...free.filter((p) => !low(p)), ...free].find((p) => free.includes(p) && !blocked(p));
   if (first) return { ...seats(first), spare };
@@ -207,6 +210,8 @@ export async function runRoom(engine, s, a, j) {
     return { ...summary, revision: after };
   } catch (e) {
     if (e.kind !== "quota") throw e;
+    if (seats.pool.find(p=>p.name===e.account)?.method === "subscription")
+      throw refusal(e.account+" đã hết hạn mức. Hãy chọn tài khoản khác.","quota",e.account);
     throw refusal((e.account || "Tài khoản AI") + " đã hết hạn mức và không có tài khoản khác thay được.", "quota", e.account);
   } finally {
     old?.session.close();

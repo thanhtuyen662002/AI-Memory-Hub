@@ -699,12 +699,14 @@ export class Hub {
       }
       case "hybrid":
         check(!cli, "Cần thao tác trên Hub.");
+        if (a.action==="claudeLogout" || (a.action==="add" && a.method==="subscription"))
+          check(!peer && !this.hosted && this.connector.here(project),"Chỉ dùng Claude Code trên máy này.");
         if (a.action==="inventory") {
           check(!this.hosted && !peer && this.connector.desk,"Chỉ xem trên máy có thư mục.");
           return this.connector.desk.inventory(project,a.offset);
         }
         return this.connector.act(project, a).finally(() => {
-          if (["account", "add", "finishLogin", "drop", "limits", "route", "retry", "codexToken"].includes(a.action)) this.renew("accounts");
+          if (["account", "add", "finishLogin", "drop", "limits", "route", "retry", "codexToken", "claudeLogout"].includes(a.action)) this.renew("accounts");
           if (a.action === "forgetMachine") this.renew("machines");
           if (a.action === "configure" && a.target !== undefined) this.renew("accounts");
         });

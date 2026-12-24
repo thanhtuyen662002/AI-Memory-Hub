@@ -1,5 +1,11 @@
 # A1 · Kết quả dò Windows
 
+## Phiên 5 · K1 · Laptop · 25/12/2026
+
+Claude Code 2.1.353 trên máy có `auth login --claudeai`, `auth status --json` và `auth logout` theo trợ giúp trực tiếp. Trong nhà trống, lệnh trạng thái trả mã 1, `loggedIn: false`, `authMethod: "none"`. Đã dọn nhà đo, chưa đăng nhập thật. [Hướng dẫn nhiều tài khoản](https://code.claude.com/docs/en/authentication) và [giới hạn sử dụng](https://code.claude.com/docs/en/legal-and-compliance) của Anthropic được đối chiếu khi làm K1.
+
+Chương trình giả trên Windows dùng hai thư mục cấu hình riêng và buộc hai tiến trình trả lời cùng có mặt trước khi trả kết quả. Đã kiểm tra tên trên mỗi câu trả lời, hết phiên, đăng xuất, đăng nhập lại, đổi tên, xóa, hết hạn mức. Đã thử cả đường khởi động từ ZIP. Không dùng tài khoản Claude thật. **Chờ thử thật** cùng các hãng khi cần đo khả năng gốc ở K4.
+
 ## Phiên 4 · L1 · Laptop · 24/12/2026 19:36 UTC+7
 
 **Mức 2 khóa.** Windows 10.0.26300, Codex 0.180.0-alpha.5.1, Node 24.22.1. [Kết quả lượt 7](soat/L1-laptop.json). Tạo thư mục giả ở cùng nơi với dữ liệu ứng dụng Windows, theo cấu trúc tài khoản giả → ai → session → work. Dùng nhà trống, không mở lượt hỏi AI. Không cài hay thay đổi Windows.

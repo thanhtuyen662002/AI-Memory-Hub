@@ -9,7 +9,7 @@ import { locate } from "../agent/runner.mjs";
 import { world, start } from "./pair-world.mjs";
 import { person, project } from "./run-world.mjs";
 
-export async function fixture(t) {
+export async function fixture(t, sample) {
   const local = mkdtempSync(join(tmpdir(), "draft-launch-")),
     old = process.env.LOCALAPPDATA;
   process.env.LOCALAPPDATA = local;
@@ -38,6 +38,16 @@ export async function fixture(t) {
   await start(pc);
   const profile = person("May", "codex", { checked: Date.now() });
   desk.scope(desk.actor).save("profiles", [profile]);
+  if (sample) {
+    writeFileSync(join(cli,"sample"),sample.path);
+    writeFileSync(join(cli,"mode"),"sample");
+    for (const [path,text] of Object.entries(sample.files)) pc.put(project+"/"+path,text);
+    pc.put(project+"/"+sample.path,sample.old);
+    pc.put(project+"/price.test.mjs",`import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+test("rule",()=>assert.equal(readFileSync(${JSON.stringify(sample.path)},"utf8"),${JSON.stringify(sample.old.replace("25","30"))},"expected-thirty"));`);
+  } else {
   for (let g = 0; g < 5; g++)
     for (let i = 0; i < 11; i++) pc.put(project + "/g" + g + "/p" + i + ".mjs", "export const price=25;");
   pc.put(project + "/bait.mjs", "export const flag=1");
@@ -72,6 +82,7 @@ test("outside writer region",()=>{
   assert.equal(JSON.parse(readFileSync("package.json","utf8")).type,"module");
   assert.equal(price,30);
 });`);
+  }
   await pc.go(2);
   const diag = (task) =>
     JSON.stringify([

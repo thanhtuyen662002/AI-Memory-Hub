@@ -492,6 +492,7 @@ export class Crew {
   }
   // Another account that can work and costs nothing extra.
   free(not, taken = []) {
+    if (not.method === "subscription") return;
     return this.pool.filter((p) => p.id !== not.id && !taken.includes(p.id) && p.method !== "api" && this.works(p))
       .sort((a, b) => this.load(a) - this.load(b) || (b.agent === not.agent) - (a.agent === not.agent))[0];
   }
@@ -541,6 +542,7 @@ export class Crew {
     const old = this.lead;
     // It only had to add something to an answer that is already there.
     if (this.result && !this.unheard) return;
+    if (old.profile.method === "subscription") return this.gather(error);
     const member = this.actors.filter((a) => a.role === "member" && !a.failed).sort((a, b) => a.running - b.running || b.turns - a.turns)[0];
     // The backup account the user chose, for this one case.
     const backup = error.kind === "quota" && this.spare && this.works(this.spare) ? this.spare : undefined;

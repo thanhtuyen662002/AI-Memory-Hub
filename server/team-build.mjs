@@ -208,6 +208,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   };
   // Another free account for one that ran out. It never checks its own work.
   const stand = (seat) => {
+    if (seat.profile.method === "subscription") return;
     const others = new Set(seats.filter((x) => x !== seat).map((x) => x.profile.id));
     seat.gone.add(seat.profile.id);
     return accounts().find((p) => p.method !== "api" && !(p.blocked > Date.now()) && !seat.gone.has(p.id) &&

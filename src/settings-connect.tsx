@@ -35,15 +35,15 @@ const Out = ({ href, children }: { href: string; children: ReactNode }) => (
 // Empty for a new account, or its AI. `link` and `name`: an account that another
 // machine has. Otherwise sign in again, or replace the token.
 export type Start = { agent?: string; id?: string; token?: boolean; link?: string; name?: string };
-type Way = "" | "page" | "code" | "browser" | "token" | "key";
+type Way = "" | "claude" | "page" | "code" | "browser" | "token" | "key";
 // On a PC the browser beside it answers to Codex itself, so nobody copies a code.
 const shortest = (agent: string, here?: boolean): Way =>
-  agent === "codex" && here ? "page" : agent === "codex" || agent === "antigravity" ? "code" : agent && "key";
+  agent === "claudecode" && here && !hosted ? "claude" : agent === "codex" && here ? "page" : agent === "codex" || agent === "antigravity" ? "code" : agent && "key";
 const waits = (way: Way) => way === "page" || way === "code";
-export const Offers = ({ pick, first }: { pick: (agent: string) => void; first?: boolean }) => (
+export const Offers = ({ pick, first, here }: { here?: boolean; pick: (agent: string) => void; first?: boolean }) => (
   <div className="ways two">
     {providers.map((id, i) => (
-      <Way key={id} icon={<Mark id={id} />} label={title[id]} hint={offers[id]} run={() => pick(id)} first={first && !i} />
+      <Way key={id} icon={<Mark id={id} />} label={title[id]} hint={id === "claudecode" && here && !hosted ? "Gói Claude trên máy này hoặc khóa API" : offers[id]} run={() => pick(id)} first={first && !i} />
     ))}
   </div>
 );
@@ -96,9 +96,9 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     show(undefined);
     const gone = forget(again),
       mine = turn.current;
-    if (!waits(way)) return;
+    if (!waits(way) && way !== "claude") return;
     await gone;
-    const method = way === "page" ? "browser" : "device",
+    const method = way === "claude" ? "subscription" : way === "page" ? "browser" : "device",
       now = profiles.find((x) => x.id === again);
     if (now?.state === "pending" && (!here || now.method === method)) return hold(now.id);
     await attempt(async () => {
@@ -125,9 +125,17 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
       if (mine === turn.current) wait(false);
     }
   }
-  const pick = (agent: string) => to(agent, shortest(agent, here));
+  const pick = (agent: string) => {
+    if (shortest(agent,here) !== "claude") return to(agent, shortest(agent, here));
+    void forget();
+    choose(agent);
+    take("claude");
+    keep(undefined);
+    hold("");
+    fail("");
+  };
   useEffect(() => {
-    if (waits(way)) void to(agent, way, old);
+    if (waits(way) || (way === "claude" && old?.state === "pending")) void to(agent, way, old);
     return () => {
       turn.current++;
       login.current?.stop();
@@ -227,7 +235,23 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
   // Codex checks a key once more on the VPS.
   const working = busy || (way === "key" && p?.state === "pending");
   const body = {
-    "": <Offers pick={pick} first />,
+    "": <Offers pick={pick} first here={here} />,
+    claude: (
+      <>
+        <p>Claude Code mở trang của Anthropic để bạn đăng nhập. Mỗi tài khoản dùng thư mục riêng trên máy này. Hub chỉ kiểm tra trạng thái đăng nhập.</p>
+        {error && <Notice tone="bad">{error}</Notice>}
+        {p?.state === "pending" || busy ? (
+          <p className="busyText" role="status"><Spinner /> Chờ bạn đăng nhập trên trang của Anthropic…</p>
+        ) : (
+          <div className="ways">
+            {p && <Notice tone="warn">Claude Code chưa xác nhận đăng nhập. Hãy thử lại.</Notice>}
+            <Way icon={<ExternalLink />} label={p || old ? "Đăng nhập lại bằng Claude Code" : "Mở Claude Code để đăng nhập"}
+              hint="Dùng gói Claude của bạn" run={() => void to(agent,"claude",old,p?.id || old?.id)} />
+            {!old && <Way icon={<KeyRound />} label="Khóa API" hint="Tính phí theo lượt" run={() => void to(agent, "key")} />}
+          </div>
+        )}
+      </>
+    ),
     code: (
       <>
         {error ? (
@@ -378,12 +402,13 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
   const go = {
     "": undefined,
     page: undefined,
+    claude: undefined,
     code: undefined,
     token: { label: old ? "Thay token" : "Kết nối", run: saveToken },
     browser: { label: "Bắt đầu", run: startBrowser },
     key: { label: "Kết nối", run: saveKey },
   }[way];
-  const step = way === "key" && !["codex", "antigravity"].includes(agent) ? "" : way === shortest(agent, here) ? "" : agent;
+  const step = way === "key" && shortest(agent,here) === "key" ? "" : way === shortest(agent, here) ? "" : agent;
   return (
     <Dialog
       title={

@@ -25,7 +25,11 @@ export class Desk extends Engine {
   launch = opts => {
     if (!["login","limits","cli","test"].includes(opts.operation)) throw Error("Không nhận ra thao tác.");
     const service = opts.operation==="login" || opts.operation==="limits";
-    if (service && !["app-server","usage","login"].includes(opts.params?.[0])) throw Error("Không nhận ra thao tác.");
+    if (service && opts.id === "claudecode") {
+      const valid = [["auth","login","--claudeai"], ["auth","status","--json"], ["auth","logout"]];
+      guard(opts.operation === "login" && !opts.key && valid.some(args => JSON.stringify(args) === JSON.stringify(opts.params)),
+        "Không nhận ra thao tác Claude Code.");
+    } else if (service && !["app-server","usage","login"].includes(opts.params?.[0])) throw Error("Không nhận ra thao tác.");
     requireRight({ ai:opts.id, action: service ? "account"
       : opts.draft !== undefined || opts.write ? "command"
       : opts.operation === "test" ? "deskTest" : "read",
@@ -35,7 +39,7 @@ export class Desk extends Engine {
   live = true;
   get localDraft() { return this.live; }
   // The browser is on this PC too, so Codex hears by itself that somebody signed in.
-  ways = ["device", "api", "browser"];
+  ways = ["device", "api", "browser", "subscription"];
   names = new Map();
   // The files as they were read last, by project.
   seen = new Map();
@@ -232,7 +236,57 @@ export class Desk extends Engine {
   // Google's sign-in lies in a store of Windows, one for the whole PC. The first
   // account uses the one that is there, and asks for a new one only without it.
   // Every further one is kept `apart`, in a file of its own home.
+  // The unmodified program owns the browser hand-off and its credentials.
+  // Login output, including any URL, is never used as an account record.
+  claudeAuth(s, p, logout = false) {
+    guard(!this.closed && !this.logins.has(p.id) && this.logins.size < 12, "Đang chờ thao tác đăng nhập.");
+    const work = mkdtempSync(join(s.root,"auth-"));
+    const run = (params,timeout = 20000) => this.launch({...this.options(s,p,work), operation:"login", params, timeout});
+    const session = { actor:s.actor, logout };
+    try {
+      session.child = logout ? run(["auth","logout"]) : run(["auth","login","--claudeai"],600000);
+    } catch (e) {
+      discard(work);
+      throw e;
+    }
+    this.logins.set(p.id, session);
+    const current = () => !this.closed && this.logins.get(p.id) === session;
+    const change = (state,issue = "") => {
+      if (current()) this.update(s,p.id,{state,issue,version:randomUUID(),limits:[],blocked:0,checked:Date.now()});
+    };
+    session.done = (async () => {
+      try {
+        const {code} = await execute(session.child);
+        if (!current()) return false;
+        if (code !== 0) throw Error();
+        if (logout) {
+          change("login");
+          return true;
+        }
+        session.child = run(["auth","status","--json"]);
+        const status = await execute(session.child);
+        const result = JSON.parse(status.out);
+        guard(status.code === 0 && result.loggedIn === true && result.authMethod === "claude.ai");
+        change("ready");
+        return true;
+      } catch {
+        change(logout ? "login" : "failed", logout ? "Chưa xác nhận được đăng xuất." : "Claude Code chưa xác nhận đăng nhập.");
+        return false;
+      } finally {
+        if (this.logins.get(p.id) === session) this.logins.delete(p.id);
+        discard(work);
+      }
+    })();
+    return session.done;
+  }
+  async claudeLogout(s,p) {
+    const done = this.claudeAuth(s,p,true);
+    this.update(s,p.id,{state:"pending",version:randomUUID()});
+    guard(await done,"Claude Code chưa xác nhận đăng xuất.");
+    return {ok:true};
+  }
   login(s, p) {
+    if (p.agent === "claudecode" && p.method === "subscription") return this.claudeAuth(s,p);
     if (p.method === "browser") return this.byBrowser(s, p);
     if (p.agent !== "antigravity" || p.method === "api") return super.login(s, p);
     if (s.load("profiles", []).some((x) => x.agent === p.agent && x.method !== "api" && x.id !== p.id && !x.apart)) p.apart = true;

@@ -20,6 +20,7 @@ export function when(at: number, now = Date.now()) {
 const way = (p: Profile) =>
   paid(p)
     ? "Khóa API, tính phí theo lượt"
+    : p.method === "subscription" ? "Gói Claude trên máy này"
     : p.method === "token"
       ? "Access Token"
       : p.agent === "codex"
@@ -76,7 +77,7 @@ export function lineup({ profiles, routes }: Pick<Vps, "profiles" | "routes">) {
     spare = kept.map((r) => payers.find((p) => p.id === r.backup)).find(Boolean);
   // The account whose provider can hold this backup while `first` leads.
   const holder = (first: Profile, backup: Profile) => {
-    const fit = own.filter((p) => covers(backup, p.agent) && (p.agent !== "codex" || first.agent === "codex"));
+    const fit = own.filter((p) => p.method !== "subscription" && covers(backup, p.agent) && (p.agent !== "codex" || first.agent === "codex"));
     return fit.includes(first) ? first : fit.find((p) => routes[p.agent]?.primary === p.id) || fit[0];
   };
   return {
@@ -84,7 +85,7 @@ export function lineup({ profiles, routes }: Pick<Vps, "profiles" | "routes">) {
     spare,
     // Without a choice nobody needs to be told who is first.
     several: own.length > 1,
-    spares: payers.filter((s) => own.some((p) => covers(s, p.agent))),
+    spares: payers.filter((s) => own.some((p) => p.method !== "subscription" && covers(s, p.agent))),
     fits: (first: Profile, backup: Profile) => !!holder(first, backup),
     // What has to be sent, so that `first` leads and `backup` steps in.
     routes(first: Profile, backup?: Profile): Route[] {

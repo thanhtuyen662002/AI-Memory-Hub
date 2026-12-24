@@ -83,7 +83,7 @@ export function pickRoute(agent,route,profileId) {
 export const STALE = 90 * 86400000;
 const key = (p) => p.link || p.id;
 export const signIns = (profiles) =>
-  profiles.filter((p) => !["api", "token"].includes(p.method) && ["ready", "login"].includes(p.state))
+  profiles.filter((p) => !["api", "token", "subscription"].includes(p.method) && ["ready", "login"].includes(p.state))
     .map((p) => ({ key: key(p), agent: p.agent, name: p.name }));
 // One account, also when it was given the same name on both machines by hand.
 const equal = (a, b) => a.key === b.key || (a.agent === b.agent && a.name.toLowerCase() === b.name.toLowerCase());
