@@ -62,3 +62,11 @@ test("R85 R87 · reject stays actionable, re-review omission and keep audit",asy
   const team=await trialTeam({...o,write:r=>{writeFileSync(join(r.cwd,"a.md"),"a");return o.write(r);}});
   assert.equal((await team.card.act(team.model.id,"omit",true,"a.md")).ready,true);
 });
+
+test("R88 · keep severity on card, suppress errors with secrets",async t=>{
+  const o=options(t);
+  const team=await trialTeam({...o,review:x=>({...o.review(x),conclusion:"Cần sửa",issues:[{level:"Nặng",message:"Sai giá"}]})});
+  assert.match(team.model.review,/Nặng.*Sai giá/);
+  assert.equal(team.model.summary,"Đổi giá");
+  await assert.rejects(trialTeam({...o,write:()=>{throw Error('password="1234567890abcdef"')}}),e=>!e.message.includes("1234567890"));
+});

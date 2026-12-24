@@ -8,12 +8,12 @@ import { seal } from "./log.mjs";
 import { decide,locked } from "./permissions.mjs";
 import { Decision } from "./decision.mjs";
 
-const text=s=>typeof s==="string" && !!s.trim() && s.length<=4096 && !/[\p{Cf}\p{Cc}]/u.test(s) && clean(s)===s && !textIssue(s);
+const text=s=>typeof s==="string" && !!s.trim() && s.length<=4096 && !/[\p{Cf}\p{Cc}\u034f\ufe00-\ufe0f]/u.test(s) && clean(s)===s && !textIssue(s);
 const provider=new Set(["codex","antigravity","claudecode"]);
 export function verdict(data,version){
   guard(data && data.version===version && data.conclusion==="Đồng ý" && text(data.summary) &&
     text(data.change) && (data.uncertain===""||text(data.uncertain)) &&
-    Array.isArray(data.issues) && data.issues.every(i=>i?.level==="Nhẹ" && text(i.message)),
+    Array.isArray(data.issues) && data.issues.length<=100 && data.issues.every(i=>i?.level==="Nhẹ" && text(i.message)),
     "Chưa có kết luận hợp lệ hoặc còn lỗi cần sửa.");
   const {summary,change,uncertain,issues}=data;
   return {summary,change,uncertain,issues:issues.map(({level,message})=>({level,message})),version,approved:true};
@@ -47,11 +47,11 @@ export async function trialTeam({bench,accounts,plan,preferred,write,review,chec
   const label=solo?reviewer.id+" (cùng tài khoản, phiên khác)":reviewer.id;
   const job=bench.create({...plan,writers:list.map(a=>a.id)});
   const audit=[],slot=0;
+  try{
   bench.db.exec("CREATE TABLE IF NOT EXISTS team_audit(id TEXT PRIMARY KEY,job TEXT REFERENCES jobs(id) ON DELETE CASCADE,body TEXT)");
   const log=(id,account,role)=>bench.db.prepare("INSERT INTO team_audit VALUES(?,?,?)")
     .run(id,job.id,seal(bench.key,{id,base:job.id,kind:"team"},{account,role,at:Date.now()}));
   let evaluated=false;
-  try{
     const card=new Decision({bench,job,targets,reviewer:label,check:r=>bounded(stop=>check({...r,signal:stop}),timeout,signal?AbortSignal.any([r.signal,signal]):r.signal),owner,access,review:async({version,delta,signal:inner})=>{
       const sid=randomUUID(),stamp=job.inspect().version;
       log(sid,reviewer.id,"review");
@@ -60,8 +60,13 @@ export async function trialTeam({bench,accounts,plan,preferred,write,review,chec
       guard(job.inspect().version===stamp,"Bản nháp đã đổi trong lúc soát.");
       if(result?.version===version && (result.conclusion==="Cần sửa" ||
           (Array.isArray(result.issues)&&result.issues.some(i=>["Nặng","Vừa"].includes(i?.level)))))
-        return {version,approved:false,reviewer:label,change:"Cần sửa tiếp",summary:"Chưa được người soát đồng ý.",
-          uncertain:"Còn lỗi cần xử lý.",issues:Array.isArray(result.issues)?result.issues.map(i=>({message:text(i?.message)?i.message:"Cần kiểm tra lại"})):[]};
+        return {version,approved:false,reviewer:label,change:text(result.change)?result.change:"Cần sửa tiếp",
+          summary:text(result.summary)?result.summary:"Chưa được người soát đồng ý.",
+          uncertain:text(result.uncertain)?result.uncertain:"Còn lỗi cần xử lý.",
+          issues:Array.isArray(result.issues)?result.issues.slice(0,100).map(i=>{
+            const level=["Nặng","Vừa","Nhẹ"].includes(i?.level)?i.level:"Chưa rõ mức";
+            return {level,message:level+" · "+(text(i?.message)?i.message:"Cần kiểm tra lại")};
+          }):[]};
       return {...verdict(result,version),reviewer:label};
     }});
     card.start(receipt);
@@ -81,5 +86,5 @@ export async function trialTeam({bench,accounts,plan,preferred,write,review,chec
     guard(evaluated,"Hết hạn mức giả. Bản nháp được giữ lại.");
     const model=await card.evaluate();
     return {model,card,job,audit};
-  }catch(e){job.release();throw Object.assign(Error(e.message),{draftId:job.id});}
+  }catch(e){job.release();throw Object.assign(Error(text(e?.message)?e.message:"Không thể hoàn tất lượt này."),{draftId:job.id});}
 }

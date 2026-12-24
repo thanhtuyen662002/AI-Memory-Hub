@@ -20,7 +20,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
 | C1 | Bàn làm việc | Cần sửa | `1a90216` → `df57f72` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Cần sửa | `dc1aede` → `ea8094f` | [Cần sửa](soat/35-C2.md). Giữ dòng Windows, chặn ký tự ẩn và tách từ chối khỏi dừng. |
-| C3 | Mọi AI đều viết được | Đang làm |  |  |
+| C3 | Mọi AI đều viết được | Cần sửa | `d59b3f0` → `709b670` | [Cần sửa](soat/37-C3.md). Giữ mô tả và mức lỗi, che lỗi chứa bí mật. |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
 | C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `6eb8b1a` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
 | C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `ebcaa40` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
@@ -296,6 +296,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:37:06 24/12/2026 UTC+7 · Codex · C2 [35-C2](soat/35-C2.md) Cần sửa · Nhận R82–83, hồi quy hỏng trước sửa. `node --test tests/rehearsal.test.mjs` 6 đạt, tsc và build đạt. R77–81 còn kết nối phòng, truyền kết quả, biên nhận, UI, kiểm thử thực tế. Giữ khóa S2. Gửi lại thay đổi cuối ở vòng chung.
 
 - 10:43:06 24/12/2026 UTC+7 · Codex · C3 [36-C3](soat/36-C3.md) Cần sửa. Nhận R84–87. Hai bài đỏ trước sửa. Tách tài khoản có phí, so trùng tên chuẩn hóa, giữ thẻ khi cần sửa, sổ phiên mã hóa và hủy kiểm tra. Không mở API thật.
+
+- 10:47:02 24/12/2026 UTC+7 · Codex · C3 [37-C3](soat/37-C3.md) Cần sửa · Nhận R88, bài đỏ trước sửa. `node --test tests/work-team.test.mjs` 6 đạt, tsc, Vite, enterprise đạt. R84–87 còn định danh thực, duyệt phí (không dùng), gắn người tiếp quản vào đúng slot C2, nối phòng và thử thật. Gửi sửa cuối ở vòng chung.
 
 ## Bàn giao chặng
 
