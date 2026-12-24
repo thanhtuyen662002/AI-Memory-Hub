@@ -79,7 +79,7 @@ class Stub {
                         Fields(tool["inputSchema"],"additionalProperties properties required type");
                         names.Add(tool["name"]);
                     }
-                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test hub_move hub_delete hub_mkdir hub_binary"+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
+                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
                 } else Fields(p,"approvalPolicy config cwd ephemeral sandbox");
                 result=new {thread=new {id="t"},model="fake",isolatedDynamicTools=writer && mode!="old"};
             } else if(method=="turn/start"){
@@ -96,7 +96,18 @@ class Stub {
             if(mode=="sample"){
                 string path=File.ReadAllText(Path.Combine(folder,"sample"));
                 bool asset=File.Exists(Path.Combine(folder,"asset"));
-                if(writer){
+                bool multi=File.Exists(Path.Combine(folder,"multi"));
+                if(writer && multi){
+                    string current=Tool("hub_read",new {path,offset=0});
+                    if(current.Contains("25")){
+                      Tool("hub_replace",new {path,before="25",after="32"});
+                      answer="First suggestion";
+                    }else{
+                      Check(current.Contains("32") && text.Contains("30") && text.Contains("gộp"),"conflict");
+                      Tool("hub_replace",new {path,before="32",after="30"});
+                      answer="Merged suggestions";
+                    }
+                }else if(writer){
                     if(asset){
                         Check(Tool("hub_list",new {offset=0}).Contains("map.asset"),"asset names");
                         Tool("hub_delete",new {path="../bait.gd"},false);
@@ -126,7 +137,8 @@ class Stub {
                     Check((text.Contains("Đã lưu 1 tệp") || text.Contains("Đã lưu 1")) && text.Contains(path),"saved context");
                     Check(File.ReadAllText(path).Contains("30"),"saved value");
                     answer="Confirmed saved rule 30";
-                }else answer="Propose\n```hub\n"+json.Serialize(new {edit=new {mode="draft",summary="Adjust rule",work=new[]{new {member="a1",paths=new[]{asset?"scene/":path},task="Change 25 to 30"}}}})+"\n```";
+                }else if(multi)answer="Propose\n```hub\n"+json.Serialize(new {edit=new {mode="draft",summary="Adjust rule",work=new[]{new {member="a1",paths=new[]{path},task="Price"},new {member="@Lan",paths=new[]{path},task="Tax"}}}})+"\n```";
+                else answer="Propose\n```hub\n"+json.Serialize(new {edit=new {mode="draft",summary="Adjust rule",work=new[]{new {member=File.Exists(Path.Combine(folder,"lan"))?"@Lan":"a1",paths=new[]{asset?"scene/":path},task="Change 25 to 30"}}}})+"\n```";
             }else if(writer)answer=Write();
             else if(text.Contains("TEAM_REVIEW")){
                 Check(text.Contains("g0/p0.mjs"),"review");

@@ -68,7 +68,7 @@ export class Build extends Run {
     this.source = state.agent || this.source;
     this.speaker = state.speaker;
     if (this.plan.approval.hubTools) {
-      this.recent = state.steps?.filter(v=>v.startsWith("Codex · ")).slice(-3);
+      this.recent = state.steps?.filter(v=>/^(Codex|Claude Code) · /.test(v)).slice(-3);
       this.stage = this.step = state.step || state.stage || "Đang sửa bản nháp";
     } else this.stage = this.step = state.stage || state.step || "Đang sửa tệp";
   }

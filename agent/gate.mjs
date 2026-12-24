@@ -138,6 +138,22 @@ export class Gate {
         }
       }
       if (!this.valid(req)) return send({ error: "Cần đăng nhập." }, 403);
+      if (a.op==="projectAccess" || a.op==="undoDirect"){
+        const desk=this.hub.connector?.desk;
+        if(!desk || !this.email || this.hub.hosted || this.hub.suspended || !this.hub.companion)
+          throw Error("Chỉ chủ máy đã đăng nhập trên Hub Windows.");
+        if(a.op==="undoDirect"){
+          if(a.confirmed!==true)throw Error("Cần xác nhận hoàn tác.");
+          return send(desk.undoDirect(a));
+        }
+        const email=this.email;
+        return send(await desk.selectAccess(a,async()=>{
+          const result=await authenticate(this.call,{op:"login",email,password:a.password},this.id);
+          delete a.password;
+          return this.valid(req) && this.email===email && result.email===email &&
+            (!this.member || result.vault===this.hub.log.key.toString("hex"));
+        }));
+      }
       if (
         ["mergePreview", "mergeCommit", "mergeCancel", "mergeRetry"].includes(
           a.op,

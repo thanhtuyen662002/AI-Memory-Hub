@@ -73,3 +73,31 @@ export function deskBox(opts, start = spawn, find = locate) {
   child.once("error", () => clearTimeout(timer));
   return child;
 }
+
+// An interactive console exclusively for the owner. No shell fragment,
+// executable name, extra arguments or prompt can come from a plan or a page.
+export function openInteractive(opts,job){
+  const {id,work}=opts;
+  const switches={codex:"--ask-for-approval on-request",claudecode:"--permission-mode manual",antigravity:"--no-server"};
+  if(!Object.hasOwn(switches,id) || opts.key || opts.accessToken)throw Error("Tài khoản không phù hợp.");
+  const exe=locate(id);
+  const notice="Chờ người dùng giao việc. Luôn hỏi trước khi sửa hoặc xóa dữ liệu thật, gửi, đăng, mua, thanh toán, git push hoặc xóa ngoài dự án. Chủ máy tự nhập mật khẩu, mã xác minh và xác nhận quản trị.";
+  const env={...deskEnv(opts),HUB_PROGRAM:exe,HUB_NATIVE_ARGS:switches[id]+' "'+notice+'"',HUB_WORK:work};
+  delete env.CI;
+  delete env.TERM;
+  const script=[
+    '$ErrorActionPreference="Stop"',
+    '$file=$env:HUB_PROGRAM','$folder=$env:HUB_WORK','$arguments=$env:HUB_NATIVE_ARGS',
+    '$env:HUB_PROGRAM=$null','$env:HUB_WORK=$null','$env:HUB_NATIVE_ARGS=$null',
+    '$app=Start-Process -FilePath $file -WorkingDirectory $folder -ArgumentList $arguments -WindowStyle Normal -Wait -PassThru',
+    'exit $app.ExitCode'
+  ].join("\n");
+  return new Promise((resolve,reject)=>{
+    const ps=join(process.env.SystemRoot,"System32","WindowsPowerShell","v1.0","powershell.exe");
+    const child=spawn(ps,["-NoProfile","-NonInteractive","-Command",script],{cwd:process.env.SystemRoot,env,windowsHide:true,stdio:"ignore"});
+    job.halt=()=>end(child,child.kill);
+    const failed=()=>reject(Error("AI đã dừng. Hãy xem lại tệp và mốc hoàn tác."));
+    child.once("error",failed);
+    child.once("close",code=>code===0?resolve():failed());
+  });
+}

@@ -22,8 +22,9 @@ import type { Room } from "./room-state";
 import { Lost } from "./settings-accounts";
 import { Group, Line, Lines } from "./settings-parts";
 import { Upload, choose, dropped, names } from "./settings-upload";
+import {account} from "./this-pc";
 import { hosted } from "./transport";
-import { Button, Check, Dialog, Empty, Fold, Input, Menu, Notice, SearchBox, Select, Waiting, ask, cx, toast } from "./ui";
+import { Button, Check, Secret, Dialog, Empty, Fold, Input, Menu, Notice, SearchBox, Select, Waiting, ask, cx, toast } from "./ui";
 import { said, useAct, weight, type Vps, type VpsState } from "./vps";
 import { pack } from "./zip";
 
@@ -40,6 +41,9 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
         <>
           {error && <Notice tone="warn">{error}</Notice>}
           <Place key={room.project + "/place"} data={data} room={room} vps={vps} />
+          {!hosted && room.data?.here && room.data.projectAccess && room.data.folder && (
+            <ProjectAccess key={room.project+room.data.folder} data={data} room={room} />
+          )}
           <Stored key={room.project} data={data} room={room} vps={vps} go={go} />
         </>
       )}
@@ -470,4 +474,49 @@ function Reader({ path, load, close }: { path: string; load: () => Promise<Map<s
       )}
     </Dialog>
   );
+}
+
+function ProjectAccess({data,room}:{data:Vps;room:Room}){
+  const state=room.data!.projectAccess!, folder=room.data!.folder;
+  const [full,setFull]=useState(false),[password,type]=useState(""),[warning,warn]=useState(false);
+  const [profile,pick]=useState(""),[waiting,wait]=useState(false),[message,show]=useState("");
+  const ready=data.profiles.filter(p=>p.enabled!==false && p.state==="ready" && !["api","token"].includes(p.method) &&
+    ["codex","antigravity","claudecode"].includes(p.agent));
+  const active=waiting || state.level==="full";
+  function reset(){type("");warn(false);pick("");setFull(false);}
+  async function change(level:string){
+    if(level==="full" && !full){setFull(true);return;}
+    const undo=level==="undo";
+    if(undo && !(await ask({title:"Hoàn tác lần làm trực tiếp?",text:"Khôi phục các tệp thuộc mốc gần nhất trong thư mục này. Tệp mới thuộc mốc sẽ bị xóa.",action:"Hoàn tác",danger:true})))return;
+    wait(true);
+    show("");
+    const params={project:room.project,folder,device:data.local.device,
+      ...(undo?{confirmed:true}:level==="full"?{level,password,profile,warning}:{level})};
+    reset();
+    try{
+      const result=await account(undo?"undoDirect":"projectAccess",params);
+      show(undo?"Đã hoàn tác "+result.count+" tệp.":level==="full"?"Đã kết thúc. Có "+result.count+" tệp thay đổi trong mốc.":"Đã lưu lựa chọn trên máy này.");
+    }catch(e){show(said(e));}finally{wait(false);}
+  }
+  return <Group title="Quyền AI trên máy này" hint={"Chỉ áp dụng cho "+room.project+" trên máy đang mở."}>
+    <Select label="Mức quyền" disabled={active} value={full?"full":state.level} onChange={v=>void change(v)}
+      options={[{value:"read",label:"Chỉ đọc"},{value:"draft",label:"Bản nháp"},{value:"full",label:"Toàn quyền"}]} />
+    {full && <>
+      <Notice tone="warn">AI có thể đọc và sửa mọi thứ trên máy này, kể cả ngoài dự án.</Notice>
+      <p>Chỉ mở một phiên trong thư mục thật. Giao việc ở cửa sổ AI và đóng cửa sổ đó khi xong. Đồng bộ sẽ chờ.</p>
+      <p>Hub chỉ chặn được thao tác qua công cụ của Hub. Với công cụ riêng của AI, hãy tự kiểm tra trước khi cho sửa dữ liệu thật, gửi, đăng, mua, thanh toán, đẩy Git hoặc xóa ngoài dự án.</p>
+      <p>Mốc hoàn tác mới thay mốc trực tiếp cũ, chỉ gồm tệp thuộc bản sao dự án. Thư mục, Git, dữ liệu bên ngoài và tệp loại trừ không được khôi phục.</p>
+      <p style={{overflowWrap:"anywhere"}}>{folder}</p>
+      {ready.length ? <>
+        <Select label="Tài khoản mở cửa sổ AI" value={profile} onChange={pick} options={[{value:"",label:"Chọn tài khoản"},...ready.map(p=>({value:p.id,label:p.name}))]} />
+        <Check label="Tôi hiểu và cho phép làm trực tiếp trong phiên này" checked={warning} onChange={warn}/>
+        <Secret label="Mật khẩu Hub" autoComplete="current-password" maxLength={256} value={password} onChange={type}/>
+        <Button kind="danger" disabled={!warning || !profile || !password} onClick={()=>void change("full")}>Mở cửa sổ AI</Button>
+      </> : <p>Hãy đăng nhập bằng chương trình AI trên máy trước.</p>}
+      <Button onClick={reset}>Hủy</Button>
+    </>}
+    {active && <Notice>Đang thực hiện. Đóng cửa sổ AI sau khi xong việc để Hub kiểm tra tệp.</Notice>}
+    {state.undo && state.level==="draft" && !full && <Button disabled={active} onClick={()=>void change("undo")}>Hoàn tác lần làm trực tiếp</Button>}
+    {message && <p role="status">{message}</p>}
+  </Group>;
 }

@@ -11,13 +11,13 @@ import { digest, discard, guard, scan } from "../server/files.mjs";
 import { signIns } from "../server/profile-routing.mjs";
 import { drafts, saveReviewed } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
-import { requireRight } from "./permissions.mjs";
+import { requireRight,localAccess,directAllowed } from "./permissions.mjs";
 import { Worker } from "node:worker_threads";
-import { deskBox } from "./desk-box.mjs";
+import { deskBox,openInteractive } from "./desk-box.mjs";
 import {commandSession} from "./box-session.mjs";
 import {commandCard} from "./box-packages.mjs";
 import {available} from "./isolated-run.mjs";
-import { diskSave, diskUndo } from "./disk-changes.mjs";
+import { diskSave, diskUndo,beginDirect,finishDirect,restoreDirect } from "./disk-changes.mjs";
 import { locate } from "./runner.mjs";
 
 const key = (project) => "work-" + digest(project);
@@ -64,7 +64,7 @@ export class Desk extends Engine {
     return this.hub.member;
   }
   get busy() {
-    return this.pendingSaves.size > 0 || this.logins.size > 0 || [...this.jobs.values()].some((j) => j.status === "running");
+    return !!this.direct || this.pendingSaves.size > 0 || this.logins.size > 0 || [...this.jobs.values()].some((j) => j.status === "running");
   }
   // Windows has a limit for the length of a path, and the projects need it.
   folder() {
@@ -372,6 +372,59 @@ export class Desk extends Engine {
     return this.jobs.get(this.actor + id)?.project === k || !!this.past(s, k, id) ||
       s.load("saves" + k.slice(4), []).some((x) => x.id === id) || drafts(s, k).some((x) => x.id === id);
   }
+  level(project){
+    if(!this.actor)return "read";
+    try{
+      const saved=this.scope(this.actor).load("access-"+key(project));
+      return localAccess(saved,this.direct?.project===project);
+    }catch{return "read";}
+  }
+  accessStatus(project){
+    const s=this.scope(this.actor),folder=this.hub.connector.binding(project);
+    return {level:this.level(project),undo:s.load("direct-marker-"+key(project),null)===digest(folder)};
+  }
+  async selectAccess(request,verify,launch){
+    const {project,folder,level,profile}=request,actor=this.actor,id=key(project);
+    const idle=()=>guard(actor===this.actor && directAllowed(request,this) && !this.busy && !this.hub.runs.size,
+      "Kiểm tra thư mục, mức quyền và đợi xong việc đang chạy.");
+    idle();
+    const s=this.scope(actor);
+    if(level!=="full"){
+      s.save("access-"+id,level);
+      this.hub.ping();
+      return {level};
+    }
+    guard(typeof verify==="function" && await verify()===true,"Cần nhập lại mật khẩu trên máy này.");
+    idle();
+    const p=this.accounts(s,id).find(p=>p.id===profile && p.enabled && p.state==="ready" && !(p.blocked>Date.now()));
+    guard(p && ["codex","claudecode","antigravity"].includes(p.agent) && !["api","token"].includes(p.method),
+      "Chọn một tài khoản đăng nhập sẵn trên máy.");
+    this.names.set(id,project);
+    const job=this.direct={project,folder};
+    this.hub.ping();
+    try{
+      const check=()=>guard(actor===this.actor && directAllowed(request,this) && !this.hub.runs.size,"Dự án hoặc phiên đăng nhập đã đổi.");
+      const cache=join(s.root,"copy-"+digest(JSON.stringify([actor,id,folder])));
+      await this.readCopy(id,folder,cache,request.approvedBytes,job);
+      check();
+      const before=beginDirect(s,id,folder);
+      let count;
+      try{
+        check();
+        if(launch)await launch(p,folder);
+        else await openInteractive(this.options(s,p,folder),job);
+      }finally{count=finishDirect(s,id,folder,before);}
+      return {count};
+    }finally{delete this.direct;this.hub.ping();}
+  }
+  undoDirect(request){
+    const {project,folder}=request,id=key(project);
+    guard(directAllowed({...request,level:"draft"},this) && this.level(project)!=="read" && !this.busy && !this.hub.runs.size,"Không thể hoàn tác lúc này.");
+    this.names.set(id,project);
+    const count=restoreDirect(this,this.scope(this.actor),id,folder);
+    this.hub.ping();
+    return {count};
+  }
   tickets=new Map();
   allowBox(project,job,card,download){
     guard(this.actor && card?.families?.length && !this.closed,"Không có thẻ lệnh trên máy.");
@@ -379,6 +432,7 @@ export class Desk extends Engine {
   }
   pendingSaves=new Map();
   saveDraft(project,id,confirmed) {
+    guard(!this.direct && this.level(project)!=="read","Chỉ đọc hoặc dự án đang bận.");
     guard(!this.closed && this.actor && ![...this.jobs.values()].some(j=>j.project===key(project) && j.status==="running"),
       "Dự án đang bận.");
     this.names.set(key(project),project);
@@ -399,6 +453,13 @@ export class Desk extends Engine {
   }
   async ask(op, args) {
     guard(!this.closed, "Hub đang đóng.");
+    if(op==="undo")guard(!this.direct && this.level(args.project)!=="read","Không thể hoàn tác lúc này.");
+    if(op==="start"){
+      guard(!this.direct,"Đang chạy AI trong thư mục thật.");
+      const read=this.level(args.project || "Cá nhân")==="read";
+      guard(!read || (!args.teamBuild && !args.write && args.agent!=="test" && !args.sequence?.some(x=>x.write || x.agent==="test")),"Chỉ đọc. Không thể sửa hoặc chạy thử.");
+      if(read && args.crew)args={...args,crew:{...args.crew,plans:0}};
+    }
     this.names.set(key(args.project || "Cá nhân"), args.project || "Cá nhân");
     try {
       return JSON.parse(JSON.stringify(await this.handle(this.actor, { ...args, op })));
@@ -413,6 +474,7 @@ export class Desk extends Engine {
   close() {
     if (this.closed) return;
     for (const j of this.jobs.values()) if (j.status === "running") this.halt(j);
+    this.direct?.halt?.();
     this.closed = true;
     this.tickets?.clear();
     for(const {seat} of this.pendingSaves.values())seat.child?.kill?.("SIGKILL");

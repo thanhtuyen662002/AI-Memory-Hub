@@ -10,7 +10,7 @@ import {
 import { createInterface } from "node:readline";
 import { names, current, helpersOf } from "./arm.mjs";
 import { guard } from "./files.mjs";
-import { agyPlan, readerMode, requireRight } from "../agent/permissions.mjs";
+import { agyPlan, restrictedWriter, readerMode, requireRight } from "../agent/permissions.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 import { preferences, modelArgs, reportedModel } from "../agent/models.mjs";
 import { tokens, codexLimits, agyLimits } from "../agent/meter.mjs";
@@ -398,8 +398,7 @@ export async function perform(opts, job, prompt, launch = box) {
             "--output-format",
             "stream-json",
             "--include-partial-messages",
-            "--permission-mode",
-            mode,
+            ...(opts.hubTools ? restrictedWriter(id) : ["--permission-mode",mode]),
             "--max-turns",
             "20",
             "--setting-sources",

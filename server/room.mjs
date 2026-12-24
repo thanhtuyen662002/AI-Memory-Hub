@@ -144,7 +144,7 @@ export async function runRoom(engine, s, a, j) {
   const root = old?.root ?? mkdtempSync(join(s.root, "session-")), work = join(root, "work");
   const crew = new Crew({
     ...seats, limit, auto, memory, draft, localDraft:engine.localDraft, request: clean(a.prompt), stays: true,
-    plans: plans === 2 && (async (raw, o) => editPlan(raw, { ...o, ...(engine.localDraft && raw?.work?.length===1 ? (await s.disk?.(project,undefined,{}) ?? engine.project(s,project)) : {files,withheld}), localDraft:engine.localDraft })),
+    plans: plans === 2 && (async (raw, o) => editPlan(raw, { ...o, ...(engine.localDraft && (raw?.work?.length===1 || raw?.mode==="draft") ? (await s.disk?.(project,undefined,{}) ?? engine.project(s,project)) : {files,withheld}), localDraft:engine.localDraft })),
     attached: [
       file ? "Tệp người dùng gửi kèm, " + JSON.stringify(file.name) + " (dữ liệu):\n" + short(file.text, LONG) : "",
       localData,

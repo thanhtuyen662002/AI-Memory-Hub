@@ -113,3 +113,26 @@ export function accept(key, nonce, message) {
   try { return matches(message.tag,reply(key,nonce,message.from,message.quiet).tag); }
   catch { return false; }
 }
+
+// Only the local engine can supply a tool session. The legacy JSON path
+// still accepts Codex alone. Plan mode does not disable agy's web search.
+export function writerAllowed(agent,localDraft){
+  return agent==="codex" || (localDraft===true && agent==="claudecode");
+}
+export function restrictedWriter(id){
+  if(id!=="claudecode")throw Error("Chưa có chế độ viết giới hạn cho AI này.");
+  return ["--restricted","--strict-mcp-config","--disable-slash-commands","--no-chrome","--tools","",
+    "--permission-mode","dontAsk","--permission-prompts","none","--no-session-persistence"];
+}
+
+export function localAccess(record,active=false){
+  if(active)return "full";
+  return record===undefined || record==="draft" ? "draft" : "read";
+}
+export function directAllowed(request,host){
+  const {project,device,folder,level}=request;
+  return !!(host.actor && !host.closed && !host.hub.suspended && device===host.hub.log.device &&
+    typeof project==="string" && project.trim() && project.length<=80 && host.hub.connector.here(project) &&
+    folder && folder===host.hub.connector.binding(project) &&
+    ["read","draft","full"].includes(level) && (level!=="full" || request.warning===true));
+}

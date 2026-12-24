@@ -1,0 +1,52 @@
+// Windows · run after vite build. Real Desk and Edge, local fake Codex only.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import { createWebServer } from "../agent/web.mjs";
+import { fixture } from "./draft-fixture.mjs";
+import { edge, tidy } from "./merge-fixture.mjs";
+import { project } from "./run-world.mjs";
+import { choose } from "./ui.mjs";
+
+const { browser, end } = await edge(),
+  cleanup = [];
+let server, p;
+try {
+  const { hub } = await fixture({ after: (f) => cleanup.push(f) });
+
+  hub.token = randomBytes(32).toString("hex");
+  const gate = {
+    checked: true,
+    email: "owner@example.test",
+    valid: () => true,
+    api: (_, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ member: true, email: gate.email, locked: false, companion: true }));
+    },
+  };
+  server = createWebServer(hub, gate, hub.call, async () => ({ at: Date.now(), sources: {} }));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  hub.origin = "http://127.0.0.1:" + server.address().port;
+  p = await (await browser.newContext({ viewport: { width: 1280, height: 850 }, reducedMotion: "reduce" })).newPage();
+  p.setDefaultTimeout(20000);
+  const btn = (name, root = p) => root.getByRole("button", { name, exact: typeof name === "string" }).last();
+  const dialog = p.getByRole("dialog").last();
+  await p.goto(hub.origin + "/#unlock/" + hub.token);
+  await btn("Trò chuyện với AI trên máy này").click();
+  await choose(p, "Dự án", project);
+  await p.evaluate(()=>location.hash="#settings/files");
+  await p.getByText("Quyền AI trên máy này").first().waitFor();
+  await choose(p,"Mức quyền","Toàn quyền");
+  await p.getByText("AI có thể đọc và sửa mọi thứ trên máy này, kể cả ngoài dự án.").waitFor();
+  assert.ok(await btn("Mở cửa sổ AI").isDisabled());
+  await tidy(p,"full-warning");
+  await btn("Hủy").click();
+  assert.equal(await btn("Mở cửa sổ AI").count(),0);
+  console.log("PASS · K4 local account, full off, warning and cancel; no real program launched");
+}finally{
+  await end();
+  server?.closeAllConnections();
+  server?.close();
+  for (const f of cleanup) await f();
+}

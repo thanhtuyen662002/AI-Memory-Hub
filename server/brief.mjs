@@ -1,3 +1,4 @@
+import {writerAllowed} from "../agent/permissions.mjs";
 import { modelGuide, running } from "../agent/models.mjs";
 import { clock } from "../agent/words.mjs";
 import { missing, runsAsTest } from "../agent/team-plan.mjs";
@@ -70,7 +71,7 @@ export function brief(room, actor, limits) {
   const lead = actor === room.lead, helper = actor.role === "helper", at = (a) => JSON.stringify("@" + a.tag);
   const team = room.actors.filter((a) => a.role !== "helper"), later = team.filter((a) => a.later);
   const ready = room.pool.filter((p) => room.works(p)), away = room.pool.filter((p) => !room.works(p));
-  const writes = lead && room.plans && ready.some((p) => p.agent === "codex");
+  const writes = lead && room.plans && ready.some((p) => writerAllowed(p.agent,room.localDraft));
   const pick = room.auto ? { model: "mã model", effort: "mức" } : {};
   // The Hub's own headings. A helper only needs the user's rules.
   const memory = quote(room.memory).split(/^(?=# )/m).map((s) => s.trim()).filter((s) => s && (!helper || /^# Quy tắc/.test(s)));
@@ -97,9 +98,9 @@ export function brief(room, actor, limits) {
       "2. Có từ hai phần độc lập, hoặc một phần cần AI khác: giao cùng lúc, send cho người đã có trong phòng, spawn cho trợ lý mới. Mỗi phần ghi mục tiêu, tệp cần đọc và kết quả phải trả. Không giao trùng việc. Trợ lý chỉ biết yêu cầu của người dùng và task, nên ghi đủ điều họ cần.\n" +
       (writes
         ? room.localDraft
-          ? '3. Cần sửa mã trên máy này thì gửi edit với mode "draft", chỉ một người viết Codex. paths là vùng cần đọc và sửa, gồm tệp hoặc thư mục có sẵn ghi dấu / cuối như src/. Nhớ đưa vào cả vùng chứa bài kiểm thử Node và tệp chúng cần đọc. Muốn sửa bài thử cũ hoặc package.json phải ghi đích danh. Hub chờ duyệt, thử và soát, chủ dự án tự bấm Lưu. Không xóa, không đổi tên. Khi chia việc cho nhiều người viết, bỏ mode và ghi từng tên tệp như trước.'
+          ? '3. Cần sửa mã trên máy này thì gửi edit với mode "draft", chọn người viết Codex hoặc Claude Code. paths là vùng cần đọc và sửa, gồm tệp hoặc thư mục có sẵn ghi dấu / cuối như src/. Nhớ đưa vào cả vùng chứa bài kiểm thử Node và tệp chúng cần đọc. Muốn sửa bài thử cũ hoặc package.json phải ghi đích danh. Hub chờ duyệt, thử và soát, chủ dự án tự bấm Lưu. Nhiều người viết thì mỗi người một bản nháp văn bản, cần người soát khác người viết.'
           : "3. Cần sửa hoặc tạo tệp: đọc đủ tệp liên quan rồi gửi edit, kèm vài câu cho người dùng về thay đổi. Chỉ tài khoản codex viết được. Mỗi phần một nhóm tệp riêng, ghi đường dẫn từng tệp. Người phản biện khác tài khoản với người viết. Hub xin người dùng duyệt một lần, rồi mới viết, chạy kiểm thử, phản biện và lưu, nên đừng nói là đã sửa. Người dùng nhắn thêm khi bạn đang viết thì khối edit viết trước đó không còn dùng được, hãy gửi lại đủ khối đã tính lời nhắn mới. Hub chưa xóa hay đổi tên tệp được, việc đó thì nêu tên tệp để người dùng tự làm."
-        : "3. Cần sửa hoặc tạo tệp: ở đây chưa làm được" + (room.plans ? " vì không có tài khoản Codex nào sẵn sàng" : "") + ". Nêu rõ tệp và thay đổi cần làm."),
+        : "3. Cần sửa hoặc tạo tệp: ở đây chưa làm được" + (room.localDraft ? " vì chưa có người viết phù hợp" : room.plans ? " vì không có tài khoản Codex nào sẵn sàng" : "") + ". Nêu rõ tệp và thay đổi cần làm."),
     !helper && (room.auto ? modelGuide(ready.map((p) => p.agent)) : "Model do người dùng cố định. Không ghi model hay effort."),
     lead && "remember: tối đa 2 điều người dùng vừa nói rõ và còn đúng về sau, như quyết định, sở thích, quy tắc. always chỉ là true khi người dùng yêu cầu một quy tắc luôn áp dụng. Không nhớ kết quả của riêng lượt này. " +
       "title: tên ngắn, tối đa 8 từ. Chỉ ghi ở câu trả lời đầu tiên của một cuộc trò chuyện mới.",

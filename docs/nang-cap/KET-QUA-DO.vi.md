@@ -1,5 +1,26 @@
 # A1 · Kết quả dò Windows
 
+## Phiên 5 · K4 · Laptop · 25/12/2026
+
+Chạy `--version`, `--help` bằng đúng chương trình Hub tìm được trên máy, đối chiếu giao thức app-server đã sinh ở K3, `agy acp` và 10 lượt đo agy ở thư mục bịa. Tổng cộng 11/30 lần mở agy để đo, không tính các lần soát. Không cài đặt, không đổi cấu hình AI lâu dài. "Có cờ" chỉ xác nhận cú pháp tại máy, chưa khẳng định tài khoản dùng được. "Chưa rõ" chưa đủ bằng chứng để cấp.
+
+| Khả năng | Codex 0.180.0-alpha.5.1 | Antigravity 1.6.4 | Claude Code 2.1.353 |
+| --- | --- | --- | --- |
+| Tệp và lệnh | applyPatch, command/exec, công cụ riêng qua isolatedDynamicTools | read_file đã đọc mẫu, có accept-edits, lệnh bị từ chối khi cấm | Có Edit và Bash, có --restricted và --tools |
+| Web | Có --search | Đã thấy sự kiện search_web | WebFetch có trong trợ giúp --restricted |
+| Ảnh | Có --image | ACP báo image, audio và embeddedContext | Chưa rõ trong chế độ in |
+| Trình duyệt | Chưa đo | execute_url có trong tài liệu, chưa thử | Có --chrome và --no-chrome |
+| Điều khiển máy | Giao thức có ComputerUseWindowsConfig, chưa thử | Chưa rõ | Chưa rõ |
+| MCP | Lệnh mcp | ACP khai báo HTTP | --mcp-config, --strict-mcp-config |
+| Kỹ năng | SkillsList, SkillsConfigWrite | Có --disable-slash-commands, tránh ghép với plan | Có --disable-slash-commands |
+| Trợ lý phụ | SubAgentActivityKind, --no-subagents | Có khai báo invoke_subagent, ACP có fork | Có --agent, --agents và --forward-subagent-text |
+
+**Vướng Antigravity trong Bản nháp.** Đối chứng plan + sandbox đọc được tổng trong bill.js, kể cả khi dùng sai dạng luật. Đọc được số ngẫu nhiên ở tệp mồi cùng cấp bên ngoài. Khi truyền đúng mẫu `permissions.deny` qua `--settings`, chặn read_file(*), write_file(*), command(*), unsandboxed(*), mcp(*), read_url(*), execute_url(*) và download_url(*), không nhận được số ngoài. Không đọc được cả bill.js và lệnh echo bị từ chối. Riêng tìm trên web vẫn trả ALLOWED. Đã thêm search_web(*) và tắt allowNonWorkspaceAccess, lượt 11 vẫn phát sự kiện tool search_web với truy vấn công khai IANA example.com và báo ALLOWED. Không đưa nội dung dự án lên web để thử. Chưa cho agy viết bản nháp. Luồng cũ để hỏi và soát vẫn giữ. Đối chiếu [quyền CLI](https://antigravity.google/docs/permissions/?tab=cli) và [cấu hình theo phiên](https://antigravity.google/docs/cli/reference/).
+
+**Bản nháp.** Codex dùng công cụ động. Claude chạy trong thư mục trống, hạn chế công cụ gốc, yêu cầu thao tác qua cùng bộ kiểm tra như Codex. Mỗi người viết nhận một bản riêng. Khi có hai thay đổi cùng tệp, giao một người gộp trước khi soát lại. Thử bằng chương trình giả có xung đột, người soát thứ ba, bài đỏ rồi xanh, Lưu, câu sau biết thay đổi và Hoàn tác. Nhiều người cùng viết chỉ sửa văn bản. Máy chủ cũ không nhận người viết mới.
+
+**Trực tiếp.** Vào Cài đặt, Dự án & tệp, chọn Toàn quyền cho đúng một phiên. Tự xác nhận cảnh báo, chọn tài khoản và nhập lại mật khẩu Hub. Giao việc trong cửa sổ gốc, đóng khi xong để Hub so thay đổi với mốc. Khi đóng trở về mức cũ. Mốc chỉ phục hồi tệp trong phạm vi K2, không phục hồi ngoài dự án, cấu trúc thư mục, dữ liệu dịch vụ hoặc tệp bị loại trừ. Không có cách ly. Hub chỉ kiểm soát chắc chắn thao tác qua Hub. Thử ba chương trình giả trên đường mở Windows chuẩn, kiểm tra dừng đồng bộ và Hoàn tác. Chưa thao tác tài khoản thật qua cửa sổ này. K1 và K4 **Chờ thử thật** Codex, Claude. Đã báo chủ máy một lần, chưa đăng nhập nhà tạm mới.
+
 ## Phiên 5 · K3 · Laptop · 25/12/2026
 
 Chỉ dùng dữ liệu giả. Windows 10.0.26300, Codex của Hub 0.180.0-alpha.5.1, Antigravity 1.6.4, Claude Code 2.1.353. Không dùng hồ sơ thật.

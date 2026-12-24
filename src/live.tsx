@@ -192,6 +192,7 @@ export function Approve({
   replan: () => void;
 }) {
   const [box,enable]=useState(false),[download,allow]=useState(false);
+  const writer=(a.parts?.length || 0)>1?"Nhóm AI":a.parts?.[0]?.agent==="claudecode"?"Claude Code":"Codex";
   const families=a.disk?.commands?.families||[];
   const files = a.parts?.flatMap((p) => p.paths) || a.paths || [];
   // A reason without a risk, as agent/team-plan.mjs words it.
@@ -208,7 +209,7 @@ export function Approve({
       <header>
         <ShieldCheck aria-hidden="true" />
         <div>
-          <h2>{a.hubTools ? "Cho Codex sửa bản nháp của " + project + "?" : files.length ? "Cho phép sửa " + files.length + " tệp trong " + project + "?" : "Cần bạn duyệt"}</h2>
+          <h2>{a.hubTools ? "Cho "+writer+" sửa bản nháp của " + project + "?" : files.length ? "Cho phép sửa " + files.length + " tệp trong " + project + "?" : "Cần bạn duyệt"}</h2>
           {a.summary && <p>{a.summary}</p>}
         </div>
       </header>
@@ -227,9 +228,10 @@ export function Approve({
           </>}
         </div>}
         {a.hubTools && (
-          <p>Codex sửa và chạy thử trong một bản nháp, chỉ ở các tệp và thư mục dưới đây.
-            {box ? "Bạn đã chọn cho chạy thêm lệnh trong Docker." : "Lúc chạy thử không có mạng, và Codex không chạy được lệnh nào khác."}
-            Bạn bấm <b>Lưu</b> thì tệp gốc mới đổi.</p>
+          <p>{writer} sửa và chạy thử trong bản nháp, chỉ ở các tệp và thư mục dưới đây.{" "}
+            {(a.parts?.length || 0)>1 && "Mỗi người một bản sao văn bản. Hub ghép rồi giao một người xử lý chỗ trùng. "}
+            {box ? "Bạn đã chọn cho chạy thêm lệnh trong Docker." : "Lúc chạy thử không có mạng, và "+writer+" không chạy được lệnh nào khác."}
+            {" "}Bạn bấm <b>Lưu</b> thì tệp gốc mới đổi.</p>
         )}
         {a.parts?.map((p) => (
           <div className="part" key={p.name + p.paths.join()}>
@@ -245,7 +247,7 @@ export function Approve({
         ))}
         {a.hubTools && !!a.testInputs?.length && (
           <div className="part">
-            <p>Hub chép thêm các tệp này vào bản chạy thử. Codex không được sửa chúng.</p>
+            <p>Hub chép thêm các tệp này vào bản chạy thử. {writer} không được sửa chúng.</p>
             <Paths paths={a.testInputs} />
           </div>
         )}

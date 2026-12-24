@@ -1,3 +1,4 @@
+import {draftConversation} from "../agent/draft-tools.mjs";
 import { createServer } from "node:http";
 import {
   readFileSync,
@@ -320,14 +321,17 @@ export class Engine {
         // Deeper thinking takes longer.
         if (live) live.time = hubTools ? 1800000 : TURN * ({ high: 1.5, xhigh: 2.5, max: 2.5 }[tuning.effort] || 1);
         try {
+          const ask=question=>this.perform({ ...opts, models: { [p.agent]: tuning } }, desk, question);
           return await this.withTokenStatus(s, p, () => live ? live.ask(text, tuning)
-            : this.perform({ ...opts, models: { [p.agent]: tuning } }, desk, text));
+            : hubTools ? draftConversation(text,hubTools,ask,()=>guard(!j.cancelled && !desk.closed,"Đã dừng."))
+            : ask(text));
         } catch (e) {
           if (e.message === "QUOTA") this.block(s, p, j);
           throw e;
         }
       },
       close() {
+        desk.closed=true;
         live?.close();
         desk.abort?.abort();
         desk.child?.kill?.("SIGKILL");

@@ -207,3 +207,50 @@ export function diskUndo(desk,s,id,save,list){
   }
   return {revision:digest(JSON.stringify(inventory(folder).entries))};
 }
+
+// A full session may use the native editor and change a file's encoding.
+// Capture the original bytes locally, including bytes masked in the K2 copy.
+// No original content goes into an event, the cloud history, or a prompt.
+export function beginDirect(s,id,folder){
+  const refs=[],before=inventory(folder);
+  try{
+    const files=before.entries.map(({path,size})=>({
+      path,masked:true,fromBytes:size>262144?backup(s,folder,{path},refs):load(folder,path)
+    }));
+    guard(JSON.stringify(before.entries)===JSON.stringify(inventory(folder).entries),"Dự án đã đổi trong khi lập mốc.");
+    const name="direct-"+id,old=s.load(name,null);
+    s.save("direct-marker-"+id,null);
+    s.save(name,{root:digest(folder),files,at:Date.now(),running:true});
+    if(old)removeBlocks(s,old.files.flatMap(f=>[f.fromBytes,f.to]));
+    return files;
+  }catch(e){removeBlocks(s,refs);throw e;}
+}
+export function finishDirect(s,id,folder,files){
+  const after=inventory(folder),remaining=new Map(after.entries.map(x=>[x.path,x]));
+  const refs=[],changed=[],unused=[];
+  try{
+    for(const f of files){
+      const found=remaining.get(f.path);
+      remaining.delete(f.path);
+      if(found && match(folder,f.path,f.fromBytes)){unused.push(f.fromBytes);continue;}
+      changed.push({...f,to:!found?null:found.size>262144?backup(s,folder,f,refs):load(folder,f.path)});
+    }
+    for(const {path,size} of remaining.values()){
+      changed.push({path,masked:true,fromBytes:null,to:size>262144?backup(s,folder,{path},refs):load(folder,path)});
+    }
+    guard(JSON.stringify(after.entries)===JSON.stringify(inventory(folder).entries),"Tệp vừa đổi, còn mốc trước khi chạy.");
+    s.save("direct-"+id,{root:digest(folder),files:changed,at:Date.now(),running:false});
+  }catch(e){removeBlocks(s,refs);throw e;}
+  if(changed.length)s.save("direct-marker-"+id,digest(folder));
+  removeBlocks(s,unused);
+  return changed.length;
+}
+export function restoreDirect(desk,s,id,folder){
+  const name="direct-"+id,saved=s.load(name,null);
+  guard(saved && !saved.running && !saved.undone && saved.files.length && saved.root===digest(folder),"Không có mốc hoàn tác phù hợp.");
+  guard(matches(folder,saved.files,"to"),"Tệp đã đổi sau khi AI làm. Chưa hoàn tác.");
+  apply(desk,s,id,saved.files,true);
+  s.save(name,{...saved,undone:true});
+  s.save("direct-marker-"+id,null);
+  return saved.files.length;
+}

@@ -1,3 +1,4 @@
+import { writerAllowed } from "./permissions.mjs";
 import { isBuiltin } from "node:module";
 import { posix } from "node:path";
 import { digest, guard, pathIssue } from "../server/files.mjs";
@@ -173,10 +174,10 @@ export function stalePaths(plan, files,metadata) {
 // profile by the name the lead used, `accounts` are all profiles that can work
 // now. An error lists everything to correct, so one more turn is enough.
 export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, auto = true, disk, metadata, localDraft = false }) {
-  const codex = accounts.filter((p) => p.agent === "codex");
-  guard(codex.length, "Chưa có tài khoản Codex nào sửa được tệp lúc này. Đừng gửi edit nữa. Trả lời người dùng: nêu thay đổi cần làm và nhắc thêm hoặc đăng nhập lại tài khoản Codex trong Cài đặt.");
+  const regions = !!localDraft && (raw?.work?.length===1 || raw?.mode==="draft");
+  const candidates=accounts.filter(p=>writerAllowed(p.agent,regions));
+  guard(candidates.length,regions ? "Cần tài khoản có quyền viết bản nháp trên máy này." : "Chưa có tài khoản Codex nào sửa được tệp lúc này. Đừng gửi edit nữa. Trả lời người dùng: nêu thay đổi cần làm và nhắc thêm hoặc đăng nhập lại tài khoản Codex trong Cài đặt.");
   const problems = [], paths = [], work = list(raw?.work);
-  const regions = !!localDraft && work.length === 1;
   const max = regions ? (disk ? Infinity : 500) : FILES;
   const wrong = (at, text) => problems.push(at + ": " + text + ".");
   const say = (value, at, most) => {
@@ -189,13 +190,14 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
   if (!work.length || work.length > PARTS) wrong("work", "cần từ 1 đến " + PARTS + " phần");
   const parts = work.slice(0, PARTS).map((w, i) => {
     const at = "work[" + i + "]", p = who(w?.member);
-    if (p?.agent !== "codex")
-      wrong(at + ".member", JSON.stringify(w?.member ?? "") + " không phải tài khoản Codex. Chọn trong: " + codex.map((c) => "@" + c.tag).join(", "));
+    if (!writerAllowed(p?.agent,regions))
+      wrong(at + ".member", JSON.stringify(w?.member ?? "") + (regions?" không thể viết bản nháp này. Chọn trong: ":" không phải tài khoản Codex. Chọn trong: ") + candidates.map((c) => "@" + c.tag).join(", "));
     const task = say(w?.task, at + ".task", TASK), own = [...new Set(list(w?.paths).map(tidy))];
     if (!own.length) wrong(at + ".paths", "ghi rõ các tệp sẽ sửa hoặc tạo");
     // Far too many are only counted. Comparing them all would take seconds.
     if (own.length + paths.length > 10 * max) paths.push(...own);
     else for (const path of own) {
+      if(regions && paths.includes(path))continue;
       const why = scopeIssue(path, files, withheld, paths, regions,disk,metadata);
       if (why) wrong(at + ".paths", JSON.stringify(path) + " " + why);
       else paths.push(path);
@@ -213,6 +215,7 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
   }
   guard(!problems.length, "Kế hoạch sửa tệp chưa dùng được. Sửa các điểm sau rồi gửi lại đủ khối edit:\n" + problems.map((p, i) => i + 1 + ". " + p).join("\n"));
   if (!reviewers.length) reviewers.push(reviewer(parts, accounts, auto));
+  if(regions && parts.length>1)guard(writers.size===parts.length && reviewers.some(r=>!writers.has(r.profileId)),"Mỗi người viết cần một tài khoản riêng và một người khác soát.");
   return {
     summary, parts, reviewers,
     ...(reviewers.every((r) => writers.has(r.profileId)) && { same: true }),
@@ -232,7 +235,7 @@ export function approvedPlan(plan, { accounts, files, withheld = [], disk, metad
   const invalid = "Kế hoạch không hợp lệ. Hãy lập lại.";
   guard(Object(plan?.hashes) === plan?.hashes && Array.isArray(plan.paths), invalid);
   const regions = plan.hubTools === true;
-  guard(!plan.hubTools || (regions && localDraft && parts.length===1), invalid);
+  guard(!plan.hubTools || (regions && localDraft), invalid);
   guard(!plan.disk || (regions && disk && (disk.bytes <= 10e9 || disk.bytes <= plan.disk.bytes)),"Cần duyệt lại dung lượng bản sao.");
   const max = regions ? (disk ? Infinity : 500) : FILES;
   guard(plan.paths.length<=max && plan.paths.every(p=>typeof p==="string"), invalid);
@@ -246,14 +249,16 @@ export function approvedPlan(plan, { accounts, files, withheld = [], disk, metad
     if (!now) throw Object.assign(Error("Tài khoản " + clean(String(p.alias || "")) + " không còn dùng được. Hãy lập lại kế hoạch."), { account: p.profileId });
   }
   for (const p of parts) {
-    guard(p.agent === "codex" && list(p.paths).length && p.paths.length <= max, invalid);
+    guard(writerAllowed(p.agent,regions) && list(p.paths).length && p.paths.length <= max, invalid);
     for (const path of p.paths) {
+      if(regions && paths.includes(path))continue;
       guard(!scopeIssue(path, files, withheld, paths, regions,disk,metadata), invalid);
       paths.push(path);
     }
   }
   const wrote = new Set(parts.map((p) => p.profileId)), ids = reviewers.map((r) => r.profileId), now = facts(paths, files, regions,disk,metadata);
   guard(
+    (!regions || parts.length===1 || (wrote.size===parts.length && !plan.same)) &&
     paths.length <= max && new Set(ids).size === ids.length &&
       ids.every((id) => wrote.has(id) === (plan.same === true)) &&
       (!regions || JSON.stringify(plan.testInputs)===JSON.stringify(now.testInputs)) &&
@@ -280,10 +285,10 @@ const check = "Đối chiếu thay đổi với yêu cầu. Tìm lỗi, trườn
 function reviewer(parts, accounts, auto) {
   const wrote = new Set(parts.map((p) => p.profileId));
   const free = accounts.filter((p) => !wrote.has(p.id) && p.method !== "api");
-  const p = free.find((x) => x.agent !== "codex") || free[0];
+  const p = free.find((x) => !parts.some(w=>w.agent===x.agent)) || free[0];
   if (p) return seat(p, { effort: "high" }, check, auto);
   const { profileId, tuning } = parts[0];
-  return seat(accounts.find((x) => x.id === profileId), { model: choices.codex.find((m) => m !== tuning.model), effort: "high" }, check, auto);
+  return seat(accounts.find((x) => x.id === profileId), { model: choices[parts[0].agent].find((m) => m !== tuning.model), effort: "high" }, check, auto);
 }
 
 export const testPath = (path) =>

@@ -176,6 +176,7 @@ export class Mirror {
   // A run on this machine works in the folder of its project. The others go on.
   paused(project) {
     const folder = low(this.connector.binding(project));
+    if(folder && low(this.connector.desk?.direct?.folder || "")===folder)return true;
     return [...this.hub.runs.values()].some((r) => r.folder && low(r.folder) === folder);
   }
   // Paths and counts for the screen. File contents never leave through here.
@@ -425,6 +426,7 @@ export class Mirror {
   // the caller saw there. One file at a time, so a locked one does not hold
   // back the others. Returns why some did not work, "" for one that changed.
   swap(project, root, list, reason) {
+    guard(low(this.connector.desk?.direct?.folder || "")!==low(root),localRun);
     const failed = new Map();
     for (const f of list) {
       const now = this.read(root, f.path);
