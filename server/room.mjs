@@ -6,7 +6,7 @@ import { clean } from "../agent/log.mjs";
 import { editPlan } from "../agent/team-plan.mjs";
 import { CodexSession } from "./codex-live.mjs";
 import { paste, projectMap, quote, short } from "./brief.mjs";
-import { clock, low } from "../agent/words.mjs";
+import { automaticLead, clock } from "../agent/words.mjs";
 import { Crew } from "./crew.mjs";
 import { discard, guard, materialize, revision } from "./files.mjs";
 import { assignedModels } from "./profile-routing.mjs";
@@ -27,12 +27,7 @@ export function roomPool(accounts, routes = {}, members, lead) {
     guard(named.every(Boolean), "Tài khoản không còn khả dụng trong dự án.");
     return seats(...named);
   }
-  const chosen = (key) => [routes.codex, ...Object.values(routes)].map((r) => r && all.find((p) => p.id === r[key]));
-  const preferred = free.find(p=>p.id===lead) || chosen("primary").find(p=>free.includes(p));
-  if (preferred?.method === "subscription" && blocked(preferred))
-    throw refusal(preferred.name+" đã hết hạn mức. Hãy chọn tài khoản khác.","quota",preferred.name);
-  const spare = chosen("backup").find((p) => p && !blocked(p));
-  const first = [free.find((p) => p.id === lead), ...chosen("primary"), ...free.filter((p) => !low(p)), ...free].find((p) => free.includes(p) && !blocked(p));
+  const { first, spare } = automaticLead(all, routes, lead);
   if (first) return { ...seats(first), spare };
   if (!free.length) throw refusal(all.length ? "Các tài khoản sẵn sàng đều tính phí theo lượt. Hãy chọn tài khoản trước khi gửi."
     : "Chưa có tài khoản AI nào sẵn sàng. Thêm hoặc đăng nhập lại trong Cài đặt → Tài khoản AI.", all.length ? undefined : "login");

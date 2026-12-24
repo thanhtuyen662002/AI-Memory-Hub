@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { spentSubscription } from "../agent/words.mjs";
 import { clean } from "../agent/log.mjs";
 import { suggested } from "../agent/models.mjs";
 import { brief, quote, short } from "./brief.mjs";
@@ -493,7 +494,8 @@ export class Crew {
   // Another account that can work and costs nothing extra.
   free(not, taken = []) {
     if (not.method === "subscription") return;
-    return this.pool.filter((p) => p.id !== not.id && !taken.includes(p.id) && p.method !== "api" && this.works(p))
+    const spent = spentSubscription(this.pool, p => !this.works(p));
+    return this.pool.filter((p) => !(spent && p.method === "subscription") && p.id !== not.id && !taken.includes(p.id) && p.method !== "api" && this.works(p))
       .sort((a, b) => this.load(a) - this.load(b) || (b.agent === not.agent) - (a.agent === not.agent))[0];
   }
   fail(actor, error) {

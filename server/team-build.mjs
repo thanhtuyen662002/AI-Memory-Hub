@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { allowedFile, draftTools, safeText } from "../agent/draft-tools.mjs";
+import { spentSubscription } from "../agent/words.mjs";
 import { clean } from "../agent/log.mjs";
 import { choices } from "../agent/models.mjs";
 import { isNote, runsAsTest, testPath, tidy } from "../agent/team-plan.mjs";
@@ -211,7 +212,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     if (seat.profile.method === "subscription") return;
     const others = new Set(seats.filter((x) => x !== seat).map((x) => x.profile.id));
     seat.gone.add(seat.profile.id);
-    return accounts().find((p) => p.method !== "api" && !(p.blocked > Date.now()) && !seat.gone.has(p.id) &&
+    const pool = accounts(), spent = spentSubscription(pool);
+    return pool.find((p) => !(spent && p.method === "subscription") && p.method !== "api" && !(p.blocked > Date.now()) && !seat.gone.has(p.id) &&
       (seat.paths ? p.agent === "codex" && !reviewers.some((r) => r.profile.id === p.id) : !wrote.has(p.id) && !others.has(p.id)));
   };
   const about = (seat) => lines(

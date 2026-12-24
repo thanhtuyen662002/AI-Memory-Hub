@@ -14,7 +14,7 @@ not ok 2 - K1 · two local Claude sign-ins, concurrent replies, expiry, logout, 
   ---
   duration_ms: 1006.4776
   type: 'test'
-  location: 'D:\\Projects\\AI-Memory-Hub\\tests\\claude-local.test.mjs:47:1'
+  location: '[ẩn]\\tests\\claude-local.test.mjs:47:1'
   failureType: 'testCodeFailure'
   error: 'Cách đăng nhập không hợp lệ.'
   code: 'ERR_TEST_FAILURE'
@@ -44,7 +44,7 @@ not ok 2 - K1 · two local Claude sign-ins, concurrent replies, expiry, logout, 
   ---
   duration_ms: 4925.9949
   type: 'test'
-  location: 'D:\\Projects\\AI-Memory-Hub\\tests\\claude-local.test.mjs:20:1'
+  location: '[ẩn]\\tests\\claude-local.test.mjs:20:1'
   failureType: 'testCodeFailure'
   error: |-
     Expected values to be strictly equal:

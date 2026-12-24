@@ -291,6 +291,29 @@ test("session files of the command line programs are read like on the PC", () =>
 /* Accounts */
 
 const now = new Date(2026, 11, 22, 14, 0).getTime();
+test("K1 R187 · main selection works in both directions across providers with an API backup", () => {
+  const profiles = [
+    account({ name:"Google", agent:"antigravity", method:"browser" }),
+    account({ name:"Claude", agent:"claudecode", method:"subscription" }),
+    account({ name:"Codex" }), account({ name:"API", method:"api" })
+  ].map(p=>({...p,enabled:true}));
+  const routes={antigravity:{primary:"Google",backup:"API"}};
+  for(const first of [profiles[1],profiles[0],profiles[2],profiles[1]]) {
+    for(const {agent,primary,backup} of lineup({profiles,routes}).routes(first,profiles[3])) {
+      if(primary) routes[agent]={primary,backup};
+      else delete routes[agent];
+    }
+    const view=lineup({profiles,routes}), room=roomPool(profiles,routes,[]);
+    assert.equal(view.main.id,first.id);
+    assert.equal(room.members[0],first.id);
+    assert.equal(view.spare?.id,room.spare?.id);
+    if(first.method==="subscription") {
+      assert.equal(view.spare,undefined);
+      assert.equal(view.fits(first,profiles[3]),false);
+    }
+  }
+});
+
 const account = (more) => ({ id: more.name, agent: "codex", method: "device", state: "ready", ...more });
 
 test("an account tells what it can do now and what helps", () => {

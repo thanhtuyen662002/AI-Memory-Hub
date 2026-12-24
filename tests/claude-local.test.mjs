@@ -8,7 +8,21 @@ import {Engine} from "../server/engine.mjs";
 import {roomPool} from "../server/room.mjs";
 import {until,project} from "./run-world.mjs";
 import {claudeFixture} from "./claude-fixture.mjs";
+import {Crew} from "../server/crew.mjs";
 const profile={agent:"claudecode",method:"subscription"};
+
+test("K1 R188 · a new conversation cannot spend a second Claude account without a choice",()=>{
+  const user=(id,method,blocked)=>({id,name:id,agent:method==="device"?"codex":"claudecode",method,enabled:true,state:"ready",blocked});
+  const until=Date.now()+60000;
+  const lan=user("Lan","subscription",until), an=user("An","subscription"), other=user("B","device",until);
+  for (const rows of [[lan,an],[other,lan,an],[other,an,lan]]) {
+    assert.throws(()=>roomPool(rows,{},[]),/hạn mức/);
+    assert.equal(roomPool(rows,{},[an.id]).members[0],"An");
+    assert.equal(roomPool(rows,{claudecode:{primary:an.id}},[]).members[0],"An");
+  }
+  const crew={pool:[other,lan,an],works:p=>!p.blocked,load:()=>0};
+  assert.equal(Crew.prototype.free.call(crew,other),undefined);
+});
 
 test("K1 · subscription not accepted on remote engine",async t=>{
   const root=mkdtempSync(join(tmpdir(),"k1-site-"));
@@ -66,6 +80,10 @@ test("K1 · two local Claude sign-ins, concurrent replies, expiry, logout, retry
   await desk.ask("limits",{project,id:a.id});
   assert.equal((await info()).profiles.find(x=>x.id===a.id).blocked,beforeCheck);
   assert.throws(()=>roomPool((rows.map(p=>p.id===a.id?{...p,blocked:beforeCheck}:p)),{},[],a.id),/hạn mức/);
+  const {task}=await hub.dispatch({op:"run",project,id:randomUUID(),members:[],target:"cloud",text:"New conversation"});
+  await until(()=>!hub.runs.has(task),"automatic",70);
+  assert.equal(calls(b),before);
+  assert.match(hub.log.rows(task).map(e=>e.text).join(" "),/hạn mức/);
   await op("drop",{id:a.id});
   assert.deepEqual((await info()).profiles.map(x=>x.id),[b.id]);
   assert.ok((await ask(b)).includes("reply-"+b.id.slice(0,8)));

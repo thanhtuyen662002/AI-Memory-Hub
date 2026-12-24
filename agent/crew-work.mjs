@@ -4,7 +4,7 @@
 // with a plan for that, which then waits for the owner.
 import { attachmentReader } from "./attachments.mjs";
 import { clean, stable } from "./log.mjs";
-import { clock, low } from "./words.mjs";
+import { automaticLead, clock } from "./words.mjs";
 import { notesOf, roomContext, suggest } from "./memory.mjs";
 import { decision, earlier, inWords, pending, planRow } from "./approval.mjs";
 import { Run, check, paid, place, ready, settled, trouble } from "./vps-run.mjs";
@@ -32,22 +32,9 @@ function named({ profiles = [] }, ids, agreed) {
 // Nobody was named. The one who led here last goes on, then the project's own
 // choice, then the first who still has enough. A backup account may be a paid one: choosing it was the owner's yes.
 function chosen(rows, { profiles = [], routes = {} }) {
-  const able = profiles.filter((p) => ready(p) && !((p.blockedUntil || p.blocked) > Date.now())),
-    free = able.filter((p) => !paid(p)),
-    set = Object.values(routes),
-    last = rows.findLast((e) => e.type === "start" && e.lead)?.lead;
-  const previous = profiles.find(p=>ready(p) && p.id === last) ||
-    profiles.find(p=>ready(p) && p.id === routes.codex?.primary) ||
-    profiles.find(p=>ready(p) && set.some(r=>r.primary === p.id));
-  if (previous?.method === "subscription" && (previous.blockedUntil || previous.blocked) > Date.now())
-    throw Object.assign(Error(previous.name+" đã hết hạn mức. Hãy chọn tài khoản khác."),{kind:"quota"});
-  const lead =
-    free.find((p) => p.id === last) ||
-    free.find((p) => p.id === routes.codex?.primary) ||
-    free.find((p) => set.some((r) => r.primary === p.id)) ||
-    free.find((p) => !low(p)) ||
-    free[0] ||
-    able.find((p) => set.some((r) => r.backup === p.id));
+  const last = rows.findLast((e) => e.type === "start" && e.lead)?.lead;
+  const { first, spare } = automaticLead(profiles.filter(ready), routes, last);
+  const lead = first || spare;
   if (lead) return lead;
   // One that is only signed out has not used up anything. The owner can help there.
   const mine = profiles.filter((p) => p.enabled !== false && !paid(p)), shut = mine.filter((p) => !ready(p));

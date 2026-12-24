@@ -262,4 +262,27 @@ export function cutAt(text, at, length = 160) {
 }
 // Nearly out of quota. Such an account does not lead by itself. Antigravity also
 // tells what is left for Claude, which the Hub does not use there.
+// Desktop and server must agree on the account before starting the first turn.
+export const exhausted = p => (p.blockedUntil || p.blocked) > Date.now();
+export const spentSubscription = (pool, unavailable = exhausted) =>
+  pool.find(p => p.method === "subscription" && unavailable(p));
+
+export function automaticLead(accounts, routes, last) {
+  const free = accounts.filter(p => p.method !== "api");
+  const saved = [routes.codex, ...Object.values(routes)].filter(Boolean);
+  const byId = id => free.find(p => p.id === id);
+  const picked = [byId(last), ...saved.map(r => byId(r.primary))].filter(Boolean);
+  const order = [...picked, ...free.filter(p => !low(p)), ...free];
+  const first = order.find(p => !exhausted(p));
+  const spent = spentSubscription(free);
+  const preferredSpent = order[0]?.method === "subscription" && exhausted(order[0]);
+  if (preferredSpent || (spent && first?.method === "subscription" && first !== picked[0])) {
+    const p = preferredSpent ? order[0] : spent;
+    throw Object.assign(Error(p.name + " đã hết hạn mức. Hãy chọn tài khoản khác."), { kind:"quota", account:p.name });
+  }
+  const spare = first?.method === "subscription" ? undefined :
+    saved.map(r => accounts.find(p => p.id === r.backup && !exhausted(p))).find(Boolean);
+  return {first, spare};
+}
+
 export const low = (p) => (p.limits || []).some((l) => !l.extra && !/^Claude/.test(l.name) && Number.isFinite(l.remaining) && l.remaining <= 20 && !(l.reset && l.reset <= Date.now()));

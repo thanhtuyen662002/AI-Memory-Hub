@@ -74,9 +74,10 @@ export function lineup({ profiles, routes }: Pick<Vps, "profiles" | "routes">) {
     payers = profiles.filter((p) => usable(p) && paid(p)),
     kept = [routes.codex, ...Object.values(routes)].filter(Boolean);
   const main = kept.map((r) => own.find((p) => p.id === r.primary)).find(Boolean) || own.find((p) => !nearlyOut(p)) || own[0],
-    spare = kept.map((r) => payers.find((p) => p.id === r.backup)).find(Boolean);
+    spare = main?.method === "subscription" ? undefined : kept.map((r) => payers.find((p) => p.id === r.backup)).find(Boolean);
   // The account whose provider can hold this backup while `first` leads.
   const holder = (first: Profile, backup: Profile) => {
+    if (first.method === "subscription") return;
     const fit = own.filter((p) => p.method !== "subscription" && covers(backup, p.agent) && (p.agent !== "codex" || first.agent === "codex"));
     return fit.includes(first) ? first : fit.find((p) => routes[p.agent]?.primary === p.id) || fit[0];
   };
@@ -85,14 +86,16 @@ export function lineup({ profiles, routes }: Pick<Vps, "profiles" | "routes">) {
     spare,
     // Without a choice nobody needs to be told who is first.
     several: own.length > 1,
-    spares: payers.filter((s) => own.some((p) => p.method !== "subscription" && covers(s, p.agent))),
+    spares: main?.method === "subscription" ? [] : payers.filter((s) => own.some((p) => p.method !== "subscription" && covers(s, p.agent))),
     fits: (first: Profile, backup: Profile) => !!holder(first, backup),
     // What has to be sent, so that `first` leads and `backup` steps in.
     routes(first: Profile, backup?: Profile): Route[] {
       const next: Record<string, Omit<Route, "agent">> = {};
       for (const [agent, r] of Object.entries(routes))
         if (profiles.some((p) => p.id === r.primary && p.enabled !== false && p.state === "ready")) next[agent] = { primary: r.primary, backup: "" };
-      if (first.agent !== "codex") delete next.codex;
+      // When Codex is absent the first stored primary wins, even after an update in place.
+      if (first.agent !== "codex") for (const agent of Object.keys(next))
+        if (agent !== first.agent && own.some((p) => p.id === next[agent].primary)) delete next[agent];
       next[first.agent] = { primary: first.id, backup: "" };
       const by = backup && holder(first, backup);
       if (by) next[by.agent] = { primary: by.id, backup: backup.id };
