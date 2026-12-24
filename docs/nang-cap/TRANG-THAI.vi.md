@@ -221,6 +221,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 24/12/2026 UTC+7 · Codex · Bổ sung mốc cho R164. Mã ứng dụng cuối là `9709ba9`. Bộ mới gồm 680 bài với `work-session.test.mjs`. Nhóm 10 nhận nhật ký 679 đạt, 0 lỗi, 1 E5 bỏ qua và nhật ký UI gồm theme-transition. Trạng thái và lệnh của lượt kiểm lại mục 8 nằm dưới Kết quả soát.
 
+- 14:59 24/12/2026 UTC+7 · Codex · Đối chiếu riêng R164 và sửa tệp hỗ trợ màn hình sau vòng chung. Trên cùng mốc `8558644` (mã ứng dụng `9709ba9`), chạy lần lượt `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs`, `node --test tests/*.test.mjs` (679 đạt, 0 hỏng, 1 E5 tự bỏ qua), `node tests/local.mjs`, `node tests/web-layout.mjs` (16 nhóm), `node tests/finora-windows-ui.mjs connect`, `node tests/finora-windows-ui.mjs update`, `node tests/finora-windows-ui.mjs stay`. Cả 9 lệnh thoát 0. Các lần hỏng trước đó vẫn ghi ở Kết quả soát. Riêng `node tests/hybrid-ui.mjs work` đạt 3 lần liên tiếp trên `9709ba9`, cùng mã ứng dụng.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
