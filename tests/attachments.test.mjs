@@ -117,7 +117,7 @@ test("R48 · retry a lost response once, clean up on permanent network loss",asy
     let lost=false,dropped=0;
     const room={draft:{},call:async(_,a)=>{
       const result=await transfer(log,project,a);
-      if(a.action==="part" && (!lost || !online)){lost=true;throw new TypeError("offline");}
+      if(a.action==="part" && (!lost || !online)){lost=true;throw online ? Object.assign(Error("offline"),{network:true}) : new TypeError("offline");}
       if(a.action==="drop")dropped++;
       return result;
     }};

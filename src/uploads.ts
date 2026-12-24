@@ -33,7 +33,7 @@ export async function upload(room:Room,files:File[]) {
         } catch (error) {
           // fetch rejects network failures with TypeError. HTTP refusals carry
           // the Hub's explanation and may already have removed the upload.
-          if (!(error instanceof TypeError)) throw error;
+          if (!(error instanceof TypeError) && !(error as {network?: boolean})?.network) throw error;
           await send("part",payload);
         }
       }

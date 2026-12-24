@@ -38,7 +38,7 @@ async function send(op, args, sid, signal) {
       body: JSON.stringify({ op, ...args }),
       signal: stop.signal,
     }).catch(() => null);
-    if (!r) throw Error(offline);
+    if (!r) throw Object.assign(Error(offline), { network: !signal?.aborted });
     compare(r.headers.get("X-Build"));
     if (r.ok && isDownload(op)) {
       // The limit is for the answer. A large file may take longer.
@@ -51,6 +51,7 @@ async function send(op, args, sid, signal) {
     if (r.ok && v) return v;
     throw Object.assign(Error(v?.error || (r.ok ? offline : refusal(r.status))), {
       status: r.status,
+      network: !signal?.aborted && (r.ok || [502,503,504].includes(r.status)),
       confirm: v?.confirm,
       needCode: v?.needCode,
     });

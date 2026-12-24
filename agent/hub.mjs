@@ -44,6 +44,7 @@ import {
 import { mark, news } from "./watch.mjs";
 import { card, pending } from "./approval.mjs";
 import { transfer as uploadPart,attached,eraseAttachments } from "./attachments.mjs";
+import { offline, unreachable } from "./network.mjs";
 import { run, revision, installed } from "./runner.mjs";
 import { mentions } from "../src/mentions.mjs";
 import { preferences, withTuning } from "./models.mjs";
@@ -636,7 +637,7 @@ export class Hub {
             ? "Thao tác thất bại. Kiểm tra tệp, dung lượng và quyền."
             : clean(e.message).slice(0, 300),
         },
-        400,
+        e.network === true ? 503 : 400,
       );
     }
   }
@@ -666,8 +667,16 @@ export class Hub {
           "Chọn nơi chạy trên máy đang mở hoặc dùng trang web với VPS.");
         check(["begin","part","drop"].includes(a.action),"Yêu cầu tệp không hợp lệ.");
         if(this.companion && this.connector.target(project)==="cloud") {
-          const response=await this.call("/api/attachment",JSON.stringify({...a,project}));
-          const result=await response.json();
+          const lost = () => Object.assign(Error(offline), { network: true });
+          const response=await this.call("/api/attachment",JSON.stringify({...a,project})).catch(error=>{
+            if (unreachable(error)) throw lost();
+            throw error;
+          });
+          if ([502,503,504].includes(response.status)) throw lost();
+          const result=await response.json().catch(error=>{
+            if (response.ok) throw lost();
+            throw error;
+          });
           check(response.ok,result.error || "Chưa tải được tệp lên VPS.");
           check(!this.suspended && this.connector.target(project)==="cloud","Nơi chạy đã đổi.");
           return result;

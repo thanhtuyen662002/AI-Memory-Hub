@@ -253,8 +253,10 @@ export const rpc: Call = async (op, args = {}, signal) => {
     signal,
   });
   if (r.status === 403) throw Error("LOCKED");
-  const v = await r.json();
-  if (!r.ok) throw Error(v.error || "Chưa hoàn thành thao tác.");
+  const v = await r.json().catch(() => null);
+  if (!r.ok || !v) throw Object.assign(Error(v?.error || "Chưa hoàn thành thao tác."), {
+    network: r.ok || [502,503,504].includes(r.status),
+  });
   return v;
 };
 export const problem = (e: unknown) =>
