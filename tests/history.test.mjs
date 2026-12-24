@@ -10,10 +10,15 @@ import { sampleTarget } from "./sample-target.mjs";
 function setup(t,count,options={}) {
   const a=example(t,count),b=example(t,count);
   const left=sampleTarget(a,"laptop"),right=sampleTarget(b,"pc");
-  const history=new History(a.bench,[left,right],options);
+  const history=new History(a.bench,[left,right],{...options,authorize:(t,p)=>grants.get(p)===t});
   return {...a,b,left,right,history};
 }
-const accept=ticket=>({owner:ticket.token,review:ticket.version,checks:ticket.version});
+const grants=new WeakMap();
+const accept=ticket=>{
+  const p={owner:ticket.token,review:ticket.version,checks:ticket.version};
+  grants.set(p,ticket);
+  return p;
+};
 test("R56 C6 · 60 edits verified byte for byte locally and on peer, single use",async t=>{
   const {bench,plan,names,history,root,b}=setup(t,60);
   const initial=names.map(p=>readFileSync(join(root,p)));
@@ -96,4 +101,39 @@ test("C6 · name swap, new draft after review and modified peer block replay",t=
   assert.equal(readFileSync(join(b.root,names[1]),"utf8"),texts[0]);
   writeFileSync(join(b.root,names[1]),"PC sửa");
   assert.throws(()=>history.undo());
+});
+
+test("R61 · undo twice steps back twice",t=>{
+  const {bench,plan,history,root,names}=setup(t,1);
+  for(const text of ["một","hai"]){
+    const d=bench.create(plan);
+    writeFileSync(join(d.copies[0],names[0]),text);
+    const save=history.preview(d);
+    history.apply(save,accept(save));d.release();
+  }
+  for(let i=0;i<2;i++){const u=history.undo();history.apply(u,accept(u));}
+  assert.match(readFileSync(join(root,names[0]),"utf8"),/Giá gốc/);
+});
+test("R61 · partial write fails at fifth file",t=>{
+  const {bench,plan,history,right,root,b,names}=setup(t,6);
+  const d=bench.create(plan);
+  for(const p of names)writeFileSync(join(d.copies[0],p),"Mới");
+  const save=history.preview(d);
+  right.beforeFile=n=>{if(n===4)throw Error("EBUSY")};
+  assert.throws(()=>history.apply(save,accept(save)),/EBUSY/);
+  for(const dir of [root,b.root])for(const p of names)assert.match(readFileSync(join(dir,p),"utf8"),/Giá gốc/);
+});
+test("R62 · local-only csv cannot enter a synchronized pair",t=>{
+  const {bench,plan,history}=setup(t,1);
+  const d=bench.create(plan);
+  writeFileSync(join(d.copies[0],"t.csv"),"a,b");
+  assert.throws(()=>history.preview(d));
+});
+test("R63 · public ticket cannot grant permission",t=>{
+  const {bench,plan,names,left}=setup(t,1);
+  const h=new History(bench,[left]);
+  const d=bench.create(plan);
+  writeFileSync(join(d.copies[0],names[0]),"a");
+  const s=h.preview(d);
+  assert.throws(()=>h.apply(s,{owner:s.token,review:s.version,checks:s.version}),/quyền/);
 });

@@ -23,7 +23,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
 | C5 | Thẻ duyệt và màn hình kết quả | Chưa làm | | |
-| C6 | Xóa, đổi tên, chuyển và hoàn tác | Đang làm |  |  |
+| C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` | [28-C6](soat/28-C6.md) Chưa nối máy thật. |
 | D1 | Ngân sách theo việc | Chưa làm | | |
 | D2 | Hàng chờ và số AI cùng lúc | Chưa làm | | |
 | D3 | Mốc và làm tiếp | Chưa làm | | |
@@ -185,6 +185,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:01:01 24/12/2026 UTC+7 · Codex · C6 · Kèm sửa C1 theo 27-C1. `node --test tests/history.test.mjs tests/workbench.test.mjs tests/mirror.test.mjs` 37 đạt. tsc, Vite, enterprise đạt. Bộ đích chỉ trong tests, hai cây mẫu <600 tệp và 3 MB. Chưa có đích thật trên Windows do ADS, reparse và S2. Không bật đồng bộ mới hay lưu thật.
 
+- 10:06:20 24/12/2026 UTC+7 · Codex · C6 · Soát lại phần sửa sau 28-C6. `node --test tests/history.test.mjs`, tsc, Vite, enterprise đều đạt. Để trống bộ cấp quyền trong ứng dụng, chỉ giả trong tests. Khóa đích thật tới khi chứng minh S2 và kiểm tra giao dịch xuyên máy.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -252,6 +254,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:52:44 24/12/2026 UTC+7 · Codex · C1 [26-C1](soat/26-C1.md) Cần sửa · Nhận R54–R59, năm bài hồi quy hỏng trước sửa. Mốc 60 tệp lưu/hoàn tác kiểm qua C6 kế tiếp đúng thứ tự phiên 2. Chưa mở khóa Windows.
 
 - 09:58:52 24/12/2026 UTC+7 · Codex · C1 [27-C1](soat/27-C1.md) Cần sửa · Nhận R54, R55, R58–60. Ba bài hỏng trước sửa, còn lỗi tạo thư mục cha khi gộp, đã sửa. `node --test tests/workbench.test.mjs tests/draft.test.mjs`, tsc, Vite, enterprise đạt. Khóa lệnh thật do S2, ADS/reparse và quyền tệp Windows chưa chứng minh, còn đọc cây đồng bộ. R56 và khóa lúc lưu chuyển C6, soát chung.
+
+- 10:06:19 24/12/2026 UTC+7 · Codex · C6 [28-C6](soat/28-C6.md) Cần sửa. Nhận R61–63. Bốn lỗi tái hiện trước sửa, sau sửa lùi hai lần, lỗi giữa lần ghi, chặn CSV ngoài đồng bộ và chống tự cấp quyền đều đạt. Nhật ký mã hóa, chưa có kênh đích thật. R54 hết, R55/56/58/59/60 còn kẹt tại Windows, dung lượng và hợp nhất, chưa nhận an toàn.
 
 ## Bàn giao chặng
 

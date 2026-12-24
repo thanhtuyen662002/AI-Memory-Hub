@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { statfsSync } from "node:fs";
 import { seal,open } from "./log.mjs";
-import { guard,digest } from "../server/files.mjs";
+import { guard,digest,checkFiles } from "../server/files.mjs";
 import { fingerprint,foldPath } from "./workbench.mjs";
 
 export function describe(delta){
@@ -35,16 +35,33 @@ const meta=(id,base)=>({id,base,kind:"history-v1"});
 const limit=500000000;
 export class History {
   #pending=new WeakMap();
-  constructor(bench,targets,{budget=limit}={}){
+  #authorize;
+  constructor(bench,targets,{budget=limit,authorize}={}){
+    this.#authorize=authorize;
     guard(targets.length && new Set(targets.map(t=>t.id)).size===targets.length,"Thiếu máy đích.");
     this.bench=bench;this.targets=Object.freeze([...targets]);this.budget=Math.min(limit,budget);
-    bench.db.exec("CREATE TABLE IF NOT EXISTS saves(seq INTEGER PRIMARY KEY,project TEXT,id TEXT UNIQUE,body TEXT,pending INTEGER); CREATE UNIQUE INDEX IF NOT EXISTS busy_save ON saves(project) WHERE pending=1");
+    bench.db.exec("CREATE TABLE IF NOT EXISTS saves(seq INTEGER PRIMARY KEY,project TEXT,id TEXT UNIQUE,body TEXT,pending INTEGER); CREATE TABLE IF NOT EXISTS save_audit(id TEXT PRIMARY KEY,project TEXT,body TEXT); CREATE UNIQUE INDEX IF NOT EXISTS busy_save ON saves(project) WHERE pending=1");
   }
   latest(){
     const {db,scope}=this.bench;
     const row=db.prepare("SELECT * FROM saves WHERE project=? ORDER BY seq DESC LIMIT 1").get(scope);
     guard(!row?.pending,"Lần lưu trước bị gián đoạn. Cần phục hồi từ bản sao trước khi tiếp tục.");
     return row;
+  }
+  // Only remove an interrupted reservation after every participant has
+  // independently confirmed the complete original state. Never overwrite drift.
+  recover(){
+    const {db,scope,key}=this.bench;
+    db.exec("BEGIN IMMEDIATE");
+    try{
+      const row=db.prepare("SELECT * FROM saves WHERE project=? AND pending=1").get(scope);
+      guard(row,"Không có lần lưu bị gián đoạn.");
+      const {delta,devices,before}=open(key,{...meta(row.id,scope),blob:row.body});
+      guard(devices.length===this.targets.length && this.targets.every((t,i)=>
+        devices[i]===t.id && verify(t.snapshot(),delta,"before")===before[i]),"Cần kiểm tra từng máy để phục hồi.");
+      db.prepare("DELETE FROM saves WHERE project=? AND id=?").run(scope,row.id);
+      db.exec("COMMIT");
+    } catch(e){db.exec("ROLLBACK");throw e;}
   }
   preview(job){
     job.checkSource();
@@ -62,7 +79,16 @@ export class History {
   #prepare(delta,context){
     guard(delta.length,"Chưa có thay đổi.");
     const version=fingerprint(delta),id=randomUUID(),devices=this.targets.map(t=>t.id);
-    const before=this.targets.map(t=>verify(t.snapshot(),delta,"before"));
+    const before=this.targets.map(t=>{
+      const rows=t.snapshot();
+      if(devices.length>1){
+        const projected=new Map([...rows].map(([path,f])=>[path,{path,text:f.text}]));
+        checkFiles([...projected.values()]);
+        for(const {path,after} of delta)after===null?projected.delete(path):projected.set(path,{path,text:after});
+        checkFiles([...projected.values()]);
+      }
+      return verify(rows,delta,"before");
+    });
     if(context.post)guard(JSON.stringify(before)===JSON.stringify(context.post),"Tệp đã đổi sau khi lưu.");
     const ticket=Object.freeze({...describe(delta),id,version,devices,sync:devices.length>1&&delta.length>25,
       outside:context.outside??[],undo:!!context.undo,over:delta.length>500,
@@ -72,7 +98,7 @@ export class History {
     const {key,scope}=this.bench;
     const body=seal(key,meta(id,scope),data);
     this.space(body);
-    this.#pending.set(ticket,{context,data,body,required:ticket.sync||ticket.over||ticket.deletes.length>10||ticket.outside.length||ticket.undo});
+    this.#pending.set(ticket,{context,data,body,required:ticket.sync||ticket.over||delta.filter(f=>f.after===null).length>10||ticket.outside.length||ticket.undo});
     return ticket;
   }
   space(body){
@@ -84,6 +110,7 @@ export class History {
     const item=this.#pending.get(ticket);
     guard(item && proof?.review===ticket.version && proof.checks===ticket.version &&
       (!item.required||proof.owner===ticket.token),"Cần duyệt và kiểm tra đúng bản này.");
+    guard(this.#authorize?.(ticket,proof,item.required)===true,"Chưa có quyền lưu trên máy này.");
     this.#pending.delete(ticket);
     const {db,scope,key}=this.bench,{context,data,body}=item,{delta,devices,before}=data;
     guard(fingerprint(delta)===ticket.version,"Khác biệt đã đổi.");
@@ -105,7 +132,19 @@ export class History {
       for(const [i,t] of this.targets.entries())rollback.push(t.replace(delta,before[i]));
       const post=this.targets.map(t=>verify(t.snapshot(),delta,"after"));
       db.exec("BEGIN IMMEDIATE");
-      db.prepare("UPDATE saves SET pending=0,body=? WHERE id=?").run(seal(key,meta(ticket.id,scope),{...data,post}),ticket.id);
+      const record={at:data.at,devices,paths:delta.map(f=>f.path),undo:ticket.undo,version:ticket.version};
+      db.prepare("INSERT INTO save_audit VALUES(?,?,?)").run(ticket.id,scope,seal(key,{id:ticket.id,base:scope,kind:"save-audit"},record));
+      if(ticket.undo){
+        db.prepare("DELETE FROM saves WHERE project=? AND id IN (?,?)").run(scope,ticket.id,context.head);
+        const prev=this.latest();
+        if(prev){
+          const info=meta(prev.id,scope),entry=open(key,{...info,blob:prev.body});
+          if(JSON.stringify(entry.devices)===JSON.stringify(devices)){
+            entry.post=this.targets.map(t=>verify(t.snapshot(),entry.delta,"after"));
+            db.prepare("UPDATE saves SET body=? WHERE id=?").run(seal(key,info,entry),prev.id);
+          }
+        }
+      }else db.prepare("UPDATE saves SET pending=0,body=? WHERE id=?").run(seal(key,meta(ticket.id,scope),{...data,post}),ticket.id);
       db.prepare("DELETE FROM saves WHERE project=? AND seq NOT IN (SELECT seq FROM saves WHERE project=? ORDER BY seq DESC LIMIT 20)").run(scope,scope);
       db.exec("COMMIT");
     }catch(e){
