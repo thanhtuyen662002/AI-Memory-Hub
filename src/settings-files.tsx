@@ -23,7 +23,7 @@ import { Lost } from "./settings-accounts";
 import { Group, Line, Lines } from "./settings-parts";
 import { Upload, choose, dropped, names } from "./settings-upload";
 import { hosted } from "./transport";
-import { Button, Check, Dialog, Empty, Fold, Input, Menu, Notice, SearchBox, Segmented, Select, Waiting, ask, cx, toast } from "./ui";
+import { Button, Check, Dialog, Empty, Fold, Input, Menu, Notice, SearchBox, Select, Waiting, ask, cx, toast } from "./ui";
 import { said, useAct, weight, type Vps, type VpsState } from "./vps";
 import { pack } from "./zip";
 
@@ -32,21 +32,6 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
   return (
     <>
       <Projects room={room} />
-      {!hosted && room.data?.rights && (
-        <Group title="Quyền AI trên máy này" hint={room.data.rights.blocked}>
-          <Segmented cards label="Mức quyền của dự án" value="read" onChange={() => {}} disabled
-            options={[{ value:"read", label:"Chỉ đọc và đề xuất" }, { value:"draft", label:"Làm trong bản nháp" },
-              { value:"auto", label:"Tự lưu khi đạt" }]} />
-          <p>Máy chưa chứng minh được lệnh chỉ đọc trong bản nháp. Hub vẫn đọc và tìm trong danh mục khi chưa bật lệnh.</p>
-          <Button disabled>Bật chạy lệnh an toàn</Button>
-          {room.data.rights.canRevoke && <Button onClick={() => void room.act(() => room.call("lowerRights"))}>
-            Hủy quyền đã cấp trước đây
-          </Button>}
-        </Group>
-      )}
-      {data?.devices.filter(d => d.rights==="read" && d.id!==data.local.device && (d.rightProjects?.includes(data.local.id) || d.projects.includes(data.local.id) || d.mirror?.some(m=>m.project===data.local.id)))
-        .map(d => <Group key={d.id} title={"Quyền AI trên " + d.name}><p>Chỉ đọc và đề xuất</p>
-          {!d.live && <p>Máy đang ngoại tuyến. Chưa thể cấp thêm quyền.</p>}</Group>)}
       {!data ? (
         error ? <Lost error={error} /> : <Waiting lines={5} />
       ) : data.offline ? (

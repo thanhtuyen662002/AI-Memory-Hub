@@ -123,11 +123,13 @@ try {
   s.save("profiles", [...s.load("profiles", []), person("Bơ", "antigravity")]);
   await p.evaluate(() => (location.hash = "#settings/files"));
   await settings.getByRole("heading", { name: "Tệp của dự án" }).waitFor();
+  assert.equal(await settings.getByText(/Quyền AI trên máy này|Bật chạy lệnh an toàn/).count(), 0);
   await tidy(p, "desk-files");
   await p.keyboard.press("Escape");
   await settings.waitFor({ state: "detached" });
   console.log("PASS · the main button leads to the room, an AI is signed in on this PC only");
 
+  assert.equal(await p.getByText("Chỉ đọc và đề xuất", { exact:true }).count(), 0);
   await pc.say("Tăng giá cà phê lên 30 nghìn");
   await button(/^Duyệt/).waitFor();
   assert.equal(pc.get(menu), files[0].text);
