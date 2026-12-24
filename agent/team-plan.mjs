@@ -27,12 +27,12 @@ export const tidy = (path) =>
 export function inRegion(path, paths) {
   return paths.some(p => p.endsWith("/") ? path.startsWith(p) : path === p);
 }
-export function scopeIssue(path, files, withheld, taken, regions = false, disk = false) {
+export function scopeIssue(path, files, withheld, taken, regions = false, disk = false, metadata) {
   // Which dot files belong to a project, pathIssue knows: .eslintrc.json does, .env does not.
   if (regions && typeof path === "string" && clean(path)!==path) return "là tên bị ẩn";
   if (regions && typeof path === "string" && path.endsWith("/")) {
     if (taken.includes(path) || pathIssue(path + "sample.js") || invisible.test(path) || clean(path) !== path ||
-      !files.some(f => f.path.startsWith(path))) return "không phải thư mục hiện có trong dự án";
+      !files.some(f => f.path.startsWith(path)) && ![...(metadata?.keys()||[])].some(p=>p.startsWith(path))) return "không phải thư mục hiện có trong dự án";
     return "";
   }
   if (typeof path !== "string" || !path) return "thiếu tên tệp";
@@ -45,6 +45,7 @@ export function scopeIssue(path, files, withheld, taken, regions = false, disk =
   if (why) return lower(why);
   if (invisible.test(path)) return "tên có ký tự không nhìn thấy";
   if (isLock(path)) return "do trình cài gói tự tạo, không sửa ở đây";
+  if(metadata && !metadata.has(path) && [...metadata.keys()].some(p=>same(p.normalize("NFC"),path.normalize("NFC"))))return "sai chữ hoa hoặc chữ thường";
   const other = files.find((f) => same(f.path, path) && f.path !== path);
   if (other) return "sai chữ hoa hoặc chữ thường, tệp có sẵn tên là " + other.path;
   // Windows has one folder for both spellings, and a PC of the version before could then send nothing more.
@@ -123,7 +124,7 @@ function testInputs(paths, files, disk) {
 }
 
 // What the owner has to know before the approval, taken from the project itself.
-function facts(paths, files, regions = false, disk) {
+function facts(paths, files, regions = false, disk,metadata) {
   if (regions) {
     const area = files.filter(f => inRegion(f.path,paths));
     const exact = paths.filter(p=>!p.endsWith("/"));
@@ -133,7 +134,7 @@ function facts(paths, files, regions = false, disk) {
     const inputs = testInputs(paths, files,disk);
     const result = facts(expanded, [...area,...inputs]);
     if (result.untested) result.untested = result.untested.replace("nhưng VPS không có", "nhưng máy này không có");
-    return {...result, paths, testInputs: inputs.map(f=>f.path),
+    return {...result, ...(metadata && {added:result.added.filter(p=>!metadata.has(p))}), paths, testInputs: inputs.map(f=>f.path),
       unlocked:result.unlocked.filter(p=>exact.includes(p))};
   }
   const there = files.map((f) => f.path), tests = [...new Set([...there, ...paths])].filter(runsAsTest);
@@ -154,15 +155,16 @@ function facts(paths, files, regions = false, disk) {
 
 // What must stay as it was between the plan and the build: files in scope,
 // the tests that judge them, and package.json.
-export function planHashes(paths, files) {
+export function planHashes(paths, files,metadata) {
   const watched = files.filter((f) => inRegion(f.path,paths) || testPath(f.path) || isPackage(f.path));
   return Object.fromEntries([
     ...paths.filter((p) => !files.some((f) => f.path === p)).map((p) => [p, null]),
     ...watched.map((f) => [f.path, digest(f.text)]),
+    ...[...(metadata||[])].filter(([p,m])=>m.binary && inRegion(p,paths)).map(([p,m])=>[p,digest(m.stamp)]),
   ]);
 }
-export function stalePaths(plan, files) {
-  const now = planHashes(plan.paths, files);
+export function stalePaths(plan, files,metadata) {
+  const now = planHashes(plan.paths, files,metadata);
   return [...new Set([...Object.keys(plan.hashes), ...Object.keys(now)])]
     .filter((p) => (plan.hashes[p] ?? null) !== (now[p] ?? null));
 }
@@ -170,7 +172,7 @@ export function stalePaths(plan, files) {
 // Turns the lead's proposal into a plan the owner can approve. `who` finds a
 // profile by the name the lead used, `accounts` are all profiles that can work
 // now. An error lists everything to correct, so one more turn is enough.
-export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, auto = true, disk, localDraft = false }) {
+export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, auto = true, disk, metadata, localDraft = false }) {
   const codex = accounts.filter((p) => p.agent === "codex");
   guard(codex.length, "Chưa có tài khoản Codex nào sửa được tệp lúc này. Đừng gửi edit nữa. Trả lời người dùng: nêu thay đổi cần làm và nhắc thêm hoặc đăng nhập lại tài khoản Codex trong Cài đặt.");
   const problems = [], paths = [], work = list(raw?.work);
@@ -194,7 +196,7 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
     // Far too many are only counted. Comparing them all would take seconds.
     if (own.length + paths.length > 10 * max) paths.push(...own);
     else for (const path of own) {
-      const why = scopeIssue(path, files, withheld, paths, regions,disk);
+      const why = scopeIssue(path, files, withheld, paths, regions,disk,metadata);
       if (why) wrong(at + ".paths", JSON.stringify(path) + " " + why);
       else paths.push(path);
     }
@@ -217,15 +219,15 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
     // The owner chose to keep the saved models and levels.
     ...(!auto && { fixed: true }),
     ...(regions && { hubTools: true, ...(disk && {disk}) }),
-    ...facts(paths, files, regions,disk),
+    ...facts(paths, files, regions,disk,metadata),
     // Room for one correction and one more round after a test or a review says no.
     turns: Math.min(TURNS, Math.max(limit, parts.length + 2 * reviewers.length + 2)),
-    hashes: planHashes(paths, files),
+    hashes: planHashes(paths, files,metadata),
   };
 }
 // An approved plan comes back from the conversation it was stored in. It has to
 // pass the same rules again, and say about the files what the owner has read.
-export function approvedPlan(plan, { accounts, files, withheld = [], disk, localDraft = false }) {
+export function approvedPlan(plan, { accounts, files, withheld = [], disk, metadata, localDraft = false }) {
   const parts = list(plan?.parts), reviewers = list(plan?.reviewers), paths = [];
   const invalid = "Kế hoạch không hợp lệ. Hãy lập lại.";
   guard(Object(plan?.hashes) === plan?.hashes && Array.isArray(plan.paths), invalid);
@@ -234,7 +236,7 @@ export function approvedPlan(plan, { accounts, files, withheld = [], disk, local
   guard(!plan.disk || (regions && disk && (disk.bytes <= 10e9 || disk.bytes <= plan.disk.bytes)),"Cần duyệt lại dung lượng bản sao.");
   const max = regions ? (disk ? Infinity : 500) : FILES;
   guard(plan.paths.length<=max && plan.paths.every(p=>typeof p==="string"), invalid);
-  const stale = stalePaths(plan, files);
+  const stale = stalePaths(plan, files,metadata);
   if (stale.length) throw Object.assign(Error("Tệp đã đổi từ khi lập kế hoạch: " + stale.join(", ")), { stale });
   const text = (x) => typeof x === "string" && x.trim() && x.length <= TASK;
   guard(text(plan.summary) && parts.length && parts.length <= PARTS && reviewers.length && reviewers.length <= PARTS, invalid);
@@ -246,11 +248,11 @@ export function approvedPlan(plan, { accounts, files, withheld = [], disk, local
   for (const p of parts) {
     guard(p.agent === "codex" && list(p.paths).length && p.paths.length <= max, invalid);
     for (const path of p.paths) {
-      guard(!scopeIssue(path, files, withheld, paths, regions,disk), invalid);
+      guard(!scopeIssue(path, files, withheld, paths, regions,disk,metadata), invalid);
       paths.push(path);
     }
   }
-  const wrote = new Set(parts.map((p) => p.profileId)), ids = reviewers.map((r) => r.profileId), now = facts(paths, files, regions,disk);
+  const wrote = new Set(parts.map((p) => p.profileId)), ids = reviewers.map((r) => r.profileId), now = facts(paths, files, regions,disk,metadata);
   guard(
     paths.length <= max && new Set(ids).size === ids.length &&
       ids.every((id) => wrote.has(id) === (plan.same === true)) &&

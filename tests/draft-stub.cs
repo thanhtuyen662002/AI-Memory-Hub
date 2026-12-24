@@ -104,6 +104,9 @@ class Stub {
                         Tool("hub_delete",new {path="scene/drop.gd"});
                         Tool("hub_move",new {path="scene/rename.gd",to="scene/new.gd"});
                         Tool("hub_mkdir",new {path="scene/empty"});
+                        Tool("hub_mkdir",new {path="scene/nested/inside"});
+                        Tool("hub_mkdir",new {path="scene/code"});
+                        Tool("hub_create",new {path="scene/code/bonus.gd",text="var bonus=0"});
                         Tool("hub_binary",new {path="scene/map.asset",base64="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="});
                     }
                     Check(Tool("hub_read",new {path,offset=0}).Contains("25"),"original");

@@ -124,7 +124,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const { plan, request, draft: from } = a.teamBuild;
   const manual = !!plan.hubTools;
   const disk=manual && plan.disk && await s.disk?.(j.project,plan,j);
-  guard(!plan.disk || disk && !stalePaths(plan,disk.files).length,"Dự án đã đổi sau khi duyệt.");
+  guard(!plan.disk || disk && !stalePaths(plan,disk.files,disk.metadata).length,"Dự án đã đổi sau khi duyệt.");
   if(disk)hidden=disk.withheld;
   const stored = disk ? disk.files : s.load(j.project, []), base = disk ? disk.version : revision(stored);
   const original = disk ? stored : visible(stored).files;
@@ -514,7 +514,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     const weak = [...new Set([...plan.unlocked, ...touched])].filter(testPath);
     const changed = [diffAll(original, staged),...actions.map(f=>[f.action,f.from,f.path].filter(Boolean).join(" "))].join("\n");
     // A few lines of notes need no long thought, unless a reviewer found something.
-    const easy = !raised.length && changed.length <= 4000 && changedPaths(original, staged).every(isNote);
+    const easy = !actions.length && !raised.length && changed.length <= 4000 && changedPaths(original, staged).every(isNote);
     for (const seat of reviewers) seat.easy = easy;
     const results = await Promise.all(reviewers.map(async (seat) => {
       try {

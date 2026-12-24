@@ -45,6 +45,7 @@ try {
     const card = p.locator(".approve");
     await card.getByText(/không có mạng/).waitFor();
     assert.match(await card.innerText(), /g4\//);
+    assert.match(await card.innerText(), /Bản sao trên máy gồm/);
     assert.match(await card.innerText(), /tests\/prices\.test\.js/);
     assert.match(await card.innerText(), /package\.json/);
     await tidy(p, "l4-plan");

@@ -374,8 +374,9 @@ export class Desk extends Engine {
         guard(pending.actor===this.actor && pending.id===id,"Đang lưu một bản nháp khác.");
         return pending.promise;
       }
-      const promise=diskSave(this,s,k,id,d,confirmed).finally(()=>this.pendingSaves.delete(k));
-      this.pendingSaves.set(k,{actor:this.actor,id,promise});
+      const seat={steps:[]};
+      const promise=diskSave(this,s,k,id,d,confirmed,seat).finally(()=>this.pendingSaves.delete(k));
+      this.pendingSaves.set(k,{actor:this.actor,id,promise,seat});
       return promise;
     }
     return saveReviewed(s,k,id);
@@ -397,6 +398,7 @@ export class Desk extends Engine {
     if (this.closed) return;
     for (const j of this.jobs.values()) if (j.status === "running") this.halt(j);
     this.closed = true;
+    for(const {seat} of this.pendingSaves.values())seat.child?.kill?.("SIGKILL");
     for(const {worker} of [...this.scans.values(),...this.copies.values()]) void worker.terminate();
     clearInterval(this.timer);
     for (const { child } of this.logins.values()) child.kill("SIGKILL");

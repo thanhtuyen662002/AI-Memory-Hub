@@ -1,6 +1,6 @@
 // Non-text changes are first-class entries in the sealed draft. They are
 // applied only to disposable working directories until the owner saves.
-import {existsSync,mkdirSync,unlinkSync,writeFileSync} from "node:fs";
+import {existsSync,unlinkSync,writeFileSync} from "node:fs";
 import {guard,location} from "../server/files.mjs";
 import {diskIssue} from "./disk-project.mjs";
 import {inRegion,testPath} from "./team-plan.mjs";
@@ -23,8 +23,11 @@ export function allowedOperation(path,plan){
 }
 export function renderActions(root,actions){
   for(const f of actions){
+    if(f.action==="mkdir"){
+      location(root,f.path+"/x",true,true);
+      continue;
+    }
     const dest=location(root,f.path,true,true);
-    if(f.action==="mkdir")mkdirSync(dest);
     if(f.action==="binary")writeFileSync(dest,Buffer.from(f.data,"base64"),{flag:"wx"});
     if(f.action==="move"){
       const src=location(root,f.from,false,true);

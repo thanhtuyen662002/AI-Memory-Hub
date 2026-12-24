@@ -53,7 +53,7 @@ export function selectedExcerpts(index,question){
   let scanned=0,bytes=0;
   for(const f of index.files){
     if(f.document || !safe(f.path))continue;
-    if(scanned>=20000 || bytes+f.size>32000000)continue;
+    if(scanned>=100000 || bytes+f.size>500000000)continue;
     let text;
     try{text=index.read(f.path).normalize("NFC");}catch{continue;}
     bytes+=f.size;scanned++;

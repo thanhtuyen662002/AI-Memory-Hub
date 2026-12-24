@@ -12,6 +12,8 @@
 
 Đây là thời gian tạo hoặc cập nhật bản sao, chưa tính lập danh mục tìm kiếm, chờ AI và kiểm thử. Máy cùng lúc chạy các bài khác. Không suy ra lần chép đầu nhanh hơn. Dữ liệu lớn chủ yếu là nhị phân, chưa đo 5 GB toàn mã nguồn. Ngưỡng hỏi 10 GB kiểm tra bằng cách hạ ngưỡng trong bài thử riêng. Bảng mã chưa có BOM phải nhận diện từ nội dung, có trường hợp 1252 và 1258 dùng cùng dãy byte. Đã thử giữ byte cũ, thêm tiếng Việt có dấu nặng, UTF-16 hai thứ tự byte và từ chối ký tự ngoài bảng mã.
 
+Sau R197, `HUB_SCALE_DISK=1` và `node --test --test-name-pattern="asset replacement" tests/project-roundtrip.test.mjs` trên Windows đã qua trong 443,86 giây tính cả tạo và dọn mẫu. Lượt riêng này dùng 30.000 tệp, trong đó tệp nhị phân 6 MiB, không phải 5 GB. Đã tìm từ chỉ có trong tệp VB cuối, lập kế hoạch sửa game, Duyệt, sửa sai, thử hỏng, sửa tiếp, thử đạt, xem danh sách đổi, Lưu rồi Hoàn tác. Có chuyển tên, xóa, thay dữ liệu nhị phân, tạo thư mục lồng và tạo tệp trong thư mục mới. Giữ bản trước của tệp lớn trong các khối mã hóa tách khỏi danh sách lần lưu.
+
 ## Phiên 5 · K1 · Laptop · 25/12/2026
 
 Claude Code 2.1.353 trên máy có `auth login --claudeai`, `auth status --json` và `auth logout` theo trợ giúp trực tiếp. Trong nhà trống, lệnh trạng thái trả mã 1, `loggedIn: false`, `authMethod: "none"`. Đã dọn nhà đo, chưa đăng nhập thật. [Hướng dẫn nhiều tài khoản](https://code.claude.com/docs/en/authentication) và [giới hạn sử dụng](https://code.claude.com/docs/en/legal-and-compliance) của Anthropic được đối chiếu khi làm K1.

@@ -38,6 +38,7 @@ export const allowedFile = (path, plan) =>
   inRegion(path, plan.paths);
 
 export function draftTools({ plan, original, hidden, get, update, test, blocked, log, overflow, disk, extra, change }) {
+  const binaryNames=new Set([...(disk?.metadata||[])].filter(([,m])=>m.binary).map(([p])=>p.normalize("NFC").toLowerCase()));
   const tools=extra ? {...operations,...diskTools} : operations;
   async function perform(name, args) {
     guard(Object.hasOwn(tools, name), "Hub không cấp công cụ này.");
@@ -81,7 +82,7 @@ export function draftTools({ plan, original, hidden, get, update, test, blocked,
     }
     if (name === "hub_test") return test();
     guard(
-      !extra?.busy(path) && !disk?.metadata.get(path)?.binary && allowedFile(path, plan) && path === path.trim() && !scopeIssue(path, files, hidden, [],false,plan.disk),
+      !extra?.busy(path) && !binaryNames.has(path.normalize("NFC").toLowerCase()) && allowedFile(path, plan) && path === path.trim() && !scopeIssue(path, files, hidden, [],false,plan.disk),
       "Tên không hợp lệ, tệp bị ẩn hoặc ngoài vùng duyệt.",
     );
     const existing = area.find((f) => f.path === path);

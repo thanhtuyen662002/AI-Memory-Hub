@@ -78,3 +78,65 @@ test("K2 · adding composed Vietnamese text to a Windows-1258 file preserves eve
   const saved=encodeFile(file,text);
   assert.equal(new TextDecoder("windows-1258").decode(saved).normalize("NFC"),text);
 });
+
+test("R194 · secrets spanning XML entities and two secrets on one line",()=>{
+  for(const entity of ["&amp;","&quot;","&#59;","&#x26;"]){
+    const source='<add connectionString="Server=x;Password=samplefirst'+entity+'privatetail;Pwd=otherpassword"/>\r\n<size>25</size>';
+    const doc=decodeFile(Buffer.from(source),"Web.config");
+    assert.ok(!doc.text.includes("privatetail") && !doc.text.includes("otherpassword"));
+    assert.equal(encodeFile(doc,doc.text.replace("25","30")).toString(),source.replace("25","30"));
+  }
+});
+test("R194 · untouched line with two values is restored without confirmation",()=>{
+  const source='<add connectionString="Password=fakeLongFirst;Pwd=fakeLongSecond"/>\nother';
+  const doc=decodeFile(Buffer.from(source),"Web.config");
+  assert.equal(encodeFile(doc,doc.text).toString(),source);
+});
+test("R196 · case-only rename, file to folder, folder to file, damaged local index", async t=>{
+  const {renameSync}=await import("node:fs");
+  const home=mkdtempSync(join(tmpdir(),"hub-k2-"));
+  t.after(()=>rmSync(home,{recursive:true,force:true,maxRetries:5}));
+  const root=join(home,"root"),cache=join(home,"copy");
+  mkdirSync(root);
+  const copy=()=>refreshCopy(root,cache);
+  writeFileSync(join(root,"Tax.vb"),"a");copy();
+  renameSync(join(root,"Tax.vb"),join(root,"tax.vb"));copy();
+  assert.equal(readFileSync(join(cache,"tax.vb"),"utf8"),"a");
+  rmSync(join(root,"tax.vb"));mkdirSync(join(root,"tax.vb"));
+  writeFileSync(join(root,"tax.vb","price.vb"),"b"); copy();
+  rmSync(join(root,"tax.vb"),{recursive:true});writeFileSync(join(root,"tax.vb"),"c");copy();
+  writeFileSync(cache+".json","{");
+  copy();assert.equal(readFileSync(join(cache,"tax.vb"),"utf8"),"c");
+});
+test("R197 · the last of 30,000 sources can be found",async()=>{
+  const {selectedExcerpts}=await import("../agent/project-reader.mjs");
+  const files=Array.from({length:30000},(_,i)=>({path:"file"+i+".vb",size:15}));
+  assert.match(selectedExcerpts({files,read:p=>p==="file29999.vb"?"rarepattern":"unmatched"},"rarepattern"),/file29999/);
+});
+test("R197 · approval covers the binary directory, name collisions and changes before approval",async t=>{
+  const {view}=await import("../agent/disk-project.mjs");
+  const {scopeIssue,stalePaths,planHashes}=await import("../agent/team-plan.mjs");
+  const home=mkdtempSync(join(tmpdir(),"hub-k2-"));
+  t.after(()=>rmSync(home,{recursive:true,force:true,maxRetries:5}));
+  mkdirSync(join(home,"assets"));const path="assets/logo.png";
+  writeFileSync(join(home,path),Buffer.from([1,0,3]));
+  const before=view(home);
+  assert.equal(scopeIssue("assets/",before.files,[],[],true,before.disk,before.metadata),"");
+  const paths=[path],hashes=planHashes(paths,before.files,before.metadata);
+  assert.ok(hashes[path]);
+  writeFileSync(join(home,path),Buffer.from([0,1,2,3]));
+  const now=view(home);
+  assert.deepEqual(stalePaths({paths,hashes},now.files,now.metadata),[path]);
+  const {draftTools}=await import("../agent/draft-tools.mjs");
+  const tools=draftTools({plan:{disk:now.disk,paths:["assets/"]},get:()=>[],original:[],disk:now,hidden:[],log:()=>{},update:()=>{}});
+  assert.equal((await tools.call("hub_create",{path:"assets/LOGO.png",text:"new"})).success,false);
+});
+test("R198 · closing Desk kills a pending re-test",async()=>{
+  const {Desk}=await import("../agent/desk.mjs");
+  const desk=Object.create(Desk.prototype);
+  let killed=false;
+  const seat={child:{kill(){killed=true;}}};
+  Object.assign(desk,{jobs:new Map(),scans:new Map(),copies:new Map(),logins:new Map(),pendingSaves:new Map([["project",{seat}]]),warm:{end(){}}});
+  desk.close();
+  assert.ok(killed);
+});

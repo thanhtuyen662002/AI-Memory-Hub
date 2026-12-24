@@ -104,7 +104,7 @@ function OnDisk({project}:{project:string}) {
     finally { wait(false); }
   }
   const rows=list ? [...list.withheld,...list.local.map(path=>({path,why:"Chỉ có trên máy này"}))] : [];
-  return <Group title={"Tệp AI có thể đọc trên máy · "+project} hint="Trên máy tối đa 20.000 tệp và 500 MB. Phần đồng bộ tối đa 600 tệp và 3 MB.">
+  return <Group title={"Tệp AI có thể đọc trên máy · "+project} hint="Danh mục tìm kiếm trên máy tối đa 100.000 mục và 500 MB. Bản nháp dùng bản sao riêng. Phần đồng bộ tối đa 600 tệp và 3 MB.">
     <Button disabled={busy} onClick={()=>void inspect()}>{busy?"Đang kiểm tra…":"Xem tệp trên máy"}</Button>
     <div role="status">{message || (list && (list.count+" tệp đọc được, "+list.localCount+" chỉ trên máy, "+list.heldCount+" mục giữ lại."))}</div>
     {rows.length>0 && <><ul style={{overflowWrap:"anywhere"}}>{rows.map((f,i)=>

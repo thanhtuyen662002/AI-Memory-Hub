@@ -80,7 +80,7 @@ export function changes(s, project, { save, draft }) {
   const x = save ? saves(s, project).find((x) => x.id === save) : drafts(s, project).find((x) => x.id === draft);
   guard(x, save ? "Không còn bản trước của lần lưu này. Hub giữ 5 lần lưu gần nhất." : "Không còn bản nháp này. Hub giữ 3 bản gần nhất.");
   return {
-    files: x.files.map(({ path, before, after, masked, action, from, preview }) => ({ path, before, after, ...(masked && {masked}), ...(action && {action,from,preview}) })),
+    files: x.files.filter(f=>!f.implicit).map(({ path, before, after, masked, action, from, preview }) => ({ path, before, after, ...(masked && {masked}), ...(action && {action,from,preview}) })),
     ...(draft && { problems: x.problems }),
   };
 }

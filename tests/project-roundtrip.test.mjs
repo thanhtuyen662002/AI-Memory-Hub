@@ -39,10 +39,18 @@ for(const sample of samples) test("Windows sample · "+sample.name+" · approve,
     assert.deepEqual(rows().filter(x=>x.type==="test").map(x=>x.ok),[false,true]);
     assert.equal(pc.get(project+"/"+sample.path),sample.old);
     assert.deepEqual((await act("changes",end.id)).files.map(x=>x.path),[sample.path]);
-    if(sample.name==="ERP VB")pc.put(project+"/notes.txt","owner's edit");
+    if(sample.name==="ERP VB"){
+      const test=project+"/price.test.mjs", old=pc.get(test);
+      pc.put(test,'import test from "node:test";test("stop",()=>{throw Error("changed");});');
+      await assert.rejects(act("saveDraft",end.id),/Kiểm thử lại/);
+      assert.equal(pc.get(project+"/"+sample.path),sample.old);
+      pc.put(test,old);
+      pc.put(project+"/notes.txt","owner's edit");
+    }
     await act("saveDraft",end.id);
     if(sample.name==="ERP VB")assert.equal(pc.get(project+"/notes.txt"),"owner's edit");
     const saved=rows().findLast(x=>x.save);
+    if(sample.name==="Vite")assert.ok((await pc.act("mirrorHistory",{},project)).items.some(x=>x.paths.includes(sample.path)));
     assert.equal(pc.get(project+"/"+sample.path),sample.old.replace("25","30"));
     await run("saved-question",task);
     await wait();
@@ -53,17 +61,35 @@ for(const sample of samples) test("Windows sample · "+sample.name+" · approve,
   });
 
 test("K2 · asset replacement, move, delete, empty folder, review, save and undo through Desk", {skip:process.platform!=="win32"},async t=>{
-  const sample={path:"scene/main.gd",old:"var score=25",files:{"scene/drop.gd":"old","scene/rename.gd":"extends Node","scene/map.asset":Buffer.from([0,10,21])}};
+  const scale=process.env.HUB_SCALE_DISK==="1";
+  const binary=Buffer.alloc(6*1024*1024);
+  binary[8]=7;
+  const sample={path:"scene/main.gd",old:"var score=25",files:{"scene/drop.gd":"old","scene/rename.gd":"extends Node","scene/map.asset":binary}};
   const {hub,pc,profile,cli,diag}=await fixture(t,sample);
   const {writeFileSync,readFileSync,existsSync}=await import("node:fs");
   const {join}=await import("node:path");
+  if(scale){
+    const {mkdirSync}=await import("node:fs");
+    for(let n=0;n<29995;n++){
+      const dir=pc.file(project+"/library"+Math.trunc(n/500));
+      if(n%500===0)mkdirSync(dir,{recursive:true});
+      writeFileSync(join(dir,"Tax"+n+".vb"),n===29994?"Const rareitemcode=24":"Public Class Vat\\nEnd Class");
+    }
+    const {desk}=hub.connector;
+    await desk.ask("info",{project});
+    const id=[...desk.names].find(([,p])=>p===project)[0];
+    const local=await desk.localContext(id,"rareitemcode",{});
+    assert.match(local.attached,/rareitemcode/);
+    console.log("30,000 files · found the last VB file");
+  }
   writeFileSync(join(cli,"asset"),"yes");
   const {task}=await hub.dispatch({op:"run",project,id:randomUUID(),members:[profile.id],target:"cloud",text:"Update game scene"});
   const act=(op,id)=>hub.dispatch({op,project,task,id,confirmed:true});
-  const wait=()=>until(()=>!hub.runs.size,"room",100),rows=()=>hub.log.rows(task);
+  const wait=()=>until(()=>!hub.runs.size,"room",scale?4000:100),rows=()=>hub.log.rows(task);
   await wait();
   const plan=rows().findLast(x=>x.type==="plan");
   assert.ok(plan?.approval.disk,diag(task));
+  if(scale)assert.equal(plan.approval.disk.count,30000);
   await act("grant",plan.id);
   await wait();
   const end=rows().findLast(x=>x.type==="finish");
@@ -75,19 +101,26 @@ test("K2 · asset replacement, move, delete, empty folder, review, save and undo
   assert.ok(list.some(f=>f.action==="binary" && f.preview?.startsWith("data:image/png;base64,")));
   const path=p=>pc.file(project+"/scene/"+p);
   assert.equal(existsSync(path("new.gd")),false);
-  assert.deepEqual(readFileSync(path("map.asset")),Buffer.from([0,10,21]));
+  assert.deepEqual(readFileSync(path("map.asset")),binary);
   await act("saveDraft",end.id);
+  const {desk}=hub.connector;
+  const scope=desk.scope(desk.actor), k=[...desk.names].find(([,p])=>p===project)[0];
+  assert.ok(JSON.stringify(scope.load("saves"+k.slice(4),[])).length<50000,"Externalize the original binary");
   assert.ok(existsSync(path("empty")));
+  assert.ok(existsSync(path("nested/inside")));
+  assert.equal(readFileSync(path("code/bonus.gd"),"utf8"),"var bonus=0");
   assert.equal(existsSync(path("drop.gd")),false);
   assert.equal(existsSync(path("rename.gd")),false);
   assert.equal(readFileSync(path("new.gd"),"utf8"),"extends Node");
   assert.equal(readFileSync(path("map.asset"))[0],137);
   await act("undo",rows().findLast(x=>x.save).id);
   assert.equal(existsSync(path("empty")),false);
+  assert.equal(existsSync(path("nested")),false);
+  assert.equal(existsSync(path("code")),false);
   assert.equal(existsSync(path("new.gd")),false);
   assert.equal(readFileSync(path("rename.gd"),"utf8"),"extends Node");
   assert.equal(readFileSync(path("drop.gd"),"utf8"),"old");
-  assert.deepEqual(readFileSync(path("map.asset")),Buffer.from([0,10,21]));
+  assert.deepEqual(readFileSync(path("map.asset")),binary);
 });
 
 test("K2 · only the owner can save a masked line, original password survives save and undo",{skip:process.platform!=="win32"},async t=>{

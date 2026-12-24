@@ -89,7 +89,7 @@ function refresh(root,dbFile,key,use) {
           guard(s.isFile() && s.nlink===1n,unsafe);
           size=Number(s.size);
           guard(size<=20000000,"Tệp vượt 20 MB");
-          guard(files.length<20000 && size+bytes<=limit,"Vượt 20.000 tệp hoặc 500 MB");
+          guard(files.length<100000 && size+bytes<=limit,"Vượt 100.000 tệp hoặc 500 MB");
           tag=stamp(s);
           if (formats.test(path)) {
             files.push({path,size,tag,document:true}); bytes+=size;

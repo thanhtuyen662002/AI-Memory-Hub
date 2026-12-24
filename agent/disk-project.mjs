@@ -1,7 +1,7 @@
 // Local working copy. The project, the cache and the disposable test folder
 // are separate. Credentials and the original legacy bytes never enter a prompt.
 import {closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync,
-  readSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync} from "node:fs";
+  readSync, rmdirSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync} from "node:fs";
 import {dirname, join, relative, resolve, sep} from "node:path";
 import {randomUUID} from "node:crypto";
 import {digest, guard, location, pathIssue, textIssue} from "../server/files.mjs";
@@ -78,7 +78,7 @@ export function decodeFile(data,path) {
   let text=raw;
   if(/\.(?:config|xml|ini|properties|json|ya?ml|toml)$/i.test(path)){
     const ranges=secretsIn(raw);
-    for(const m of raw.matchAll(/\b(?:password|pwd)\s*=\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^;"'\r\n<]+))/gi)){
+    for(const m of raw.matchAll(/\b(?:password|pwd)\s*=\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|((?:&(?:#\d+|#x[0-9a-f]+|[a-z]+);|[^&;"'\r\n<]|&(?!#\d+;|#x[0-9a-f]+;|[a-z]+;))+))/gi)){
       const value=m[1]??m[2]??m[3],a=m.index+m[0].lastIndexOf(value);
       ranges.push([a,a+value.length]);
     }
@@ -103,12 +103,12 @@ export function encodeFile(file,next,confirmed=false) {
   guard(!file.binary,"Tệp nhị phân.");
   if(file.eol && !/\r\n.*(?<!\r)\n|(?<!\r)\n.*\r\n/s.test(file.text))next=next.replace(/\r?\n/g,file.eol);
   const line=(s,marker)=>s.split(/\r?\n/).find(x=>x.includes(marker));
-  for(const {marker,value} of file.secrets){
+  for(const {marker} of file.secrets){
     guard(next.split(marker).length===2,"Phải giữ nguyên từng giá trị đã che.");
     guard(confirmed || line(next,marker)===line(file.text,marker),"Cần xác nhận thay đổi dòng có mật khẩu đã che.");
-    next=next.replace(marker,()=>value);
   }
-  return bytesOf(file,next);
+  const values=new Map(file.secrets.map(s=>[s.marker,s.value]));
+  return bytesOf(file,next.replace(/\{\{H\d+\}\}/g,m=>values.get(m)??m));
 }
 
 function binarySource(src,size){
@@ -129,13 +129,23 @@ export function refreshCopy(root,cache,{threshold=bigProject,approvedBytes=0}={}
   if(!existsSync(cache))mkdirSync(cache,{recursive:true,mode:0o700});
   validRoot(cache);
   const index=cache+".json";
-  const last=existsSync(index)?new Map(JSON.parse(readFileSync(index,"utf8"))):new Map();
-  const copiedStamps=new Map(inventory(cache).entries.map(f=>[f.path,f.stamp]));
+  let last=new Map();
+  if(existsSync(index)){
+    try{last=new Map(JSON.parse(readFileSync(index,"utf8")));}
+    catch(error){if(error.code)throw error;}
+  }
+  // Remove obsolete spellings before copying. On Windows an old spelling
+  // can otherwise delete the new file. Never follow a path from the index.
+  const cached=inventory(cache),wanted=new Set(info.entries.map(f=>f.path)),dirs=new Set(info.folders);
+  const copiedStamps=new Map(cached.entries.map(f=>[f.path,f.stamp]));
+  for(const {path} of cached.entries)if(!wanted.has(path))unlinkSync(location(cache,path,false,true));
+  for(const path of cached.folders.reverse())if(!dirs.has(path))
+    rmdirSync(dirname(location(cache,path+"/x",false,true)));
   const next=new Map(),entries=[];
   let copied=0;
   for(const item of info.entries){
     const {path,size}=item,old=last.get(path);
-    if(old?.stamp===item.stamp && old.saved===copiedStamps.get(path)){
+    if(old?.path===path && old.stamp===item.stamp && old.saved && old.saved===copiedStamps.get(path)){
       entries.push(old);next.set(path,old);continue;
     }
     const src=location(root,path,false,true),dest=location(cache,path,true,true);
@@ -166,7 +176,7 @@ export function refreshCopy(root,cache,{threshold=bigProject,approvedBytes=0}={}
       entries.push(item);next.set(path,item);copied++;
     }finally{if(existsSync(tmp))unlinkSync(tmp);}
   }
-  for(const path of last.keys())if(!next.has(path)){
+  for(const path of copiedStamps.keys())if(wanted.has(path) && !next.has(path)){
     const dest=location(cache,path,false,true);
     if(existsSync(dest))unlinkSync(dest);
   }
