@@ -183,3 +183,17 @@ test("R45 · Windows hosted files reserve only server space, with request headro
   assert.equal(existsSync(join(hub.log.dir,"attachments.db")),false);
   assert.ok(Math.ceil(50000000/partSize)+20<100);
 });
+
+test("R53 · resolve on the VPS reserves the conversation, next turn can recall it",async t=>{
+  const {hub}=(await world(t)).machine("pc");
+  await hub.dispatch({op:"hybrid",project,action:"configure",target:"cloud"});
+  const bytes=Buffer.from("nội dung"),a=begin(bytes);
+  for(const op of [a,part(bytes,a.ref,0)])await hub.dispatch({op:"attachment",project,...op});
+  const task=uuid(),msg=uuid();
+  const resolve=task=>hub.call("/api/attachment",JSON.stringify({project,task,msg,action:"resolve",ids:[a.ref]}));
+  assert.ok((await resolve(task)).ok);
+  assert.equal((await resolve(uuid())).ok,false);
+  const {attachmentReader}=await import("../agent/attachments.mjs");
+  const row={task,project,id:msg,type:"user",text:"hi",attachments:[{id:a.ref}]};
+  assert.match(requested([row],{ref:msg},await attachmentReader(hub,[row])),/nội dung/);
+});

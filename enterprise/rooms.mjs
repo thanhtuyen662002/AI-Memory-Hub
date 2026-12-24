@@ -380,7 +380,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       if(a.op==="attachment") {
         guard(typeof data?.project==="string" && data.project.trim() && data.project.length<=80);
         if(data.action==="resolve") {
-          const {name,text,refs}=readAttachments(r.hub.log,clean(data.project),data.task,data.msg,data.ids);
+          const {name,text,refs}=readAttachments(r.hub.log,clean(data.project),data.task,data.msg,data.ids,true);
           return {name,text,refs};
         }
         return await transfer(r.hub.log,clean(data.project),data);

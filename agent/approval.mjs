@@ -74,6 +74,10 @@ export const inWords = ({ text, approval: { parts, reviewers } }) =>
 import { readAttachments } from "./attachments.mjs";
 function fromUpload(log,e) {
   if(!log || !e.attachments?.length) return;
+  if(log.resolved) {
+    if(!log.resolved.has(e.id)) throw Error("Tệp chỉ có ở nơi đã gửi.");
+    return log.resolved.get(e.id);
+  }
   return readAttachments(log,e.project,e.task,e.id,e.attachments.map(x=>x.id));
 }
 export function earlier(rows, known, room = 60000, log) {

@@ -2,6 +2,7 @@
 // owner named them or the work needs them, and what each one says goes into the
 // conversation as it happens. Nobody changes a file here. An answer may come
 // with a plan for that, which then waits for the owner.
+import { attachmentReader } from "./attachments.mjs";
 import { clean, stable } from "./log.mjs";
 import { clock, low } from "./words.mjs";
 import { notesOf, roomContext, suggest } from "./memory.mjs";
@@ -104,7 +105,7 @@ export class Room extends Run {
     check(lead, gone);
     if (!members.length) this.lead = lead.id;
     const { used, ...known } = recall
-      ? { ...roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text)), earlier: earlier(rows, [ask.id],60000,log) }
+      ? { ...roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text)), earlier: earlier(rows,[ask.id],60000,await attachmentReader(hub,rows.filter(e=>e.id!==ask.id))) }
       : { used: [] };
     this.used = used;
     const { models, auto } = this.tuning();

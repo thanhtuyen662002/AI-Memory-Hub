@@ -17,7 +17,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | B1 | AI tự đọc dự án trên Windows | Chưa làm | | |
 | B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
-| B4 | Đính kèm trong tin nhắn | Đang làm |  |  |
+| B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
 | C1 | Bàn làm việc | Chưa làm | | |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
 | C3 | Mọi AI đều viết được | Chưa làm | | |
@@ -236,6 +236,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:35:39 24/12/2026 UTC+7 · Codex · B4 [23-B4](soat/23-B4.md) Cần sửa · R44/R46 hết. Nhận R45/R47/R48/R49/R50. Bốn bài node --test tests/attachments.test.mjs hỏng trước sửa gồm đường Windows → VPS, tranh giữ tệp, duyệt từ máy khác và mảnh cuối thiếu mảnh đầu.
 
 - 09:41:31 24/12/2026 UTC+7 · Codex · B4 [24-B4](soat/24-B4.md) Cần sửa. Nhận R45/R48 còn kẹt máy ghép, xác nhận bản cũ và trần thật. R47/R49/R50 hết. Nhận R51/R52. Ba bài hỏng trước sửa về gắn tệp, số luồng và lưu trùng hai máy.
+
+- 09:45:59 24/12/2026 UTC+7 · Codex · B4 [25-B4](soat/25-B4.md) Cần sửa · R51–52 hết. Nhận R53, node --test --test-name-pattern=R53 tests/attachments.test.mjs hỏng trước sửa. Giữ chỗ ngay khi lấy tham chiếu, tra bản cũ trên VPS cho tin tiếp và duyệt. Nhóm attachments/rooms, tsc, Vite và enterprise qua. Soát lại R53 ở cuối chặng. R45/R48 còn kẹt sau 4 vòng, không nới quyền để truyền ảnh. Sang C1.
 
 ## Bàn giao chặng
 

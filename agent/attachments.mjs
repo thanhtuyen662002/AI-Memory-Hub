@@ -132,8 +132,8 @@ export function bindAttachments(log,project,task,msg,ids) {
   guard(valid(task) && valid(msg) && Array.isArray(ids) && ids.length>0 && ids.length<=10 && ids.every(valid),bad);
   if (!existsSync(dbPath(log))) return;
   store(log,db=>{
-    const bind=db.prepare("UPDATE files SET task=?,msg=? WHERE project=? AND id=? AND msg IS NULL AND EXISTS (SELECT 1 FROM parts WHERE parts.id=files.id)");
-    for(const id of ids) bind.run(task,msg,project,id);
+    const bind=db.prepare("UPDATE files SET task=?,msg=? WHERE project=? AND id=? AND msg IS NULL AND (task IS NULL OR task=?) AND EXISTS (SELECT 1 FROM parts WHERE parts.id=files.id)");
+    for(const id of ids) bind.run(task,msg,project,id,task);
   });
 }
 export function eraseAttachments(log,task) {
@@ -143,11 +143,23 @@ export function eraseAttachments(log,task) {
   });
 }
 export async function attached(...args) {return readAttachments(...args);}
-export function readAttachments(log,project,task,msg,ids) {
+export async function attachmentReader(hub,rows) {
+  if(!hub.companion || !rows.length || hub.connector.target(rows[0].project)!=="cloud") return hub.log;
+  const resolved=new Map();
+  for(const e of rows.filter(r=>r.type==="user" && r.attachments?.length).slice(-10)) {
+    const response=await hub.call("/api/attachment",JSON.stringify({action:"resolve",project:e.project,
+      task:e.task,msg:e.id,ids:e.attachments.map(f=>f.id)}));
+    if(response.ok) resolved.set(e.id,await response.json());
+  }
+  return {resolved};
+}
+export function readAttachments(log,project,task,msg,ids,reserve=false) {
+  guard(existsSync(dbPath(log)),bad);
   guard(valid(task) && valid(msg) && Array.isArray(ids) && ids.length && ids.length<=10 && new Set(ids).size===ids.length && ids.every(valid),"Mỗi tin tối đa 10 tệp khác nhau.");
   const files=store(log,db=>ids.map(id=>{
     const row=db.prepare("SELECT * FROM files WHERE project=? AND id=?").get(project,id);
-    guard(row && (!row.msg || row.task===task),bad);
+    guard(row && (!row.task || row.task===task),bad);
+    if(reserve && !row.task) db.prepare("UPDATE files SET task=? WHERE id=?").run(task,id);
     return row;
   }));
   guard(files.reduce((n,f)=>n+f.size,0)<=50000000,"Mỗi tin tối đa 50 MB.");

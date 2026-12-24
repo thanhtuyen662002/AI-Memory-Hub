@@ -2,6 +2,7 @@
 // others review it, and only then the project changes. Here is what the
 // conversation keeps of that, and what the owner can do before and after.
 import { setTimeout as delay } from "node:timers/promises";
+import { attachmentReader } from "./attachments.mjs";
 import { stable } from "./log.mjs";
 import { roomContext } from "./memory.mjs";
 import { decision, outdated, pending, requested } from "./approval.mjs";
@@ -40,7 +41,7 @@ export class Build extends Run {
     return {
       agent: edit.parts[0].agent, task, models: this.tuning().models,
       teamBuild: {
-        plan: edit, request: requested(rows, plan,log), memory, draft: from?.draft,
+        plan: edit, request: requested(rows,plan,await attachmentReader(hub,rows)), memory, draft: from?.draft,
         analysis: rows.findLast((e) => e.run === plan.run && e.conclusion)?.text.slice(0, 12000),
       },
     };
