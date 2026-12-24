@@ -123,7 +123,7 @@ async function office() {
     if(order.length){
       const rel=xml.get("ppt/_rels/presentation.xml.rels")||"";
       const refs=new Map([...rel.matchAll(/<Relationship\b[^>]*>/g)].map(([s])=>[attr(s,"Id"),attr(s,"Target")]));
-      const ordered=order.map(([s])=>"ppt/"+refs.get(attr(s,"r:id"))?.replace(/^\.\//,""));
+      const ordered=order.map(([s])=>(refs.get(attr(s,"r:id"))||"").replace(/^\.\//,"").replace(/^(?:\/ppt\/)?/,"ppt/"));
       check(ordered.every(p=>slides.includes(p)));
       slides.splice(0,slides.length,...ordered);
     }
@@ -160,18 +160,22 @@ function pdf() {
   const names=raw.replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
   check(!/\/Encrypt\b/.test(names),locked);
   check(!/\/ObjStm\b/.test(names));
-  check(!/\/(?:JavaScript|JS|Launch|EmbeddedFile|OpenAction|RichMedia)\b/.test(names),macro);
+  check(!/\/(?:JavaScript|JS|Launch|EmbeddedFiles?|OpenAction|RichMedia|AA|XFA)\b/.test(names),macro);
+  for(const filter of names.matchAll(/\/Filter\b\s*([^\s<]+\s*|\[[^\]]*\])/g)){
+    check(/^\/FlateDecode\b/.test(filter[1]) || /^\/Filter\s*\[\s*\/FlateDecode\s*\]/.test(names.slice(filter.index)));
+  }
   const objects=new Map([...raw.matchAll(/(?:^|\n)(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g)].map(m=>[m[1],m[2]]));
   const pages=[];
   const seen=new Set();
-  function collect(obj){
-    check(obj && !seen.has(obj));seen.add(obj);
+  function collect(id){
+    const obj=objects.get(id);
+    check(obj && !seen.has(id));seen.add(id);
     if (/\/Type\s*\/Page\b/.test(obj)) {pages.push(obj);return;}
     const kids=/\/Kids\s*\[([^\]]+)\]/.exec(obj)?.[1];check(kids);
-    for(const [,id] of kids.matchAll(/(\d+)\s+0\s+R/g)) collect(objects.get(id));
+    for(const [,id] of kids.matchAll(/(\d+)\s+0\s+R/g)) collect(id);
   }
-  const tree=[...objects.values()].find(v=>/\/Type\s*\/Pages\b/.test(v) && !/\/Parent\b/.test(v));
-  if(tree) collect(tree);
+  const tree=[...objects].find(([,v])=>/\/Type\s*\/Pages\b/.test(v) && !/\/Parent\b/.test(v));
+  if(tree) collect(tree[0]);
   else pages.push(...[...objects.values()].filter(v=>/\/Type\s*\/Page\b/.test(v)));
   check(pages.length && pages.length<=2000);
   let bytes=0;

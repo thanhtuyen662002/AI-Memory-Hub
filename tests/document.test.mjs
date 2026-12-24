@@ -86,6 +86,7 @@ test("R36 · mixed documents, NFC and explicit page selection on long text",asyn
   assert.match(first.attached,/bánh/);
   assert.match(first.attached,/bad.pdf.*hỏng/i);
   assert.match((await ask("giá.csv phần 3")).attached,/cuối bảng/);
+  assert.match((await ask("giá.csv phần 3".normalize("NFD"))).attached,/cuối bảng/);
 });
 test("R37 R39 · reject disguised structures, XML expansion and locked files with reasons",async()=>{
   const gif=Buffer.alloc(30);gif.write("GIF89a");gif[6]=gif[8]=1;gif[13]=44;gif[29]=59;
@@ -123,4 +124,24 @@ test("R39 · a real high-ratio deflate stream is refused before expansion",async
 test("R39 · GIF image descriptor and trailer",async()=>{
   const data=Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==","base64");
   assert.equal((await convert("a.gif",data)).width,1);
+});
+
+test("R37 · active content and compound filters stay out",async()=>{
+  for (const tag of ["/AA","/XFA","/EmbeddedFiles","/Filter [/FlateDecode /ASCIIHexDecode]"]) {
+    const file=Buffer.from("%PDF-1.4\n1 0 obj <</Type /Page "+tag+">> endobj\n%%EOF");
+    await assert.rejects(convert("a.pdf",file),/thực thi|hỗ trợ/);
+  }
+});
+test("R41 · two blank pages, absolute slide target and presentation order",async()=>{
+  const blank="%PDF-1.7\n1 0 obj <</Type /Pages /Kids [3 0 R 2 0 R]>> endobj\n2 0 obj <</Type /Page>> endobj\n3 0 obj <</Type /Page>> endobj\n%%EOF";
+  assert.match((await convert("x.pdf",Buffer.from(blank))).text,/Trang 2/);
+  const data=await zip({"[Content_Types].xml":'<Override PartName="/ppt/presentation.xml"/>',
+    "ppt/presentation.xml":'<p:presentation><p:sldId r:id="b"/><p:sldId r:id="a"/></p:presentation>',
+    "ppt/_rels/presentation.xml.rels":'<Relationship Id="b" Target="/ppt/slides/slide2.xml"/><Relationship Id="a" Target="slides/slide1.xml"/>',
+    "ppt/slides/slide1.xml":"<a:p>one</a:p>","ppt/slides/slide2.xml":"<a:p>two &AMP; &#X41;</a:p>"});
+  assert.match((await convert("test.pptx",data)).text,/Trang 1\ntwo & A\nTrang 2\none/);
+});
+test("R42 · byte arrays are accepted by the fake adapter",async()=>{
+  const a=new Uint8Array(PNG.sync.write(new PNG({width:1,height:1})));
+  await visual("a.png",a,({bytes})=>assert.ok(Buffer.isBuffer(bytes)));
 });

@@ -56,7 +56,7 @@ try {
     const lines=[], docs=answer.documents;
     delete answer.documents;
     let space=24000-answer.attached.length;
-    const part=Math.max(1,Number(/\bphần\s+(\d{1,6})/iu.exec(question)?.[1] || 1));
+    const part=Math.max(1,Number(/\bphần\s+(\d{1,6})/iu.exec(question.normalize("NFC"))?.[1] || 1));
     for (const {path} of docs.slice(0,10)) {
       const label=JSON.stringify(short(path,200));
       if (space<500) {lines.push(label+" chưa gửi vì hết chỗ.");continue;}

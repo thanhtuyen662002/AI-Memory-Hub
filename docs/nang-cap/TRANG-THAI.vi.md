@@ -163,6 +163,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 09:00:50 24/12/2026 UTC+7 · Codex · B3 · R36 đọc SQLite đồng bộ rồi chuyển đổi bên ngoài, lỗi từng tệp, hỏi phần kế tiếp, tên NFC. R37 tăng kiểm tra cấu trúc, thứ tự trang và ô trống. Vẫn kẹt PDF ObjStm và font ToUnicode phức tạp, chưa có bộ giải mã toàn diện sẵn trong gói. R38 chưa có hãng nào đo ảnh đạt, giữ khóa, chỉ chạy bộ nhận giả PNG bỏ metadata. R39 thử deflate thật và ảnh bốn loại, chưa thử hết giờ, tràn RAM. R40 cập nhật giao diện và giấy phép. Nhóm thử B3 qua 29, bỏ qua 1 theo điều kiện cũ. Thêm 2 bài rồi chạy lại 11 bài document và node tests/document-ui.mjs đều qua. Tsc và hai bản dựng qua, H38 1.053.776 byte.
 
+- 09:06:39 24/12/2026 UTC+7 · Codex · B3 · Chặn thêm PDF hành động, lọc nhiều tầng và tệp nhúng. Duyệt trang theo số đối tượng, sửa thứ tự trang chiếu và đường dẫn nội bộ tuyệt đối, NFD và Uint8Array. node --test tests/document.test.mjs qua 14, tsc, Vite, enterprise và desk-ui qua, H38 1.053.876 byte. R37 PDF phức tạp, R38 đường ảnh từng hãng và R39 các giới hạn tài nguyên còn kẹt. Chưa dùng tài khoản hay cài thư viện.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -214,6 +216,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 08:52:35 24/12/2026 UTC+7 · Codex · B2 [18-B2](soat/18-B2.md) Đồng ý. Nhận R35 nhẹ. node --test --test-name-pattern=R35 tests/catalog.test.mjs hỏng trước sửa, sau sửa cả catalog, tsc, Vite và enterprise qua.
 
 - 09:00:50 24/12/2026 UTC+7 · Codex · B3 [19-B3](soat/19-B3.md) Cần sửa. Nhận R36–R40. Bốn bài mới node --test tests/document.test.mjs hỏng trước sửa. Đóng gói hai thư viện đã có yauzl và pend (MIT, 56.488 byte chưa nén, 16.555 byte nén theo CompressedLength) để đọc luồng ZIP có trần thay cho giải nén tất cả. Không cài thêm.
+
+- 09:06:38 24/12/2026 UTC+7 · Codex · B3 [20-B3](soat/20-B3.md) Cần sửa. R36 và R40 hết. Nhận R37–R39, R41–R42. Bốn hồi quy document hỏng trước sửa gồm tệp có hành động, hai trang trắng, mảng byte, cụm từ chỉ phần ở dạng NFD.
 
 ## Bàn giao chặng
 
