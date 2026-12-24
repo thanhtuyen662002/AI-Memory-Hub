@@ -262,3 +262,12 @@ test("Windows inline text retains name and content checks before being added to 
     assert.equal(hub.log.events.has(id),false);
   }
 });
+
+test("R171 · program code and project settings may be sent by themselves, as in 5f450c8", async () => {
+  const { checkInline } = await import("../agent/attachments.mjs");
+  for (const name of ["auth.ts", "key-utils.ts", "tokens.css", "access-control.ts", ".gitignore"])
+    assert.doesNotThrow(() => checkInline({ name, text: "ok = 1" }), name);
+  for (const name of [".env", ".env.json", ".npmrc", "id_rsa.ts", "id_ed25519", "auth.json", "credentials.txt", "service-account.json", "CON.ts", "a?.ts"])
+    assert.throws(() => checkInline({ name, text: "ok = 1" }), /Tên tệp/, name);
+  assert.throws(() => checkInline({ name: "auth.ts", text: 'const password="abcd1234efgh5678ijkl"' }), /thông tin riêng/);
+});

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { clean,seal,open } from "./log.mjs";
 import { digest,guard,textIssue } from "../server/files.mjs";
 import { convert,formats,visionLocked } from "./document.mjs";
+import { code,privateName,special } from "./catalog-rules.mjs";
 
 export const partSize=960000;
 const dbPath=log=>join(log.dir,"attachments.db");
@@ -25,7 +26,10 @@ function store(log,use) {
 const label=(f,n)=>({id:f.id,task:f.project,device:f.hash,kind:"attachment-v1",base:[n,f.name,f.size]});
 function checkName(name) {
   guard(typeof name==="string" && name.trim() && name.length<=150 && !/[\/\\:\x00-\x1f\u202a-\u202e]/.test(name) && clean(name)===name && !textIssue(name),"Tên tệp không dùng được.");
-  guard(!/^(?:\.|(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)|(?:id_(?:rsa|ed25519|ecdsa|dsa)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$))|[ .]$|^\s|[<>|?*~]/i.test(name),"Tên tệp có thể chứa thông tin riêng.");
+  guard(!/^(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)|[ .]$|^\s|[<>|?*~]/i.test(name),"Tên tệp không dùng được.");
+  // The name of program code says what the code does, as in the project folder.
+  guard(special.test(name) || (!name.startsWith(".") && !/^id_(?:rsa|dsa|ecdsa|ed25519)/i.test(name) && (code.test(name) || !privateName.test(name))),
+    "Tên tệp có thể chứa thông tin riêng.");
 }
 function checkBody(text) {
   guard(text.trim() && !textIssue(text,24000000) && !/[\x00-\x08\x0e-\x1f]/.test(text),"Có tệp trống, không phải văn bản hoặc chứa thông tin riêng.");

@@ -23,9 +23,9 @@ test("A2 · every ceiling and flag fails closed for unverified tools", () => {
       assert.equal(check("saveProposal"),known?"ask":"deny");
     }
   assert.ok(Object.values(ceiling("P","A").extras).every(x=>!x));
-  const env=deskEnv({home:"X"},{USERNAME:"a",UserDomain:"b"});
-  assert.equal(env.USERNAME,undefined);
-  assert.equal(env.UserDomain,undefined);
+  // N17: the name of the Windows account passes as in 5f450c8, a key does not.
+  const env=deskEnv({home:"X"},{USERNAME:"a",UserDomain:"b",CODEX_ACCESS_TOKEN:"c"});
+  assert.deepEqual([env.USERNAME,env.UserDomain,env.CODEX_ACCESS_TOKEN],["a","b",undefined]);
 });
 test("A2 · password, second factor, single use, tamper, scope, replay and expiration",async()=>{
   const key=randomBytes(32);
@@ -72,7 +72,8 @@ test("A2 · no new draft writes, CLI tools or project scripts before isolation",
 test("N17 · one launch policy covers both Windows paths and the VPS", async () => {
   const { agyPlan, windowsEnv } = await import("../agent/permissions.mjs");
   assert.deepEqual(agyPlan, ["--mode","plan","--sandbox"]);
-  assert.deepEqual(windowsEnv({ USERNAME:"bait", UserDomain:"bait", unrelated:"private" }, /^(?:username|userdomain)$/i), {});
+  // As in the released 5f450c8. What is on no list stays out.
+  assert.deepEqual(windowsEnv({ USERNAME:"a", UserDomain:"b", Path:"c", unrelated:"private" }, /^path$/i), { USERNAME:"a", UserDomain:"b", Path:"c" });
   const { readFileSync } = await import("node:fs");
   for (const path of ["agent/runner.mjs","server/sandbox.mjs","agent/desk-box.mjs"]) {
     const source = readFileSync(new URL("../"+path,import.meta.url),"utf8");

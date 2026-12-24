@@ -135,7 +135,7 @@ export async function runRoom(engine, s, a, j) {
   const local=await engine.localContext?.(project,a.prompt,j);
   const {files,withheld}=local || engine.project(s,project);
   const {folder,papers}=beside(context,files), map=local?.map || projectMap(files,withheld);
-  const size = [...papers, ...files].reduce((n, x) => n + x.text.length, 0), few = !local?.partial && size > 0 && size <= 30000;
+  const size = [...papers, ...files].reduce((n, x) => n + x.text.length, 0), few = size > 0 && size <= 30000;
   // The rules and the team. An open session would go on with one that is gone.
   const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
   const now = () => revision(s.load(project, [])), before = local?.version ?? now(), key = { actor: s.actor, project, task: j.task, basis };

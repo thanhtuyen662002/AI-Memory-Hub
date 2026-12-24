@@ -45,3 +45,20 @@ test("N12 · dispatch through the Windows launcher to each managed executable", 
     assert.equal(events.findLast(e => e.type === "finish")?.state, "done");
   });
 });
+
+test("R172 · Antigravity gets a small project in its first question, also with a .gitignore and a picture", async t => {
+  const pc = (await world(t)).machine("pc"), { hub } = pc, { desk } = hub.connector, asked = [];
+  await hub.dispatch({ op: "project", project });
+  await start(pc);
+  pc.put(project + "/menu.mjs", "export const price = 25;");
+  pc.put(project + "/.gitignore", "tmp");
+  pc.put(project + "/logo.png", "not a real picture");
+  await pc.go(2);
+  const profile = person("Bơ", "antigravity", { checked: Date.now() });
+  desk.scope(desk.actor).save("profiles", [profile]);
+  desk.perform = async (opts, seat, prompt) => (asked.push(prompt), { text: "Giá là 25." });
+  await hub.dispatch({ op: "run", project, text: "Giá bao nhiêu?", id: randomUUID(), members: [profile.id], target: "cloud" });
+  await until(() => !hub.runs.size, "the answer");
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /export const price = 25;/);
+});

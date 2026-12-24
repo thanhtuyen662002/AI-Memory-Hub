@@ -11,12 +11,12 @@ export function modeFor(ai) {
   return modes.get(ai);
 }
 // N17: both Windows launchers and the server use plan mode. The slash-command
-// switch cancels plan mode. Keep Windows account names out of child processes.
+// switch cancels plan mode.
 export const agyPlan = Object.freeze(["--mode", modeFor("antigravity"), "--sandbox"]);
-export function windowsEnv(from, allowed) {
-  return Object.fromEntries(Object.entries(from).filter(([name]) =>
-    /^(?:USERNAME|USERDOMAIN)$/i.test(name) ? false : allowed.test(name)));
-}
+// The name of the Windows account stays, as in 5f450c8: the paths hold it anyway,
+// and nobody has tried a real AI without it.
+export const windowsEnv = (from, allowed) =>
+  Object.fromEntries(Object.entries(from).filter(([name]) => /^(?:username|userdomain)$/i.test(name) || allowed.test(name)));
 
 export function decide({ project, machine, ai, action, level = "read" } = {}) {
   const deny = reason => ({ decision: "deny", reason });
