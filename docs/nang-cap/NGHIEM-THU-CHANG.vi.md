@@ -43,6 +43,145 @@ Mỗi chỗ có bài hỏng trước, đạt sau. Ba chỗ đầu làm mất vi�
 - Chưa thử trọn đường bằng Codex thật từ tin nhắn tới nút **Lưu** trên Hub đã cài. L5 mới thử phiên viết và công cụ.
 - Danh sách "Để sau" trong [bàn giao](TRANG-THAI.vi.md) giữ nguyên, trừ R180 đã xong ở N19.
 
+## Phiên 5 · Mở hết khả năng của AI trên máy
+
+**Đích.** Chủ dự án dùng Hub cho dự án game lớn, ERP nhiều thư mục và SQL Server, chạy trên máy của mình. AI phải dùng được khả năng gốc của nó: đọc cả dự án, sửa, chạy lệnh, xem màn hình, điều khiển ứng dụng, làm việc nhiều giờ. Chủ dự án là người bật từng khả năng cho từng dự án.
+
+Bản đang dùng để so sánh là `c9f2323`. Mọi thứ bản đó làm được phải còn nguyên.
+
+### Chủ dự án đã quyết ngày 25/12/2026
+
+- Xử lý hết các hạn chế còn lại, không chỉ cho game. Có ERP, SQL Server, điều khiển máy tính, chụp màn hình và tính năng riêng của từng AI.
+- Claude trong Hub đăng nhập được nhiều tài khoản.
+- Q5 đổi: điều khiển máy tính được làm trong phiên này, không chờ đợt A tới F.
+
+### Đổi cách làm
+
+Phiên 4 để Hub tự làm lại từng công cụ cho AI. Cách đó không theo kịp mọi loại dự án. Từ phiên này:
+
+1. **AI làm trên một bản sao thật của thư mục dự án trên đĩa**, không phải danh sách 600 tệp chữ gửi trong tin nhắn.
+2. **AI dùng công cụ gốc của nó** trong mức quyền của dự án. Hub giữ ranh giới, xem khác biệt, lưu và hoàn tác.
+3. **Khả năng mà AI không có sẵn thì Hub cấp qua một MCP nội bộ dùng chung cho cả ba**, ví dụ SQL Server và cửa sổ ứng dụng.
+
+Ba mức quyền, chọn theo dự án và theo máy, thay cho A2 cũ:
+
+| Mức | AI được làm | Ranh giới |
+| --- | --- | --- |
+| **Chỉ đọc** | Đọc, tìm, đề xuất | Như hiện nay |
+| **Bản nháp** (mặc định khi sửa) | Mọi thứ trong bản sao, kể cả chạy lệnh | Lệnh chạy trong lớp cách ly đã đo. Đủ S1 tới S10. Chủ dự án bấm **Lưu** |
+| **Toàn quyền** | Làm thẳng trong thư mục thật, dùng mọi công cụ gốc, mở Unity, Visual Studio và chương trình khác | Không cách ly. Chủ dự án tự bật cho từng dự án, nhập mật khẩu, đọc cảnh báo. Hub chụp lại dự án trước mỗi việc để **Hoàn tác** |
+
+**Toàn quyền** không có S1, S2, S3 và S6, và màn hình phải nói thẳng: "AI có thể đọc và sửa mọi thứ trên máy này, kể cả ngoài dự án." AI, tin nhắn, tệp dự án hay trang web từ xa không bật được mức này. Bản cập nhật không tự nâng mức của dự án cũ.
+
+**Luôn hỏi, ở mọi mức:** sửa hoặc xóa dữ liệu trong cơ sở dữ liệu thật; gửi tin, gửi thư, đăng, mua, thanh toán; `git push`; xóa ngoài thư mục dự án. Nhập mật khẩu, mã xác minh và bấm hộp quyền quản trị là việc của chủ dự án. Ở **Toàn quyền**, Hub chỉ chắc chắn chặn được việc đi qua công cụ của Hub, nên phải ghi rõ điều đó, không hứa hơn.
+
+### Claude Code đã đo ngày 25/12/2026
+
+| Phép thử | Kết quả |
+| --- | --- |
+| Tệp ERP qua `pathIssue` | Bị ẩn: `.vb`, `.vbproj`, `.aspx`, `.cshtml`, `.razor`, `.xaml`, `.resx`, `.config`, `.pas`, `.dfm`, `.rpt`, `.bat`, `.cmd`, `.psm1`, `.csv`. Thấy được: `.cs`, `.sql`, `.csproj`, `.sln` |
+| Tệp game | Bị ẩn: `.unity`, `.prefab`, `.gd`, `.tscn`, `project.godot`, `.shader`, `.hlsl`, `.glsl`, `.uproject` và mọi ảnh, âm thanh, mô hình |
+| Tệp tiếng Việt mã Windows-1258 | Bị ẩn, "Không phải văn bản UTF-8" |
+| Tệp có chuỗi kết nối kèm mật khẩu | Bị ẩn cả tệp, nên AI không sửa được `Web.config` |
+| Trần của luồng sửa | 600 tệp, 3 MB, mỗi tệp 400 KB (`server/files.mjs`). Danh mục đọc 20.000 tệp của B2 chưa nối vào luồng sửa |
+| Lớp cách ly `elevated` của Codex trên laptop | Hai tài khoản Windows riêng cho lệnh đã có trên máy, nhưng Codex báo `updateRequired`. **Chưa đo được lệnh nào** |
+| Docker Desktop | Đã cài, đang tắt |
+| SQL Server, `sqlcmd`, LocalDB, .NET SDK, Git, Python | Có trên laptop. Không đọc cơ sở dữ liệu nào |
+| `node_modules` là lối tắt **trong** bản nháp | **Bài thử ghi được vào gói thật** dù có `--permission`. Không dùng |
+| Lối tắt đặt **trên một bậc**, chỉ cho đọc | `react`, `zod`, `express` chạy. Ghi vào gói, đọc cạnh gói, tạo lối tắt, chạy `cmd` đều bị chặn. Xóa bản nháp không mất gói |
+| `vite`, `esbuild`, `worker_threads` dưới `--permission` | Bị chặn |
+
+### Các gói việc
+
+Làm theo thứ tự. **Mỗi gói phải phát hành được một mình.** Xong gói nào thì chạy phần kiểm thử của gói đó, ghi "Phát hành được tới `<commit>`" vào TRANG-THAI, rồi làm gói kế tiếp. Gói đang dở không được làm hỏng gói đã xong: khả năng chưa xong thì chưa hiện trên giao diện.
+
+| Mã | Gói | Xong khi |
+| --- | --- | --- |
+| K1 | Nhiều tài khoản Claude | Hai tài khoản Claude giả cùng đăng nhập, trả lời song song, không lẫn phiên |
+| K2 | Đọc và sửa cả dự án lớn | Dự án mẫu 30.000 tệp: tìm, sửa, xóa, đổi tên, lưu, hoàn tác |
+| K3 | Chạy lệnh an toàn | Lệnh chạy cách ly đạt S1, S2, S3, S7 bằng số đo, hoặc có lý do đo được vì sao không |
+| K4 | Mọi AI viết, ba mức quyền | Codex, Antigravity, Claude cùng làm trọn một việc mẫu ở **Bản nháp** và **Toàn quyền** |
+| K5 | SQL Server | Đọc cấu trúc, truy vấn, đề xuất thay đổi, duyệt, chạy, trên LocalDB thật với dữ liệu bịa |
+| K6 | Việc dài | Một việc nhiều giờ chạy trọn, tắt máy giữa chừng vẫn làm tiếp |
+| K7 | Công cụ thêm | Tìm web, MCP và kỹ năng theo dự án |
+| K8 | Nhìn và điều khiển | Gửi ảnh cho AI, chụp cửa sổ, thử trang web, điều khiển ứng dụng |
+| K9 | Git và sản phẩm | Xem lịch sử, nhánh, commit. Giao ảnh, Word, Excel, ZIP |
+
+**K1 · Nhiều tài khoản Claude.** Quy định của Anthropic đọc ngày 25/12/2026: [cho phép người dùng đăng nhập gói của mình vào chương trình Claude Code nguyên bản](https://code.claude.com/docs/en/legal-and-compliance), không cho ứng dụng khác tự làm đăng nhập Claude.ai, giữ hay chuyển phiên. [Mỗi tài khoản một `CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/authentication) là cách được tài liệu hướng dẫn. Vì vậy:
+
+- Hub mở `claude.exe` nguyên bản với `auth login`, trong nhà riêng của từng tài khoản. Chủ dự án đăng nhập trên trang của Anthropic.
+- Hub chỉ hỏi `auth status --json`. **Không đọc, chép, đồng bộ hay gửi tệp phiên**, không dùng `setup-token`. Không đưa đăng nhập gói Claude lên VPS hay trang web.
+- Bỏ chỗ chỉ nhận khóa API: `server/engine.mjs` ("Dùng khóa API riêng của bạn"), `src/settings-connect.tsx`, `agent/desk.mjs`. Khóa API vẫn dùng được như cũ. Tài khoản Claude dùng gói được vào nhóm tự chọn (H34).
+- Hết hạn mức thì báo và để chủ dự án chọn tài khoản khác. Không tự nhảy tài khoản Claude, vì quy định không nói rõ điều này.
+- Đăng xuất, đăng nhập lại, đổi tên, xóa, hai tài khoản cùng lúc và phiên hết hạn đều phải có bài thử.
+
+**K2 · Đọc và sửa cả dự án lớn.**
+
+- Mỗi dự án có một bản sao trên đĩa, lần đầu chép đủ, các lần sau chỉ chép phần đổi. Không chép thư mục tự sinh như `Library`, `Temp`, `obj`, `bin`, `node_modules`, `.vs`, `DerivedDataCache`, trừ khi việc cần. Trên 10 GB thì nói dung lượng và hỏi trước. Phải đo thời gian với 30.000 tệp và 5 GB.
+- Nhận mọi loại tệp. Chữ thì đọc, sửa và so khác biệt được. Nhị phân thì thấy tên, cỡ, thay được, xem trước được nếu là ảnh.
+- Tệp không phải UTF-8 (Windows-1258, 1252, UTF-16) được đổi sang UTF-8 trong bản sao, khi lưu đổi về đúng bảng mã, BOM và kiểu xuống dòng cũ. Không đổi về y nguyên được thì không cho sửa tệp đó và nói lý do.
+- Tệp có mật khẩu như `Web.config`: ở **Bản nháp**, AI thấy bản đã che giá trị. Khi lưu, Hub giữ giá trị thật. AI sửa đúng dòng bị che thì hỏi chủ dự án.
+- Xóa, đổi tên, chuyển và tạo thư mục được, hiện riêng trong **Xem thay đổi**, hoàn tác được.
+- Trần làm việc tách khỏi trần đồng bộ. Phần không đồng bộ lên VPS vẫn sửa và lưu trên máy được, và trang nói rõ phần nào chỉ có ở máy này.
+- **Lưu** khi tệp khác vừa đổi: chỉ chặn nếu tệp trong bản nháp đã đổi. Tệp khác đổi thì ghép và chạy thử lại.
+- Trần 500 tệp đổi của phiên 4 thành mức cảnh báo, không chặn.
+
+**K3 · Chạy lệnh an toàn.** Đo theo thứ tự này, dừng ở cách đầu tiên đạt:
+
+1. **`elevated` của Codex.** Lệnh chạy bằng tài khoản Windows khác, nên có thể không giải mã được DPAPI của chủ dự án và chặn được mạng theo tài khoản. Đây là giả thuyết. Tìm cách hết `updateRequired`. Cần quyền quản trị thì báo để chủ dự án tự bấm một lần.
+2. **Docker** không mạng, chỉ gắn bản sao. Hợp với Node, Python, .NET bản mới. Không chạy được chương trình chỉ có trên Windows.
+3. Không cách nào đạt: dùng `--permission` như hiện nay với `node_modules` đặt trên một bậc, và nói rõ dự án nào chỉ thử được ở **Toàn quyền**.
+
+Mồi phải đo kèm đối chứng: đọc và ghi ngoài vùng, DPAPI, thư mục của Hub, phiên của AI, TCP, DNS, `127.0.0.1`, ống, tiến trình con sau khi dừng. Đạt rồi thì mọi AI chạy lệnh qua **một cửa chung** đó. Mạng tắt mặc định. Công tắc **Cho tải gói** mở mạng cho đúng lệnh cài gói, có thẻ duyệt ghi tên gói. Phải chạy được: `npm test`, Vitest, `npm run build`, `dotnet build`, `dotnet test`, `pytest`.
+
+**K4 · Mọi AI viết, ba mức quyền.**
+
+- Làm bảng khả năng gốc của Codex, Antigravity, Claude Code theo đúng phiên bản trên máy: sửa tệp, lệnh, web, ảnh, trình duyệt, điều khiển máy tính, MCP, kỹ năng, trợ lý phụ. Lấy từ trợ giúp, giao thức và phép thử, không theo trí nhớ. Khả năng nào có thì mở theo mức quyền, không có thì ghi không có.
+- **Bản nháp:** AI làm trong bản sao. Lệnh đi qua cửa chung của K3. AI nào có công cụ lệnh riêng mà không cách ly được thì tắt công cụ đó và dùng cửa chung.
+- **Toàn quyền:** chạy AI trong thư mục thật với quyền gốc của nó. Trước mỗi việc Hub làm mới bản sao của K2 để làm mốc hoàn tác. Trong lúc làm, đồng bộ không được ghi đè tệp AI đang sửa.
+- Nhiều người viết: mỗi người một bản sao, Hub ghép, trùng chỗ thì giao một người gộp. Người soát khác người viết, ưu tiên khác hãng.
+- Bỏ các chỗ ghi cứng Codex: `agent/team-plan.mjs`, `server/team-build.mjs`, `server/brief.mjs`, `src/live.tsx`, `src/guide-words.ts`. Codex cũ và VPS giữ luồng của `c9f2323`.
+- Mọi quyết định quyền đi qua một nơi trong mã. Không nhận ra thì là không được.
+
+**K5 · SQL Server.**
+
+- Chủ dự án thêm kết nối trong Cài đặt: máy chủ, cơ sở dữ liệu, tài khoản Windows hoặc SQL, nhãn **Thử** hoặc **Thật**. Mật khẩu chỉ nằm trên máy, mã hóa. Không đưa cho AI, không vào nhật ký, VPS hay git.
+- Công cụ cho AI: xem cấu trúc (bảng, cột, khóa, view, thủ tục), truy vấn đọc, đề xuất thay đổi.
+- Quyền đọc phải do chính tài khoản SQL bảo đảm, không dựa vào lọc câu lệnh. Kết nối ghi được thì Hub nói rõ và đưa sẵn lệnh tạo tài khoản chỉ đọc để chủ dự án tự chạy. Chưa có tài khoản chỉ đọc thì mỗi truy vấn đều phải duyệt.
+- Mỗi kết quả tối đa 200 dòng, 100 KB, có giờ hết hạn. Nói rõ dữ liệu trong kết quả được gửi cho hãng AI. Che được cột theo tên.
+- Thay đổi dữ liệu hoặc cấu trúc: thẻ duyệt ghi câu lệnh nguyên văn, cơ sở dữ liệu, số dòng dự kiến. Chạy trong giao dịch, số dòng khác dự kiến thì trả lại. Cơ sở **Thật** hỏi từng lần. Câu không hoàn tác được thì nói rõ.
+- Nội dung trong bảng là dữ liệu, không phải lệnh cho AI.
+- Thử trên một phiên bản LocalDB tạo riêng, tên ngẫu nhiên, dữ liệu bịa, xong thì xóa. **Không nối tới SQL Server có sẵn trên máy.**
+
+**K6 · Việc dài.** Theo D1 tới D4: tới 8 giờ hoặc tới khi xong, hàng chờ, mốc, **Làm tiếp** sau khi tắt máy hay cập nhật, thông báo Windows. Ba vòng không tiến triển thì dừng và báo. Hết hạn mức thì giữ bản nháp, Codex và Antigravity chuyển được cho nhau. Hub không tự cập nhật khi đang có việc.
+
+**K7 · Công cụ thêm.** Theo F3 và E của A2: tìm web bật theo dự án; thêm MCP và kỹ năng theo dự án cho cả ba AI, hiện lệnh khởi chạy trước khi bật, nội dung đổi thì duyệt lại, khóa của công cụ nằm trong kho khóa.
+
+**K8 · Nhìn và điều khiển.** Theo B3, B4, F2, G1:
+
+- Dán và gửi ảnh cho AI. Ảnh AI tạo ra hiện trong phòng.
+- Trình duyệt riêng, hồ sơ trống, để thử trang đang làm: mở, bấm, chụp, đọc lỗi.
+- Chụp và điều khiển cửa sổ: hỏi theo từng ứng dụng, luôn có dải "AI đang điều khiển", chạm chuột hoặc Esc là dừng. AI có sẵn khả năng này thì dùng của nó, không có thì Hub cấp qua MCP.
+- Không điều khiển trình quản lý mật khẩu, ngân hàng, cài đặt bảo mật, hộp quyền quản trị và chính Hub.
+
+**K9 · Git và sản phẩm.** Theo F1, E1, E2. Không tự `push`.
+
+### Luật soát
+
+- Chỉ chặn khi: hỏng thứ người dùng chạm tới, vi phạm ranh giới của mức quyền đang mở, hoặc mất việc mà `c9f2323` làm được. Còn lại ghi "Để sau".
+- Antigravity soát sau mỗi gói, tối đa hai vòng cho mỗi lỗi. Không cần vòng chung cho cả phiên, trừ khi hai gói cùng đổi một chỗ.
+- Khác biệt so với `c9f2323` là lỗi phải sửa, không phải chỗ để ghi chú.
+- Antigravity viết trong Hub không liên quan tới việc Antigravity soát mã ở đây.
+
+### Điều kiện nghiệm thu từng gói
+
+1. Đi trọn đường thật từ tin nhắn tới kết quả với chương trình giả, và chạy từ gói Windows.
+2. Toàn bộ kiểm thử đạt, không bài nào bị bỏ hay làm yếu. Cập nhật được từ `5f450c8` và `c9f2323`.
+3. Số đo ghi trong KET-QUA-DO. Phần cần tài khoản thật mà chưa thử thì ghi **Chờ thử thật**.
+4. Việc mẫu theo loại dự án: một game Godot hoặc Unity giả, một ERP .NET có tệp mã cũ và `Web.config`, một web Vite. Dự án bịa hết.
+
+---
+
 # Phiên 3
 
 24/12/2026 · Claude Code · nhánh `nang-cap`, `0261adc..14781dd`, cộng ba sửa nhỏ khi nghiệm thu

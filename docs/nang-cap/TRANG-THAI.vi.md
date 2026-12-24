@@ -1,8 +1,8 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Claude Code · chuẩn bị phiên 5 · [Biên bản phiên 4](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Codex · phiên 5, bắt đầu từ K1 · [Yêu cầu phiên 5](NGHIEM-THU-CHANG.vi.md)
 
-**Phiên:** 4 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `2f42c62`, bản đang phát hành
+**Phiên:** 5 · **Chặng:** gộp phần còn lại · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `c9f2323`, bản đang phát hành
 
 Quy tắc ghi: thêm mục mới vào cuối từng phần, ghi ngày giờ và tên AI. Không xóa hay sửa ý của bên khác. Không ghi khóa, email, tên máy, đường dẫn riêng hay nội dung hội thoại, vì kho này công khai.
 
@@ -37,6 +37,20 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | F3 | Kỹ năng và công cụ thêm | Chưa làm | | |
 | G1 | Điều khiển ứng dụng Windows | Chưa làm | | Chờ chủ dự án đồng ý |
 | H1 | Việc nền | Chưa làm | | |
+
+Phiên 5 gom các việc trên thành chín gói. Codex cập nhật bảng này sau mỗi gói.
+
+| Gói | Tên | Trạng thái | Phát hành được tới | Còn lại |
+| --- | --- | --- | --- | --- |
+| K1 | Nhiều tài khoản Claude | Chưa làm | | |
+| K2 | Đọc và sửa cả dự án lớn | Chưa làm | | |
+| K3 | Chạy lệnh an toàn | Chưa làm | | |
+| K4 | Mọi AI viết, ba mức quyền | Chưa làm | | |
+| K5 | SQL Server | Chưa làm | | |
+| K6 | Việc dài | Chưa làm | | |
+| K7 | Công cụ thêm | Chưa làm | | |
+| K8 | Nhìn và điều khiển | Chưa làm | | |
+| K9 | Git và sản phẩm | Chưa làm | | |
 
 ## Cần chủ dự án quyết
 

@@ -71,7 +71,54 @@ Bắt đầu từ bước 1. Trước khi làm, nói ngắn gọn bạn hiểu m
 
 Khi Claude Code nghiệm thu xong chặng 1, dán lại prompt trên và đổi phần MỤC TIÊU thành chặng tiếp theo cùng danh sách mã việc của chặng đó. Nếu nghiệm thu chưa đạt, dán lời nhắn phiên tiếp theo ở dưới.
 
-### Lời nhắn phiên 4
+### Lời nhắn phiên 5
+
+```text
+Claude Code đã nghiệm thu phiên 4: đạt, đã phát hành ở c9f2323. Bắt đầu phiên 5.
+
+Đọc mục "Phiên 5 · Mở hết khả năng của AI trên máy" trong docs/nang-cap/NGHIEM-THU-CHANG.vi.md trước, rồi TRANG-THAI và KE-HOACH. Làm trên nhánh nang-cap. Vai trò, cách gọi Antigravity để soát và giới hạn giữ như lời nhắn đầu trong LENH-GIAO. Chỗ nào khác thì theo lời nhắn này.
+
+ĐÍCH
+Mình sắp dùng Hub cho dự án game lớn, ERP nhiều thư mục và SQL Server, chạy trên máy của mình. AI phải dùng được hết khả năng gốc của nó: đọc cả dự án, sửa, chạy lệnh, xem và điều khiển màn hình, làm việc nhiều giờ. Mình là người bật từng khả năng cho từng dự án.
+
+CÁCH LÀM
+- Chín gói K1 tới K9, làm đúng thứ tự, làm liên tục tới hết. Không chờ mình nghiệm thu giữa chừng.
+- Mỗi gói phải phát hành được một mình. Trong mỗi gói: đo hoặc viết bài hỏng trước, viết mã, chạy bài liên quan, commit, gọi Antigravity soát, sửa, chạy toàn bộ kiểm thử, ghi "Phát hành được tới <commit>" vào TRANG-THAI, rồi sang gói kế tiếp.
+- Khả năng chưa xong thì chưa hiện trên giao diện. Gói đang dở không được làm hỏng gói đã xong.
+- AI dùng công cụ gốc của nó. Hub chỉ tự làm công cụ khi AI không có sẵn. Dùng lại mã đang có, kể cả mô-đun đợt C nếu hợp, nhưng chỉ đưa vào gói Windows khi đã nối và chạy thật.
+
+MÌNH QUYẾT ĐỊNH
+- Ba mức quyền theo từng dự án: Chỉ đọc, Bản nháp, Toàn quyền. Mặc định khi sửa là Bản nháp. Chỉ mình bật được Toàn quyền, phải nhập mật khẩu và thấy cảnh báo rõ.
+- Luôn hỏi mình trước khi: sửa hay xóa dữ liệu trong cơ sở dữ liệu thật, gửi, đăng, mua, thanh toán, git push, xóa ngoài thư mục dự án. Mật khẩu, mã xác minh và hộp quyền quản trị do mình tự làm.
+- Claude đăng nhập được nhiều tài khoản bằng chương trình Claude Code nguyên bản, mỗi tài khoản một thư mục riêng. Hub không đọc, chép hay đồng bộ phiên Claude.
+- Mọi thứ c9f2323 làm được phải còn nguyên. Mất việc cũ là lỗi phải sửa, không phải chỗ để ghi chú.
+
+MÌNH CHO PHÉP, CHỈ TRONG PHIÊN NÀY
+- Chạy ops/probe-windows.mjs và phép đo cách ly mới, chỉ mồi giả, không giới hạn số lần.
+- Tải gói npm, NuGet, PyPI và ảnh Docker chính thức vào chỗ tạm riêng để đo và thử, xong thì xóa. Không cài chương trình cho cả máy.
+- Mở Docker Desktop để đo nếu cách đầu của K3 không đạt.
+- Tạo phiên bản LocalDB tên ngẫu nhiên với dữ liệu bịa, xong thì xóa. Không nối tới SQL Server có sẵn hay cơ sở dữ liệu nào khác trên máy.
+- Gọi agy thật tối đa 30 lần để đo khả năng của nó, chỉ với dự án bịa. Số này tách khỏi các lần gọi để soát mã.
+- Cần tài khoản Codex hay Claude thật để đo thì gom lại, báo mình một lần. Mình tự đăng nhập vào nhà tạm nghĩa là đồng ý cho lượt thử đó, tối đa 20 câu hỏi mỗi hãng, dự án bịa. Mình chưa đăng nhập thì ghi "Chờ thử thật" và làm tiếp.
+- Thiết lập cách ly của Codex cần quyền quản trị thì chuẩn bị sẵn, nói rõ nó đổi gì trên Windows và cách gỡ, rồi báo mình tự bấm. Trong lúc chờ, làm gói khác.
+
+LUẬT SOÁT
+- Chỉ chặn khi: hỏng thứ người dùng chạm tới, vi phạm ranh giới của mức quyền đang mở, hoặc mất việc mà c9f2323 làm được. Còn lại ghi "Để sau".
+- Tối đa hai vòng cho mỗi lỗi.
+- Sau mỗi gói, Antigravity trả lời thêm ba câu: ở mức Bản nháp có cách nào đọc hay ghi ra ngoài bản sao không; có đường nào để AI, tệp dự án hay trang web tự nâng mức quyền không; so với c9f2323 có việc gì trước làm được mà nay không.
+
+TỰ KIỂM TRA MỖI GÓI
+Đi trọn một việc như mình sẽ dùng, qua đường khởi động thật với AI giả và dự án bịa: nhắn việc, duyệt, làm, thử hỏng, sửa tiếp, thử đạt, Lưu, tin nhắn sau biết việc đã lưu, Hoàn tác. Dùng ba dự án mẫu: game, ERP .NET có tệp mã cũ và Web.config, web Vite. Bài kiểm thử đạt mà chưa đi hết đường này thì gói chưa xong.
+
+ĐỪNG DỪNG GIỮA CHỪNG
+Một gói bị kẹt thì ghi lý do, để phần xong ở trạng thái phát hành được, rồi làm gói sau. Chỉ dừng ngay khi: cần cài chương trình cho máy, cần tài khoản hay hạn mức ngoài phần đã cho phép, Antigravity làm đổi tệp, hoặc không còn gói nào làm được. Hết hạn mức thì ghi rõ đang ở đâu để lần sau mình nhắn "làm tiếp phiên 5".
+
+Xong K4, viết "Bàn giao chặng" lần một để mình mời Claude Code nghiệm thu, rồi làm tiếp K5 trên nhánh riêng nang-cap-tiep, tách từ nang-cap. Claude Code sẽ soát và sửa nhánh nang-cap trong một bản sao riêng, nên bạn không ghi vào nang-cap nữa. Trước mỗi gói sau, gộp nang-cap mới nhất vào nang-cap-tiep. Xong hết thì viết bàn giao lần hai và đổi "Đến lượt" thành Claude Code.
+
+Bắt đầu từ K1. Trước khi làm, nói ngắn gọn bạn hiểu đích thế nào.
+```
+
+### Lời nhắn phiên 4 (đã dùng)
 
 ```text
 Claude Code đã nghiệm thu phiên 3: đạt, đã phát hành ở 2f42c62. Bắt đầu phiên 4.

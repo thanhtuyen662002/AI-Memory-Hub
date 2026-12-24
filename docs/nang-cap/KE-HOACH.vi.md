@@ -105,6 +105,8 @@ Các quyết định cũ dưới đây thay đổi theo yêu cầu "dùng tối 
 
 Vẫn giữ: hai nơi trên giao diện, soát chéo trước khi lưu, VPS không chạy lệnh tùy ý, bộ lọc khóa và mật khẩu, ưu tiên tài khoản đăng nhập thay cho khóa API.
 
+**Đổi ngày 25/12/2026.** Chủ dự án muốn mở hết khả năng của AI trên máy, gồm SQL Server và điều khiển máy tính. Q4 và Q5 theo mục "Phiên 5" của [NGHIEM-THU-CHANG](NGHIEM-THU-CHANG.vi.md). S1 tới S10 áp dụng đủ cho mức **Bản nháp**. Mức **Toàn quyền** bỏ S1, S2, S3, S6 và chỉ chủ dự án tự bật.
+
 ## 4. Yêu cầu an toàn chung
 
 Áp dụng cho mọi đợt. Vi phạm một điều là không đạt, dù tính năng chạy tốt.
