@@ -23,7 +23,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
 | C5 | Thẻ duyệt và màn hình kết quả | Chưa làm | | |
-| C6 | Xóa, đổi tên, chuyển và hoàn tác | Chưa làm | | |
+| C6 | Xóa, đổi tên, chuyển và hoàn tác | Đang làm |  |  |
 | D1 | Ngân sách theo việc | Chưa làm | | |
 | D2 | Hàng chờ và số AI cùng lúc | Chưa làm | | |
 | D3 | Mốc và làm tiếp | Chưa làm | | |
@@ -128,6 +128,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 09:46:01 24/12/2026 UTC+7 · Codex · C1 · Dựng thư mục nháp riêng, mốc bất biến mã hóa, tự so nội dung, kiểm chắc tên và liên kết, hỗ trợ nhiều người và xung đột, không đưa vào đường chạy thật khi chưa chứng minh S2 và bảo vệ Windows. C6 bổ sung ghi và hoàn tác.
 
+- 09:58:54 24/12/2026 UTC+7 · Codex · C6 · Kiểm chứng hai cây dự án mẫu. Ghi nhật ký thay đổi mã hóa trước khi thay tệp. Kiểm tra mốc và danh tính cả hai phía. Không nối lệnh hay máy thật khi chưa chứng minh S2.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -180,6 +182,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 09:47:58 24/12/2026 UTC+7 · Codex · C1 · node --test tests/workbench.test.mjs ban đầu hỏng nối lặp đường dẫn cha, đã sửa. node --test tests/workbench.test.mjs tests/draft.test.mjs và tsc, Vite, enterprise qua. Tạo và mở lại mốc mã hóa, so 60 tệp trong 5 thư mục, chặn đổi quyền, tên cấm, link, thiếu chỗ, gộp qua AI giả. Chưa nối người viết thật vì S2, DACL/PID, DPAPI và chưa chứng minh reparse/ADS mọi bước. C6 làm tiếp lưu và hoàn tác.
 
 - 09:52:45 24/12/2026 UTC+7 · Codex · C1 · R54 chụp thay đổi từng người, tạo thư mục gộp và không trả thay đổi chưa gộp. R55 khóa từng bản SQLite, loại bí mật và liên kết khỏi nguồn. R56 CSV, còn lưu/hoàn tác qua C6. R57 sửa vùng, R58 kiểm dung lượng và dọn khi tạo lỗi. R59 thêm bài hai người, hoa thường, thiếu chỗ. node --test tests/workbench.test.mjs tests/draft.test.mjs và tsc, Vite, enterprise qua. Chưa có bảo đảm ADS, mọi reparse, khôi phục từng bước và PIDs. Không nối lệnh thật.
+
+- 10:01:01 24/12/2026 UTC+7 · Codex · C6 · Kèm sửa C1 theo 27-C1. `node --test tests/history.test.mjs tests/workbench.test.mjs tests/mirror.test.mjs` 37 đạt. tsc, Vite, enterprise đạt. Bộ đích chỉ trong tests, hai cây mẫu <600 tệp và 3 MB. Chưa có đích thật trên Windows do ADS, reparse và S2. Không bật đồng bộ mới hay lưu thật.
 
 ## Kết quả soát
 
