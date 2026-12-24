@@ -390,7 +390,10 @@ async function contents() {
   const check = await run(process.execPath,["--test","tests/draft-launch.test.mjs"],{
     env:{...process.env,HUB_DRAFT_PACKAGE:unpacked},windowsHide:true,
   });
-  assert.match(check.stdout,/pass 1\b/);
+  assert.match(check.stdout,/Desk\.launch, scoped writer/);
+  assert.match(check.stdout,/closing the Hub during the first write/);
+  assert.match(check.stdout,/pass 2\b/);
+  assert.match(check.stdout,/skipped 0\b/);
   console.log("PASS · ZIP launches the Hub, writes and tests sixty files with a fake Codex, saves and undoes");
 }
 
