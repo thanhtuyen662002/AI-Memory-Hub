@@ -56,3 +56,14 @@ test("K3 · package card only accepts fixed names and cannot be reused after edi
   await assert.rejects(session.run({family:"python",command:'["pytest"]'}),/dừng/);
   await session.close();
 });
+
+test("R204 · duplicate packages across targets and lines are downloaded once",()=>{
+  const a={Pkg:{resolved:"1.2.3"}};
+  assert.equal(packageList([{path:"packages.lock.json",text:JSON.stringify({dependencies:{net8:a,net9:a}})}],"dotnet").length,1);
+  assert.equal(packageList([{path:"requirements.txt",text:"demo==1.2.3\ndemo==1.2.3"}],"python").length,1);
+});
+test("R204 · show registry name for npm alias, reject malformed aliases",()=>{
+  const list=name=>packageList([{path:"package-lock.json",text:JSON.stringify({packages:{"node_modules/local":{name,version:"1.0.0",integrity:"sha512-AAAA"}}})}],"node");
+  assert.equal(list("@org/actual")[0].name,"@org/actual");
+  assert.throws(()=>list("../bad"));
+});

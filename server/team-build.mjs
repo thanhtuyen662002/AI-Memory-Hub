@@ -478,14 +478,22 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         const at=new Date().toISOString();
         const name=safeText(args.family).slice(0,20);
         const row={agent:"test",used:"Docker",role:"test",ok:false};
+        let label="lệnh không hợp lệ";
+        try{
+          const argv=JSON.parse(args.command);
+          if(Array.isArray(argv) && argv.every(a=>typeof a==="string"))label=flat(safeText(argv.join(" ")),400);
+        }catch{}
         try{
           const result=await box.run(args,staged,actions);
           active();
           row.ok=result.ok;
           row.text="Codex · Docker "+name+" · "+safeText(result.label)+" · "+at+" · mã "+result.exit+"\n"+safeText(result.text);
           return row.text;
+        }catch(e){
+          const reason=j.cancelled?"Đã dừng.":e.code?"Không mở được vùng chạy hoặc gói đã duyệt.":flat(safeText(e.message),500);
+          row.text="Codex · Docker "+name+" · "+label+" · "+at+" · "+reason;
+          throw e;
         }finally{
-          row.text??="Codex · Docker · "+at+" · chưa chạy xong.";
           lastCommand=row;
           j.outputs.push(row);
         }

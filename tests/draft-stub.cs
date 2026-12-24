@@ -117,6 +117,7 @@ class Stub {
                     if(File.Exists(Path.Combine(folder,"docker")))Check(Tool("hub_run",new {family="node",command="[\"npm\",\"test\"]"}).Contains("pass 1"),"docker green");
                     Check(Tool("hub_test",new {}).Contains("pass 1"),"green");
                     if(File.Exists(Path.Combine(folder,"last-red")))Tool("hub_run",new {family="node",command="[\"node\",\"-e\",\"process.exit(1)\"]"});
+                    if(File.Exists(Path.Combine(folder,"last-red")))Tool("hub_run",new {family="node",command="[\"node\",\"flood.mjs\"]"},false);
                     answer="Changed rule.";
                 }else if(text.Contains("TEAM_REVIEW")){
                     Check(text.Contains(path) && File.ReadAllText(path).Contains("30"),"diff");

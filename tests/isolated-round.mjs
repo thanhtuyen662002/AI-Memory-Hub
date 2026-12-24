@@ -8,7 +8,7 @@ import {join} from "node:path";
 import {fixture} from "./draft-fixture.mjs";
 import {project,until} from "./run-world.mjs";
 for(const failed of [true,false])test(failed?"K3 · green hub_test cannot hide a failed Docker command":"K3 · owner grants one isolated command job, red, repair, green, review, save and undo",async t=>{
-  const sample={path:"src/price.ts",old:"export const price=25;",files:{"package.json":'{"name":"demo","version":"1.0.0","scripts":{"test":"node --test price.test.mjs"}}'}};
+  const sample={path:"src/price.ts",old:"export const price=25;",files:{"flood.mjs":'console.log("z".repeat(150000))',"package.json":'{"name":"demo","version":"1.0.0","scripts":{"test":"node --test price.test.mjs"}}'}};
   const {hub,pc,profile,cli,diag}=await fixture(t,sample);
   writeFileSync(join(cli,"docker"),"yes");
   if(failed)writeFileSync(join(cli,"last-red"),"yes");
@@ -24,6 +24,7 @@ for(const failed of [true,false])test(failed?"K3 · green hub_test cannot hide a
   const end=rows().findLast(x=>x.type==="finish");
   if(failed){
     assert.ok(!end.ready && end.draft && end.text.includes("Docker"),diag(task));
+    assert.ok(rows().some(x=>x.type==="test" && /Docker node.*node flood.*quá dài/i.test(x.text)),diag(task));
     await assert.rejects(act("saveDraft",end.id));
     assert.equal(pc.get(project+"/"+sample.path),sample.old);
     return;

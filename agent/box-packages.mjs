@@ -12,10 +12,13 @@ const label=/^(?:@[A-Za-z0-9_-]+\/)?[A-Za-z0-9][A-Za-z0-9_.-]{0,109}$/;
 const match=(a,b)=>!a || Array.isArray(a) && a.includes(b);
 export function packageList(files,family){
   const get=path=>files.find(f=>f.path===path)?.text || "";
-  const packages=[];
+  const packages=[], seen=new Set();
   function add(name,v,opts={}){
     guard(typeof name==="string" && typeof v==="string" && label.test(name) && version.test(v) && !name.includes("..") &&
       clean(name)===name && (family==="node" || !name.includes("/")),"Cần tên và phiên bản gói cố định.");
+    const key=name.toLowerCase()+"@"+v.toLowerCase();
+    if(family!=="node" && seen.has(key))return;
+    seen.add(key);
     packages.push({name,version:v,...opts});
     guard(packages.length<=512,"Quá 512 gói cho một lượt tải.");
   }
@@ -23,7 +26,7 @@ export function packageList(files,family){
     const lock=json(get("package-lock.json"));
     for(const [path,p] of Object.entries(lock?.packages || {})){
       if(!path || !match(p?.os,"linux") || !match(p?.cpu,"x64"))continue;
-      const name=path.split("node_modules/").at(-1);
+      const name=p?.name ?? path.split("node_modules/").at(-1);
       guard(typeof p?.integrity==="string" && /^sha512-[A-Za-z0-9+/]+=*$/.test(p.integrity) && !p.link,"Cần tệp khóa npm có mã kiểm tra.");
       add(name,p.version,{path,integrity:p.integrity});
     }
@@ -54,9 +57,9 @@ export function commandCard(files){
 async function download(url,signal,budget){
   const u=new URL(url);
   guard(["registry.npmjs.org","pypi.org","files.pythonhosted.org","api.nuget.org"].includes(u.hostname) &&
-    u.protocol==="https:" && !u.port && !u.username && !u.password && !u.search && !u.hash,"Chỉ dùng kho gói đã duyệt.");
+    u.protocol==="https:" && !u.port && !u.username && !u.password && !u.search && !u.hash,"Chỉ dùng nguồn tải gói đã duyệt.");
   const response=await fetch(u,{signal:AbortSignal.any([signal,AbortSignal.timeout(60000)]),redirect:"error",credentials:"omit"});
-  guard(response.ok,"Kho gói trả mã "+response.status+".");
+  guard(response.ok,"Nguồn tải gói trả mã "+response.status+".");
   const parts=[];
   let bytes=0;
   for await(const part of response.body){
@@ -119,9 +122,9 @@ export function installCommand(root,files,family,cache,args){
     writeFileSync(join(root,"package-lock.json"),JSON.stringify(lock));
     install="npm ci --offline --ignore-scripts --no-audit --no-fund";
   }else if(family==="python"){
-    install="python -m pip install --no-index --no-deps --target /tmp/lib .approved-packages/*.whl && export PYTHONPATH=/tmp/lib";
+    install="python -m pip install --no-index --no-deps --target /work/.approved-packages/lib .approved-packages/*.whl && export PYTHONPATH=/work/.approved-packages/lib PATH=/work/.approved-packages/lib/bin:$PATH";
   }else{
-    install="dotnet restore --locked-mode --source /work/.approved-packages -p:NuGetAudit=false";
+    install="export RestoreSources=/work/.approved-packages RestoreLockedMode=true NuGetAudit=false; dotnet restore --locked-mode --source /work/.approved-packages -p:NuGetAudit=false";
   }
   return ["/bin/sh","-ec",install+'; exec "$@"',"hub",...args];
 }

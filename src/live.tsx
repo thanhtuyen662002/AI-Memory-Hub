@@ -15,7 +15,7 @@ import { Prose } from "./feed";
 import { lasted, type Account, type Approval, type Running } from "./hub";
 import { Mark, title } from "./marks";
 import { describe, type Tuning } from "./models";
-import { Badge, Button, Notice, Spinner, cx } from "./ui";
+import { Badge, Button, Check, Fold, Notice, Spinner, cx } from "./ui";
 
 export type Member = {
   tag: string;
@@ -218,12 +218,12 @@ export function Approve({
           {" "}Chỉ tệp thuộc phạm vi đồng bộ mới lên VPS. {a.disk.local>0 && a.disk.local+" tệp có định dạng chỉ dùng trên máy này."}
         </Notice>}
         {!!families.length && <div className="part">
-          <label><input type="checkbox" checked={box} onChange={e=>{enable(e.target.checked);allow(false);}}/> Chạy lệnh trong Docker cho việc này</label>
+          <Check checked={box} disabled={busy} onChange={on=>{enable(on);allow(false);}} label="Chạy lệnh trong Docker cho việc này" />
           {box && <>
             <p>Lệnh có thể đọc toàn bộ bản sao đã lọc, không có mạng. Kết quả ghi của lệnh tự bỏ khi chạy xong.</p>
-            <label><input type="checkbox" checked={download} onChange={e=>allow(e.target.checked)}/> Cho tải gói</label>
+            <Check checked={download} disabled={busy} onChange={allow} label="Cho tải gói" />
             <p>Hub chỉ tải ảnh Docker chính thức và các gói dưới đây từ npm, PyPI hoặc NuGet. Nếu tắt, cần có sẵn ảnh trên máy.</p>
-            {families.map(f=><details key={f.name}><summary>{f.name} · {f.packages.length} gói</summary><p style={{overflowWrap:"anywhere"}}>{f.problem || f.packages.join(", ") || "Không tải thêm gói."}</p></details>)}
+            {families.map(f=><Fold key={f.name} title={f.name+" · "+f.packages.length+" gói"}><p style={{overflowWrap:"anywhere"}}>{f.problem || f.packages.join(", ") || "Không tải thêm gói."}</p></Fold>)}
           </>}
         </div>}
         {a.hubTools && (

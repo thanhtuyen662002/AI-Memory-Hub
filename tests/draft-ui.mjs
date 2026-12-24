@@ -49,6 +49,23 @@ try {
     assert.match(await card.innerText(), /tests\/prices\.test\.js/);
     assert.match(await card.innerText(), /package\.json/);
     await tidy(p, "l4-plan");
+    const commands=card.getByRole("checkbox",{name:/Chạy lệnh trong Docker/});
+    if(await commands.count() || process.argv.includes("--docker")){
+      assert.equal(await commands.isChecked(),false);
+      assert.ok((await commands.boundingBox())?.width>=16,"Cần thấy ô Docker");
+      await commands.click();
+      const download=card.getByRole("checkbox",{name:"Cho tải gói"});
+      assert.ok((await download.boundingBox())?.width>=16,"Cần thấy ô tải gói");
+      assert.equal(await download.isChecked(),false);
+      await download.click();
+      await card.getByRole("button",{name:/^node ·/}).first().click();
+      await tidy(p,"k3-download");
+      await commands.click();
+      await commands.click();
+      assert.equal(await download.isChecked(),false);
+      await commands.click();
+      console.log("PASS · K3 Docker and downloads visible, reset and accessible");
+    }
     await btn(/^Duyệt/, card).click();
     await p
       .getByText(/Đã sửa 60 tệp/)

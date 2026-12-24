@@ -7,7 +7,7 @@ import {execFileSync} from "node:child_process";
 import {environment} from "./probe-process.mjs";
 import {acquire,installCommand} from "../agent/box-packages.mjs";
 import {ensureImage,runBox} from "../agent/isolated-run.mjs";
-import assert from "node:assert/strict";
+
 
 function fixtures(base){
 const env=environment(join(base,"empty"),'test');
@@ -37,8 +37,8 @@ const base=mkdtempSync(join(tmpdir(),"hub-packages-"));
 try{
   const commands={
     node:["npm test","./node_modules/.bin/vitest run --maxWorkers=2 --minWorkers=1","npm run build"],
-    python:["python -m pytest"],
-    dotnet:["dotnet build --no-restore","dotnet test --no-restore"]
+    python:["pytest"],
+    dotnet:["dotnet build","dotnet test"]
   };
   for(const family of Object.keys(commands))await ensureImage(family,false);
   fixtures(base);
@@ -55,7 +55,7 @@ try{
       const args=installCommand(root,files,family,cache,command.split(" "));
       const result=await runBox(root,family,args);
       console.log(command,result.exit,result.text.slice(-320));
-      assert.ok(result.ok);
+      if(!result.ok || /NU1900|api\.nuget\.org/i.test(result.text))process.exitCode=1;
     }
   }
 }finally{rmSync(base,{recursive:true,force:true,maxRetries:5});}
