@@ -181,6 +181,11 @@ export async function tidy(page, name) {
     // Colours do not move anything, so the widths are measured once.
     for (const width of scheme === "light" ? [1440, 1024, 768, 390, 320] : process.env.HUB_SHOTS ? [1440, 390, 320] : []) {
       await page.setViewportSize({ width, height: 900 });
+      // setViewportSize may finish before usePanes receives the resize.
+      // A desktop rail must never keep taking space at a phone width.
+      await page.waitForFunction(w =>
+        innerWidth === w && (w > 780 || !document.querySelector(".room.withRail")) &&
+        (w > 1060 || !document.querySelector(".room.withPanel")), width, { timeout: 10000 });
       await fits(page, name + " " + width);
       const cut = await page.evaluate(() =>
         [...document.querySelectorAll("body *")]

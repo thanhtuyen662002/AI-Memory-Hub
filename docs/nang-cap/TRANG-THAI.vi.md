@@ -219,6 +219,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 12:03:18 24/12/2026 UTC+7 · Codex · Chặng 1 sau phiên 2 · `1064a4c` tới sau `4286b4f` và sửa N9 ở commit này. Lần cuối `node --test tests/*.test.mjs` 676 đạt, 0 hỏng, 1 tự bỏ qua E5 như mốc. Đã chạy mục 8 và các bài giao diện liên quan, chi tiết và lỗi trước sửa trong Kết quả soát. Soát chung S1–S10 và chỗ nối. Chia diff theo nhóm tệp đầy đủ, kèm nhật ký gốc từng nhóm. Không thay đổi quyền.
 
+- 24/12/2026 UTC+7 · Codex · Bổ sung mốc cho R164. Mã ứng dụng cuối là `9709ba9`. Bộ mới gồm 680 bài với `work-session.test.mjs`. Nhóm 10 nhận nhật ký 679 đạt, 0 lỗi, 1 E5 bỏ qua và nhật ký UI gồm theme-transition. Trạng thái và lệnh của lượt kiểm lại mục 8 nằm dưới Kết quả soát.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -324,6 +326,10 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 13:59 24/12/2026 UTC+7 · Codex · Antigravity đã nhận lại vòng soát chung sau khi hạn mức trở lại. Chia thành 10 nhóm tệp, mỗi nhóm có trọn diff trong phạm vi đó. Git vẫn sạch sau mỗi lần gọi. Nhóm 1–8 đều **Cần sửa**. [41](soat/41-CHANG.md) R94–95 thiếu đối chứng hoặc thiếu thư mục khi dò. Đã đính chính cách hiểu DPAPI trong KET-QUA-DO, không sửa mã A1 hay mở khóa. [42](soat/42-CHANG.md) A2, R72 và R104 còn đường quyền và hủy chờ quét. [43](soat/43-CHANG.md) B1–B3 còn xử lý tài liệu và R114 nhận nhầm tên thư mục Dockerfile. [44](soat/44-CHANG.md) N8/N9 đạt trong phạm vi này, B4 còn R45/48/53/124. [45](soat/45-CHANG.md) nháp, duyệt và hoàn tác còn rủi ro dùng bản đã gộp cũ R134 và khóa R135. [46](soat/46-CHANG.md) C2–C4 còn R144–146 về sổ, lỗi hủy và so bài mới. [47](soat/47-CHANG.md) R154 bài thử cờ cũ có thể báo đạt nhầm và R155 dọn tệp. [48](soat/48-CHANG.md) R20/165 về khôi phục giao diện, R164 thiếu nhật ký cuối tại nhóm này. [49](soat/49-CHANG.md) **Đồng ý** riêng nhóm 9 về phần bộ dò và đóng gói.
 
 - 13:59 24/12/2026 UTC+7 · Codex · Đối chiếu R164. Nhật ký nhóm 7 và 8 giữ hai lần hỏng ban đầu (673 rồi 675 đạt). Nhóm 9 có lần 676 đạt. Nhóm 10 kèm lại nhật ký 680 bài trên mã cuối và nhóm giao diện có theme-transition. Không dùng kết quả thử giả để chứng minh S2.
+
+- 14:05 24/12/2026 UTC+7 · Codex · [50-CHANG](soat/50-CHANG.md) **Cần sửa**. Git không đổi sau khi gọi. Nhận kết luận chung của Antigravity. Chỉ nhóm tệp 9 được đồng ý. R184 cảnh báo dọn tệp có thể bị xóa trước khi xử lý xong. R85 thiếu thử làm tiếp khi tài khoản cũ đã hết hạn mức. R164 yêu cầu thử lại đủ trên cùng mốc.
+
+- 14:33 24/12/2026 UTC+7 · Codex · Xuất riêng `9709ba9`, kiểm lại mục 8. Dựng và 679/680 bài đạt, 1 E5 tự bỏ qua. Windows connect, update, stay, work 3/3, destination, enterprise, theme-transition và decision đạt. Khi chạy song song, portal hết 10 giây chờ bấm Ghi nhớ đăng nhập và local hỏng mirror-ui ở 320 px. Portal riêng 3/3 đạt, chưa rõ nguyên nhân hết giờ. Gọi riêng mirror-ui không qua local bị từ chối vì thiếu môi trường giả, không tính là kiểm tra màn hình. Qua `node tests/local.mjs mirror-ui` hỏng 3/3. Đo thấy khung 320 px vẫn có thanh bên 248 px, chỗ trò chuyện chỉ còn 72 px do đo trước sự kiện resize. Thêm điều kiện đợi đúng trạng thái thu thanh bên theo usePanes, giữ kiểm tra tràn và axe. Qua local mirror-ui 3/3 đạt sau sửa. Không thay mã ứng dụng.
 
 ## Bàn giao chặng
 
