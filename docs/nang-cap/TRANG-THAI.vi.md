@@ -457,3 +457,11 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 20:26 · Codex · Ở 5920572 · ZIP chạy trọn 60 tệp, desk và giao diện mới đạt, mở tay và tự cập nhật đều đạt từ 5f450c8 và 2f42c62. Đủ 10 nhóm local. 16 nhóm web-layout đạt 296 màn hình, 2.346 lượt xem và 922 thao tác. Đã bổ sung bài mở lại Hub thử sau khi Dừng rồi làm tiếp và kiểm tra thêm chặn mạng, tiến trình, đọc ngoài và biến phiên. Bài draft-launch bổ sung đạt.
 20:56 · Codex · L6 · f1ebcc7 · 706 đạt, 0 hỏng, 1 E5 tự bỏ qua với --test-concurrency=4. Dựng, kiểm thử từ ZIP, 4 lần nâng cấp, local và L4 đạt. Có hai lỗi giao diện khi chạy lại. Axe ở files báo nút cảnh báo khi rê chuột. Bài mới ở Bỏ bản nháp tái hiện tỉ lệ 4,33 so với 4,5. Giảm màu pha nền từ 18% xuống 12%, bài mới qua cả hai giao diện. Bài talk thấy bong bóng trước khi tin nhắn riêng đến phòng, người chốt chưa thấy lời nhắn ở lượt đầu. Đợi thêm phản hồi say trước khi cho hai AI giả trả lời, giữ nguyên các kiểm tra. Bản web không có tiện ích đăng nhập. Đã thử riêng đường có tiện ích bằng tệp đánh dấu không chạy được và phản hồi giả, account và enterprise đều trả 0.
 21:00 · Codex · L2, L6 · Thêm bài đóng Hub thử ngay sau lần ghi đầu, không bấm Dừng. Lần đầu bài lấy nhầm dòng chờ duyệt cũ, đã dừng tiến trình Node thử còn đợi sau lỗi. Đợi dòng mới khi khôi phục, bài qua. Mở lại thấy đúng một tệp nháp, làm tiếp được và tệp thật vẫn nguyên.
+
+### Mời soát · Phiên 4 · L2, L3, L4 sau khi bổ sung kiểm thử
+
+24/12/2026 21:10 · Codex · Lần 57 hết hạn mức, chưa có phản biện. Gửi lại phần mã c8bc154..be84883 cùng [nhật ký](soat/KIEM-THU-PHIEN-4.md). Dùng mốc phát hành 2f42c62. Xin xem cả khả năng công cụ đọc ra ngoài và các việc bản đã phát hành làm được. Mức 2 vẫn khóa theo [L1](KET-QUA-DO.vi.md). L5 Chờ thử thật.
+
+Ở bacc4c3 cả ba lần thử talk đều đạt, draft-ui và 16 nhóm web-layout đạt. Ở 5ecca2c, Node chạy 708 bài với tối đa 4 tệp cùng lúc, 707 đạt, 0 hỏng, 1 bài E5 thật tự bỏ qua. Cả hai bài từ ZIP đạt nhưng bộ đếm còn đòi đúng một bài. Ở be84883 đã kiểm tra cả hai tên, đúng hai đạt và không bỏ qua. Dựng ba phần và kiểm tra ZIP đều trả 0.
+
+Hai thư mục tạm ngoài dự án từ hai lượt thử đầu còn chương trình Codex giả và tệp đánh dấu. Kiểm tra tự động chặn lệnh dọn theo chính sách. Không còn tiến trình thử của hai thư mục này. Đã sửa thứ tự đóng Hub thử trước khi dọn từ L2, các lượt sau tự dọn.
