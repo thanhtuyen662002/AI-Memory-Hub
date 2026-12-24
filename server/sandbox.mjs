@@ -10,7 +10,7 @@ import {
 import { createInterface } from "node:readline";
 import { names, current, helpersOf } from "./arm.mjs";
 import { guard } from "./files.mjs";
-import { readerMode, requireRight } from "../agent/permissions.mjs";
+import { agyPlan, readerMode, requireRight } from "../agent/permissions.mjs";
 import { parseEvent } from "../agent/runner.mjs";
 import { preferences, modelArgs, reportedModel } from "../agent/models.mjs";
 import { tokens, codexLimits, agyLimits } from "../agent/meter.mjs";
@@ -416,9 +416,7 @@ export async function perform(opts, job, prompt, launch = box) {
               "stream-json",
               "--output-format",
               "stream-json",
-              "--mode",
-              mode,
-              "--sandbox",
+              ...agyPlan,
               "--print-timeout",
               "8m",
             ]

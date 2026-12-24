@@ -1,4 +1,4 @@
-import { modeFor, requireRight } from "./permissions.mjs";
+import { agyPlan, windowsEnv, modeFor, requireRight } from "./permissions.mjs";
 import { managed } from "./cli.mjs";
 import { tokens, recordClaude } from "./meter.mjs";
 import { spawn, execFile, execFileSync } from "node:child_process";
@@ -243,9 +243,7 @@ export async function run({
             "stream-json",
             "--output-format",
             "stream-json",
-            "--mode",
-            modeFor(id),
-            "--sandbox",
+            ...agyPlan,
             "--print-timeout",
             "5m",
           ]
@@ -267,13 +265,7 @@ export async function run({
           : ["--test", "--test-reporter=tap"];
   if (isTest && !existsSync(join(cwd, "package.json")))
     throw Error("Chỉ chạy kiểm thử trong dự án Node đã chọn.");
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) =>
-      /^(path|systemroot|windir|localappdata|appdata|programfiles|programfiles\(x86\)|temp|tmp|userprofile|homedrive|homepath|pathext|psmodulepath|codex_home|comspec|os|processor_architecture|lang|term|systemdrive|allusersprofile|programdata|home)$/i.test(
-        k,
-      ),
-    ),
-  );
+  const env = windowsEnv(process.env, /^(path|systemroot|windir|localappdata|appdata|programfiles|programfiles\(x86\)|temp|tmp|userprofile|homedrive|homepath|pathext|psmodulepath|codex_home|comspec|os|processor_architecture|lang|term|systemdrive|allusersprofile|programdata|home)$/i);
   env.HUB_MANAGED = "1";
   if (id === "claudecode" && process.env.ANTHROPIC_API_KEY)
     env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;

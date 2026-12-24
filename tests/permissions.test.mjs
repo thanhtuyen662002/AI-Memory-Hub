@@ -68,3 +68,18 @@ test("A2 · no new draft writes, CLI tools or project scripts before isolation",
   for(const id of ["test","codex","antigravity","claudecode"])
     assert.throws(()=>desk.launch({draft:"new",work:dir,project:scope.project,id,operation:"cli"}),{rightCode:"S2",message:/khóa chạy lệnh\.$/});
 });
+
+test("N17 · one launch policy covers both Windows paths and the VPS", async () => {
+  const { agyPlan, windowsEnv } = await import("../agent/permissions.mjs");
+  assert.deepEqual(agyPlan, ["--mode","plan","--sandbox"]);
+  assert.deepEqual(windowsEnv({ USERNAME:"bait", UserDomain:"bait", unrelated:"private" }, /^(?:username|userdomain)$/i), {});
+  const { readFileSync } = await import("node:fs");
+  for (const path of ["agent/runner.mjs","server/sandbox.mjs","agent/desk-box.mjs"]) {
+    const source = readFileSync(new URL("../"+path,import.meta.url),"utf8");
+    if (!path.endsWith("desk-box.mjs")) {
+      assert.match(source,/\.\.\.agyPlan/);
+      assert.doesNotMatch(source,/--disable-slash-commands/);
+    }
+    if (path.startsWith("agent/")) assert.match(source,/windowsEnv\(/);
+  }
+});

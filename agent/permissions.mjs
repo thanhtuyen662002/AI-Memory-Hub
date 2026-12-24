@@ -10,6 +10,14 @@ export function modeFor(ai) {
   if (!modes.has(ai)) throw Error("Không nhận ra AI.");
   return modes.get(ai);
 }
+// N17: both Windows launchers and the server use plan mode. The slash-command
+// switch cancels plan mode. Keep Windows account names out of child processes.
+export const agyPlan = Object.freeze(["--mode", modeFor("antigravity"), "--sandbox"]);
+export function windowsEnv(from, allowed) {
+  return Object.fromEntries(Object.entries(from).filter(([name]) =>
+    /^(?:USERNAME|USERDOMAIN)$/i.test(name) ? false : allowed.test(name)));
+}
+
 export function decide({ project, machine, ai, action, level = "read" } = {}) {
   const deny = reason => ({ decision: "deny", reason });
   if (![project,machine].every(x=>typeof x==="string" && x.trim()) || !levels.includes(level) ||

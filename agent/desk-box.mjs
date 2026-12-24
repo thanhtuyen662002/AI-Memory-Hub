@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { byKey, unseen } from "../server/sandbox.mjs";
+import { windowsEnv } from "./permissions.mjs";
 import { locate } from "./runner.mjs";
 
 const kept =
@@ -14,7 +15,7 @@ const kept =
 const tests = fileURLToPath(new URL("./desk-run.mjs", import.meta.url));
 
 export function deskEnv({ id, home, key, accessToken, apart }, from = process.env) {
-  const env = Object.fromEntries(Object.entries(from).filter(([k]) => kept.test(k)));
+  const env = windowsEnv(from, kept);
   Object.assign(env, {
     USERPROFILE: home,
     HOME: home,
