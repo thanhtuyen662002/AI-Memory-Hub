@@ -466,3 +466,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 Hai thư mục tạm ngoài dự án từ hai lượt thử đầu còn chương trình Codex giả và tệp đánh dấu. Kiểm tra tự động chặn lệnh dọn theo chính sách. Không còn tiến trình thử của hai thư mục này. Đã sửa thứ tự đóng Hub thử trước khi dọn từ L2, các lượt sau tự dọn.
 23:47 · Codex · Kết quả soát · [58 L2, L3, L4](soat/58-L2-L3-L4.md) · Cần sửa. agy không đổi tệp. Nhận R174 tách tệp phục vụ thử chỉ đọc, R175 khóa thêm cổng mạng của Node, R176 báo lỗi ngay trong hộp thay đổi, R177 dùng lại xử lý tài khoản và model, báo hết giờ và sửa lời nhắc JSON. Viết bài tái hiện trước. R178–R181 ghi Để sau, giữ khóa mức 2 và Chờ thử thật.
+
+### Mời soát · Phiên 4 · R174 tới R177 · Vòng hai
+
+24/12/2026 23:51 · Codex · c8bc154..da77017. [Trả lời từng lỗi và bài thử trước sau](soat/KIEM-THU-R174-R177.md). Cả tám bài Node mới và bài hộp thoại đều hỏng trước sửa. Sau sửa đạt 78/78, dựng, Edge và hai bài từ ZIP. Vẫn chỉ cấp 6 công cụ. Xin đối chiếu lại cả hai câu hỏi bắt buộc với bản phát hành 2f42c62. Chạy lại mục 8 độc lập trên bản sao tạm.
