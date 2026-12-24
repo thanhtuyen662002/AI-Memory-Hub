@@ -178,3 +178,41 @@ test("R33 · 12,001 withheld entries before a readable file",t=>{
     });
   } finally {mock.mock.restore(); syncBuiltinESMExports();}
 });
+
+test("R29 R34 · missing page and a hidden secret after hundreds of exclusions",async t=>{
+  const {hub,root}=(await world(t)).machine("pc"),desk=hub.connector.desk;
+  const {stable}=await import("../agent/log.mjs");
+  const project="abc",id=stable("workspace:"+project);
+  mkdirSync(root,{recursive:true});
+  hub.bindings[id]={folder:root};
+  const missing=await desk.inventory(project,30).catch(e=>e);
+  for(let i=0;i<120;i++) {
+    writeFileSync(join(root,i+".other"),"x");
+    const folder=join(root,"long-long-directory-"+i);
+    mkdirSync(folder);
+    writeFileSync(join(folder,"a.md"),"ok");
+  }
+  mkdirSync(join(root,"sub"));
+  writeFileSync(join(root,"sub/.env"),"never");
+  writeFileSync(join(root,"package.json"),JSON.stringify({scripts:{check:"test"}}));
+  assert.equal((await desk.inventory(project)).withheld[0].path,"sub/.env");
+  const {map}=await desk.localContext([...desk.names.keys()][0],"",{});
+  assert.match(map,/sub\/.env/);
+  assert.match(map,/package.json.*check/);
+  assert.match(missing.message,/Danh sách đã đổi/);
+});
+test("R31 · SQLite overflow page damage after index traversal repairs the snapshot",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"damaged-")),folder=join(dir,"f"),db=join(dir,"i.db");
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:4}));
+  mkdirSync(folder);
+  const data="example\n".repeat(6000),key=randomBytes(32);
+  writeFileSync(join(folder,"a.md"),data);
+  catalog(folder,db,key,i=>i.files);
+  const bytes=fs.readFileSync(db);
+  const sqlite=new DatabaseSync(db);
+  const row=sqlite.prepare("SELECT pageno FROM dbstat WHERE name='entries' AND pagetype='overflow' ORDER BY pageno LIMIT 1").get();
+  sqlite.close();
+  bytes.writeUInt32BE(0x7fffffff,(row.pageno-1)*4096);
+  writeFileSync(db,bytes);
+  assert.equal(catalog(folder,db,key,i=>i.read("a.md")),data);
+});

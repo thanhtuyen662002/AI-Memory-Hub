@@ -155,6 +155,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 08:41:13 24/12/2026 UTC+7 · Codex · B2 · R29 ngắt được cả lượt chờ, bản đồ có thư mục, thông tin kiểm thử và lý do giữ tệp, phiên cũ còn một lần scan trong worker cho JSON. R31 tự đọc lại từ nguồn khi bản sao hỏng hoặc khóa đổi, đổi tên cả tệp phụ khi dựng lại. R33 có hồi quy hỏng trước sửa, 12.001 mục giả và đối chiếu hai bộ lọc. R34 phân trang mã hóa trong SQLite, mục bị giữ lên trước, chỉ đổi trang sau thành công. Cùng nhóm lệnh đơn vị qua 110 bài, tsc, Vite, enterprise, node tests/desk-ui.mjs qua. Mốc dung lượng gần nhất đo ở 5031c5c, chưa tính xuất thư mục thật.
 
+- 08:49:04 24/12/2026 UTC+7 · Codex · B2 · Tách thông tin script và bài thử khỏi cây tên, ưu tiên báo khóa, dựng lại khi lỗi SQLite kể cả trang tràn, báo danh sách đổi khi không còn trang. node --test tests/catalog.test.mjs tests/room.test.mjs tests/desk.test.mjs, tsc, Vite và enterprise qua. node tests/catalog-size.mjs đo lại bản sao 200 MB 14,145 giây, đỉnh 88.316 KiB, một tệp đổi 0,490 giây, 96.420 KiB, 20.000 tệp 32,591 giây, 141.232 KiB. Chưa tính thời gian dựng thư mục C1.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -200,6 +202,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 08:35:13 24/12/2026 UTC+7 · Codex · B2 [15-B2](soat/15-B2.md) Cần sửa. Nhận R29–R33 về nguồn bản đồ, dừng, tệp hợp lệ, hỏng danh mục, bộ nhớ, phân trang, so tên và kiểm thử. Bốn hồi quy trong catalog và desk hỏng trước sửa (node --test --test-name-pattern=R[23][0-9] tests/catalog.test.mjs tests/desk.test.mjs).
 
 - 08:40:25 24/12/2026 UTC+7 · Codex · B2 [16-B2](soat/16-B2.md) Cần sửa · R30, R32 đã hết. Nhận R29, R31, R33, R34. node --test tests/catalog.test.mjs hỏng trước sửa do hỏng dữ liệu, trang đầu giấu .env và chờ quét không có cách dừng.
+
+- 08:49:04 24/12/2026 UTC+7 · Codex · B2 [17-B2](soat/17-B2.md) Cần sửa · Nhận R29/R31/R33/R34. node --test --test-name-pattern=R[23][19] tests/catalog.test.mjs hỏng trước khi sửa với trang SQLite hỏng, thiếu trang và lý do giữ tệp bị đẩy xuống cuối.
 
 ## Bàn giao chặng
 

@@ -9,7 +9,7 @@ const label = /^(?:NGƯỜI DÙNG|Hub\]|@)/;
 export const quote = (t) => t.replace(/^\[(?=(.{0,30}))/gm, (bracket, next) => (label.test(next.normalize("NFC")) ? "(" : bracket));
 
 // What the project holds, so that no turn is spent on a look around.
-export function projectMap(files, withheld = []) {
+export function projectMap(files, withheld = [], detailsOnly = false) {
   if (!files.length && !withheld.length) return "Dự án chưa có tệp nào.";
   const paths = files.map((f) => f.path).sort(), size = files.reduce((n, f) => n + f.text.length, 0);
   let tree = paths.join(", ");
@@ -31,7 +31,7 @@ export function projectMap(files, withheld = []) {
     hidden.push(w.path + " (" + w.why[0].toLowerCase() + w.why.slice(1) + ")");
   }
   return [
-    "Dự án có " + files.length + " tệp, " + Math.ceil(size / 1024) + " KB: " + tree + ".",
+    detailsOnly ? "" : "Dự án có " + files.length + " tệp, " + Math.ceil(size / 1024) + " KB: " + tree + ".",
     scripts.length ? "Lệnh trong package.json: " + scripts.slice(0, 20).join(", ") + "." : "",
     tests.length ? "Kiểm thử chạy được bằng node --test: " + short(tests.join(", "), 500) + (some.length < own.length ? ", …" : ".")
       : some.length ? "Chỉ một số kiểm thử chạy được bằng node --test."

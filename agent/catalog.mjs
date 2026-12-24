@@ -37,11 +37,10 @@ export function catalog(root,dbFile,key,use) {
   root=resolve(root);
   guard(realpathSync(root)===root && stat(root).isDirectory(),"Cần cấp lại thư mục.");
   for (let attempt=0;;attempt++) {
-    let used=false;
     try {
-      return refresh(root,dbFile,key,index=>{used=true; return use(index);});
+      return refresh(root,dbFile,key,use);
     } catch(e) {
-      if (used || attempt || ![11,26].includes(e.errcode)) throw e;
+      if (attempt || ![11,26].includes(e.errcode & 255)) throw e;
       const backup=dbFile+".damaged-"+Date.now();
       for(const suffix of ["","-journal","-wal","-shm"])
         if (existsSync(dbFile+suffix)) renameSync(dbFile+suffix,backup+suffix);
@@ -125,6 +124,10 @@ function refresh(root,dbFile,key,use) {
       return text;
     }
     const version=digest(JSON.stringify(files));
+    const rank=x=>/khóa|mật khẩu/.test(x.why) ? 0 : /hỗ trợ|tự động|ẩn/.test(x.why) ? 2 : 1;
+    withheld.sort((a,b)=>rank(a)-rank(b));
+    // Consumers only derive read-only views. A corrupt overflow page can
+    // require one rebuild and re-evaluation of this view.
     return use({files,withheld,copied,bytes,read,version});
   } finally { db.close(); }
 }
