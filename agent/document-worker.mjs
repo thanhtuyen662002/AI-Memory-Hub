@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { textIssue } from "../server/files.mjs";
 
 const {ext}=workerData, b=Buffer.from(workerData.bytes);
+const unsupportedPdf="Hub chưa đọc được loại PDF này, hãy lưu thành DOCX hoặc dán chữ";
 const broken="Tệp hỏng, sai đuôi hoặc có cấu trúc chưa hỗ trợ.";
 const huge="Tệp mở ra quá lớn.";
 const locked="Không mở tài liệu có mật khẩu.";
@@ -92,10 +93,11 @@ async function office() {
       const p=e.fileName;
       check(!all.has(p.toLowerCase()));all.add(p.toLowerCase());
       check(!e.isEncrypted(),locked);
-      check(!/vba|activex|embeddings|\.bin$|macrosheets/i.test(p),macro);
+      check(!/vbaProject/i.test(p),macro);
       size+=e.uncompressedSize;
       check(size<=48000000 && e.uncompressedSize<=Math.max(1000000,e.compressedSize*200),huge);
-      if(!/\.(?:xml|rels)$/i.test(p)) continue;
+      // Never unpack chart workbooks or interpret printer data and embedded controls.
+      if(/\/(?:embeddings|activeX|printerSettings)\//i.test(p) || !/\.(?:xml|rels)$/i.test(p)) continue;
       check(e.uncompressedSize<=12000000,huge);
       const stream=await promisify(dir.openReadStream.bind(dir))(e),chunks=[];
       let n=0;
@@ -103,7 +105,7 @@ async function office() {
       const buf=Buffer.concat(chunks);
       check(crc32(buf)===e.crc32);
       const text=decode(buf);
-      check(!/<!DOCTYPE|<!ENTITY|macroEnabled|vbaProject|oleObject/i.test(text),macro);
+      check(!/<!DOCTYPE|<!ENTITY|vbaProject/i.test(text),macro);
       xml.set(p,text);
     }
   } finally {dir.close();}
@@ -159,8 +161,10 @@ function pdf() {
   check(raw.startsWith("%PDF-") && /%%EOF\s*$/.test(raw));
   const names=raw.replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
   check(!/\/Encrypt\b/.test(names),locked);
-  check(!/\/ObjStm\b/.test(names));
   check(!/\/(?:JavaScript|JS|Launch|EmbeddedFiles?|OpenAction|RichMedia|AA|XFA|Filespec|EF|FileAttachment|SubmitForm|GoToR|GoToE)\b/.test(names),macro);
+  // The simple reader cannot map glyph ids or unpack compressed object tables.
+  // Reject the format before showing partial or misleading text.
+  check(!/\/(?:ObjStm|ToUnicode)\b/.test(names),unsupportedPdf);
   const objects=new Map([...raw.matchAll(/(?:^|\n)(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g)].map(m=>[m[1],m[2]]));
   for (const obj of objects.values()) {
     const dict=obj.split(/\bstream\b/,1)[0].replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
@@ -216,5 +220,5 @@ try {
     parentPort.postMessage({text:safe(text)});
   }
 } catch(e) {
-  parentPort.postMessage({error:[macro,broken,locked,huge].includes(e.message)||/^(Kích thước ảnh|PDF không|Tệp có thể)/.test(e.message)?e.message:broken});
+  parentPort.postMessage({error:[macro,broken,locked,huge,unsupportedPdf].includes(e.message)||/^(Kích thước ảnh|PDF không|Tệp có thể)/.test(e.message)?e.message:broken});
 }

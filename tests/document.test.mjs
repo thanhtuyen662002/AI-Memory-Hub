@@ -151,3 +151,40 @@ test("R37 R43 · embedded file denied, unrelated picture filter accepted",async(
   assert.match((await convert("a.pdf",pdf("/Subtype /Image /Filter /DCTDecode"))).text,/sample/);
   await assert.rejects(convert("a.pdf",pdf("/Subtype /FileAttachment /FS <</Type /Filespec /EF <</F 2 0 R>>>>")),/thực thi/);
 });
+
+test("N14 · a PDF printed by Edge has readable text or an accurate format warning", async () => {
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({ channel:"msedge" });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<meta charset="utf-8"><h1>Quán Mây</h1><p>Giá cà phê 25</p>');
+    const bytes = await page.pdf();
+    assert.match(bytes.toString("latin1"), /\/ToUnicode|\/ObjStm/);
+    try {
+      assert.match((await convert("quán.pdf", bytes)).text, /Quán Mây[\s\S]*Giá cà phê 25/);
+    } catch (e) {
+      assert.equal(e.message, "Hub chưa đọc được loại PDF này, hãy lưu thành DOCX hoặc dán chữ");
+    }
+  } finally { await browser.close(); }
+});
+
+test("N14 · print settings and chart data do not replace Office text", async t => {
+  const book = {
+    "[Content_Types].xml":'<Override PartName="/xl/workbook.xml"/>',
+    "xl/workbook.xml":'<workbook><sheet name="Giá" r:id="r1"/></workbook>',
+    "xl/_rels/workbook.xml.rels":'<Relationship Id="r1" Target="worksheets/sheet1.xml"/>',
+    "xl/worksheets/sheet1.xml":'<worksheet><row><c r="A1"><v>25</v></c></row></worksheet>',
+    "xl/printerSettings/printerSettings1.bin":"ignored"
+  };
+  const slides = {"[Content_Types].xml":'<Override PartName="/ppt/presentation.xml"/>',
+    "ppt/presentation.xml":"<p:presentation/>", "ppt/slides/slide1.xml":"<a:p><a:t>Doanh thu</a:t></a:p>"};
+  for (const [name, content, pattern] of [
+    ["giá.xlsx", book, /A1 25/],
+    ["quán.docx", {...doc, "word/embeddings/data.xlsx":"ignored"}, /Quán & Hoa/],
+    ["bài.pptx", {...slides, "ppt/embeddings/data.xlsx":"ignored"}, /Doanh thu/]
+  ]) await t.test(name, async () => {
+    const {text} = await convert(name, await zip(content));
+    assert.match(text, pattern);
+    assert.doesNotMatch(text, /ignored/);
+  });
+});
