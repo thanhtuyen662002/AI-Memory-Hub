@@ -21,7 +21,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | C1 | Bàn làm việc | Cần sửa | `1a90216` → `df57f72` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Cần sửa | `dc1aede` → `ea8094f` | [Cần sửa](soat/35-C2.md). Giữ dòng Windows, chặn ký tự ẩn và tách từ chối khỏi dừng. |
 | C3 | Mọi AI đều viết được | Cần sửa | `d59b3f0` → `709b670` | [Cần sửa](soat/37-C3.md). Giữ mô tả và mức lỗi, che lỗi chứa bí mật. |
-| C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
+| C4 | Kiểm tra bằng công cụ của dự án | Đang làm |  |  |
 | C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `6eb8b1a` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
 | C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `ebcaa40` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
 | D1 | Ngân sách theo việc | Chưa làm | | |
@@ -138,6 +138,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:37:11 24/12/2026 UTC+7 · Codex · C3 · Trên nháp C1 chọn người viết giả theo việc và hạn mức, đổi người khi cần. Buộc soát đúng phiên bản bằng tài khoản khác hoặc công khai phiên riêng nếu chỉ có một tài khoản. Không tự chuyển sang trả phí.
 
+- 10:47:05 24/12/2026 UTC+7 · Codex · C4 · Đọc tệp khai báo, lưu lựa chọn kiểm tra theo dự án. So từng bài theo tên và phiên bản, chặn kết quả mơ hồ. Chỉ dùng trình cài và chạy giả, không cài gói hay công cụ.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -210,6 +212,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:38:14 24/12/2026 UTC+7 · Codex · C3 · `node --test tests/work-team.test.mjs tests/decision.test.mjs`, tsc, Vite, enterprise đạt. Sáu cặp giả, một tài khoản hai phiên, hết hạn mức, quá hạn soát, lỗi nặng và phiên bản cũ. Tài khoản trả phí bị chặn luôn, không có cổng AI thật do S2.
 
 - 10:43:07 24/12/2026 UTC+7 · Codex · C3 · `node --test tests/work-team.test.mjs` 5 đạt, tsc, Vite, enterprise đạt. Còn giao diện phòng thật và định danh tài khoản thật, S2 khóa.
+
+- 10:48:15 24/12/2026 UTC+7 · Codex · C4 · `node --test tests/project-checks.test.mjs`, tsc, Vite, enterprise đạt. Năm dự án mẫu, mốc gốc và nháp tách riêng, kho gói giả, báo thiếu công cụ. Chưa nối ứng dụng thật, chưa có cách ly S2 để chạy công cụ hoặc cài đặt. Không cài gì.
 
 ## Kết quả soát
 
