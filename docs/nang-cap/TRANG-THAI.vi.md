@@ -1,8 +1,8 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Chủ dự án · nhắn thử bản phiên 3, rồi bắt đầu phiên 4 · [Biên bản](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Codex · phiên 4, bắt đầu từ L1 · [Yêu cầu](NGHIEM-THU-CHANG.vi.md)
 
-**Phiên:** 3 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
+**Phiên:** 4 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `2f42c62`, bản đang phát hành
 
 Quy tắc ghi: thêm mục mới vào cuối từng phần, ghi ngày giờ và tên AI. Không xóa hay sửa ý của bên khác. Không ghi khóa, email, tên máy, đường dẫn riêng hay nội dung hội thoại, vì kho này công khai.
 

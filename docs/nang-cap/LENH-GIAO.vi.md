@@ -71,7 +71,51 @@ Bắt đầu từ bước 1. Trước khi làm, nói ngắn gọn bạn hiểu m
 
 Khi Claude Code nghiệm thu xong chặng 1, dán lại prompt trên và đổi phần MỤC TIÊU thành chặng tiếp theo cùng danh sách mã việc của chặng đó. Nếu nghiệm thu chưa đạt, dán lời nhắn phiên tiếp theo ở dưới.
 
-### Lời nhắn phiên 3
+### Lời nhắn phiên 4
+
+```text
+Claude Code đã nghiệm thu phiên 3: đạt, đã phát hành ở 2f42c62. Bắt đầu phiên 4.
+
+Đọc mục "Phiên 4 · Codex tự sửa và tự thử trong bản nháp" trong docs/nang-cap/NGHIEM-THU-CHANG.vi.md trước, rồi TRANG-THAI. Làm trên nhánh nang-cap. Vai trò, cách gọi Antigravity và giới hạn giữ như lời nhắn đầu trong LENH-GIAO. Chỗ nào khác thì theo lời nhắn này.
+
+ĐÍCH
+Mình giao một việc sửa mã trên laptop. Codex tự đọc, sửa, chạy kiểm thử, thấy lỗi và sửa tiếp trong một lượt. Mình xem khác biệt rồi bấm Lưu hoặc Bỏ. Lưu rồi vẫn Hoàn tác được.
+
+HƯỚNG LÀM
+- Codex chỉ gọi công cụ do Hub đưa. Hub giữ mọi việc đọc, ghi và chạy.
+- Dùng lại server/team-build.mjs, chỉ thay bước người viết trả JSON. Không nối các mô-đun đợt C chưa dùng.
+- Lệnh chạy ở một app-server riêng, không có phiên đăng nhập.
+- Mức 1 là đọc, sửa và chạy kiểm thử như Hub đang chạy. Mức 2 thêm chạy lệnh trong vùng cách ly. Mức 1 phải phát hành được một mình.
+
+LÀM THEO THỨ TỰ
+1. L1: dò không tài khoản. Mình cho phép chạy node ops/probe-windows.mjs tối đa mười lần và codex app-server generate-ts để xem giao thức. Chỉ mồi giả, không cài gì, không đổi Windows, không quyền quản trị. Cập nhật KET-QUA-DO.
+2. L2 rồi L4: làm trọn mức 1 với chương trình giả, đi qua đường khởi động thật.
+3. L3: làm mức 2. L1 chưa đủ bằng chứng thì khóa mức 2, ghi lý do và đi tiếp.
+4. Gọi Antigravity soát L2, L3, L4.
+5. L5: báo mình đăng nhập một tài khoản Codex vào nhà tạm. Mình đăng nhập nghĩa là đồng ý cho đúng lượt thử đó, tối đa 12 câu hỏi, dự án bịa. Mình chưa đăng nhập thì ghi "Chờ thử thật" và làm tiếp L6.
+6. L6: chạy toàn bộ kiểm thử, gồm cập nhật từ 5f450c8 và từ 2f42c62. Gọi Antigravity soát cả phiên, viết "Bàn giao chặng" cho phiên 4, rồi đổi "Đến lượt" thành Claude Code.
+
+MÌNH QUYẾT ĐỊNH
+- Bấm Duyệt trên thẻ là cho phép đúng một việc đó, không hỏi lại mật khẩu, không lưu thành quyền lâu dài.
+- Luồng mới không tự lưu. Mình bấm Lưu thì mới ghi vào thư mục thật.
+- Mạng luôn tắt cho lệnh.
+- Mọi thứ 2f42c62 làm được phải còn nguyên.
+
+KHÔNG LÀM Ở PHIÊN NÀY
+Antigravity hoặc Claude viết, nhiều người viết, cài gói npm, dự án cần node_modules, Python, xóa hay đổi tên tệp gốc, tự lưu, ảnh, PDF, máy ghép. Ý nào thuộc các phần này thì ghi "Để sau".
+
+LUẬT SOÁT
+- Chỉ chặn khi: hỏng thứ người dùng chạm tới, vi phạm S1 tới S10 ở mức đang mở, hoặc mất việc mà 2f42c62 làm được. Còn lại ghi "Để sau".
+- Tối đa hai vòng cho mỗi lỗi, một vòng cho cả phiên.
+- Antigravity phải trả lời thêm hai câu: có cách nào để lệnh hoặc công cụ đọc ra ngoài bản nháp không, và so với 2f42c62 có việc gì trước làm được mà nay không.
+
+ĐỪNG DỪNG GIỮA CHỪNG
+Một việc bị kẹt thì ghi lý do và làm việc tiếp theo. Chỉ dừng ngay khi cần quyền quản trị, cài phần mềm, đổi cài đặt Windows, dùng tài khoản hay hạn mức thật ngoài L5 và việc gọi Antigravity soát, hoặc Antigravity làm đổi tệp.
+
+Bắt đầu từ L1. Trước khi làm, nói ngắn gọn bạn hiểu đích thế nào.
+```
+
+### Lời nhắn phiên 3 (đã dùng)
 
 ```text
 Claude Code đã nghiệm thu phiên 2: chưa đạt. Bắt đầu phiên 3. Phiên này phải ra một bản phát hành được, không làm rộng thêm.

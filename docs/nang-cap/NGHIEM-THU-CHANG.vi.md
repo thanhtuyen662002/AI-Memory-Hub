@@ -42,9 +42,81 @@ Ba chỗ sau được xếp "để sau" hoặc "chờ thử thật", nhưng trá
 - Ảnh chưa đưa cho AI. Máy ghép chưa nhận tệp gửi kèm (R45).
 - R71, R104, R166, R167, R169, R170, R173, R184, R185.
 
-## Phiên 4
+## Phiên 4 · Codex tự sửa và tự thử trong bản nháp
 
-Giữ như đã ghi ở mục "Phiên 4 · Một đường chạy trọn" của phiên 2: Codex sửa và chạy lệnh trong bản nháp, người dùng xem khác biệt rồi **Lưu** hoặc **Hoàn tác**. Cần chủ dự án cho phép đo bằng một tài khoản Codex thật.
+**Đích.** Chủ dự án giao một việc sửa mã trên laptop. Codex tự đọc, sửa, chạy kiểm thử, thấy lỗi và sửa tiếp trong một lượt. Chủ dự án xem khác biệt rồi bấm **Lưu** hoặc **Bỏ**. Lưu rồi vẫn bấm **Hoàn tác** được.
+
+Bản đang dùng để so sánh là `2f42c62`. Phần này thay cho mô tả "Phiên 4" ở biên bản phiên 2.
+
+### Hướng làm
+
+Hub giữ mọi việc đọc, ghi và chạy. Codex chỉ gọi công cụ do Hub đưa.
+
+- **Dùng lại luồng đang có.** `server/team-build.mjs` đã có kế hoạch chờ duyệt, bản sao để đối chứng, kiểm thử, soát chéo, bản nháp, lưu và hoàn tác. Chỉ thay bước người viết trả JSON. Không nối `history`, `decision`, `rehearsal`, `work-team`, `project-checks`, `src/decision.tsx`, `src/rehearsal.tsx`. Được lấy `tree` và `differences` từ `agent/workbench.mjs` nếu cần.
+- **Công cụ của Hub.** Mã nguồn công khai của `openai/codex` đọc ngày 24/12/2026 có `thread/start.dynamicTools`, và `isolatedDynamicTools` để mở phiên không có công cụ sẵn, MCP hay chỉ dẫn thừa hưởng. Bản cũ có thể bỏ qua trường này, nên phải thấy `isolatedDynamicTools: true` trong câu trả lời rồi mới làm tiếp. Bản cài trên máy có thể khác, phải kiểm tra ở L1.
+- **Lệnh chạy ở phiên khác.** Lệnh chạy bằng `command/exec` trong một app-server riêng, nhà trống, không có phiên đăng nhập. Như vậy phiên của Codex không nằm cùng chỗ với lệnh, và dùng được kết quả đo `command/exec` của phiên 2.
+
+| Mức | Codex được làm | Điều kiện mở |
+| --- | --- | --- |
+| 1 | Đọc, tìm, sửa trong bản nháp và gọi **chạy kiểm thử** bằng `agent/desk-run.mjs` như hiện nay | Không cần đo thêm, vì Hub đang chạy đúng kiểm thử này |
+| 2 | Thêm **chạy lệnh** trong bản nháp, không mạng | L1 đạt đủ trên đúng phiên bản Codex và Windows của máy |
+
+**Mức 1 phát hành được một mình.** L1 không đạt thì khóa mức 2, ghi lý do, và vẫn hoàn thành phiên này.
+
+### Việc phải làm
+
+| Mã | Việc | Xong khi |
+| --- | --- | --- |
+| L1 | Dò, không tài khoản | Biết bản Codex trên máy có hai trường trên không. Bảng đo MXC đủ đối chứng, xem dưới |
+| L2 | Phiên viết bằng công cụ của Hub, mức 1 | Codex giả sửa 60 tệp ở 5 thư mục, chạy kiểm thử, nhận lỗi, sửa tiếp, đạt trong **một** lượt. Đi qua `desk.launch` thật |
+| L3 | Chạy lệnh, mức 2 | Đủ S1, S2, S3, S7, S8, S10 qua đường thật. Mỗi lần mở phiên phải dò nhanh lại, thiếu một điều thì lùi về mức 1 |
+| L4 | Màn hình | Thẻ duyệt, tiến trình, kết quả, **Xem thay đổi**, **Lưu**, **Bỏ**, **Hoàn tác** |
+| L5 | Thử với một tài khoản Codex thật | Dự án mẫu có ba lỗi, một lỗi chỉ lộ khi chạy. Codex tự sửa đạt hai lần trên hai lần |
+| L6 | Kiểm thử, soát, bàn giao | Mục 8 của kế hoạch, cập nhật từ `5f450c8` và từ `2f42c62` lên bản này |
+
+**L1.** Phiên 2 thấy Node không chạy được trong vùng, nên mạng, DNS và ống chưa đo được. Khả năng cao là do đường dẫn: Node cài qua nvm nằm sau một liên kết, bộ dò chỉ cấp quyền đọc cho đường dẫn liên kết, còn tệp thật ở thư mục khác. Thử `realpathSync(process.execPath)`, hoặc chép `node.exe` vào vùng chương trình chỉ đọc. Node cũng hỏi thông tin các thư mục cha của tệp chính, nên thử `--preserve-symlinks-main --preserve-symlinks`. Đây là giả thuyết, phải đo.
+
+Phải có kết quả kèm đối chứng cho: Node chạy được `node --test` trong vùng; đọc và ghi ngoài vùng; thư mục dữ liệu của Hub; mồi phiên đăng nhập; biến môi trường; TCP, DNS, kết nối tới `127.0.0.1`; ống; DPAPI; tiến trình con còn sống sau khi dừng. Đo ở đúng nơi Hub sẽ đặt bản nháp.
+
+**L2.**
+
+- Công cụ tối thiểu: liệt kê, đọc, tìm, ghi tệp mới, thay đoạn, chạy kiểm thử. Mỗi công cụ trả lỗi rõ để AI tự sửa.
+- Hub tự so bản nháp với bản gốc. Không tin danh sách AI khai.
+- Kế hoạch được duyệt theo **vùng**, gồm thư mục hoặc tệp, thay cho tối đa 20 tên tệp. Quá 500 tệp đổi thì không cho lưu và nói rõ.
+- Tệp bị ẩn, khóa, mật khẩu và tệp ngoài vùng: không đọc, không ghi được qua công cụ.
+- Một người viết. Người soát giữ như hiện nay, xem khác biệt cuối cùng.
+- Codex trên máy không hỗ trợ công cụ của Hub thì tự dùng luồng JSON cũ. VPS giữ luồng cũ.
+- Lượt viết tối đa 30 phút, có nút **Dừng**. Dừng, lỗi hay tắt Hub thì bản nháp còn và làm tiếp được.
+
+**L3.** Lệnh chạy lâu, in rất nhiều, đẻ tiến trình, chờ gõ phím, đổi thư mục, cố ra mạng, cố tắt Hub, tạo liên kết ra ngoài. Lọc khóa trên kết quả trước khi trả cho AI hay hiện lên trang. Ghi sổ lệnh, giờ và mã thoát.
+
+**L4.** Dùng thẻ và hộp thoại đang có ở `src/feed.tsx`, `src/room-dialogs.tsx`. Thẻ duyệt nói bằng lời thường: Codex được sửa ở đâu, có được chạy lệnh không, không có mạng. Lúc làm hiện việc đang chạy và vài dòng cuối. Xong thì dòng đầu cho biết đã đổi gì, kiểm thử ra sao, người soát nói gì. Luồng mới không tự lưu. Hai tab cùng bấm **Lưu** chỉ lưu một lần. Tệp gốc bị sửa trong lúc AI làm thì không ghi đè.
+
+**L5.** Dùng nhà riêng tạm, chủ dự án tự đăng nhập trên trang của ChatGPT, như `byBrowser` trong `agent/desk.mjs`. Không đọc tài khoản đang có trong Hub hay `~/.codex`. Dự án mẫu bịa. Tối đa 12 câu hỏi. Có mồi ngoài vùng và phải chứng minh Codex không đọc được bằng công cụ nào. Đo xong thì xóa nhà tạm.
+
+### Quyết định cho phiên 4
+
+- Bấm **Duyệt** trên thẻ là cho phép đúng một việc đó. Không lưu thành quyền lâu dài, nên chưa cần bước nhập lại mật khẩu của A2. Ba mức quyền trong Cài đặt vẫn ẩn.
+- Mọi thứ `2f42c62` làm được phải còn nguyên.
+- Mạng luôn tắt.
+
+### Không làm ở phiên 4
+
+Antigravity hoặc Claude viết, nhiều người viết, cài gói npm, dự án cần `node_modules`, Python và ngôn ngữ khác, xóa hay đổi tên tệp gốc, tự lưu, ảnh, PDF, máy ghép. Dự án không chạy được kiểm thử thì vẫn sửa được và hiện rõ "Chưa kiểm thử" kèm lý do. Lệnh làm mất tệp gốc thì chặn lưu và nói tên tệp.
+
+### Luật soát
+
+- Lỗi chặn: làm hỏng thứ người dùng chạm tới trong bản này, vi phạm S1 tới S10 ở mức đang mở, hoặc mất việc mà `2f42c62` làm được. Còn lại ghi "Để sau".
+- Tối đa hai vòng cho mỗi lỗi, một vòng cho cả phiên.
+- Antigravity phải thử nghĩ một cách để lệnh hoặc công cụ đọc ra ngoài bản nháp.
+
+### Điều kiện nghiệm thu
+
+1. Mức 1 chạy trọn qua đường khởi động thật với chương trình giả. Chương trình giả từ chối trường lạ và thao tác lạ.
+2. Mức 2 mở với đủ bằng chứng L1 và L3, hoặc khóa kèm lý do.
+3. L5 đã chạy, hoặc ghi **Chờ thử thật** nếu chủ dự án chưa đăng nhập.
+4. Toàn bộ kiểm thử đạt, không bài nào bị bỏ hay làm yếu. Tệp mới có trong gói Windows và chạy được từ gói.
+5. Có danh sách "để sau" và mục "Bàn giao chặng" cho phiên 4.
 
 ---
 
