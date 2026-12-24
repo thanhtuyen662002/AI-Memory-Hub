@@ -212,7 +212,7 @@ export function Approve({
       <div className="approveBody" tabIndex={0}>
         {a.hubTools && (
           <p>Chỉ cho việc này, Codex được đọc và sửa trong các tệp, thư mục bên dưới.
-            Hub chạy kiểm thử Node không có mạng. Hub khóa lệnh khác vì chưa xác nhận được cách ly an toàn.
+            AI soát đọc cả dự án và không sửa gì. Hub chạy kiểm thử Node không có mạng. Hub khóa lệnh khác vì chưa xác nhận được cách ly an toàn.
             Bạn xem thay đổi rồi bấm <b>Lưu</b> thì tệp gốc mới đổi.</p>
         )}
         {a.parts?.map((p) => (
@@ -229,7 +229,7 @@ export function Approve({
         ))}
         {a.hubTools && !!a.testInputs?.length && (
           <div className="part">
-            <p>Hub và người soát chỉ đọc thêm các tệp này để kiểm thử và đối chiếu. Codex không được sửa chúng.</p>
+            <p>Hub chép thêm các tệp này vào bản chạy thử. Codex không được sửa chúng.</p>
             <Paths paths={a.testInputs} />
           </div>
         )}

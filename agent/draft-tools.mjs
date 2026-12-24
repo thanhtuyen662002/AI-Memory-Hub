@@ -31,7 +31,6 @@ export const safeText = (text) =>
 export const allowedFile = (path, plan) =>
   !pathIssue(path) &&
   !/[\p{Cf}\p{Cc}]/u.test(path) &&
-  !path.split("/").some((name) => name.startsWith(".")) &&
   safeText(path) === path &&
   inRegion(path, plan.paths);
 

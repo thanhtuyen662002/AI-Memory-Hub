@@ -496,6 +496,7 @@ function told(e) {
     return { granted: "Chủ dự án đã duyệt kế hoạch.", declined: "Chủ dự án không đồng ý với kế hoạch.", superseded: "Kế hoạch được thay bằng tin nhắn mới." }[e.state];
   if (e.type === "undone") return "Chủ dự án đã trả các tệp về bản trước.";
   if (e.type === "test") return (e.ok ? "Kiểm thử đạt." : "Kiểm thử chưa đạt.") + " " + short(e.text || "", 200, 400);
+  if (e.type === "finish" && e.ready) return e.text + " Chủ dự án chưa lưu, tệp gốc còn như cũ.";
   if (e.type === "finish" && (e.saved?.length || !["done", "approval"].includes(e.state)))
     return (e.text || "") + (e.saved?.length ? " Đã lưu" + files(e.saved) : "") + (Array.isArray(e.missing) ? " Còn thiếu: " + e.missing.join("; ") + "." : "");
 }

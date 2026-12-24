@@ -146,6 +146,8 @@ export class Mirror {
     this.busy = new Map();
     this.moving = new Set();
     this.saved = new Map();
+    // Files the owner saved while a round was under way, which has not seen them.
+    this.late = new Map();
     this.labels = new Map();
     this.cfg = readState(this.hub, "mirror.json");
     // What both sides agreed on in folders whose sync is off now.
@@ -638,6 +640,7 @@ export class Mirror {
     if (!c) return;
     if (this.connector.binding(c.project) !== c.folder) return this.off(k);
     if (!this.allowed(k, c)) return;
+    this.late.delete(k);
     const before = this.look(k),
       { root } = this.connector;
     // Another drive can answer to the same letter. Without the mark of the Hub
@@ -699,8 +702,8 @@ export class Mirror {
     if (this.cfg[k] !== c) return;
     // What cannot move is told below. Asking about it again would not help.
     const over = new Set([...p.done, ...p.blocked.map((f) => low(f.path))]);
-    const open = [...p.missing, ...work.map((f) => f.id)].filter((id) => !over.has(id));
-    this.clear(c, new Set(open));
+    const open = [...p.missing, ...p.young, ...work.map((f) => f.id)].filter((id) => !over.has(id));
+    this.clear(c, new Set([...open, ...(this.late.get(k) || [])]));
     const [bad] = p.failed,
       [old] = p.old,
       names = ([f, ...rest]) => f.path + (rest.length ? " và " + rest.length + " tệp khác" : "") + ". ";
@@ -772,6 +775,7 @@ export class Mirror {
       missing: [],
       done: new Set(),
       settled: false,
+      young: [],
       later: 0, // Something is not certain yet. How long to wait for the next look.
     };
     const ids = new Set(known.keys());
@@ -820,7 +824,10 @@ export class Mirror {
         if (why) this.stay(p, f, why, true);
         // An editor may still be writing. Take the file on the next pass. A time
         // in the future comes from another clock and says nothing.
-        else if (age < settle) p.later = Math.max(p.later, settle - age + 20);
+        else if (age < settle) {
+          p.later = Math.max(p.later, settle - age + 20);
+          p.young.push(id);
+        }
         else up();
       } else if (c.auto && step === "localGone" && cloud === base) {
         // Some editors replace a file by deleting it first. Look twice.
@@ -1039,6 +1046,20 @@ export class Mirror {
     const result = await this.now(project);
     guard(!c.go && !c.back, result.text);
     return result;
+  }
+  // The owner pressed Save or Undo for these files a moment ago. However many
+  // they are, nobody has to answer for them again before they leave this PC.
+  approved(project, list) {
+    const k = this.id(project), c = this.cfg[k];
+    if (!c || !list.length) return;
+    const late = new Set(this.late.get(k));
+    for (const f of list) {
+      late.add(low(f.path));
+      delete c.back?.[low(f.path)];
+      (c.go ??= {})[low(f.path)] = tag({ side: "vps", gone: f.text === null });
+    }
+    this.late.set(k, late);
+    this.save();
   }
   // An answer is over when its files are equal again or have changed since.
   clear(c, open) {

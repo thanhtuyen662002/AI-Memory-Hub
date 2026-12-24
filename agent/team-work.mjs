@@ -183,9 +183,15 @@ export function saveDraft(hub,project,task,id) {
   if (log.events.has(row)) return;
   const end=ended(hub,task,id,"draft","Không có bản nháp để lưu.");
   check(end.project===project && end.ready && newest(log,task,end) && !hub.runs.has(task) && hub.connector.desk, taken);
-  const saved=hub.connector.desk.saveDraft(project,end.draft);
-  log.add(task,{project,run:end.run,ref:id,pc:end.pc,type:"finish",state:"done",
-    save:end.draft,saved,text:"Đã lưu "+saved.length+" tệp."},{id:row});
+  const saved=hub.connector.desk.saveDraft(project,end.draft), rows=log.rows(task), plan=log.events.get(end.ref);
+  const text="Đã lưu "+saved.length+" tệp.";
+  log.addAll([
+    // The other conversations and machines hear of it, as after every saved edit.
+    [task,{project,run:end.run,type:"progress",cloud:true,text:"Yêu cầu · "+(plan ? requested(rows,plan) : "").slice(0,400)+"\n"+
+      text+" "+saved.slice(0,20).join(", ")+(saved.length>20 ? " và "+(saved.length-20)+" tệp khác" : "")+(plan?.approval?.summary ? "\n"+plan.approval.summary.slice(0,800) : "")},
+      {id:stable("stored-progress/"+id),kind:"checkpoint",base:rows.filter((e)=>e.kind==="checkpoint").length}],
+    [task,{project,run:end.run,ref:id,pc:end.pc,type:"finish",state:"done",save:end.draft,saved,text},{id:row}],
+  ]);
 }
 export async function dropDraft(hub, project, task, id) {
   const { log } = hub, end = ended(hub, task, id, "draft", "Không còn bản nháp để bỏ."), row = stable("dropped/" + id);

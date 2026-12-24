@@ -165,6 +165,7 @@ export class Desk extends Engine {
       const [[f, why]] = failed;
       throw Error("Chưa ghi được " + f.path + ". " + (why || "Tệp vừa đổi") + ". Hub đã giữ nguyên các tệp như trước.");
     }
+    mirror.approved(project, list);
     // The other machines get it as soon as the Mirror takes a new file for finished.
     if (mirror.enabled(project)) setTimeout(() => void (this.closed || mirror.tick().catch(() => {})), 2500).unref();
   }

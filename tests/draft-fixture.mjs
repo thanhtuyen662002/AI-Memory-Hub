@@ -81,5 +81,5 @@ test("outside writer region",()=>{
         .slice(-8)
         .map((e) => [e.type, e.state, e.text?.slice(-350)]),
     ]);
-  return { pc, hub, profile, cli, diag };
+  return { pc, hub, profile, cli, diag, pair };
 }

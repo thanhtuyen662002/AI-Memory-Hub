@@ -209,3 +209,35 @@ for(const kind of ["quota","login","model","timeout","fallback","spare"])
       assert.equal(seen.length,1);
     }
   });
+
+test("N19 · a config file such as .eslintrc.json stays editable, .env and hidden folders do not", async () => {
+  const files = [{ path: ".eslintrc.json", text: "{}" }, { path: "src/.prettierrc.json", text: "{}" }, { path: "src/a.js", text: "one" }];
+  const plan = editPlan({ ...request, work: [{ ...request.work[0], paths: [".eslintrc.json", "src/"] }] }, { ...ctx, files });
+  assert.ok(approvedPlan(plan, { ...ctx, files }).hubTools);
+  let now = files;
+  const { call } = draftTools({ plan, original: files, hidden: [], get: () => now, update: (f) => (now = f), blocked: () => [], log: () => {} });
+  for (const path of [".eslintrc.json", "src/.prettierrc.json"])
+    assert.equal((await call("hub_replace", { path, before: "{}", after: '{"a":1}' })).success, true, path);
+  for (const path of ["src/.env", "src/.env.json", "src/.mcp.json", "src/.git/a.js", ".npmrc"])
+    assert.equal((await call("hub_create", { path, text: "x" })).success, false, path);
+  for (const path of [".env", ".github/", ".mcp.json"])
+    assert.throws(() => editPlan({ ...request, work: [{ ...request.work[0], paths: [path] }] }, { ...ctx, files }));
+});
+
+test("N20 · tests outside the area bring the project files they use, and the card names them", () => {
+  const files = [
+    { path: "src/a.js", text: "export const a = 1;" },
+    { path: "lib/b.js", text: "import './deep.js';" },
+    { path: "lib/deep.js", text: "" },
+    { path: "lib/other.js", text: "" },
+    { path: "data/menu.json", text: "{}" },
+    { path: "tests/helper.js", text: "export const b = () => import('../lib/b.js');" },
+    { path: "tests/a.test.js", text: "import test from 'node:test';\nimport { readFileSync } from 'node:fs';\nimport { b } from './helper.js';\nimport { a } from '../src/a.js';\ntest('x', () => readFileSync('data/menu.json'));" },
+  ];
+  const plan = editPlan({ ...request, work: [{ ...request.work[0], paths: ["src/a.js"] }] }, { ...ctx, files });
+  assert.equal(plan.untested, undefined);
+  assert.deepEqual(plan.testInputs, ["lib/b.js", "lib/deep.js", "data/menu.json", "tests/helper.js", "tests/a.test.js"]);
+  assert.ok(approvedPlan(plan, { ...ctx, files }));
+  const lacking = editPlan({ ...request, work: [{ ...request.work[0], paths: ["src/a.js"] }] }, { ...ctx, files: files.filter((f) => f.path !== "tests/helper.js") });
+  assert.match(lacking.untested, /tests\/helper\.js nhưng máy này không có/);
+});

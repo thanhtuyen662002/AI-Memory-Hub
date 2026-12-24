@@ -28,8 +28,8 @@ export function inRegion(path, paths) {
   return paths.some(p => p.endsWith("/") ? path.startsWith(p) : path === p);
 }
 export function scopeIssue(path, files, withheld, taken, regions = false) {
-  if (regions && typeof path === "string" &&
-      (path.split("/").some(n=>n.startsWith(".")) || clean(path)!==path)) return "là tên bị ẩn";
+  // Which dot files belong to a project, pathIssue knows: .eslintrc.json does, .env does not.
+  if (regions && typeof path === "string" && clean(path)!==path) return "là tên bị ẩn";
   if (regions && typeof path === "string" && path.endsWith("/")) {
     if (taken.includes(path) || pathIssue(path + "sample.js") || invisible.test(path) || clean(path) !== path ||
       !files.some(f => f.path.startsWith(path))) return "không phải thư mục hiện có trong dự án";
@@ -105,6 +105,23 @@ export function missing(tests, files) {
   return runs ? "" : [...new Set(lacks.filter(Boolean))].slice(0, 3).join(", ");
 }
 
+// What tests outside the approved area need beside it: the tests, package.json,
+// and every project file that one of them, or the area itself, names in a
+// quoted text. That covers imports as well as sample data read from a disk.
+function testInputs(paths, files) {
+  const all = new Map(files.map((f) => [f.path, f.text])), inside = (p) => inRegion(p, paths);
+  const wanted = new Set(files.map((f) => f.path).filter((p) => inside(p) || testPath(p) || isPackage(p)));
+  for (const path of wanted) {
+    if (!/\.[cm]?[jt]sx?$/i.test(path)) continue;
+    for (const [, , name] of all.get(path).matchAll(/(['"`])([^'"`\n]{1,200})\1/g)) {
+      const plain = name.split(/[?#]/)[0];
+      for (const to of [posix.join(posix.dirname(path), plain), posix.normalize(plain)])
+        for (const p of [to, to + ".js", to + ".json", posix.join(to, "index.js")]) if (all.has(p)) wanted.add(p);
+    }
+  }
+  return files.filter(({ path }) => wanted.has(path) && !inside(path) && !scopeIssue(path, files, [], [], true));
+}
+
 // What the owner has to know before the approval, taken from the project itself.
 function facts(paths, files, regions = false) {
   if (regions) {
@@ -112,9 +129,8 @@ function facts(paths, files, regions = false) {
     const exact = paths.filter(p=>!p.endsWith("/"));
     const expanded = [...new Set([...exact, ...area.map(f=>f.path)])];
     // These names are disclosed separately on the approval card. Only the
-    // Hub's test copy and the reviewer see them, never the writer tools.
-    const inputs = files.filter(({path}) => !inRegion(path, paths) &&
-      (runsAsTest(path) || isPackage(path)) && !scopeIssue(path, files, [], [], true));
+    // Hub's test copy has them, never the writer tools.
+    const inputs = testInputs(paths, files);
     const result = facts(expanded, [...area,...inputs]);
     if (result.untested) result.untested = result.untested.replace("nhưng VPS không có", "nhưng máy này không có");
     return {...result, paths, testInputs: inputs.map(f=>f.path),

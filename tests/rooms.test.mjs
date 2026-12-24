@@ -166,6 +166,9 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
   assert.deepEqual(jobs[0].crew.members, run.members);
   assert.deepEqual(await hub({ ...sent, ...extra }), { task, id: sent.id });
   assert.equal(jobs.length, 1);
+  // The draft of a PC is saved there. The page says where, not that it cannot.
+  const kept = r.hub.log.add(task, { project: "Sample", type: "finish", state: "done", ready: true, draft: randomUUID(), pc: "MAY-BAN", text: "Đã sửa 1 tệp" });
+  await assert.rejects(hub({ op: "saveDraft", task, id: kept, confirmed: true }), /Lượt này chạy trên MAY-BAN\. Mở Hub Windows/);
   const { secret } = await act("setup");
   await act("confirm", { code: new TOTP({ secret }).generate() });
   const second = "two@example.test";

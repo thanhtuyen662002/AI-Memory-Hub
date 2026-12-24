@@ -61,7 +61,7 @@ function sharedEncoder(folder) {
 }
 
 const allowed = new Set(
-  "view destination attachment models project sync backup semantic tree branch share search context preview discard import note feedback review release grant decline changes undo resume dropDraft stop say delete rename checkpoint reject artifact run hybrid".split(
+  "view destination attachment models project sync backup semantic tree branch share search context preview discard import note feedback review release grant decline changes undo resume saveDraft dropDraft stop say delete rename checkpoint reject artifact run hybrid".split(
     " ",
   ),
 );

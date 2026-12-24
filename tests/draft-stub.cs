@@ -96,6 +96,8 @@ class Stub {
             if(writer)answer=Write();
             else if(text.Contains("TEAM_REVIEW")){
                 Check(text.Contains("g0/p0.mjs"),"review");
+                // Who checks can look for other places that use what changed.
+                Check(File.Exists("bait.mjs") && File.Exists("g0/p0.mjs"),"the reviewer sees the project");
                 answer=json.Serialize(new {ok=true,note="Verified.",issues=new object[0]});
             }else if(text.Contains("TEAM_EDIT"))answer=json.Serialize(new {note="old JSON",edits=new[]{new {path="g0/p0.mjs",before="25",after="30"}}});
             else answer="Draft plan\n```hub\n"+json.Serialize(new {edit=new {mode="draft",summary="Update prices",work=new[]{new {member="a1",paths=new[]{"g0/","g1/","g2/","g3/","g4/"},task="Make price 30"}}}})+"\n```";

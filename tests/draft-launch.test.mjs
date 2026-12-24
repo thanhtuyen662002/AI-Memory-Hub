@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { existsSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { roomContext } from "../agent/memory.mjs";
 import { project, until } from "./run-world.mjs";
 test(
   "L2 · Desk.launch, scoped writer, fixed tests and review in an actual Hub",
   { skip: process.platform !== "win32" },
   async (t) => {
-    const { pc, hub, profile, cli, diag } = await fixture(t);
+    const { pc, hub, profile, cli, diag, pair } = await fixture(t);
     async function draft(mode) {
       writeFileSync(join(cli, "mode"), mode);
       const { task } = await hub.dispatch({
@@ -38,6 +39,9 @@ test(
       return { task, act, id:end.id };
     }
     const { task, act } = await draft("new");
+    const shared = () => hub.log.rows(task).filter((e) => e.kind === "checkpoint"), before = shared().length;
+    const heard = () => roomContext(hub.log, project, task, "Is it saved?").memory;
+    assert.match(heard(), /Chủ dự án chưa lưu, tệp gốc còn như cũ/);
     assert.ok(existsSync(join(cli, "written")));
     const tested = hub.log.rows(task).filter(e=>e.type==="test");
     assert.deepEqual(tested.map(e=>e.ok),[false,true]);
@@ -46,6 +50,10 @@ test(
     const saved = hub.log.rows(task).filter((e) => e.save);
     assert.equal(saved.length, 1);
     assert.equal(pc.get(project + "/g4/p11.mjs"), "export const price=30;");
+    // The other conversations hear of the save once, and the VPS gets the files.
+    assert.equal(shared().length, before + 1);
+    assert.match(shared().at(-1).text, /^Yêu cầu · Please update all prices\nĐã lưu 60 tệp\. g0\/p0\.mjs, .* và 40 tệp khác\nUpdate prices$/);
+    await until(async () => (await pair.cloud("g4/p11.mjs", project)) === "export const price=30;", "the saved files on the VPS", 100);
     await hub.dispatch({ op: "undo", project, task, id: saved[0].id, confirmed: true });
     assert.equal(pc.get(project + "/g0/p0.mjs"), "export const price=25;");
     const oldPlan = await draft("old");
