@@ -182,6 +182,7 @@ export class Hub {
   }
   async sync() {
     const previous = this.online;
+    let approvals=[];
     try {
       await this.log.sync(async (body) => {
         const held = [...this.runs].flatMap(([task, run]) =>
@@ -194,6 +195,7 @@ export class Hub {
         const renew = held.length > 2 ? [0, 1].map((i) => held[(this.turn + i) % held.length]) : held;
         this.turn += 2;
         const reply = await this.send({ ...body, renew });
+        if(this.companion && Array.isArray(reply.webApprovals))approvals=reply.webApprovals;
         if (Array.isArray(reply.leases))
           this.leases = new Map(reply.leases.map((l) => [l.task, l]));
         return reply;
@@ -205,6 +207,14 @@ export class Hub {
       this.full = false;
       if (!previous) this.ping();
       this.heed();
+      for(const item of approvals){
+        const plan=pending(this.log.rows(item.task));
+        if(item.until>Date.now() && item.until<=Date.now()+15000 && plan?.id===item.id && plan.deskTicket===item.deskTicket && plan.project===item.project &&
+          plan.device===this.log.device && !plan.stale && !this.updating && !this.runs.has(item.task) &&
+          this.connector.desk?.acceptsWeb?.(item)){
+          void this.dispatch({op:"grant",project:item.project,task:item.task,id:item.id,confirmed:true}).catch(()=>this.ping());
+        }
+      }
       if (!this.looked) this.stranded();
       this.looked = true;
       if (this.log.events.size)
@@ -228,7 +238,7 @@ export class Hub {
     for (const { task, remaining } of this.suspended ? [] : this.leases?.values() || []) {
       const run = this.runs.get(task), lease = this.log.lease(task);
       if (run?.ticket) {
-        if (this.log.rows(task).some((e) => e.stop === run.ticket)) run.controller.abort();
+        if (this.log.rows(task).some((e) => e.stop === run.ticket) || (remaining<=0 && lease?.project && this.connector.desk?.workState?.(lease.project)?.mode==="long")) run.controller.abort();
       } else if (lease?.device === this.log.device) this.recover(lease);
       // What works on a PC only that PC can bring.
       else if (this.hosted && !run && lease?.ref && lease.machine === "Oracle VPS") {
@@ -407,7 +417,7 @@ export class Hub {
       selected:this.connector.target(project),
       uploads:here || ((this.hosted || this.companion) && target==="cloud"),
       ...(!this.hosted && { rights: this.connector.rights(project) }),
-      ...(here && this.member && this.connector.desk?.live && this.connector.desk.accessStatus && {projectAccess:this.connector.desk.accessStatus(project)}),
+      ...(here && this.member && this.connector.desk?.live && this.connector.desk.accessStatus && {projectAccess:this.connector.desk.accessStatus(project),workload:this.connector.desk.workState?.(project)}),
       here: here || undefined,
       targetName: cfg.targetNames?.[key] || null,
       models: cfg.models?.[key] || {},

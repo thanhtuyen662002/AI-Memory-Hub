@@ -322,10 +322,11 @@ async function start(s) {
             build: update.own?.at,
           });
         }
-        if(["projectChallenge","projectAccess","undoDirect","database"].includes(op) && gate.valid(req)){
+        if(["projectChallenge","projectAccess","undoDirect","database","workload"].includes(op) && gate.valid(req)){
           const desk=hub.connector.desk;
           if(hub.suspended || hub.updating || !desk.live)return send(403,{});
           try{
+            if(op==="workload")return send(200,desk.workload(input));
             if(op==="database")return send(200,desk.sql(input));
             if(op==="projectChallenge"){
               if(input.project && (!hub.connector.here(input.project) || !hub.connector.binding(input.project)))

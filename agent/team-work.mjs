@@ -137,7 +137,7 @@ export async function grant(hub, task, id,box) {
   if (log.events.has(stable("granted/" + id)) || hub.runs.get(task)?.run === id) return;
   const plan = pending(log.rows(task));
   check(plan?.id === id, answered);
-  place(hub, task);
+  place(hub, task,plan.project);
   const build=new Build(hub,plan);
   build.box=box;
   await start(build);
@@ -181,7 +181,7 @@ export async function resume(hub, task, id) {
   await settled(hub, task);
   if (log.events.has(stable(id + ":start")) || hub.runs.get(task)?.run === id) return;
   check(newest(log, task, from) && !hub.runs.has(task), taken);
-  place(hub, task);
+  place(hub, task,plan.project);
   await start(new Build(hub, plan, from));
 }
 export async function saveDraft(hub,project,task,id,confirmed) {

@@ -42,7 +42,7 @@ export class CodexSession {
     this.paint = painter(() => {
       if (this.turn) this.seat.partial = [...this.turn.said.map((t) => shown(t + "\n")), shown(this.text)].filter(Boolean).join("\n\n");
     });
-    this.child = launch({ ...opts, operation: "cli", params: ["app-server"], timeout: LIFE });
+    this.child = launch({ ...opts, operation: "cli", params: ["app-server"], timeout: opts.budget?.duration || LIFE });
     execute(this.child, { interactive: true, meter: this.meter, onLine: (e) => this.receive(e) })
       .then(({ log }) => this.end(codexFailure({ message: log }, opts.accessToken)), (e) => this.end(e));
     // Signing in and opening the thread take seconds. Do that before the first question.

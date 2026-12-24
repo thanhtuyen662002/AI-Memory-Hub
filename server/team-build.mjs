@@ -133,7 +133,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const testingFiles = files => manual ? files.filter(f => allowedFile(f.path,plan) ||
     plan.testInputs?.includes(f.path)) : files;
   const old = from && drafts(s, j.project).find((d) => d.id === from);
-  if (manual && from) guard(old?.plan.hubTools && old.base===base &&
+  if (manual && from) guard(old?.plan.hubTools && (old.queued || old.base===base) &&
     JSON.stringify(old.plan.paths)===JSON.stringify(plan.paths) &&
     JSON.stringify(old.plan.testInputs)===JSON.stringify(plan.testInputs),"Bản gốc hoặc vùng được duyệt đã đổi. Hãy lập lại kế hoạch.");
   const extra=disk ? diskActions(disk,plan,original,old?.files) : undefined;
@@ -154,6 +154,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     }catch(e){discard(root);throw e;}
   }
   const room = (j.crew = new Room(plan, old?.notes));
+  const budget=j.budget;
+  if(budget && manual)room.limit=Math.min(room.limit,budget.turns);
   j.outputs = [];
   const seats = [...plan.parts, ...plan.reviewers].map((p, i) => ({
     profile: accounts().find((x) => x.id === p.profileId), member: room.members[i],
@@ -165,9 +167,10 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const people = new Set(), swapped = [], touched = new Set();
   let staged = original, overflow = old?.overflow || false, ready = false, fallback = false, expired = false;
   const writerDir = join(root,"writer");
-  const timeout = manual && setTimeout(()=>{ expired=true; j.halt(); },1800000);
-  const active = () => guard(!expired && !j.cancelled && !room.done,
-    expired ? "Đã hết 30 phút. Có thể làm tiếp bản nháp." : "Đã dừng.");
+  const timeoutText=budget?"Đã hết thời gian của việc. Có thể làm tiếp bản nháp.":"Đã hết 30 phút. Có thể làm tiếp bản nháp.";
+  const timeout = manual && setTimeout(()=>{ expired=true; j.halt(); },budget?.left() ?? 1800000);
+  const active = () => guard((!budget || budget.left()>0) && !expired && !j.cancelled && !room.done,
+    expired ? timeoutText : "Đã dừng.");
 
   const stage = (text) => {
     j.stage = j.step = text;
@@ -257,11 +260,13 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const turn = async (seat, question, extra, tools) => {
     const { member } = seat;
     active();
+    guard(!budget || room.used<budget.turns,"Đã hết số lượt.");
     room.used++;
     for (let again = false, useDefault = false; ; ) {
       active();
       const p = seat.profile;
       if (!seat.session || seat.session.closed) {
+        if(j.ready)await j.ready();
         seat.session = tools ? start(p, member, seat.writerDir || writerDir, tools) : start(p, member, work);
         seat.known = undefined;
       }
@@ -302,7 +307,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         guard(!j.cancelled, "Đã dừng.");
         if (expired || (tools && e.late)) {
           expired = true;
-          throw Object.assign(Error("Đã hết 30 phút. Có thể làm tiếp bản nháp."), { kind:"lost" });
+          throw Object.assign(Error(timeoutText), { kind:"lost" });
         }
         const kind = kindOf(e);
         if (kind === "model" && tuning.model) {
@@ -764,7 +769,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       keep(open, true);
       if (manual && overflow) return stopped("lost","Quá 500 tệp thay đổi. Không thể lưu, hãy chia nhỏ việc.",open);
       if (manual) {
-        if (expired) return stopped("lost", "Đã hết 30 phút. Có thể làm tiếp bản nháp.",open);
+        if (expired) return stopped("lost",timeoutText,open);
         const failure = open.find(p=>["lost","quota","login","model"].includes(p.kind));
         if (failure) return stopped(failure.kind,"Chưa lưu. "+failure.why,open,{account:failure.account});
       }
@@ -794,6 +799,11 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         funded = room.notes.length;
         room.limit += 1 + reviewers.length;
       }
+      if(budget){
+        room.limit=Math.min(budget.turns,room.limit);
+        const signature=revision(staged)+JSON.stringify([actions.map(a=>[a.path,a.action]),open.map(o=>[o.kind,o.text]),room.notes.length]);
+        if(!budget.progress(signature))return stopped("lost","Ba vòng không có tiến triển. Hãy xem lại nguyên nhân trước khi làm tiếp.",open);
+      }
       if (left() < 1 + reviewers.length || (open.length && shut().length === plan.paths.length)) {
         const kind = open[0]?.kind, n = open.filter((p) => p.kind === kind).length;
         return stopped(kind, kind === "test" ? "Chưa lưu: còn " + n + " bài kiểm thử lỗi sau " + room.used + " lượt."
@@ -809,7 +819,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     }
   } catch (e) {
     const kind = kindOf(e);
-    if (expired && !j.cancelled) return stopped("lost", "Đã hết 30 phút. Có thể làm tiếp bản nháp.", open);
+    if (expired && !j.cancelled) return stopped("lost",timeoutText, open);
     if (e.need && !j.cancelled) return beyond(e.message, e.need, open);
     if (kind && !j.cancelled) return Object.assign(stopped(kind, "Chưa lưu: " + e.message, open), e.account && { account: e.account });
     j.summary = stopped(undefined, j.cancelled ? "Đã dừng." : "Chưa lưu.", open);

@@ -12,6 +12,7 @@ import {
 import { Composer, readdress, seat, sending, written, type Outgoing } from "./composer";
 import { Turn, exchanges, nobody, noteText, requestOf, type Acts, type Hit } from "./feed";
 import { bytesOf, textOf, type Account, type Me, type Row } from "./hub";
+import {WorkStatus} from "./workload";
 import {SqlApproval} from "./sql";
 import { Approve, Live } from "./live";
 import { Memory } from "./panel";
@@ -542,6 +543,7 @@ export function Room({ room, me, go, memory }: Props) {
                 {room.error}
               </Notice>
             )}
+            {data?.workload && data.folder && !hosted && <WorkStatus key={project} room={room} open={open}/>}
             {data?.projectAccess?.sql && data.folder && !hosted && <SqlApproval key={project} device={data.projectAccess.sql} project={project} folder={data.folder}/>}
             {approval && task && (
               <Approve key={approval.id}
@@ -549,7 +551,7 @@ export function Room({ room, me, go, memory }: Props) {
                 busy={room.busy}
                 grant={(box,download) =>
                   void act(() =>
-                    call("grant", { id: approval.id, confirmed: true, box, download }).catch((e) => {
+                    call("grant", { id: approval.id, confirmed: true, box, download }).then(result=>{if(result?.sent)toast("Đã gửi. Nếu sau 15 giây máy chưa nhận, hãy duyệt trên máy.");return result;}).catch((e) => {
                       // The card itself says that the files changed, and offers a new plan.
                       if (!/^Tệp đã đổi sau khi lập kế hoạch/.test((e as Error).message)) throw e;
                     }),

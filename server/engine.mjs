@@ -301,7 +301,7 @@ export class Engine {
   // One AI at work on a draft. Codex stays open between two questions, the
   // others start once for each.
   seat(s, j, p, member, work, hubTools) {
-    const opts = { ...this.options(s, p, work), project:j.project, ...(hubTools && {hubTools}) };
+    const opts = { ...this.options(s, p, work), project:j.project, budget:j.budget, ...(hubTools && {hubTools}) };
     const desk = {
       steps: [],
       get step() { return member.step; },
@@ -319,7 +319,8 @@ export class Engine {
         guard(saved, "Không tìm thấy tài khoản.");
         if (saved.blocked > Date.now()) throw Object.assign(Error("QUOTA"), { kind: "quota" });
         // Deeper thinking takes longer.
-        if (live) live.time = hubTools ? 1800000 : TURN * ({ high: 1.5, xhigh: 2.5, max: 2.5 }[tuning.effort] || 1);
+        j.verify?.(saved);
+        if (live) live.time = j.budget ? Math.max(1,j.budget.left()) : hubTools ? 1800000 : TURN * ({ high: 1.5, xhigh: 2.5, max: 2.5 }[tuning.effort] || 1);
         try {
           const ask=question=>this.perform({ ...opts, models: { [p.agent]: tuning } }, desk, question);
           return await this.withTokenStatus(s, p, () => live ? live.ask(text, tuning)
@@ -608,7 +609,7 @@ export class Engine {
     const files = () => s.load(project, []);
     const routes = s.load("routes", {});
     const accounts = forProject(profiles,s.load("accountSettings",{})[project]);
-    const checked = async (plan) => approvedPlan(plan, { localDraft:this.localDraft,
+    const checked = async (plan) => approvedPlan(plan, { localDraft:this.localDraft, long:s.long?.(project),
       accounts: accounts.filter((x) => x.enabled && x.state === "ready"), ...(plan?.disk && s.disk ? await s.disk(project,undefined,{}) : this.project(s, project)),
     });
     const jobs = () => {
@@ -989,8 +990,9 @@ export class Engine {
           );
           roomPool(accounts, routes[project], members, lead);
         }
-        if (active.length >= 3) throw busy("Đang có 3 lượt chạy. Đợi một lượt xong rồi gửi lại.");
-        if (running.length >= 4) throw busy(this.where + " đang bận. Thử lại sau ít phút.");
+        if(this.queued && running.length>=48)throw busy("Hàng chờ đã đủ 48 việc.");
+        if (!this.queued && active.length>=3) throw busy("Đang có 3 lượt chạy. Đợi một lượt xong rồi gửi lại.");
+        if (!this.queued && running.length>=4) throw busy(this.where + " đang bận. Thử lại sau ít phút.");
         const j = {
           actor,
           project,

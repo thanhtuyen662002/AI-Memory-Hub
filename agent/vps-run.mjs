@@ -156,12 +156,14 @@ export async function settled(hub, task) {
   if (before?.ending) await Promise.race([before.done, delay(10000, undefined, { ref: false })]);
 }
 // Asked right before a run is stored, without a pause in between.
-export function place(hub, task) {
+export function place(hub, task, project) {
   check(!hub.suspended, "Phiên máy đã bị khóa.");
   check(!hub.runs.has(task), "Cuộc trò chuyện này đang có lượt chạy. Đợi xong hoặc bấm Dừng rồi gửi lại.");
   const lease = hub.log.lease(task);
   check(!lease, lease?.device === hub.log.device
     ? "Lượt trước bị ngắt giữa chừng. Bấm “Đã kiểm tra, làm tiếp” rồi gửi lại."
     : (lease?.machine || "Máy khác") + " đang làm việc trong cuộc trò chuyện này. Đợi xong rồi gửi lại.");
+  if(project && hub.connector.here(project) && hub.connector.desk?.queued)
+    return check(hub.runs.size<48,"Hàng chờ đã đủ 48 việc.");
   check([...hub.runs.values()].filter((r) => r.cloud).length < 3, "Đang có 3 lượt chạy. Đợi một lượt xong rồi gửi lại.");
 }

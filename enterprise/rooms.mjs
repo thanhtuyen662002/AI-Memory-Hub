@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { arch, totalmem, freemem, uptime, availableParallelism } from "node:os";
 import { createHmac, randomUUID } from "node:crypto";
 import { transfer,readAttachments,bindAttachments,releaseAttachments } from "../agent/attachments.mjs";
+import {pending} from "../agent/approval.mjs";
 import { Hub } from "../agent/hub.mjs";
 import { unreachable } from "../agent/network.mjs";
 import { stable, clean, open, seal } from "../agent/log.mjs";
@@ -239,7 +240,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     const hub = new Hub(folder, call, derive("log/" + id));
     hub.member = id;
     if (shared) hub.semantic = new Semantic(hub.log, model, shared.encode);
-    const r = { id, hub, ledger, email, last: Date.now(), busy: 0 };
+    const r = { id, hub, ledger, email, grants:new Map(), last: Date.now(), busy: 0 };
     users.set(email, r);
     return r;
   }
@@ -346,6 +347,17 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         if (hub.log.saving) throw Error("Đang sao lưu, vui lòng đợi.");
       }
       if (["run", "grant", "resume"].includes(a.op)) acceptRun();
+      if(a.op==="grant" && hub.log.events.get(a.id)?.deskTicket){
+        const plan=pending(hub.log.rows(a.task));
+        guard(a.confirmed===true && !a.box && !a.download && plan?.id===a.id && plan.project===a.project &&
+          plan.approval.hubTools && !plan.stale && plan.deskTicket,"Cần duyệt đúng kế hoạch trên máy đang mở.");
+        // Only this authenticated web request can create a short-lived grant.
+        // A sync event or a tool call cannot mint or restore one.
+        for(const [k,g] of r.grants)if(g.until<Date.now())r.grants.delete(k);
+        guard(r.grants.size<48,"Đang có nhiều yêu cầu chờ.");
+        r.grants.set(plan.id,{project:plan.project,task:plan.task,id:plan.id,deskTicket:plan.deskTicket,until:Date.now()+15000});
+        return {sent:true};
+      }
       return (await hub.dispatch(a)) ?? { ok: true };
     } finally {
       r.busy--;
@@ -407,6 +419,11 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
           );
         }
         const output = r.ledger.sync(data);
+        if(r.grants.size){
+          const now=Date.now();
+          for(const [id,g] of r.grants)if(g.until<=now || pending(r.hub.log.rows(g.task))?.id!==id)r.grants.delete(id);
+          output.webApprovals=[...r.grants.values()];
+        }
         if (data.batch.length) {
           await r.hub.log.syncing;
           await r.hub.sync();

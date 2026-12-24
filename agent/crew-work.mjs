@@ -56,7 +56,7 @@ export async function message(hub, { project, task, id, text, members, agreed, f
     const people = members.length ? named(await hub.connector.ai("info", { project }), members, agreed) : [];
     await settled(hub, task);
     if (!known()) {
-      place(hub, task);
+      place(hub, task,project);
       const labels = people.map(({ tag, name, agent }) => ({ tag, name, agent }));
       file?.bind?.();
       let stored;
@@ -197,7 +197,8 @@ export class Room extends Run {
       const names = [...edit.parts, ...edit.reviewers]
         .filter((s) => profiles.some((p) => p.id === s.profileId && paid(p)))
         .map((s) => s.alias);
-      this.add("plan", planRow(edit, { ...by, ref: run, paid: [...new Set(names)] }));
+      const invitation=edit.hubTools && hub.connector.here(project) && hub.connector.desk?.invite?.(project,task,this.row("plan"));
+      this.add("plan", planRow(edit, { ...invitation, ...by, ref: run, paid: [...new Set(names)] }));
     }
     this.add("progress", {
       type: "progress", cloud: true, revision: result.revision,

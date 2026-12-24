@@ -9,7 +9,7 @@ import { Engine, safeError, told } from "../server/engine.mjs";
 import { TokenLogin } from "../server/codex-token.mjs";
 import { digest, discard, guard, scan } from "../server/files.mjs";
 import { signIns } from "../server/profile-routing.mjs";
-import { drafts, saveReviewed } from "../server/saves.mjs";
+import { drafts, saveReviewed, keepDraft } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
 import { requireRight,localAccess,directAllowed,accessProblem } from "./permissions.mjs";
 import { Worker } from "node:worker_threads";
@@ -24,9 +24,105 @@ const key = (project) => "work-" + digest(project);
 export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn thư mục trong Cài đặt → Đồng bộ rồi thử lại.";
 const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài khoản Google. Cập nhật Antigravity trong Công cụ AI trên máy rồi thử lại, hoặc đăng nhập tài khoản này ở máy khác.";
 
+import {Workload,Duration,workOptions,workAction,assertReserve,remaining} from "./workload.mjs";
 import {Database} from "./database.mjs";
 
 export class Desk extends Engine {
+  webPlans=new Map();
+  invite(project,task,id){
+    const actor=this.actor,folder=this.hub.connector.binding(project);
+    if(!actor || !folder || !this.live || this.level(project)!=="draft" ||
+      !workOptions(this.scope(actor),key(project)).remote)return {};
+    const deskTicket=randomUUID();
+    this.webPlans.set(id,{actor,folder,task,project,deskTicket});
+    if(this.webPlans.size>48)this.webPlans.delete(this.webPlans.keys().next().value);
+    return {deskTicket};
+  }
+  acceptsWeb(item){
+    const {task,project,id,deskTicket}=item,plan=this.webPlans.get(id);
+    if(!plan || plan.actor!==this.actor || task!==plan.task || project!==plan.project ||
+      deskTicket!==plan.deskTicket || !this.hub.connector.here(project) ||
+      plan.folder!==this.hub.connector.binding(project) || this.level(project)!=="draft" ||
+      !workOptions(this.scope(this.actor),key(project)).remote || this.closed || this.hub.suspended)return false;
+    this.webPlans.delete(id);
+    return true;
+  }
+  queue=new Workload();
+  processes=new Set();
+  get queued(){return this.localDraft;}
+  workload(input){
+    guard(directAllowed({...input,level:"draft"},this) && !this.direct,"Hãy chọn đúng dự án trên máy.");
+    return workAction(this,input,key(input.project));
+  }
+  workState(project){
+    if(!this.actor || !this.live)return;
+    const s=this.scope(this.actor),id=key(project),cfg=workOptions(s,id);
+    const list=[...this.jobs.values()].filter(j=>j.actor===this.actor && j.project===id && j.status==="running");
+    const profiles=this.accounts(s,id);
+    return {device:this.hub.log.device,mode:cfg.mode,notify:cfg.notify,quietFrom:cfg.quietFrom,quietTo:cfg.quietTo,
+      list:list.map(j=>({id:j.id,task:j.task,position:j.position,used:j.crew?.used || 0,limit:j.crew?.limit,
+        since:j.started || j.at,remaining:profiles.filter(p=>j.people?.includes(p.id)).map(p=>remaining(p))}))};
+  }
+  async job(s,a,j){
+    if(!this.localDraft)return super.job(s,a,j);
+    const id=j.project,project=this.names.get(id),folder=this.place(id).folder;
+    const cfg=workOptions(s,id),q=this.queue,plan=a.teamBuild?.plan;
+    q.slots=cfg.slots;
+    const profiles=this.accounts(s,id).filter(p=>p.enabled && p.state==="ready");
+    const people=j.people=plan?[...plan.parts,...plan.reviewers].map(p=>p.profileId)
+      :a.crew?.members?.length?a.crew.members:[a.profileId || a.crew?.lead || profiles[0]?.id].filter(Boolean);
+    const cost=plan?Math.max(plan.parts.length,plan.reviewers.length):
+      a.crew?Math.max(1,Math.min(4,profiles.length,q.capacity())):1;
+    const fail=e=>{
+      if(this.closed)return;
+      j.status=j.cancelled?"cancelled":"error";j.error=j.cancelled?"Đã dừng.":safeError(e);
+      j.ended=Date.now();
+      this.record(s,j,this.view(j));
+    };
+    try{
+      guard(cost<=cfg.slots,"Tăng số chỗ hoặc chọn ít thành viên hơn.");
+      if(cfg.mode==="long" && plan?.hubTools && !a.teamBuild.draft){
+        keepDraft(s,id,{id:j.id,plan,request:a.teamBuild.request,files:[],queued:true,ready:false,
+          open:plan.parts.map((_,seat)=>({kind:"lost",seat,text:"Làm tiếp từ hàng chờ."})),problems:[]},undefined,true);
+      }
+      j.halt=()=>q.stop(j.id);
+      const go=await q.add({id:j.id,actor:j.actor,project:id,cost,keys:people,
+        position:n=>{j.position=n;j.step="Hàng chờ · vị trí "+n;this.hub.ping();}},async()=>{
+        delete j.position;
+        j.step="Đang chuẩn bị";
+        guard(!j.cancelled && !this.closed && !this.hub.suspended && this.actor===j.actor &&
+          folder===this.place(id).folder && this.hub.connector.here(project),"Nơi chạy đã đổi.");
+        guard(!accessProblem(this.level(project),{...a,op:"start"},!!this.direct),"Quyền của dự án đã đổi.");
+        j.started=Date.now();
+        if(cfg.mode==="long")this.warm.end(e=>e.project===id);
+        if(cfg.mode!=="normal")j.budget=new Duration(cfg.mode);
+        j.slots=cost;
+        j.ready=async()=>{
+          for(let i=0;i<100 && this.processes.size>=q.slots && [...this.processes].some(p=>p.stopping);i++)
+            await new Promise(resolve=>setTimeout(resolve,40));
+          guard(!this.closed && !j.cancelled,"Đã dừng.");
+        };
+        await j.ready();
+        j.verify=p=>assertReserve(cfg,p);
+        for(const p of this.accounts(s,id))if(people.includes(p.id))j.verify(p);
+        const lease=this.hub.log.lease(j.task);
+        const verify=()=>{
+          if(!lease || cfg.mode!=="long")return true;
+          const current=this.hub.log.lease(j.task);
+          const age=Math.max(0,Date.now()-this.hub.last);
+          return current?.id===lease.id && this.hub.left(lease)>age;
+        };
+        guard(verify(),"Đã mất quyền giữ việc. Kiểm tra kết nối rồi làm tiếp.");
+        const watch=lease && cfg.mode==="long" && setInterval(()=>{
+          if(!verify() || !j.budget.left())this.halt(j);
+        },3000).unref();
+        try{await super.job(s,a,j);}finally{clearInterval(watch);}
+        return true;
+      });
+      if(!go)fail(Error("Đã dừng chờ."));
+    }catch(e){fail(e);}
+    finally{this.hub.ping();}
+  }
   database=new Database(id=>this.level(this.names.get(id)),()=>this.hub.ping());
   sql(input){
     const {project,action}=input;
@@ -53,7 +149,23 @@ export class Desk extends Engine {
       : opts.draft !== undefined || opts.write ? "command"
       : opts.operation === "test" ? "deskTest" : "read",
       project:service ? "account" : opts.project, machine:this.hub.log.device });
-    return deskBox(opts);
+    if(opts.operation!=="cli")return deskBox(opts);
+    for(const p of this.processes)if(p.killed || p.exitCode!==null || p.signalCode!==null)this.processes.delete(p);
+    if(this.processes.size>=this.queue.slots){
+      const idle=new Set(this.warm.kept.map(e=>e.session.child));
+      this.warm.end(()=>true);
+      for(const p of idle)this.processes.delete(p);
+    }
+    guard(this.processes.size<this.queue.slots,"Đã dùng hết chỗ cho AI trên máy.");
+    const child=deskBox(opts),kill=child.kill;
+    child.kill=(...args)=>{
+      const stopped=kill(...args);
+      if(stopped)child.stopping=true;
+      return stopped;
+    };
+    this.processes.add(child);
+    child.once("close",()=>this.processes.delete(child));
+    return child;
   };
   live = true;
   get localDraft() { return this.live; }
@@ -116,6 +228,7 @@ export class Desk extends Engine {
         if(!plan && await available().catch(()=>false))result.disk.commands=commandCard(result.files);
         return result;
       };
+      s.long=id=>workOptions(s,id).mode==="long";
       s.sql=(id,job)=>{
         const {folder,project}=this.place(id);
         if(!folder)return;
@@ -515,6 +628,7 @@ export class Desk extends Engine {
     for (const j of this.jobs.values()) if (j.status === "running") this.halt(j);
     this.direct?.halt?.();
     this.database?.stop();
+    for(const item of [...(this.queue?.waiting || [])])this.queue.stop(item.id);
     this.closed = true;
     this.tickets?.clear();
     for(const {seat} of this.pendingSaves.values())seat.child?.kill?.("SIGKILL");

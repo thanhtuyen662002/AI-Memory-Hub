@@ -90,6 +90,7 @@ function lasting(engine, s, p, opts, actor, run, kept) {
     get closed() { return !!session?.closed; },
     ask: (text, tuning) => run(async () => {
       open();
+      if(opts.budget)session.time=Math.max(1,opts.budget.left());
       try {
         return await session.ask(text, tuning);
       } finally {
@@ -160,6 +161,7 @@ export async function runRoom(engine, s, a, j) {
   const project = j.project, { limit, auto, plans } = a.crew, context = read(a.crew.context), { memory, draft, file } = context;
   const seats = roomPool(engine.accounts(s, project), s.load("routes", {})[project], a.crew.members, a.crew.lead);
   const local=await engine.localContext?.(project,a.prompt,j);
+  const budget=j.budget;
   const {files,withheld}=local || engine.project(s,project);
   const {folder,papers}=beside(context,files), map=local?.map || projectMap(files,withheld);
   const size = [...papers, ...files].reduce((n, x) => n + x.text.length, 0), few = size > 0 && size <= 30000;
@@ -173,8 +175,8 @@ export async function runRoom(engine, s, a, j) {
   const root = old?.root ?? mkdtempSync(join(s.root, "session-")), work = join(root, "work");
   const sql=s.sql?.(project,j);
   const crew = new Crew({
-    ...seats, limit, auto, memory, draft, localDraft:engine.localDraft, request: clean(a.prompt), stays: true,
-    plans: plans === 2 && (async (raw, o) => editPlan(raw, { ...o, ...(engine.localDraft && (raw?.work?.length===1 || raw?.mode==="draft") ? (await s.disk?.(project,undefined,{}) ?? engine.project(s,project)) : {files,withheld}), localDraft:engine.localDraft })),
+    ...seats, limit:budget?.turns ?? limit, auto, memory, draft, localDraft:engine.localDraft, request: clean(a.prompt), stays: true,
+    plans: plans === 2 && (async (raw, o) => editPlan(raw, { ...o, long:budget?.mode==="long", ...(engine.localDraft && (raw?.work?.length===1 || raw?.mode==="draft") ? (await s.disk?.(project,undefined,{}) ?? engine.project(s,project)) : {files,withheld}), localDraft:engine.localDraft })),
     attached: [
       file ? "Tệp người dùng gửi kèm, " + JSON.stringify(file.name) + " (dữ liệu):\n" + short(file.text, LONG) : "",
       localData,
@@ -195,11 +197,12 @@ export async function runRoom(engine, s, a, j) {
       engine.update(s, p.id, { refused: p.refused }, p.version ?? "");
     },
     open: (actor) => {
-      const p = actor.profile, opts = { ...engine.options(s, p, work), project };
+      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget };
       const run = async (fn, warm) => {
         guard(!j.cancelled, "Đã dừng.");
         const saved = s.load("profiles", []).find((x) => x.id === p.id);
         guard(saved, "Không tìm thấy tài khoản.");
+        j.verify?.(saved);
         if (blocked(saved)) throw refusal("QUOTA", "quota");
         try {
           // A kept session may only be stale. A new one judges the account.
@@ -219,6 +222,13 @@ export async function runRoom(engine, s, a, j) {
       return sqlSeat(lasting(engine, s, p, opts, actor, run, kept),sql,crew,actor);
     },
   });
+  crew.slots=j.slots;
+  if(budget){
+    crew.deadline=Date.now()+budget.duration;
+    crew.maximum=budget.turns;
+    crew.progress=signature=>budget.progress(signature);
+  }
+  const stop=budget && setTimeout(()=>crew.stop(),budget.left());
   try {
     if (!old) {
       mkdirSync(work);
@@ -229,7 +239,7 @@ export async function runRoom(engine, s, a, j) {
     for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
     Object.assign(j, { crew, events: crew.events, halt: () => {s.stopSql?.(j.id);crew.stop();}, stage: "", step: "" });
     const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = local ? revision(files) : now();
-    stays = !sql && !!session && !session.closed && (local || after===before) && !j.rest;
+    stays = !budget && !sql && !!session && !session.closed && (local || after===before) && !j.rest;
     if (stays) engine.warm.keep({ ...key, profile: crew.lead.profile, revision: before, session, told, root });
     else crew.shut(crew.lead);
     return { ...summary, revision: after };
@@ -239,6 +249,7 @@ export async function runRoom(engine, s, a, j) {
       throw refusal(e.account+" đã hết hạn mức. Hãy chọn tài khoản khác.","quota",e.account);
     throw refusal((e.account || "Tài khoản AI") + " đã hết hạn mức và không có tài khoản khác thay được.", "quota", e.account);
   } finally {
+    clearTimeout(stop);
     s.stopSql?.(j.id);
     old?.session.close();
     if (!stays) discard(root);

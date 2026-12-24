@@ -95,6 +95,7 @@ export class Crew {
   }
   left() {
     if (this.now() > this.deadline) this.limit = Math.min(this.limit, this.used + 1);
+    if(this.maximum)this.limit=Math.min(this.maximum,this.limit);
     return this.limit - this.used;
   }
   find(name) {
@@ -231,7 +232,7 @@ export class Crew {
         if (this.stopped) throw Error("Đã dừng.");
         if (this.failure) throw this.failure;
         const woken = this.wake.promise;
-        for (const actor of this.actors) if (this.active.size < limits.together && this.ready(actor)) this.start(actor);
+        for (const actor of this.actors) if (this.active.size < (this.slots || limits.together) && this.ready(actor)) this.start(actor);
         if (!this.active.size && (this.edit || !this.unblock())) break;
         if (this.active.size) await woken;
       }
@@ -446,6 +447,7 @@ export class Crew {
     try {
       const result = await s.ask(text, actor.tuning, again);
       said = result.text;
+      if(this.progress && this.lead===actor && !this.progress(said))throw Error("Ba vòng không có tiến triển. Hãy xem lại yêu cầu.");
       s.warm = false;
       // Where the time of this turn went, in milliseconds.
       const to = Date.now(), opened = seat.opened || from, wrote = seat.wrote || to;

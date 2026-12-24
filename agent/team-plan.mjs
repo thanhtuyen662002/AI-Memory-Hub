@@ -173,7 +173,7 @@ export function stalePaths(plan, files,metadata) {
 // Turns the lead's proposal into a plan the owner can approve. `who` finds a
 // profile by the name the lead used, `accounts` are all profiles that can work
 // now. An error lists everything to correct, so one more turn is enough.
-export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, auto = true, disk, metadata, localDraft = false }) {
+export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, long = false, auto = true, disk, metadata, localDraft = false }) {
   const regions = !!localDraft && (raw?.work?.length===1 || raw?.mode==="draft");
   const candidates=accounts.filter(p=>writerAllowed(p.agent,regions));
   guard(candidates.length,regions ? "Cần tài khoản có quyền viết bản nháp trên máy này." : "Chưa có tài khoản Codex nào sửa được tệp lúc này. Đừng gửi edit nữa. Trả lời người dùng: nêu thay đổi cần làm và nhắc thêm hoặc đăng nhập lại tài khoản Codex trong Cài đặt.");
@@ -224,13 +224,13 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
     ...(regions && { hubTools: true, ...(disk && {disk}) }),
     ...facts(paths, files, regions,disk,metadata),
     // Room for one correction and one more round after a test or a review says no.
-    turns: Math.min(TURNS, Math.max(limit, parts.length + 2 * reviewers.length + 2)),
+    turns: Math.min(regions && long ? 200 : TURNS, Math.max(limit, parts.length + 2 * reviewers.length + 2)),
     hashes: planHashes(paths, files,metadata),
   };
 }
 // An approved plan comes back from the conversation it was stored in. It has to
 // pass the same rules again, and say about the files what the owner has read.
-export function approvedPlan(plan, { accounts, files, withheld = [], disk, metadata, localDraft = false }) {
+export function approvedPlan(plan, { accounts, long = false, files, withheld = [], disk, metadata, localDraft = false }) {
   const parts = list(plan?.parts), reviewers = list(plan?.reviewers), paths = [];
   const invalid = "Kế hoạch không hợp lệ. Hãy lập lại.";
   guard(Object(plan?.hashes) === plan?.hashes && Array.isArray(plan.paths), invalid);
@@ -263,7 +263,7 @@ export function approvedPlan(plan, { accounts, files, withheld = [], disk, metad
       ids.every((id) => wrote.has(id) === (plan.same === true)) &&
       (!regions || JSON.stringify(plan.testInputs)===JSON.stringify(now.testInputs)) &&
       ["paths", "added", "unlocked"].every((k) => JSON.stringify(plan[k]) === JSON.stringify(now[k])) &&
-      Number.isInteger(plan.turns) && plan.turns >= parts.length + ids.length && plan.turns <= TURNS,
+      Number.isInteger(plan.turns) && plan.turns >= parts.length + ids.length && plan.turns <= (regions && long ? 200 : TURNS),
     invalid,
   );
   // An account may have a new name since. Its seat goes by the present one.

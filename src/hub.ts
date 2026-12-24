@@ -190,6 +190,7 @@ export type View = {
   models?: Models;
   autoModel?: boolean;
   selected?: string;
+  workload?: {device:string;mode:string;notify:boolean;quietFrom:number;quietTo:number;list:{id:string;task:string;position?:number;used:number;limit?:number;since:number;remaining:(number|null)[]}[]};
   projectAccess?: {level:"read"|"draft"|"full";undo:boolean;recover?:boolean;sql?:string};
   rights?: { level: "read"; blocked: string; canRevoke?: boolean };
   target?: string;

@@ -417,7 +417,7 @@ export async function perform(opts, job, prompt, launch = box) {
               "stream-json",
               ...agyPlan,
               "--print-timeout",
-              "8m",
+              opts.budget?.mode==="long"?"480m":"8m",
             ]
           : opts.force ? endArgs : testArgs;
   let text = "",
@@ -434,7 +434,7 @@ export async function perform(opts, job, prompt, launch = box) {
   };
   if (id === "gemini") return gemini(opts, job, prompt, models.gemini?.model || "gemini-3.5-flash", draw).finally(paint.stop);
   const began = Date.now();
-  const p = (job.child = launch({ ...opts, operation: id === "test" ? "test" : "cli", params: cmd, ...(id !== "test" && { timeout: TURN + 30000 }) }));
+  const p = (job.child = launch({ ...opts, operation: id === "test" ? "test" : "cli", params: cmd, ...(id !== "test" && { timeout: opts.budget?.left() || TURN + 30000 }) }));
   const { code, log, out } = await execute(p, {
     input:
       id === "test"

@@ -23,9 +23,9 @@ try {
       let body="";
       for await(const chunk of req)body+=chunk;
       const input=JSON.parse(body);
-      if(input.op==="database"){
+      if(input.op==="database" || input.op==="workload"){
         res.writeHead(200,{"Content-Type":"application/json"});
-        res.end(JSON.stringify(hub.connector.desk.sql(input)));
+        res.end(JSON.stringify(input.op==="database"?hub.connector.desk.sql(input):hub.connector.desk.workload(input)));
         return;
       }
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -51,6 +51,13 @@ try {
   await tidy(p,"full-warning");
   await btn("Hủy").click();
   assert.equal(await btn("Mở cửa sổ AI").count(),0);
+  await btn("Giới hạn cho việc mới").click();
+  await choose(p,"Thời gian làm việc","Tới khi xong · 8 giờ, 200 lượt");
+  await btn("Lưu giới hạn").click();
+  await p.getByText("Đã lưu cho việc tiếp theo.").waitFor();
+  await tidy(p,"long-work");
+  await btn("Giới hạn cho việc mới").click();
+  console.log("PASS · K6 settings, notifications remain off");
   await btn("Thêm kết nối SQL").click();
   await p.getByLabel("Máy chủ SQL").fill("(localdb)\\Dummy");
   await p.getByLabel("Cơ sở dữ liệu",{exact:true}).fill("tempdb");

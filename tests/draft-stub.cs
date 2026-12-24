@@ -41,10 +41,11 @@ class Stub {
         Check(Tool("hub_read",new {path="g0/p0.mjs",offset=0}).Contains(mode=="resume"?"31":"25"),"read");
         for(int g=0;g<5;g++) for(int i=0;i<12;i++){
             string path="g"+g+"/p"+i+".mjs";
-            if(mode=="resume" && g==0 && i==0)continue;
+            int checkpoint=File.Exists(Path.Combine(folder,"cut"))?Int32.Parse(File.ReadAllText(Path.Combine(folder,"cut"))):1;
+            if(mode=="resume" && g*12+i<checkpoint)continue;
             if(i==11)Tool("hub_create",new {path,text="export const price=30;"});
             else Tool("hub_replace",new {path,before="25",after=i==0 && g==0?"31":"30"});
-            if(mode=="stop" && i==0) {File.WriteAllText(Path.Combine(folder,"stop.ready"),"ok"); Console.ReadLine(); return "";}
+            if(mode=="stop" && g*12+i+1==checkpoint) {File.WriteAllText(Path.Combine(folder,"stop.ready"),"ok"); Console.ReadLine(); return "";}
         }
         string first=Tool("hub_test",new {});
         Check(first.Contains("expected-thirty"),"failure "+first.Substring(0,Math.Min(600,first.Length)));

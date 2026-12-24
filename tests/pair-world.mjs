@@ -108,6 +108,6 @@ export async function world(t, WindowsHub = Hub) {
     (await engine.handle(actor, { op: "download", project })).files.find((f) => f.path === path)?.text ?? null;
   const names = async (project = "Cá nhân") =>
     (await engine.handle(actor, { op: "download", project })).files.map((f) => f.path).sort();
-  return { dir, machine, calls, net, engine, actor, boot, cloud, names };
+  return { dir, machine, calls, net, engine, actor, boot, cloud, names, web:data=>portal.act({op:"hub",data},ctx) };
 }
 export const start = async (m) => { await m.act("rootSet", { folder: m.root }); await m.go(2); };
