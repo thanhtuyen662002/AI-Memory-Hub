@@ -14,16 +14,16 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | --- | --- | --- | --- | --- |
 | A1 | Bộ dò khả năng của máy | Chờ thử thật | `4b2218e`, `b3f39f1`, `0ece02d` | [Đồng ý](soat/09-A1.md). [Laptop phiên 2](KET-QUA-DO.vi.md) 1/5 lượt. Chưa đo PC, turn/start, kho giả. TCP, DNS và ống chưa đủ bằng chứng. S2 khóa. |
 | A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c`, `8d4d93f`, `ecf2275` | [Vòng 14](soat/14-A2.md). R21–R23, R26 chưa đạt, giữ khóa. |
-| B1 | AI tự đọc dự án trên Windows | Cần sửa | `59e8b41` → `5bff084` | [Cần sửa](soat/33-B1.md). Sửa trích đoạn tiếng Việt và kiểm tra yêu cầu đọc. |
-| B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `634d8cd` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
-| B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
-| B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
-| C1 | Bàn làm việc | Cần sửa | `1a90216` → `df57f72` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
-| C2 | Viết, chạy, xem lỗi, sửa tiếp | Cần sửa | `dc1aede` → `ea8094f` | [Cần sửa](soat/35-C2.md). Giữ dòng Windows, chặn ký tự ẩn và tách từ chối khỏi dừng. |
-| C3 | Mọi AI đều viết được | Cần sửa | `d59b3f0` → `709b670` | [Cần sửa](soat/37-C3.md). Giữ mô tả và mức lỗi, che lỗi chứa bí mật. |
-| C4 | Kiểm tra bằng công cụ của dự án | Cần sửa | `cb872f5` → `4becc45` | [Cần sửa](soat/39-C4.md). Giữ kiểm tra gốc khi cấu hình nháp bị xóa. |
-| C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `6eb8b1a` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
-| C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `ebcaa40` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
+| B1 | AI tự đọc dự án trên Windows | Cần sửa | `59e8b41` → `20a3be7` | [Cần sửa](soat/33-B1.md). Sửa trích đoạn tiếng Việt và kiểm tra yêu cầu đọc. |
+| B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `e241602` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
+| B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `c8420ef` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
+| B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `3fb6ac7` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
+| C1 | Bàn làm việc | Cần sửa | `1a90216` → `5740fbd` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
+| C2 | Viết, chạy, xem lỗi, sửa tiếp | Cần sửa | `dc1aede` → `b2a4dc0` | [Cần sửa](soat/35-C2.md). Giữ dòng Windows, chặn ký tự ẩn và tách từ chối khỏi dừng. |
+| C3 | Mọi AI đều viết được | Cần sửa | `d59b3f0` → `83cc401` | [Cần sửa](soat/37-C3.md). Giữ mô tả và mức lỗi, che lỗi chứa bí mật. |
+| C4 | Kiểm tra bằng công cụ của dự án | Cần sửa | `cb872f5` → `a1ae0b8` | [Cần sửa](soat/39-C4.md). Giữ kiểm tra gốc khi cấu hình nháp bị xóa. |
+| C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `1108f5d` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
+| C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `74175f1` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
 | D1 | Ngân sách theo việc | Chưa làm | | |
 | D2 | Hàng chờ và số AI cùng lúc | Chưa làm | | |
 | D3 | Mốc và làm tiếp | Chưa làm | | |
@@ -217,6 +217,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:52:19 24/12/2026 UTC+7 · Codex · C4 · `node --test tests/project-checks.test.mjs` 6 đạt, tsc, Vite và enterprise đạt. Chưa có UI lưu lệnh, JUnit, sổ chạy C4 hay đệm gói thật. Không bật chạy lệnh.
 
+- 12:03:18 24/12/2026 UTC+7 · Codex · Chặng 1 sau phiên 2 · `1064a4c` tới sau `4286b4f` và sửa N9 ở commit này. Lần cuối `node --test tests/*.test.mjs` 676 đạt, 0 hỏng, 1 tự bỏ qua E5 như mốc. Đã chạy mục 8 và các bài giao diện liên quan, chi tiết và lỗi trước sửa trong Kết quả soát. Soát chung S1–S10 và chỗ nối. Chia diff theo nhóm tệp đầy đủ, kèm nhật ký gốc từng nhóm. Không thay đổi quyền.
+
 ## Kết quả soát
 
 23/12/2026 23:14 UTC+7 · Antigravity · [Nguyên văn A1 vòng 1](soat/05-A1.md) · **Cần sửa**. R01 Nặng về lọt mồi bị bỏ sót. R02–07 và R09 Vừa về thứ tự, dừng, lỗi khởi chạy, bằng chứng, kiểm thử và phân loại. R08 Nhẹ về giao thức và phiên bản. Git không đổi.
@@ -310,6 +312,10 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:56:08 24/12/2026 UTC+7 · Codex · C4 [39-C4](soat/39-C4.md) Cần sửa · Nhận R89–93. R90/91/93 hai bài đỏ trước sửa. Hợp lệnh mốc và nháp, lỗi giải mã, hủy kín lý do, `node --test tests/project-checks.test.mjs` 8 đạt, tsc và hai build đạt. Còn nguồn gói và hook, sổ, UI, JUnit, kết nối kiểm thử và cài thật bị khóa. Soát lại cùng chặng.
 
 - 11:11:56 24/12/2026 UTC+7 · Codex · Cả chặng · `node --test tests/*.test.mjs` lần 1 đạt 673, hỏng 3, bỏ qua 1. Đổi từ hiển thị (B1/B4/C4), dùng Fold, Check và Button của Hub cho C5. N4 khởi động trình giả chậm, đo riêng hạn trả lời 5 giây từ thông báo sẵn sàng. 33 bài liên quan, UI thẻ và tsc đạt. Lần 2 đạt 675, hỏng 1, bỏ qua 1. R17 chưa khởi động xong Node trong 3 giây. Tách khởi động tối đa 20 giây, giữ 3 giây kiểm cờ sai, kiểm thêm đúng thông báo lỗi. Không sửa mã bộ dò hoặc đo lại. Lần 3 đạt 676, hỏng 0, bỏ qua 1 E5 thật như mốc. `npx tsc --noEmit`, `npx vite build`, `node enterprise/build.mjs` đạt.
+
+- 12:01:59 24/12/2026 UTC+7 · Codex · Cả chặng · `node tests/local.mjs`, ba lệnh `node tests/finora-windows-ui.mjs connect`, `update`, `stay`, `node tests/hybrid-ui.mjs work` 3 lần liền, `node tests/destination-ui.mjs` đạt. `node tests/package-size.mjs` 1.086.403 byte sau Package-Windows trên bản sao. Các bài `node tests/<tên>-ui.mjs` account, panes, crew, document, theme-transition, decision, memory, pages, popup, remember đạt. Account bỏ qua trợ giúp đăng nhập, enterprise bỏ qua đăng nhập qua bản Windows vì bản dựng thử không kèm chương trình đó.
+
+- 12:02:02 24/12/2026 UTC+7 · Codex · N9 · Kiểm tra toàn chặng phát hiện `node tests/web-layout.mjs` (PAGES=2) hỏng rail, `node tests/enterprise-ui.mjs` hỏng tương phản dark new-password. Thêm viền bàn phím tức thời tại ô Tin nhắn và chờ kết thúc chuyển màu trước axe của portal-fixture. Tsc, Vite, enterprise đạt. `node tests/web-layout.mjs` đủ 16 nhóm đạt ở cấu hình mặc định, `node tests/web-layout.mjs rail` thêm 2 lần đạt. `node tests/enterprise-ui.mjs` 3 lần liên tiếp đạt các phần có trong bản thử.
 
 ## Bàn giao chặng
 

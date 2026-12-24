@@ -13,7 +13,7 @@ import { web } from "../enterprise/http.mjs";
 import { rooms } from "../enterprise/rooms.mjs";
 import { createPortal, digest } from "../enterprise/service.mjs";
 import { Engine } from "../server/engine.mjs";
-import { fits } from "./ui.mjs";
+import { fits, settledColors } from "./ui.mjs";
 
 export const built = (process.env.HUB_OUT || ".local/enterprise") + "/public";
 export const secret = () => randomBytes(32).toString("hex");
@@ -203,6 +203,7 @@ export async function check(p, name, known) {
       if (shots) await p.screenshot({ path: join(shots, [name, colorScheme, width].join("-") + ".png"), animations: "disabled" });
     }
     if (known) continue;
+    await settledColors(p);
     const { violations } = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     assert.deepEqual(violations.map((v) => v.id + " " + v.nodes.map((n) => n.target.join(" ")).join(", ")), [], name + " " + colorScheme);
   }

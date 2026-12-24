@@ -1188,6 +1188,11 @@ ul.paths code {
   outline: none;
   field-sizing: content;
 }
+.editor textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--radius-s);
+}
 @supports not (field-sizing: content) {
   .editor textarea {
     height: 86px;

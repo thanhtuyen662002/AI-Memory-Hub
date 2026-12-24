@@ -292,7 +292,6 @@ export class Workbench {
   prune({age=7*86400000,budget=2000000000,now=Date.now()}={}) {
     let kept=0;
     for(const item of this.db.prepare("SELECT * FROM jobs WHERE scope=? ORDER BY at DESC").all(this.scope)){
-      
       guard(/^[a-f0-9-]{36}$/.test(item.id),bad);
       unpack(this.key,item.id,"draft",this.scope,item.body);
       const folder=join(directory(this.home),item.id);
