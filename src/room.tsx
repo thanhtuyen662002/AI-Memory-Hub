@@ -257,6 +257,9 @@ export function Room({ room, me, go, memory }: Props) {
       },
       accounts: () => settings("accounts"),
       changes: (e, undone) => compare({ e, undone }),
+      saveDraft: async (e) => {
+        if (await act(() => call("saveDraft", { id:e.id, confirmed:true }))) compare(undefined);
+      },
       undo: async (e) => {
         const yes = await ask({
           title: "Hoàn tác " + (e.saved?.length || "") + " tệp?",
@@ -613,7 +616,7 @@ export function Room({ room, me, go, memory }: Props) {
         </aside>
       )}
       {viewing && <FileView e={viewing} call={call} close={() => view(undefined)} />}
-      {comparing && <Changes {...comparing} call={call} close={() => compare(undefined)} />}
+      {comparing && <Changes {...comparing} save={acts.saveDraft} drop={acts.drop} call={call} close={() => compare(undefined)} />}
     </div>
   );
 }

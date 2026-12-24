@@ -63,7 +63,13 @@ export class Build extends Run {
     }
     this.source = state.agent || this.source;
     this.speaker = state.speaker;
-    this.stage = this.step = state.stage || state.step || "Đang sửa tệp";
+    if (this.plan.approval.hubTools) {
+      this.recent = state.steps?.filter(v=>v.startsWith("Codex · ")).slice(-3);
+      this.stage = this.step = state.step || state.stage || "Đang sửa bản nháp";
+      for (const [i,line] of (state.steps || []).entries())
+        if (line.startsWith("Codex · node --test") && !this.hub.log.events.has(this.row("audit"+i)))
+          this.add("audit"+i,{type:"step",source:"Hub",text:line});
+    } else this.stage = this.step = state.stage || state.step || "Đang sửa tệp";
   }
   heard = 0;
   async end(state, error) {

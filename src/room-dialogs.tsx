@@ -117,7 +117,7 @@ function Diff({ f }: { f: Change }) {
     </div>
   );
 }
-export function Changes({ e, undone, call, close }: { e: Row; undone?: boolean; call: Call; close: () => void }) {
+export function Changes({ e, undone, call, close, save, drop }: { e: Row; undone?: boolean; save: (e:Row)=>void; drop:(e:Row)=>void; call: Call; close: () => void }) {
   const [v, take] = useState<{ files: Change[]; problems?: string[] }>(),
     [error, fail] = useState("");
   useEffect(() => {
@@ -140,6 +140,13 @@ export function Changes({ e, undone, call, close }: { e: Row; undone?: boolean; 
             ))}
           </ul>
         </Notice>
+      )}
+      {!!v?.files.length && e.ready && e.draft && (
+        <div className="outcomeActs">
+          <Button kind="primary" onClick={()=>save(e)}>Lưu</Button>
+          <Button onClick={()=>{close();drop(e);}}>Bỏ</Button>
+          <span className="faint">{v.files.length} tệp thay đổi · Có thể hoàn tác sau khi lưu</span>
+        </div>
       )}
       <div className="changed">
         {v?.files.map((f, i) => (

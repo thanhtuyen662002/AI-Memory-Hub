@@ -219,7 +219,7 @@ export class Room extends Run {
       turns, people,
       ...(missing.length > 0 && { missing, error: failed[0]?.kind, account: failed[0]?.name }),
       ...(edit
-        ? { state: "approval", ref: this.row("plan"), text: "Kế hoạch sửa " + edit.paths.length + " tệp đang chờ bạn duyệt." }
+        ? { state: "approval", ref: this.row("plan"), text: edit.hubTools ? "Bản nháp đang chờ bạn duyệt phạm vi sửa." : "Kế hoạch sửa " + edit.paths.length + " tệp đang chờ bạn duyệt." }
         : result.cut || missing.length
           ? { state: "partial", text: "Còn phần chưa xong. Nhắn tiếp để làm tiếp." }
           : { state: "done", text: people > 1 ? people + " AI đã cùng trả lời." : "Đã trả lời." }),

@@ -1634,3 +1634,9 @@ ul.paths code {
   overscroll-behavior: contain;
 }
 .uploadList img {flex: none;}
+
+.draftRecent {
+  font-size: .86em;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}

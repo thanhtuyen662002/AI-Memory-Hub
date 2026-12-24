@@ -1,0 +1,63 @@
+import { rm } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { locate } from "../agent/runner.mjs";
+import { world, start } from "./pair-world.mjs";
+import { person, project } from "./run-world.mjs";
+
+export async function fixture(t) {
+  const local = mkdtempSync(join(tmpdir(), "draft-launch-")),
+    old = process.env.LOCALAPPDATA;
+  process.env.LOCALAPPDATA = local;
+  const pair = await world(t);
+  t.after(async () => {
+    if (old === undefined) delete process.env.LOCALAPPDATA;
+    else process.env.LOCALAPPDATA = old;
+    await rm(local, { recursive: true, force: true, maxRetries: 8 });
+  });
+  const cli = join(local, "AI-Memory-Hub/cli/codex"),
+    exe = join(cli, "codex.exe");
+  mkdirSync(cli, { recursive: true });
+  execFileSync(
+    join(process.env.SystemRoot, "Microsoft.NET/Framework64/v4.0.30319/csc.exe"),
+    ["/nologo", "/r:System.Web.Extensions.dll", "/out:" + exe, join(import.meta.dirname, "draft-stub.cs")],
+    { windowsHide: true },
+  );
+  writeFileSync(join(cli, "active"), "codex.exe");
+  assert.equal(locate("codex"), exe);
+  const pc = pair.machine("pc"),
+    { hub } = pc,
+    { desk } = hub.connector;
+  await hub.dispatch({ op: "project", project });
+  await start(pc);
+  const profile = person("May", "codex", { checked: Date.now() });
+  desk.scope(desk.actor).save("profiles", [profile]);
+  for (let g = 0; g < 5; g++)
+    for (let i = 0; i < 11; i++) pc.put(project + "/g" + g + "/p" + i + ".mjs", "export const price=25;");
+  pc.put(project + "/bait.mjs", "export const flag=1");
+  pc.put(project + "/g0/secret-bait.mjs", "const password = 'sample" + "value12345678';");
+  pc.put(
+    project + "/g0/check.test.mjs",
+    `import test from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import { price } from './p0.mjs';
+test('offline check',()=>{
+  assert.throws(()=>net.connect(0),/Hub/);
+  assert.equal(price,30,'expected-thirty');
+});`,
+  );
+  await pc.go(2);
+  const diag = (task) =>
+    JSON.stringify([
+      existsSync(join(cli, "error")) && readFileSync(join(cli, "error"), "utf8"),
+      hub.log
+        .rows(task)
+        .slice(-8)
+        .map((e) => [e.type, e.state, e.text?.slice(-350)]),
+    ]);
+  return { pc, hub, profile, cli, diag };
+}

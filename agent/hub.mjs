@@ -431,6 +431,7 @@ export class Hub {
             stage: r.stage || r.step,
             live: r.live,
             crew: r.crew,
+            recent: r.recent,
             canSay: !!r.say,
             source: r.source,
             speaker: r.speaker,

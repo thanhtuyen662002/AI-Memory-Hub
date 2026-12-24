@@ -71,6 +71,7 @@ export type Row = {
   saved?: string[];
   save?: string;
   draft?: string;
+  ready?: boolean;
   error?: string;
   account?: string;
   // Not saved yet. Only this page has it.
@@ -121,6 +122,7 @@ export type Account = {
 export type Approval = {
   id: string;
   kind?: "edit" | "machine";
+  hubTools?: boolean;
   summary?: string;
   parts?: { name: string; tag?: string; agent?: string; task?: string; paths: string[] }[];
   added?: string[];
@@ -147,6 +149,7 @@ export type Running = {
   stage?: string;
   live?: { tag: string; name: string; agent: string; text: string };
   crew?: CrewView;
+  recent?: string[];
   canSay?: boolean;
   speaker?: string;
   from?: string;

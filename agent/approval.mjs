@@ -46,6 +46,7 @@ export function card(row, { stale = row?.stale } = {}) {
   return {
     id: row.id,
     kind: "edit",
+    ...(row.approval.hubTools && { hubTools:true }),
     summary,
     parts: parts.map(({ alias, tag, agent, task, paths }) => ({ name: alias, tag, agent, task, paths })),
     added,

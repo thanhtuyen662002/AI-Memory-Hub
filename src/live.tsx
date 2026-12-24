@@ -126,6 +126,11 @@ export function Live({
         <Elapsed since={running.since} />
         {team && left < 3 && <span className="turns">{left > 0 ? "Còn " + left + " lượt AI" : "Lượt AI cuối"}</span>}
       </p>
+      {!!running.recent?.length && (
+        <div className="faint draftRecent" aria-label="Thao tác gần đây">
+          {running.recent.map((line,i)=><div key={i}>{line}</div>)}
+        </div>
+      )}
       {team && (
         <ul className="mates" aria-label="Các AI đang làm việc">
           {crew.members.map((m) => (
@@ -200,11 +205,16 @@ export function Approve({
       <header>
         <ShieldCheck aria-hidden="true" />
         <div>
-          <h2>{files.length ? "Cho phép sửa " + files.length + " tệp trong " + project + "?" : "Cần bạn duyệt"}</h2>
+          <h2>{a.hubTools ? "Cho Codex sửa bản nháp của " + project + "?" : files.length ? "Cho phép sửa " + files.length + " tệp trong " + project + "?" : "Cần bạn duyệt"}</h2>
           {a.summary && <p>{a.summary}</p>}
         </div>
       </header>
       <div className="approveBody" tabIndex={0}>
+        {a.hubTools && (
+          <p>Chỉ cho việc này, Codex được đọc và sửa trong các tệp, thư mục bên dưới.
+            Hub chạy kiểm thử Node không có mạng. Codex không được chạy lệnh khác.
+            Bạn xem thay đổi rồi bấm <b>Lưu</b> thì tệp gốc mới đổi.</p>
+        )}
         {a.parts?.map((p) => (
           <div className="part" key={p.name + p.paths.join()}>
             <p>
@@ -242,6 +252,7 @@ export function Approve({
                 ? checkers && checkers + " phản biện trước khi lưu."
                 : "Chỉ lưu khi kiểm thử đạt" + (checkers ? " và " + checkers + " đồng ý." : "."),
               a.turns && "Tối đa " + a.turns + " lượt AI.",
+              a.hubTools && "Tối đa 30 phút và 500 tệp thay đổi.",
             ]
               .filter(Boolean)
               .join(" ")}

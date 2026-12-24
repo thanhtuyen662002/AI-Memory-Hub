@@ -50,6 +50,7 @@ export type Acts = {
   retry: (e: Row, file?: Row) => void;
   accounts: () => void;
   changes: (e: Row, undone?: boolean) => void;
+  saveDraft: (e: Row) => void;
   undo: (e: Row) => void;
   resume: (e: Row) => void;
   replan: (e: Row) => void;
@@ -471,6 +472,20 @@ function Outcome({ x, last, none, accounts, acts }: Omit<Shared, "notes"> & { x:
   if (e.state === "approval") return missing.length ? <Notice quiet tone="warn">{missing.join(". ")}</Notice> : null;
   // An approved edit that found nothing to change.
   const same = !!e.ref && !saved?.length && !e.draft && !missing.length && !e.need?.length && ["done", "partial"].includes(e.state || "");
+  if (e.draft && e.ready) return (
+    <div className="outcome">
+      <FileDiff aria-hidden="true" />
+      <div>
+        <b>{e.text}</b>
+        <p>Tệp gốc chưa thay đổi.</p>
+        <div className="outcomeActs">
+          <Button size="s" icon={<FileDiff />} onClick={() => acts.changes(e)}>Xem thay đổi</Button>
+          <Button size="s" kind="primary" onClick={() => acts.saveDraft(e)}>Lưu</Button>
+          <Button size="s" onClick={() => acts.drop(e)}>Bỏ</Button>
+        </div>
+      </div>
+    </div>
+  );
   if (e.state === "done" && !same) {
     if (!saved?.length) return /lượt, còn phần/.test(e.text) ? <Notice tone="warn">{e.text}</Notice> : null;
     return (
