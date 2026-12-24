@@ -69,7 +69,7 @@
   color: var(--bad);
 }
 .btn.danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bad) 18%, var(--bad-soft));
+  background: color-mix(in srgb, var(--bad) 12%, var(--bad-soft));
 }
 .btn:disabled,
 .iconBtn:disabled,

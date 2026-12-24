@@ -8,7 +8,8 @@ import { createWebServer } from "../agent/web.mjs";
 import { fixture } from "./draft-fixture.mjs";
 import { edge, tidy } from "./merge-fixture.mjs";
 import { project } from "./run-world.mjs";
-import { choose } from "./ui.mjs";
+import { choose, themes, settledColors } from "./ui.mjs";
+import { AxeBuilder } from "@axe-core/playwright";
 
 const { browser, end } = await edge(),
   cleanup = [];
@@ -68,7 +69,15 @@ try {
   assert.equal(pc.get(project + "/g0/p0.mjs"), "export const price=25;");
   await ask("Thử bảng giá mới");
   await btn("Bỏ").click();
-  await btn("Bỏ bản nháp", dialog).click();
+  const discard=btn("Bỏ bản nháp", dialog);
+  await themes(p,async scheme=>{
+    await discard.hover();
+    await settledColors(p);
+    assert.ok(await discard.evaluate(el=>el.matches(":hover")));
+    const result=await new AxeBuilder({page:p}).include("dialog .btn.danger").withRules(["color-contrast"]).analyze();
+    assert.ok(result.passes.some(v=>v.id==="color-contrast"),scheme+" "+JSON.stringify(result.violations.map(v=>v.nodes.map(n=>n.failureSummary))));
+  });
+  await discard.click();
   await p.getByText(/Đã bỏ bản nháp/).waitFor();
   assert.equal(pc.get(project + "/g0/p0.mjs"), "export const price=25;");
   console.log("PASS · L4 real Windows approval, review, diff, save, undo, discard");

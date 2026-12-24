@@ -92,8 +92,13 @@ async function talk({ world, enter }) {
   await p.getByText("Gửi riêng Mây ☁️").waitFor();
   await box.press("End");
   await box.pressSequentially("nhớ tính cả chi phí");
+  // A bubble also appears while the private message is still being sent.
+  // Both fake replies must come after the room actually accepted that message.
+  const received=p.waitForResponse(r=>r.url().endsWith("/v1") && r.request().method()==="POST" &&
+    r.request().postDataJSON()?.data?.op==="say");
   await box.press("Enter");
   await p.locator(".bubble", { hasText: "nhớ tính cả chi phí" }).waitFor();
+  assert.ok((await received).ok());
   both.resolve();
   note.resolve();
   await feed("Chốt lại: chọn cách một.").waitFor();
