@@ -355,7 +355,13 @@ async function work({ world, visit }) {
   await choose(t.dialog(), "Nơi AI làm việc", "VPS");
   await until(() => hub.connector.target(shop) === "cloud", "the place");
   await p.keyboard.press("Escape");
-  await say("Đọc tệp giá giúp mình.");
+  // Escape navigates back asynchronously. While the modal is open the editor
+  // is inert, and even a successful fill() may send Enter to a settings button.
+  await t.dialog().waitFor({ state: "detached" });
+  const question = "Đọc tệp giá giúp mình.";
+  await box.fill(question);
+  assert.equal(await box.inputValue(), question);
+  await box.press("Enter");
   try {
     await text(/^VPS đọc: /).first().waitFor({ timeout: 15000 });
   } catch (error) {
