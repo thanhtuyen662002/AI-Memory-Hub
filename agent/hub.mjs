@@ -660,7 +660,9 @@ export class Hub {
       );
     const add = (data, opt) => log.add(task, { project, ...data }, opt);
     const desk=this.connector.desk;
-    if(desk && (desk.direct || ["grant","resume","saveDraft","undo","run"].includes(a.op))){
+    // A PC can approve a VPS plan without a local Desk session.
+    // A request from a paired device executes here even if this PC selected the VPS.
+    if(desk && (desk.direct || ((peer || this.connector.here(project)) && ["grant","resume","saveDraft","undo","run"].includes(a.op)))){
       const why=accessProblem(desk.level?.(project) ?? "draft",a,!!desk.direct);
       check(!why,why);
     }
@@ -1562,6 +1564,12 @@ export class Hub {
             version() === sameVersion,
           "Việc đã thay đổi trong lúc phân công.",
         );
+      }
+      // Recheck the actual local steps after mentions and delegation have resolved.
+      const localDesk=this.connector.desk;
+      if(localDesk){
+        const why=accessProblem(localDesk.level?.(project) ?? "draft",{op:"run",write,flow},!!localDesk.direct);
+        check(!why,why);
       }
       if (
         (write || flow.includes("test")) &&
