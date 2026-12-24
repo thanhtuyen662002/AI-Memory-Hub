@@ -79,7 +79,7 @@ class Stub {
                         Fields(tool["inputSchema"],"additionalProperties properties required type");
                         names.Add(tool["name"]);
                     }
-                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
+                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
                 } else Fields(p,"approvalPolicy config cwd ephemeral sandbox");
                 result=new {thread=new {id="t"},model="fake",isolatedDynamicTools=writer && mode!="old"};
             } else if(method=="turn/start"){
@@ -97,6 +97,10 @@ class Stub {
                 string path=File.ReadAllText(Path.Combine(folder,"sample"));
                 bool asset=File.Exists(Path.Combine(folder,"asset"));
                 bool multi=File.Exists(Path.Combine(folder,"multi"));
+                if(writer && File.Exists(Path.Combine(folder,"sql"))){
+                    string data=Tool("hub_sql",new {query="SELECT * FROM dbo.Items",expected=""});
+                    Check(data.Contains("4201") && !data.Contains("51010"),"sql filtered");
+                }
                 if(writer && multi){
                     string current=Tool("hub_read",new {path,offset=0});
                     if(current.Contains("25")){

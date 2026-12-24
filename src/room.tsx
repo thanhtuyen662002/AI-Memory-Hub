@@ -12,6 +12,7 @@ import {
 import { Composer, readdress, seat, sending, written, type Outgoing } from "./composer";
 import { Turn, exchanges, nobody, noteText, requestOf, type Acts, type Hit } from "./feed";
 import { bytesOf, textOf, type Account, type Me, type Row } from "./hub";
+import {SqlApproval} from "./sql";
 import { Approve, Live } from "./live";
 import { Memory } from "./panel";
 import { Divider, toggle, usePanes, type Side } from "./panes";
@@ -541,6 +542,7 @@ export function Room({ room, me, go, memory }: Props) {
                 {room.error}
               </Notice>
             )}
+            {data?.projectAccess?.sql && data.folder && !hosted && <SqlApproval key={project} device={data.projectAccess.sql} project={project} folder={data.folder}/>}
             {approval && task && (
               <Approve key={approval.id}
                 {...{ approval, project }}

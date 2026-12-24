@@ -24,7 +24,22 @@ const key = (project) => "work-" + digest(project);
 export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn thư mục trong Cài đặt → Đồng bộ rồi thử lại.";
 const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài khoản Google. Cập nhật Antigravity trong Công cụ AI trên máy rồi thử lại, hoặc đăng nhập tài khoản này ở máy khác.";
 
+import {Database} from "./database.mjs";
+
 export class Desk extends Engine {
+  database=new Database(id=>this.level(this.names.get(id)),()=>this.hub.ping());
+  sql(input){
+    const {project,action}=input;
+    guard(directAllowed({...input,level:"draft"},this) && !this.direct,"Hãy mở lại dự án trên máy đã chọn.");
+    const id=key(project),s=this.scope(this.actor),db=this.database;
+    this.names.set(id,project);
+    if(action==="save" || action==="remove"){
+      guard(input.confirmed===true && !this.busy,"Xác nhận khi AI đã dừng.");
+      db.configure(s,id,action==="save"?{...input.connection,folder:input.folder}:null);
+    }else if(action==="answer")db.answer(id,input.ticket,input.allow);
+    else guard(action==="status","Chưa nhận ra yêu cầu.");
+    return db.status(s,id);
+  }
   where = "Hub Windows";
   launch = opts => {
     if (!["login","limits","cli","test"].includes(opts.operation)) throw Error("Không nhận ra thao tác.");
@@ -101,6 +116,13 @@ export class Desk extends Engine {
         if(!plan && await available().catch(()=>false))result.disk.commands=commandCard(result.files);
         return result;
       };
+      s.sql=(id,job)=>{
+        const {folder,project}=this.place(id);
+        if(!folder)return;
+        return this.database.tools(s,id,job.id,()=>!job.cancelled && !this.closed && !this.hub.suspended &&
+          this.actor===actor && this.hub.connector.here(project) && this.place(id).folder===folder,folder);
+      };
+      s.stopSql=job=>this.database.stop(job);
       s.box=(id,job,files,root)=>{
         const ticket=this.tickets.get(job);
         this.tickets.delete(job);
@@ -384,7 +406,7 @@ export class Desk extends Engine {
     const s=this.scope(this.actor),folder=this.hub.connector.binding(project);
     try{
       const marker=s.load("direct-marker-"+key(project.trim()),null);
-      return {level:this.level(project),undo:marker===digest(folder),recover:marker==="pending-"+digest(folder)};
+      return {level:this.level(project),...(this.database.queue.size && this.database.status(s,key(project)).pending?{sql:this.hub.log.device}:{}),undo:marker===digest(folder),recover:marker==="pending-"+digest(folder)};
     }catch{return {level:"read",undo:false};}
   }
   async directCopy(project,phase,job={},approvedBytes=0){
@@ -492,6 +514,7 @@ export class Desk extends Engine {
     if (this.closed) return;
     for (const j of this.jobs.values()) if (j.status === "running") this.halt(j);
     this.direct?.halt?.();
+    this.database.stop();
     this.closed = true;
     this.tickets?.clear();
     for(const {seat} of this.pendingSaves.values())seat.child?.kill?.("SIGKILL");

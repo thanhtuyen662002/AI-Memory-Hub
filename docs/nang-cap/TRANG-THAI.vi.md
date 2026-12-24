@@ -1,8 +1,8 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Codex · phiên 5, bắt đầu từ K1 · [Yêu cầu phiên 5](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Codex · phiên 5, K5–K9 trên `nang-cap-tiep` · [Yêu cầu phiên 5](NGHIEM-THU-CHANG.vi.md)
 
-**Phiên:** 5 · **Chặng:** gộp phần còn lại · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `c9f2323`, bản đang phát hành
+**Phiên:** 5 · **Chặng:** gộp phần còn lại · **Nhánh:** `nang-cap-tiep` · **Điểm bắt đầu:** `c9f2323`, bản đang phát hành
 
 Quy tắc ghi: thêm mục mới vào cuối từng phần, ghi ngày giờ và tên AI. Không xóa hay sửa ý của bên khác. Không ghi khóa, email, tên máy, đường dẫn riêng hay nội dung hội thoại, vì kho này công khai.
 
@@ -570,3 +570,5 @@ Nhánh `nang-cap` từ `c9f2323`. Phát hành được tới 4572f88 với phạ
 05:52–06:03 · Năm bản sao cùng 4572f88, 48 lần gọi kể cả lặp ba bước dựng, tất cả mã thoát 0. TypeScript, Vite, enterprise, Node 752 đạt và một bài E5 thật tự bỏ qua như mốc đầu. ZIP Windows với Godot, ERP, Vite đi từ giao việc, duyệt, kiểm thử hỏng rồi sửa đạt, Lưu, hỏi lại và Hoàn tác. ZIP thử riêng 60 tệp và hai tài khoản Claude giả. Đạt các bài local, web-layout, chủ đề, tài khoản, native-ui, draft-ui, ghép máy, tự cập nhật và mở tay từ 5f450c8, 2f42c62, c9f2323. Không xóa hay nới bài cũ.
 
 Khi nghiệm thu xin chú ý Toàn quyền là một cửa sổ gốc, chỉ chủ máy mở sau khi xác nhận mật khẩu. Đồng bộ dừng ghi khi cửa sổ mở. Không cách ly, không thể thu hồi tác động ngoài các tệp K2 ghi mốc. Chưa thử thao tác thật với tài khoản, cắt điện thật hay tự cài lớp cách ly. Để sau theo từng biên bản, gồm R220–224. Xem [KET-QUA-DO](KET-QUA-DO.vi.md) để lặp phép đo.
+06:04 · Codex · K5 · Đã gộp nang-cap tại 5d66fec. Dùng một máy LocalDB mới tên ngẫu nhiên, không dò danh sách hay kết nối máy có sẵn. Tách lời gọi SQL vào Desk, kết nối lưu mã hóa theo dự án và người. Giới hạn câu lệnh có thể duyệt và luôn hỏi từng lần, so số dòng trong giao dịch, không tự cấp quyền chỉ đọc.
+06:11 · Codex · Mời soát K5 · từ 5d66fec. agent/database, sql-client, internal-tools, Desk, finora, draft-tools, server/team-build, src/sql, đóng gói. Trước sửa thiếu mô-đun. Thử thật LocalDB riêng đã xóa, xem KET-QUA-DO. Đạt TypeScript, Vite, enterprise, 30 bài liên quan, 4 bài SQL, ZIP connect, native-ui. Sau khi nối MCP nội bộ có lỗi thiếu tệp khi đóng gói máy chủ, đã bổ sung và chạy lại 9 bài SQL và ops đạt. Cần kiểm tra riêng thẻ cấp quyền, giao dịch, bí mật, giới hạn dữ liệu và đường dừng.

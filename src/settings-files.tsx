@@ -22,6 +22,7 @@ import type { Room } from "./room-state";
 import { Lost } from "./settings-accounts";
 import { Group, Line, Lines } from "./settings-parts";
 import { Upload, choose, dropped, names } from "./settings-upload";
+import {SqlSettings} from "./sql";
 import {derive} from "../enterprise/crypto.mjs";
 import {account} from "./this-pc";
 import { hosted } from "./transport";
@@ -43,7 +44,10 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
           {error && <Notice tone="warn">{error}</Notice>}
           <Place key={room.project + "/place"} data={data} room={room} vps={vps} />
           {!hosted && room.data?.here && room.data.projectAccess && room.data.folder && (
-            <ProjectAccess key={room.project+room.data.folder} data={data} room={room} />
+            <div key={room.project+room.data.folder}>
+              <ProjectAccess data={data} room={room} />
+              <SqlSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
+            </div>
           )}
           <Stored key={room.project} data={data} room={room} vps={vps} go={go} />
         </>

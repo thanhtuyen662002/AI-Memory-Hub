@@ -187,3 +187,9 @@ Các dòng sau cần máy thử riêng hoặc bằng chứng riêng của hãng.
 | Tìm web, quy tắc, MCP | Chưa thử | Thử bật rồi tắt trên cùng mẫu, kiểm tra sự kiện và mồi ở đích thử. Đặt quy tắc vô hại có dấu riêng, xác minh CLI không tự nạp. Kiểm chứng MCP không truy cập được mồi ngoài vùng. |
 
 Đối chiếu giao thức với [Codex App Server](https://developers.openai.com/codex/app-server), [Codex Windows](https://developers.openai.com/codex/windows) và [MCP của Antigravity](https://antigravity.google/docs/mcp). Phiên bản trên máy quyết định kết quả.
+
+## Phiên 5 · K5 · 25/12/2026 · Laptop
+
+`node ops/measure-db.mjs` tạo LocalDB 15 mới với tên ngẫu nhiên, chỉ dùng tempdb của phiên bản vừa tạo. Lần đầu hỏng do chưa có mô-đun, hai lần sau đọc được bảng Items, che Phone và thấy tài khoản Windows có quyền ghi. Từ chối thì không ghi. Duyệt hai dòng khi chỉ khớp một, giá vẫn là 20. Duyệt một dòng thì đọc lại 42. Lần cuối thử thêm cột cho phép trống, thêm và xóa một dòng. Cả ba lượt đều dừng và xóa phiên bản riêng. Không mở cơ sở có sẵn, chưa thử máy chủ từ xa hay tài khoản SQL thật.
+
+Cấu hình trong Cài đặt → Dự án và tệp. Mỗi câu qua công cụ nội bộ hub_sql cần chủ máy duyệt trong phòng kể cả khi đọc. Không kết luận chỉ đọc từ quyền quan sát được. Thẻ hết hạn sau 90 giây, kết quả có hạn 2 phút, giới hạn 200 dòng và 29.000 byte nội dung trước khi chuyển. Hạn này không thu hồi dữ liệu đã gửi. Không đưa câu SQL hay kết quả vào nhật ký công cụ. Câu có thể đề xuất gồm SCHEMA, SELECT đơn giản, INSERT, UPDATE hoặc DELETE có điều kiện, ALTER TABLE thêm cột cho phép trống. Không chạy khối lệnh tùy ý. Chưa kiểm chứng hãng AI thật.

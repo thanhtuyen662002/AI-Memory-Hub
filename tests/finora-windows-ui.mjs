@@ -183,6 +183,14 @@ async function connect() {
   assert.match((await access({...direct,proof})).data.error,/tài khoản đăng nhập/);
   assert.match((await access({...base,op:"undoDirect",confirmed:true})).data.error,/Không có mốc/);
   assert.ok(!w.seen.some(a=>JSON.stringify(a).includes(password)));
+  const database={...base,op:"database",action:"save",confirmed:true,
+    connection:{server:"(localdb)\\HubFake",database:"tempdb",auth:"sql",user:"person",password:"fake-test-value",label:"Thử",mask:"Phone"}};
+  assert.equal((await access({...database,device:"other"})).status,400);
+  const stored=await access(database);
+  assert.equal(stored.data.database,"tempdb");
+  assert.ok(!JSON.stringify(stored).includes("fake-test-value"));
+  assert.equal((await access({...database,action:"remove"})).data.database,undefined);
+  console.log("PASS · K5 authenticated local settings, dummy SQL credential never returned, removed with no SQL connection");
   console.log("PASS · K4 real Windows gate, device authentication, wrong proof refused, no CLI launched");
 
   // A new folder on this PC is a project of the account.

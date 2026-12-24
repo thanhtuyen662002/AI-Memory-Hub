@@ -19,7 +19,15 @@ try {
     checked: true,
     email: "owner@example.test",
     valid: () => true,
-    api: (_, res) => {
+    api: async (req, res) => {
+      let body="";
+      for await(const chunk of req)body+=chunk;
+      const input=JSON.parse(body);
+      if(input.op==="database"){
+        res.writeHead(200,{"Content-Type":"application/json"});
+        res.end(JSON.stringify(hub.connector.desk.sql(input)));
+        return;
+      }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ member: true, email: gate.email, locked: false, companion: true }));
     },
@@ -43,6 +51,17 @@ try {
   await tidy(p,"full-warning");
   await btn("Hủy").click();
   assert.equal(await btn("Mở cửa sổ AI").count(),0);
+  await btn("Thêm kết nối SQL").click();
+  await p.getByLabel("Máy chủ SQL").fill("(localdb)\\Dummy");
+  await p.getByLabel("Cơ sở dữ liệu",{exact:true}).fill("tempdb");
+  await btn("Lưu kết nối SQL").click();
+  await btn("Lưu kết nối",dialog).click();
+  await btn("Gỡ kết nối").waitFor();
+  await tidy(p,"sql-local");
+  await btn("Gỡ kết nối").click();
+  await btn("Gỡ",dialog).click();
+  await btn("Thêm kết nối SQL").waitFor();
+  console.log("PASS · K5 Edge saves and removes settings with no database connection");
   console.log("PASS · K4 local account, full off, warning and cancel; no real program launched");
 }finally{
   await end();
