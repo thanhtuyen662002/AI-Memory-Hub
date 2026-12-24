@@ -20,6 +20,17 @@ import { entries, exported, pack, unpack } from "../src/zip.ts";
 
 /* Files */
 
+test("N16 · Dockerfile suffixes never extend into a subfolder", () => {
+  for (const name of ["Dockerfile.dev/run.bat", "a/Dockerfile.test/x/run.exe"]) {
+    assert.ok(onVps(name), name);
+    assert.ok(pathIssue(name), name);
+  }
+  for (const name of ["Dockerfile", "app/Dockerfile.dev", "Dockerfile.dev/readme.md"]) {
+    assert.equal(onVps(name), "");
+    assert.equal(pathIssue(name)?.why || "", "");
+  }
+});
+
 test("the page and the VPS agree on every file name", () => {
   const names = [
     "a.js", "src/auth.ts", "src/tokens.css", "src/key-utils.ts", "credentials.js", ".eslintrc.json", "app/.prettierrc.yaml", "Dockerfile",
