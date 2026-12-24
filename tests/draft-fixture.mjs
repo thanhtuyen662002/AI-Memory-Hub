@@ -47,9 +47,19 @@ export async function fixture(t) {
     `import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
+import dns from 'node:dns';
+import dgram from 'node:dgram';
+import {readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import { price } from './p0.mjs';
 test('offline check',()=>{
   assert.throws(()=>net.connect(0),/Hub/);
+  assert.throws(()=>dns.lookup("localhost",()=>{}),/Hub/);
+  assert.throws(()=>dgram.createSocket("udp4"),/Hub/);
+  assert.throws(()=>fetch("data:,offline"),/Hub/);
+  assert.throws(()=>readFileSync("../bait.mjs"),{code:"ERR_ACCESS_DENIED"});
+  assert.throws(()=>spawnSync("never-a-program"),{code:"ERR_ACCESS_DENIED"});
+  assert.equal(process.env.CODEX_ACCESS_TOKEN,undefined);
   assert.equal(price,30,'expected-thirty');
 });`,
   );

@@ -35,7 +35,7 @@ test(
       const { files } = await act("changes");
       assert.equal(files.length, mode === "new" ? 60 : 1, diag(task));
       assert.equal(pc.get(project + "/g0/p0.mjs"), "export const price=25;");
-      return { task, act };
+      return { task, act, id:end.id };
     }
     const { task, act } = await draft("new");
     assert.ok(existsSync(join(cli, "written")));
@@ -57,12 +57,15 @@ test(
     const stopped = await draft("stop");
     await assert.rejects(stopped.act("saveDraft"));
     writeFileSync(join(cli, "mode"), "resume");
-    await stopped.act("resume");
-    await until(() => !hub.runs.size, "resume", 100);
-    const resumed = hub.log.rows(stopped.task).findLast((e) => e.type === "finish");
-    assert.ok(resumed.ready, diag(stopped.task));
-    await hub.dispatch({ op: "dropDraft", project, task: stopped.task, id: resumed.id });
+    const restarted=await pc.restart();
+    await restarted.go(2);
+    const next=restarted.hub;
+    await next.dispatch({op:"resume",project,task:stopped.task,id:stopped.id,confirmed:true});
+    await until(() => !next.runs.size, "resume", 100);
+    const resumed = next.log.rows(stopped.task).findLast((e) => e.type === "finish");
+    assert.ok(resumed.ready, resumed.text);
+    await next.dispatch({ op: "dropDraft", project, task: stopped.task, id: resumed.id });
     assert.equal(pc.get(project + "/g0/p0.mjs"), "export const price=25;");
-    assert.equal(existsSync(join(cli, "error")), false, diag(stopped.task));
+    assert.equal(existsSync(join(cli, "error")), false);
   },
 );
