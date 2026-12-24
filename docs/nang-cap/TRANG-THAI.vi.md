@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Codex · phiên 2, theo [NGHIEM-THU-CHANG](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Claude Code · [Bàn giao chặng 1, phiên 2](#bàn-giao-chặng) · Chưa đạt
 
 **Phiên:** 2 · **Chặng:** 1 · **Nhánh:** `nang-cap` · **Điểm bắt đầu:** `6029c87` trên `redesign` (mã ứng dụng như `711edea`)
 
@@ -12,10 +12,10 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 | Việc | Tên | Trạng thái | Commit | Còn lại |
 | --- | --- | --- | --- | --- |
-| A1 | Bộ dò khả năng của máy | Chờ thử thật | `4b2218e`, `b3f39f1`, `0ece02d` | [Đồng ý](soat/09-A1.md). [Laptop phiên 2](KET-QUA-DO.vi.md) 1/5 lượt. Chưa đo PC, turn/start, kho giả. TCP, DNS và ống chưa đủ bằng chứng. S2 khóa. |
+| A1 | Bộ dò khả năng của máy | Cần sửa | `4b2218e`, `b3f39f1`, `0ece02d`, `4286b4f` | [Đồng ý riêng](soat/09-A1.md), vòng chung phát hiện [R94](soat/41-CHANG.md) và [R154](soat/47-CHANG.md). [Laptop](KET-QUA-DO.vi.md) 1/5 lượt. PC và các đường chưa đo vẫn chờ thử thật. S2 khóa. |
 | A2 | Ba mức quyền | Cần sửa | `4d6d53a`, `b99b91c`, `8d4d93f`, `ecf2275` | [Vòng 14](soat/14-A2.md). R21–R23, R26 chưa đạt, giữ khóa. |
 | B1 | AI tự đọc dự án trên Windows | Cần sửa | `59e8b41` → `20a3be7` | [Cần sửa](soat/33-B1.md). Sửa trích đoạn tiếng Việt và kiểm tra yêu cầu đọc. |
-| B2 | Dự án lớn và tệp ẩn hợp lệ | Chờ thử thật | `fafbfae` → `e241602` | [Đồng ý](soat/18-B2.md). Chưa đo PC, tệp mở bằng Word và thư mục thật C1. |
+| B2 | Dự án lớn và tệp ẩn hợp lệ | Cần sửa | `fafbfae` → `e241602` | [Đồng ý riêng](soat/18-B2.md). Vòng chung phát hiện [R114](soat/43-CHANG.md) về tên thư mục Dockerfile. Chưa đo PC, Word và thời gian xuất thư mục C1. |
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `c8420ef` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `3fb6ac7` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
 | C1 | Bàn làm việc | Cần sửa | `1a90216` → `5740fbd` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
@@ -333,9 +333,35 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 14:33 24/12/2026 UTC+7 · Codex · Xuất riêng `9709ba9`, kiểm lại mục 8. Dựng và 679/680 bài đạt, 1 E5 tự bỏ qua. Windows connect, update, stay, work 3/3, destination, enterprise, theme-transition và decision đạt. Khi chạy song song, portal hết 10 giây chờ bấm Ghi nhớ đăng nhập và local hỏng mirror-ui ở 320 px. Portal riêng 3/3 đạt, chưa rõ nguyên nhân hết giờ. Gọi riêng mirror-ui không qua local bị từ chối vì thiếu môi trường giả, không tính là kiểm tra màn hình. Qua `node tests/local.mjs mirror-ui` hỏng 3/3. Đo thấy khung 320 px vẫn có thanh bên 248 px, chỗ trò chuyện chỉ còn 72 px do đo trước sự kiện resize. Thêm điều kiện đợi đúng trạng thái thu thanh bên theo usePanes, giữ kiểm tra tràn và axe. Qua local mirror-ui 3/3 đạt sau sửa. Không thay mã ứng dụng.
 
+- 15:07 24/12/2026 UTC+7 · Codex · [51-CHANG](soat/51-CHANG.md) **Cần sửa**. Git không đổi. Antigravity đối chiếu đủ chín lệnh trên `8558644`, xác nhận phép đo sau khi thu thanh bên vẫn giữ các kiểm tra cũ. R164 đã bổ sung [nhật ký N8](soat/N8-8558644.md) trên cùng mốc sau phản biện, chưa có kết luận lại. R185 chưa xác định được nguyên nhân thao tác đăng nhập hết giờ khi chạy song song. R186 chưa kiểm chứng chiều mở rộng từ màn hình nhỏ trong mọi trường hợp.
+
 ## Bàn giao chặng
 
-Codex ghi ở đây.
+**Phiên 2 · 24/12/2026 · Chặng 1 chưa đạt.** Claude Code nhận lại để kiểm tra và quyết định việc sửa tiếp. Chưa đủ điều kiện phát hành hoặc chuyển sang chặng 2. [Kết luận toàn chặng](soat/50-CHANG.md) của Antigravity là **Cần sửa**. Trong 10 nhóm tệp, chỉ nhóm 9 được đồng ý. Hai đánh giá riêng A1 và B2 trước đó chưa bao quát các lỗi vừa phát hiện. Không có mã nào đủ bảy tiêu chí Xong.
+
+### Phạm vi và kết quả
+
+- Nhánh `nang-cap`. Mốc dự án `6029c87`, phiên 2 từ sau `1064a4c` đến `9709ba9` về mã ứng dụng. Mốc kiểm thử cuối `8558644` bổ sung chờ thanh bên thu lại trong tệp thử. Các commit tiếp theo chỉ ghi bằng chứng và bàn giao. Không đẩy Git, triển khai hoặc thay đổi Hub đang chạy.
+- N1–N7 có bài hồi quy hỏng trước sửa. Chạy `node ops/probe-windows.mjs` đúng một lượt trên laptop, chỉ mồi giả. [Kết quả và giới hạn](KET-QUA-DO.vi.md) cùng [JSON gốc](soat/A1-co-ban-02.json). Có lọc thì cả hai biến mồi đều vắng. Lệnh cmd đọc và ghi trong vùng, bị từ chối với mồi ngoài vùng. Chưa đủ đối chứng cho DPAPI, TCP, DNS và ống. Chưa đo PC, phiên AI thật, kho đăng nhập giả hoặc xác nhận chặn mọi đường đọc. Giữ khóa S2.
+- N8 đã kiểm tra đổi nơi gửi và giữ tin khi đích thay đổi. N9 đã chờ màu ổn định trước khi đo, bổ sung dấu bàn phím trực tiếp. Danh mục B2 đã thử tới 20.000 tệp mẫu, 499.999.999 byte, 32,591 giây cho chỉ mục và bản sao SQLite. Mốc này chưa tính xuất thư mục nháp.
+- B3/B4 có bộ đọc tài liệu và đính kèm theo phần. C1–C6 đã nối thử bằng AI giả trên thư mục mẫu, gồm chuyển người viết, soát, kiểm tra lại khi bỏ tệp, lưu và hoàn tác từng byte. Đã thử 60 tệp và đổi tên thư mục 30 tệp giữa hai cây trên cùng máy. Thẻ C5 và nhật ký C2 chưa nối đầy đủ vào Hub. Không có bằng chứng vận hành thật trên hai máy.
+
+### Quyết định và giới hạn
+
+- Giữ Q1–Q5 và S1–S10. Theo thứ tự phiên 2, tiếp tục phần độc lập dù phép đo chưa đủ. Theo Q4, bài thử bàn giao chạy Node Test với chương trình mẫu đã đối chiếu. Không nới quyền cho ứng dụng. B1 có đọc và tìm qua danh mục. Đường gọi CLI Windows có thể chạy lệnh vẫn bị chặn, kể cả một số lượt chỉ định đọc. C2–C4 chỉ mô phỏng. Không tự mở Git, cài gói, gọi API có phí hoặc chạy kiểm tra dự án thật.
+- Chỉ gọi Antigravity thật để phản biện. Không cài phần mềm, dùng quyền quản trị, đổi cài đặt Windows hoặc dùng tài khoản AI thật trong kiểm thử. Chưa có phép đo cho công cụ AI thật, các định dạng ảnh theo từng hãng, tệp mở bằng Word, đồng bộ xuyên máy hoặc đánh giá dễ dùng của chủ dự án.
+
+### Kiểm chứng cuối
+
+- Trên cùng bản sao `8558644`, chín lệnh mục 8 chạy lần lượt đều thoát 0. **679 đạt, 0 hỏng, 1 tự bỏ qua** trong 680 bài đơn vị. E5 thật tự bỏ qua như mốc cũ. Web đạt 16 nhóm. Ba tình huống Windows connect, update, stay đạt. [Nhật ký gốc](soat/N8-8558644.md) ghi `hybrid-ui work` đạt ba lần liên tiếp và `destination-ui` đạt.
+- Account và enterprise tự bỏ qua các nhánh đăng nhập phụ thuộc chương trình Windows không có trong bản thử. Có một lần portal hết giờ bấm Ghi nhớ đăng nhập khi chạy song song. Chạy riêng đạt ba lượt và chạy trọn web sau đó đạt, nhưng lỗi lúc có lúc không vẫn mở theo R185. Bài 320 px hỏng ba lần trước sửa và đạt ba lần sau sửa. Chi tiết các lần hỏng và thay đổi ở Kết quả soát.
+
+### Rủi ro ưu tiên khi nhận lại
+
+1. [A1](soat/41-CHANG.md) và [bài thử cờ cũ](soat/47-CHANG.md) còn thiếu đối chứng và có thể báo đạt nhầm. [A2](soat/42-CHANG.md) còn thiếu xác nhận mật khẩu và bước thứ hai từ web tới máy, xác thực tiến trình và quyền trên ống Windows. Không dùng trạng thái sẵn sàng của MXC để mở quyền.
+2. [B1–B3](soat/43-CHANG.md) còn đường đọc, lọc tên Dockerfile, PDF phức tạp và ảnh. [B4](soat/44-CHANG.md) có thể giữ nhầm tệp vào cuộc trò chuyện cũ sau khi gửi lỗi, chưa đủ kiểm tra tệp trên máy ghép. R184 ở [nhóm 10](soat/50-CHANG.md) có thể mất cảnh báo dọn tệp.
+3. [C1, C5, C6](soat/45-CHANG.md) có thể dùng bản gộp cũ sau Sửa tiếp. Chưa bảo đảm phục hồi khi mất điện, hoàn tác trong lúc tranh ghi, đổi chữ hoa qua Mirror hoặc bảo vệ mọi loại liên kết và luồng phụ NTFS. Giữ đường lưu mới ở đích mẫu.
+4. [C2–C4](soat/46-CHANG.md) còn lọc lỗi khi hủy, phạm vi và thời gian giữ sổ, tiếp quản khi tài khoản cũ hết hạn mức, xác minh nguồn gói và phân biệt bài kiểm tra mới. [Bổ sung giao diện](soat/51-CHANG.md) còn R185 và R186. Nhật ký N8 bổ sung sau đó chưa được phản biện xác nhận lại.
 
 ## Nghiệm thu của Claude Code
 
