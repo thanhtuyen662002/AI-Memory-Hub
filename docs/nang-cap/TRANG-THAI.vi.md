@@ -20,7 +20,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
 | C1 | Bàn làm việc | Cần sửa | `1a90216` → `df57f72` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Cần sửa | `dc1aede` → `ea8094f` | [Cần sửa](soat/35-C2.md). Giữ dòng Windows, chặn ký tự ẩn và tách từ chối khỏi dừng. |
-| C3 | Mọi AI đều viết được | Chưa làm | | |
+| C3 | Mọi AI đều viết được | Đang làm |  |  |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
 | C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `6eb8b1a` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
 | C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `ebcaa40` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
@@ -136,6 +136,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:28:09 24/12/2026 UTC+7 · Codex · C2 · Trình mô phỏng chỉ nhận kịch bản giả, chặn bí mật trước khi chia, giới hạn 10 phút, hủy cây, ghi sổ, hiển thị tiến độ. Không có đường thực thi lệnh vì S2 chưa đạt.
 
+- 10:37:11 24/12/2026 UTC+7 · Codex · C3 · Trên nháp C1 chọn người viết giả theo việc và hạn mức, đổi người khi cần. Buộc soát đúng phiên bản bằng tài khoản khác hoặc công khai phiên riêng nếu chỉ có một tài khoản. Không tự chuyển sang trả phí.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -204,6 +206,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:29:03 24/12/2026 UTC+7 · Codex · C2 · `node --test tests/rehearsal.test.mjs tests/permissions.test.mjs`, tsc, Vite và enterprise đạt. Chỉ mô phỏng, chặn lệnh thật S2. Không chạy tiến trình con. Đầu ra chỉ công bố sau khi lọc hết, dừng trên 1 MB. Chưa có truyền trực tiếp, cây tiến trình thật hay nối giao diện.
 
 - 10:33:15 24/12/2026 UTC+7 · Codex · C2 · `node --test tests/rehearsal.test.mjs` 5 đạt, tsc, Vite, enterprise đạt. Hai vai giả sửa ba tệp trên C1. Không sinh tiến trình thật.
+
+- 10:38:14 24/12/2026 UTC+7 · Codex · C3 · `node --test tests/work-team.test.mjs tests/decision.test.mjs`, tsc, Vite, enterprise đạt. Sáu cặp giả, một tài khoản hai phiên, hết hạn mức, quá hạn soát, lỗi nặng và phiên bản cũ. Tài khoản trả phí bị chặn luôn, không có cổng AI thật do S2.
 
 ## Kết quả soát
 
