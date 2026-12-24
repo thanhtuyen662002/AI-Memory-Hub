@@ -45,6 +45,8 @@ try {
     const card = p.locator(".approve");
     await card.getByText(/không có mạng/).waitFor();
     assert.match(await card.innerText(), /g4\//);
+    assert.match(await card.innerText(), /tests\/prices\.test\.js/);
+    assert.match(await card.innerText(), /package\.json/);
     await tidy(p, "l4-plan");
     await btn(/^Duyệt/, card).click();
     await p
@@ -75,7 +77,8 @@ try {
   await dialog.getByText(/Tệp gốc đã đổi/).waitFor({timeout:5000});
   assert.equal(pc.get(project + "/g0/p0.mjs"), "export const price=80;");
   pc.put(project + "/g0/p0.mjs", "export const price=25;");
-  await btn("Bỏ", dialog).click();
+  await p.keyboard.press("Escape");
+  await btn("Bỏ").click();
   const discard=btn("Bỏ bản nháp", dialog);
   await themes(p,async scheme=>{
     await discard.hover();

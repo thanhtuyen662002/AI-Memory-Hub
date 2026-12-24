@@ -616,7 +616,7 @@ export function Room({ room, me, go, memory }: Props) {
         </aside>
       )}
       {viewing && <FileView e={viewing} call={call} close={() => view(undefined)} />}
-      {comparing && <Changes {...comparing} save={acts.saveDraft} drop={acts.drop} call={call} close={() => compare(undefined)} />}
+      {comparing && <Changes {...comparing} drop={acts.drop} call={call} close={() => compare(undefined)} />}
     </div>
   );
 }

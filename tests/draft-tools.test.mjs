@@ -119,3 +119,93 @@ test("L3 · arbitrary commands stay locked independent of requested level, tool 
       assert.equal((await tools.call(name,{level,command:["node","--test"],network:true})).success,false);
   }
 });
+
+test("R174 · flat and split projects declare test inputs separately from editable files", async () => {
+  for (const [area, source, check, pkg] of [
+    ["menu.mjs", "menu.mjs", "menu.test.mjs", false],
+    ["src/", "src/menu.js", "tests/menu.test.js", true],
+  ]) {
+    const files = [
+      { path:source, text:"export default 1" },
+      { path:check, text:"import x from '"+(pkg ? "../" : "./")+source+"';" },
+      ...(pkg ? [{path:"package.json",text:'{"type":"module"}'}] : []),
+      { path:"bait.js", text:"not approved" },
+    ];
+    const plan=editPlan({...request, work:[{...request.work[0],paths:[area]}]}, {...ctx,files});
+    assert.equal(plan.untested, undefined);
+    assert.deepEqual(plan.testInputs, pkg ? [check,"package.json"] : [check]);
+    assert.deepEqual(plan.unlocked, []);
+    assert.throws(()=>approvedPlan({...plan,testInputs:[...plan.testInputs,"bait.js"]},{...ctx,files}));
+    const tools=draftTools({plan,original:files,get:()=>files,hidden:[],log:()=>{},blocked:()=>[]});
+    for(const path of [...plan.testInputs,"bait.js"]) {
+      assert.equal((await tools.call("hub_read",{path,offset:0})).success,false);
+      assert.equal((await tools.call("hub_replace",{path,before:"1",after:"2"})).success,false);
+    }
+  }
+});
+
+test("R175 · Node preload locks native access and cached connection functions before loading project code", async () => {
+  const {execFileSync}=await import("node:child_process");
+  const {readFileSync}=await import("node:fs");
+  const preload=readFileSync(new URL("../agent/test-offline.mjs",import.meta.url),"utf8");
+  execFileSync(process.execPath,["--permission","--import=data:text/javascript,"+encodeURIComponent(preload),"--input-type=module","-e",`
+    import assert from "node:assert/strict";
+    import http from "node:http";
+    import https from "node:https";
+    const blocked=globalThis.fetch;
+    for(const [target,key] of [[process,"binding"],[process,"_linkedBinding"],[http.Agent.prototype,"createConnection"],[https.Agent.prototype,"createConnection"]]){
+      assert.equal(target[key],blocked,key);
+      assert.throws(()=>target[key](),/Hub/);
+      assert.equal(Reflect.deleteProperty(target,key),false);
+      assert.equal(Reflect.set(target,key,()=>{}),false);
+    }
+  `],{windowsHide:true,stdio:"pipe"});
+});
+
+async function draftFailure(t,kind,spare=false) {
+  const {buildTeam}=await import("../server/team-build.mjs");
+  const {mkdtempSync,rmSync}=await import("node:fs");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const root=mkdtempSync(join(tmpdir(),"fake-team-error-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const files=ctx.files.slice(0,1), accounts=[profile,person("May","antigravity"),...(spare?[person("An")]:[])];
+  const plan=editPlan(request,{...ctx,files,accounts});
+  plan.parts[0].tuning={model:"gpt-6-luna",effort:"medium"};
+  const seen=[], refused=[],j={project:"work-test",id:"foo",steps:[]};
+  const s={root,load:key=>key===j.project?files:[],save:()=>{}};
+  const out=await buildTeam(s,{teamBuild:{plan,request:"edit"}},j,{
+    hidden:[],accounts:()=>accounts,pause:0,refused:(_,m)=>refused.push(m),
+    start:(p,member,dir,tools)=>({
+      ready:tools && kind==="fallback"?Promise.reject(Object.assign(Error("unsupported"),{unsupported:true})):Promise.resolve(),
+      close(){},
+      async ask(prompt,opts) {
+        seen.push({id:p.id,model:opts.model,prompt});
+        if(!tools) return {text:JSON.stringify({note:"ok",edits:[]})};
+        if(seen.length===1) {
+          if(kind==="timeout") throw Object.assign(Error("8 phút"),{late:true});
+          throw Object.assign(Error(kind.toUpperCase()),{kind});
+        }
+        return {text:"ok"};
+      }
+    })
+  });
+  return {out,seen,refused,accounts};
+}
+for(const kind of ["quota","login","model","timeout","fallback","spare"])
+  test("R177 · writer handles "+kind, async t=>{
+    const {out,seen,refused,accounts}=await draftFailure(t,kind==="spare"?"quota":kind,kind==="spare");
+    if(kind==="model") {
+      assert.deepEqual(refused,["gpt-6-luna"]);
+      assert.equal(seen.length,2);
+      assert.equal(seen[1].model,undefined);
+    } else if(kind==="spare") assert.deepEqual(seen.map(x=>x.id),[profile.id,accounts[2].id]);
+    else if(kind==="fallback") assert.match(seen[0].prompt,/src\/a\.js[\s\S]*one/);
+    else if(kind==="timeout") {assert.match(out.text,/30 phút/); assert.equal(seen.length,1);}
+    else {
+      assert.equal(out.error,kind);
+      assert.equal(out.account,profile.id);
+      assert.match(out.text,kind==="quota"?/hết hạn mức/:/đăng nhập/);
+      assert.equal(seen.length,1);
+    }
+  });

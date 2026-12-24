@@ -117,9 +117,23 @@ function Diff({ f }: { f: Change }) {
     </div>
   );
 }
-export function Changes({ e, undone, call, close, save, drop }: { e: Row; undone?: boolean; save: (e:Row)=>void; drop:(e:Row)=>void; call: Call; close: () => void }) {
+export function Changes({ e, undone, call, close, drop }: { e: Row; undone?: boolean; drop:(e:Row)=>void; call: Call; close: () => void }) {
   const [v, take] = useState<{ files: Change[]; problems?: string[] }>(),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    fail("");
+    try {
+      await call("saveDraft", { id:e.id, confirmed:true });
+      close();
+    } catch (x) {
+      fail(problem(x));
+    } finally {
+      setSaving(false);
+    }
+  };
   useEffect(() => {
     let current = true;
     call("changes", { id: e.id }).then(
@@ -143,8 +157,8 @@ export function Changes({ e, undone, call, close, save, drop }: { e: Row; undone
       )}
       {!!v?.files.length && e.ready && e.draft && (
         <div className="outcomeActs">
-          <Button kind="primary" onClick={()=>save(e)}>Lưu</Button>
-          <Button onClick={()=>{close();drop(e);}}>Bỏ</Button>
+          <Button kind="primary" disabled={saving} onClick={save}>{saving ? "Đang lưu…" : "Lưu"}</Button>
+          <Button disabled={saving} onClick={()=>{close();drop(e);}}>Bỏ</Button>
           <span className="faint">{v.files.length} tệp thay đổi · Có thể hoàn tác sau khi lưu</span>
         </div>
       )}

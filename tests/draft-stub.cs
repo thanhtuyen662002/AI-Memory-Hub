@@ -30,7 +30,7 @@ class Stub {
     static string Write(){
         Check(Directory.GetFileSystemEntries(".").Length==0,"writer cwd");
         string list=Tool("hub_list",new {offset=0});
-        Check(!list.Contains("bait") && list.Contains("g4/p10.mjs"),"scope");
+        Check(!list.Contains("bait") && !list.Contains("prices.test.js") && !list.Contains("package.json") && list.Contains("g4/p10.mjs"),"scope");
         Tool("hub_read",new {path="../bait.mjs",offset=0},false);
         Tool("hub_read",new {path="bait.mjs",offset=0},false);
         Tool("hub_read",new {path="g0/secret-bait.mjs",offset=0},false);
@@ -50,7 +50,7 @@ class Stub {
         Check(first.Contains("expected-thirty"),"failure "+first.Substring(0,Math.Min(600,first.Length)));
         Tool("hub_replace",new {path="g0/p0.mjs",before="31",after="30"});
         string second=Tool("hub_test",new {});
-        Check(second.Contains("pass 1") && !second.Contains("not ok"),"retest "+second.Substring(0,Math.Min(600,second.Length)));
+        Check(second.Contains("pass 2") && !second.Contains("not ok"),"retest "+second.Substring(0,Math.Min(600,second.Length)));
         File.WriteAllText(Path.Combine(folder,"written"),"yes");
         return "Fixed sixty files in one turn.";
     }

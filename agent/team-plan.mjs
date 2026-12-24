@@ -111,8 +111,14 @@ function facts(paths, files, regions = false) {
     const area = files.filter(f => inRegion(f.path,paths));
     const exact = paths.filter(p=>!p.endsWith("/"));
     const expanded = [...new Set([...exact, ...area.map(f=>f.path)])];
-    const result = facts(expanded,area);
-    return {...result,paths,unlocked:result.unlocked.filter(p=>exact.includes(p))};
+    // These names are disclosed separately on the approval card. Only the
+    // Hub's test copy and the reviewer see them, never the writer tools.
+    const inputs = files.filter(({path}) => !inRegion(path, paths) &&
+      (runsAsTest(path) || isPackage(path)) && !scopeIssue(path, files, [], [], true));
+    const result = facts(expanded, [...area,...inputs]);
+    if (result.untested) result.untested = result.untested.replace("nhưng VPS không có", "nhưng máy này không có");
+    return {...result, paths, testInputs: inputs.map(f=>f.path),
+      unlocked:result.unlocked.filter(p=>exact.includes(p))};
   }
   const there = files.map((f) => f.path), tests = [...new Set([...there, ...paths])].filter(runsAsTest);
   const added = paths.filter((p) => !there.includes(p));
@@ -231,6 +237,7 @@ export function approvedPlan(plan, { accounts, files, withheld = [], localDraft 
   guard(
     paths.length <= max && new Set(ids).size === ids.length &&
       ids.every((id) => wrote.has(id) === (plan.same === true)) &&
+      (!regions || JSON.stringify(plan.testInputs)===JSON.stringify(now.testInputs)) &&
       ["paths", "added", "unlocked"].every((k) => JSON.stringify(plan[k]) === JSON.stringify(now[k])) &&
       Number.isInteger(plan.turns) && plan.turns >= parts.length + ids.length && plan.turns <= TURNS,
     invalid,

@@ -63,6 +63,15 @@ test('offline check',()=>{
   assert.equal(price,30,'expected-thirty');
 });`,
   );
+  pc.put(project + "/package.json", '{"type":"module"}');
+  pc.put(project + "/tests/prices.test.js", `import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {price} from '../g0/p0.mjs';
+test("outside writer region",()=>{
+  assert.equal(JSON.parse(readFileSync("package.json","utf8")).type,"module");
+  assert.equal(price,30);
+});`);
   await pc.go(2);
   const diag = (task) =>
     JSON.stringify([

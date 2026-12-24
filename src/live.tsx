@@ -227,6 +227,12 @@ export function Approve({
             <Paths paths={p.paths} added={a.added} />
           </div>
         ))}
+        {a.hubTools && !!a.testInputs?.length && (
+          <div className="part">
+            <p>Hub và người soát chỉ đọc thêm các tệp này để kiểm thử và đối chiếu. Codex không được sửa chúng.</p>
+            <Paths paths={a.testInputs} />
+          </div>
+        )}
         {!a.parts && !!a.paths?.length && <Paths paths={a.paths} added={a.added} />}
         {!a.parts && !a.paths?.length && (
           <p>
