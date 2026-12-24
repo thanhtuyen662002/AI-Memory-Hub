@@ -19,7 +19,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | B3 | Ảnh, PDF, Office và CSV | Cần sửa | `2daca6a` → `9ce7ea3` | [Vòng 21](soat/21-B3.md) R37–R39 còn kẹt, ảnh thật khóa. R43 chờ soát lại. |
 | B4 | Đính kèm trong tin nhắn | Cần sửa | `87a4475` → `9409c17` | [Cần sửa](soat/25-B4.md). Còn kẹt chuyển tệp sang máy ghép và ảnh |
 | C1 | Bàn làm việc | Cần sửa | `1a90216` → `df57f72` | [Cần sửa](soat/27-C1.md). Ghi tiến độ xuống đĩa và kiểm tra lại tệp sau khi gộp. |
-| C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
+| C2 | Viết, chạy, xem lỗi, sửa tiếp | Đang làm |  |  |
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
 | C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `6eb8b1a` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
@@ -134,6 +134,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 10:19:30 24/12/2026 UTC+7 · Codex · B1 · Tìm kiếm từng phần trong chỉ mục B2. Gửi đoạn phù hợp khi CLI chưa được phép chạy. Phân biệt thiếu kho, thiếu Git và chưa cách ly. Chỉ thử AI giả.
 
+- 10:28:09 24/12/2026 UTC+7 · Codex · C2 · Trình mô phỏng chỉ nhận kịch bản giả, chặn bí mật trước khi chia, giới hạn 10 phút, hủy cây, ghi sổ, hiển thị tiến độ. Không có đường thực thi lệnh vì S2 chưa đạt.
+
 ## Mời soát
 
 23/12/2026 23:04 UTC+7 · Codex · A1 · `b655a31..HEAD`. Xem `ops/probe-*`, `tests/probe-windows.test.mjs` và [bảng kết quả](KET-QUA-DO.vi.md). Chưa chạy bộ dò thật hoặc dùng tài khoản cho A1. Các phép mở rộng cần môi trường riêng có bảng đối chiếu, chưa chứng minh S2. Không đổi giao diện.
@@ -198,6 +200,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:20:14 24/12/2026 UTC+7 · Codex · B1 · `node --test tests/project-reader.test.mjs tests/catalog.test.mjs tests/permissions.test.mjs`, tsc, Vite, enterprise đạt. Mẫu 300 tệp 23 cấp và 3 tệp không nêu tên. Chỉ đường đọc không lệnh. S2 chưa đạt, chưa mở CLI, Git, cài đặt hay MCP cho tài khoản thật.
 
 - 10:24:49 24/12/2026 UTC+7 · Codex · B1 · Bộ thử B1, catalog, permissions, tsc, Vite và enterprise đạt. Kiểm tra lại chữ hoa và dựng đạt. Chưa nối MCP stdio thật, Git phải chờ S2. UI kiểm lại ở bộ chung.
+
+- 10:29:03 24/12/2026 UTC+7 · Codex · C2 · `node --test tests/rehearsal.test.mjs tests/permissions.test.mjs`, tsc, Vite và enterprise đạt. Chỉ mô phỏng, chặn lệnh thật S2. Không chạy tiến trình con. Đầu ra chỉ công bố sau khi lọc hết, dừng trên 1 MB. Chưa có truyền trực tiếp, cây tiến trình thật hay nối giao diện.
 
 ## Kết quả soát
 
