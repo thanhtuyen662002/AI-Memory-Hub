@@ -2,6 +2,52 @@
 
 Biên bản mới nhất ở trên. Mã lỗi đánh số tiếp, không dùng lại.
 
+# Phiên 3
+
+24/12/2026 · Claude Code · nhánh `nang-cap`, `0261adc..14781dd`, cộng ba sửa nhỏ khi nghiệm thu
+
+## Kết luận: đạt, phát hành
+
+Đủ bốn điều kiện của phiên 3. N10 tới N18 đã hết. So với bản đang dùng, bản này đọc được dự án lớn, nhận nhiều tệp trong một tin, đọc Word, Excel, PowerPoint, CSV, và không mất việc gì trước đó làm được.
+
+## Đã kiểm tra
+
+Trên bản sao sạch, dữ liệu bịa, AI giả.
+
+| Phép thử | Kết quả |
+| --- | --- |
+| `tsc`, `vite build`, `enterprise/build.mjs` | Đạt |
+| `node --test tests/*.test.mjs` | 699 đạt, 0 hỏng, 1 bỏ qua (E5, như cũ) |
+| `finora-windows-ui.mjs` | `connect`, `stay`, `update`, `package` đạt |
+| `finora-windows-ui.mjs upgrade`, gói `5f450c8` lên bản này | Đạt cả tự động và mở tay |
+| Giao diện | 16 nhóm `web-layout`, 10 nhóm `local`, `hybrid-ui work` ba lần liền và 12 bộ còn lại đều đạt. `panes` hỏng lần đầu, xem dưới |
+| Dự án hơn 700 tệp qua đường khởi động thật | AI giả nhận đúng nội dung tệp cần tìm |
+| Biến môi trường khi mở AI trên Windows, so với `5f450c8` | Giống hệt |
+
+`panes` đo ô nhắn ở 320 px khi thanh bên đang thu lại. Bố cục thật đúng. Bài thử nay đợi thanh bên đóng, đạt bốn lần liền. Bản phiên 2 cũng hỏng như vậy khi chạy lại, nên không phải lỗi của phiên 3.
+
+## Claude Code đã sửa khi nghiệm thu
+
+Ba chỗ sau được xếp "để sau" hoặc "chờ thử thật", nhưng trái luật "giữ y nguyên những gì `5f450c8` làm được". Mỗi chỗ có bài hỏng trước, đạt sau.
+
+- **R171:** gửi riêng `auth.ts`, `key-utils.ts`, `tokens.css`, `.gitignore` lại được. Tên chứa khóa như `.env`, `auth.json`, `id_rsa` vẫn bị chặn, nội dung vẫn được kiểm tra.
+- **R172:** dự án nhỏ có `.gitignore` hoặc ảnh thì Antigravity lại nhận sẵn mọi tệp ở lượt đầu. Hầu hết dự án đều có `.gitignore`, nên đây không phải lỗi hiếm.
+- **N17:** trả `USERNAME`, `USERDOMAIN`. Tên tài khoản Windows vẫn nằm trong các đường dẫn, nên bỏ hai biến không giấu được gì mà thêm rủi ro. Vẫn bỏ `--disable-slash-commands`, vì Codex đã gọi Antigravity 1.6.4 thật bằng đúng bộ cờ mới qua các vòng soát 52 tới 56.
+- Trang hướng dẫn ghi đúng cách gửi tệp mới.
+
+## Còn lại, không chặn phát hành
+
+- Chưa có AI thật nào trả lời qua Hub bản này. Chủ dự án nhắn thử một câu cho mỗi AI sau khi cài, hỏng thì trả về bản trước.
+- PDF có `/ToUnicode` hoặc `/ObjStm`, tức phần lớn PDF, chưa đọc được. Hub báo đúng lý do (R168).
+- Ảnh chưa đưa cho AI. Máy ghép chưa nhận tệp gửi kèm (R45).
+- R71, R104, R166, R167, R169, R170, R173, R184, R185.
+
+## Phiên 4
+
+Giữ như đã ghi ở mục "Phiên 4 · Một đường chạy trọn" của phiên 2: Codex sửa và chạy lệnh trong bản nháp, người dùng xem khác biệt rồi **Lưu** hoặc **Hoàn tác**. Cần chủ dự án cho phép đo bằng một tài khoản Codex thật.
+
+---
+
 # Phiên 2
 
 24/12/2026 · Claude Code · nhánh `nang-cap`, `1064a4c..041b63e`
