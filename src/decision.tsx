@@ -11,10 +11,10 @@ type Send=(action:"start"|"save"|"continue"|"discard"|"omit",path?:string,approv
 
 export function DecisionCard({data,send}:{data:Plan|Result;send:Send}){
   const [busy,wait]=useState(false),[failed,error]=useState(false);
-  const start=async()=>{
+  const start=async(action:"start"|"discard")=>{
     if(busy)return;
     wait(true);error(false);
-    try{await send("start");}catch{error(true);}finally{wait(false);}
+    try{await send(action);}catch{error(true);}finally{wait(false);}
   };
   const result="id" in data?data:null;
   return <section aria-label="Duyệt thay đổi" style={{maxWidth:680,margin:"auto",overflowWrap:"anywhere",font:"1rem/1.55 system-ui"}}>
@@ -22,7 +22,7 @@ export function DecisionCard({data,send}:{data:Plan|Result;send:Send}){
     <p>{data.writers.join(", ")} viết · {data.reviewer} soát</p>
     {result?<Outcome key={result.id} r={result} send={send}/>:<>
       <p>Vùng được sửa · {data.scope.join(", ")}</p><p>{data.permission}</p>
-      {failed&&<p role="alert">Chưa bắt đầu được. Hãy kiểm tra quyền của dự án.</p>}<button disabled={busy} onClick={start}>Duyệt mục tiêu và bắt đầu</button>
+      {failed&&<p role="alert">Chưa bắt đầu được. Hãy kiểm tra quyền của dự án.</p>}<button disabled={busy} onClick={()=>start("start")}>Duyệt mục tiêu và bắt đầu</button> <button disabled={busy} onClick={()=>start("discard")}>Từ chối</button>
     </>}
   </section>;
 }
@@ -39,7 +39,7 @@ function Outcome({r,send}:{r:Result;send:Send}){
     wait(true);show("");
     try{
       if(action==="save")await send(action,path,{id:r.id,confirmed:[...ok]});
-      else await send(action,path);
+      else await send(action,path,{id:r.id,confirmed:[]});
     }
     catch{show("Chưa thực hiện được. Hãy mở lại bản nháp để kiểm tra.");}
     finally{wait(false);}

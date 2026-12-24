@@ -36,7 +36,7 @@ try{
       }
     });
     await page.getByText("Bỏ riêng tệp này và kiểm tra lại").first().click();
-    assert.deepEqual(await page.evaluate(()=>window.last),["omit","Món 0.md"]);
+    assert.deepEqual(await page.evaluate(()=>window.last),["omit","Món 0.md",{id:model.id,confirmed:[]}]);
     if(n===1){
       await save.click();
       const [action,,approval]=await page.evaluate(()=>window.last);

@@ -22,7 +22,7 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | C2 | Viết, chạy, xem lỗi, sửa tiếp | Chưa làm | | |
 | C3 | Mọi AI đều viết được | Chưa làm | | |
 | C4 | Kiểm tra bằng công cụ của dự án | Chưa làm | | |
-| C5 | Thẻ duyệt và màn hình kết quả | Đang làm |  |  |
+| C5 | Thẻ duyệt và màn hình kết quả | Cần sửa | `0737f54` → `6eb8b1a` | [Cần sửa](soat/31-C5.md). Từ chối trước khi làm và bỏ trọn cặp đổi tên. |
 | C6 | Xóa, đổi tên, chuyển và hoàn tác | Cần sửa | `9c4e542` → `ebcaa40` | [Cần sửa](soat/29-C6.md). Khóa cả lúc phục hồi, giữ thao tác xóa trùng nội dung. |
 | D1 | Ngân sách theo việc | Chưa làm | | |
 | D2 | Hàng chờ và số AI cùng lúc | Chưa làm | | |
@@ -266,6 +266,8 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 - 10:10:05 24/12/2026 UTC+7 · Codex · C6 [29-C6](soat/29-C6.md) Cần sửa · Nhận R61–64. R63/64 hai bài hỏng trước sửa. Đã thêm khóa SQLite riêng khi phục hồi và lưu, đọc sổ, tách xóa mơ hồ, lùi độc lập, tính lại hạn mức. `node --test tests/history.test.mjs`, tsc, Vite, enterprise đạt. Còn đích Windows, Mirror, khóa xuyên máy, phục hồi sau mất điện hoặc bù lỗi làm đổi danh tính. Không nối kênh thật. Chuyển thay đổi cuối sang soát cùng C5.
 
 - 10:16:05 24/12/2026 UTC+7 · Codex · C5 [30-C5](soat/30-C5.md) Cần sửa. Nhận R65–68. Ba bài đơn vị và gửi lựa chọn UI hỏng trước sửa. Bổ sung điều kiện soát, bỏ tệp cuối, thoát khi lỗi và gửi phiên bản. Chưa tích hợp ứng dụng thật do S2 và thiếu kênh duyệt đích.
+
+- 10:19:28 24/12/2026 UTC+7 · Codex · C5 [31-C5](soat/31-C5.md) Cần sửa · Nhận R65–69. R69 hỏng trước sửa, đã sửa và gửi id khi thao tác trên kết quả. `node --test tests/decision.test.mjs` 7 đạt, `node tests/decision-ui.mjs`, tsc và build đạt. Chưa nối thẻ vào ứng dụng thật, xác nhận độc lập, kiểm tra bản sạch sau loại tệp, khác biệt dòng và hai máy. Soát lại cùng chặng.
 
 ## Bàn giao chặng
 

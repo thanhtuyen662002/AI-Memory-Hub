@@ -76,3 +76,15 @@ test("R66 · omit last then continue includes next edit",async t=>{
   await card.act(empty.id,"continue",owner);
   assert.equal((await card.evaluate()).files.length,1);
 });
+
+test("R69 · reject before start or omit a whole move",async t=>{
+  const {renameSync}=await import("node:fs");
+  const {card,job,owner,names,bench,opts,plan}=setup(t);
+  const other=bench.create(plan);
+  await new Decision({...opts,job:other}).act(null,"discard",owner);
+  bench.resume(other.id).release();
+  renameSync(join(job.copies[0],names[0]),join(job.copies[0],"new.md"));
+  const result=await card.evaluate();
+  assert.deepEqual(result.deleted,[]);
+  assert.equal((await card.act(result.id,"omit",owner,"new.md")).files.length,0);
+});

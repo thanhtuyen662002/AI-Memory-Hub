@@ -66,7 +66,7 @@ export class Decision {
       summary:safe(review?.change),uncertain:locked?"Không được sửa bài thử cũ khi sửa lỗi.":review?.uncertain===""?"Không nêu thêm":safe(review?.uncertain),
       files:delta.map(({path,before,after})=>({path,before,after})),
       confirm:[...new Set([...sensitivePaths,...ticket.outside])],devices:ticket.devices.map(safe),
-      sync:ticket.sync,over:ticket.over,deleted:delta.filter(f=>f.after===null).map(f=>f.path),
+      sync:ticket.sync,over:ticket.over,deleted:ticket.deletes,
       counts:[ticket.added.length,ticket.edited.length,ticket.deletes.length,ticket.moves.length],moves:ticket.moves};
     this.#current={ticket,ready,model};
     return structuredClone(model);
@@ -74,7 +74,7 @@ export class Decision {
   async act(id,action,receipt,path){
     const current=this.#current;
     if(action==="discard"||action==="continue"){
-      guard(this.#state==="working" && (current?current.ticket.id===id:id===null) &&
+      guard((this.#state==="working" || (this.#state==="plan" && action==="discard")) && (current?current.ticket.id===id:id===null) &&
         this.owner(receipt,action,id)===true,"Không thể thay đổi bản nháp.");
       this.#abort?.abort();this.#removed.clear();
       this.#current=undefined;this.#revision++;
@@ -86,7 +86,8 @@ export class Decision {
     guard(this.owner(receipt,action,structuredClone(model),path)===true,"Cần chủ dự án xác nhận.");
     if(action==="omit"){
       guard(model.files.some(f=>f.path===path),"Không có tệp này.");
-      this.#removed.add(foldPath(path));
+      const pair=ticket.moves.find(m=>m.from===path||m.to===path);
+      for(const p of pair?[pair.from,pair.to]:[path])this.#removed.add(foldPath(p));
       this.#current=undefined;
       return this.evaluate();
     }
