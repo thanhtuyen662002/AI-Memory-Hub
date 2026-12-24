@@ -1,6 +1,7 @@
 import { parentPort,workerData } from "node:worker_threads";
 import { DatabaseSync } from "node:sqlite";
 import { selectedExcerpts } from "./project-reader.mjs";
+import { diskIssue } from "./disk-project.mjs";
 import { scan } from "../server/files.mjs";
 import { projectMap,short,quote } from "../server/brief.mjs";
 import { seal,open } from "./log.mjs";
@@ -52,7 +53,16 @@ function room({files,withheld,version,bytes,read}) {
     (partial ? ". Chỉ một phần có trong thư mục làm việc. Nếu thiếu hãy nói rõ." : "")+
     (left ? "\nGiữ lại "+withheld.length+" mục. "+short(left,850) : "")+
     (details ? "\n"+short(details,650) : "");
-  return {version,files:legacy,withheld:withheld.slice(0,100),map:quote(map),attached,partial,documents};
+  // Preserve the old snapshot for JSON edits. The local read-only room also
+  // sees supported source files omitted by the sync size or extension filter.
+  const more=[];
+  let budget=32e6;
+  for(const f of files)if(!f.document && !named.has(f.path) && !diskIssue(f.path) && f.size<=budget){
+    const text=read(f.path);
+    budget-=Buffer.byteLength(text);
+    more.push({path:f.path,text});
+  }
+  return {version,more,files:legacy,withheld:withheld.slice(0,100),map:quote(map),attached,partial,documents};
 }
 try {
   const answer=offset ? pages() : await catalog(folder,db,secret,question!==undefined ? room : pages);

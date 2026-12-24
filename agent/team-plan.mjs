@@ -27,7 +27,7 @@ export const tidy = (path) =>
 export function inRegion(path, paths) {
   return paths.some(p => p.endsWith("/") ? path.startsWith(p) : path === p);
 }
-export function scopeIssue(path, files, withheld, taken, regions = false) {
+export function scopeIssue(path, files, withheld, taken, regions = false, disk = false) {
   // Which dot files belong to a project, pathIssue knows: .eslintrc.json does, .env does not.
   if (regions && typeof path === "string" && clean(path)!==path) return "là tên bị ẩn";
   if (regions && typeof path === "string" && path.endsWith("/")) {
@@ -41,7 +41,7 @@ export function scopeIssue(path, files, withheld, taken, regions = false) {
   if (/^(?:\/|[a-z]:)|(?:^|\/)\.\.(?:\/|$)/i.test(path)) return "nằm ngoài thư mục dự án";
   const hidden = withheld.find((w) => same(w.path, path));
   if (hidden) return "có trong dự án nhưng AI không được xem (" + lower(hidden.why) + ")";
-  const why = pathIssue(path);
+  const why = pathIssue(path,!!disk);
   if (why) return lower(why);
   if (invisible.test(path)) return "tên có ký tự không nhìn thấy";
   if (isLock(path)) return "do trình cài gói tự tạo, không sửa ở đây";
@@ -108,7 +108,7 @@ export function missing(tests, files) {
 // What tests outside the approved area need beside it: the tests, package.json,
 // and every project file that one of them, or the area itself, names in a
 // quoted text. That covers imports as well as sample data read from a disk.
-function testInputs(paths, files) {
+function testInputs(paths, files, disk) {
   const all = new Map(files.map((f) => [f.path, f.text])), inside = (p) => inRegion(p, paths);
   const wanted = new Set(files.map((f) => f.path).filter((p) => inside(p) || testPath(p) || isPackage(p)));
   for (const path of wanted) {
@@ -119,18 +119,18 @@ function testInputs(paths, files) {
         for (const p of [to, to + ".js", to + ".json", posix.join(to, "index.js")]) if (all.has(p)) wanted.add(p);
     }
   }
-  return files.filter(({ path }) => wanted.has(path) && !inside(path) && !scopeIssue(path, files, [], [], true));
+  return files.filter(({ path }) => wanted.has(path) && !inside(path) && !scopeIssue(path, files, [], [], true, disk));
 }
 
 // What the owner has to know before the approval, taken from the project itself.
-function facts(paths, files, regions = false) {
+function facts(paths, files, regions = false, disk) {
   if (regions) {
     const area = files.filter(f => inRegion(f.path,paths));
     const exact = paths.filter(p=>!p.endsWith("/"));
     const expanded = [...new Set([...exact, ...area.map(f=>f.path)])];
     // These names are disclosed separately on the approval card. Only the
     // Hub's test copy has them, never the writer tools.
-    const inputs = testInputs(paths, files);
+    const inputs = testInputs(paths, files,disk);
     const result = facts(expanded, [...area,...inputs]);
     if (result.untested) result.untested = result.untested.replace("nhưng VPS không có", "nhưng máy này không có");
     return {...result, paths, testInputs: inputs.map(f=>f.path),
@@ -170,12 +170,12 @@ export function stalePaths(plan, files) {
 // Turns the lead's proposal into a plan the owner can approve. `who` finds a
 // profile by the name the lead used, `accounts` are all profiles that can work
 // now. An error lists everything to correct, so one more turn is enough.
-export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, auto = true, localDraft = false }) {
+export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, auto = true, disk, localDraft = false }) {
   const codex = accounts.filter((p) => p.agent === "codex");
   guard(codex.length, "Chưa có tài khoản Codex nào sửa được tệp lúc này. Đừng gửi edit nữa. Trả lời người dùng: nêu thay đổi cần làm và nhắc thêm hoặc đăng nhập lại tài khoản Codex trong Cài đặt.");
   const problems = [], paths = [], work = list(raw?.work);
   const regions = !!localDraft && work.length === 1;
-  const max = regions ? 500 : FILES;
+  const max = regions ? (disk ? Infinity : 500) : FILES;
   const wrong = (at, text) => problems.push(at + ": " + text + ".");
   const say = (value, at, most) => {
     const text = typeof value === "string" ? value.trim() : "";
@@ -194,7 +194,7 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
     // Far too many are only counted. Comparing them all would take seconds.
     if (own.length + paths.length > 10 * max) paths.push(...own);
     else for (const path of own) {
-      const why = scopeIssue(path, files, withheld, paths, regions);
+      const why = scopeIssue(path, files, withheld, paths, regions,disk);
       if (why) wrong(at + ".paths", JSON.stringify(path) + " " + why);
       else paths.push(path);
     }
@@ -216,8 +216,8 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
     ...(reviewers.every((r) => writers.has(r.profileId)) && { same: true }),
     // The owner chose to keep the saved models and levels.
     ...(!auto && { fixed: true }),
-    ...(regions && { hubTools: true }),
-    ...facts(paths, files, regions),
+    ...(regions && { hubTools: true, ...(disk && {disk}) }),
+    ...facts(paths, files, regions,disk),
     // Room for one correction and one more round after a test or a review says no.
     turns: Math.min(TURNS, Math.max(limit, parts.length + 2 * reviewers.length + 2)),
     hashes: planHashes(paths, files),
@@ -225,13 +225,14 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
 }
 // An approved plan comes back from the conversation it was stored in. It has to
 // pass the same rules again, and say about the files what the owner has read.
-export function approvedPlan(plan, { accounts, files, withheld = [], localDraft = false }) {
+export function approvedPlan(plan, { accounts, files, withheld = [], disk, localDraft = false }) {
   const parts = list(plan?.parts), reviewers = list(plan?.reviewers), paths = [];
   const invalid = "Kế hoạch không hợp lệ. Hãy lập lại.";
   guard(Object(plan?.hashes) === plan?.hashes && Array.isArray(plan.paths), invalid);
   const regions = plan.hubTools === true;
   guard(!plan.hubTools || (regions && localDraft && parts.length===1), invalid);
-  const max = regions ? 500 : FILES;
+  guard(!plan.disk || (regions && disk && (disk.bytes <= 10e9 || disk.bytes <= plan.disk.bytes)),"Cần duyệt lại dung lượng bản sao.");
+  const max = regions ? (disk ? Infinity : 500) : FILES;
   guard(plan.paths.length<=max && plan.paths.every(p=>typeof p==="string"), invalid);
   const stale = stalePaths(plan, files);
   if (stale.length) throw Object.assign(Error("Tệp đã đổi từ khi lập kế hoạch: " + stale.join(", ")), { stale });
@@ -245,11 +246,11 @@ export function approvedPlan(plan, { accounts, files, withheld = [], localDraft 
   for (const p of parts) {
     guard(p.agent === "codex" && list(p.paths).length && p.paths.length <= max, invalid);
     for (const path of p.paths) {
-      guard(!scopeIssue(path, files, withheld, paths, regions), invalid);
+      guard(!scopeIssue(path, files, withheld, paths, regions,disk), invalid);
       paths.push(path);
     }
   }
-  const wrote = new Set(parts.map((p) => p.profileId)), ids = reviewers.map((r) => r.profileId), now = facts(paths, files, regions);
+  const wrote = new Set(parts.map((p) => p.profileId)), ids = reviewers.map((r) => r.profileId), now = facts(paths, files, regions,disk);
   guard(
     paths.length <= max && new Set(ids).size === ids.length &&
       ids.every((id) => wrote.has(id) === (plan.same === true)) &&

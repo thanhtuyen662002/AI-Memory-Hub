@@ -2,10 +2,11 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { allowedFile, draftTools, safeText } from "../agent/draft-tools.mjs";
+import { diskActions,renderActions } from "../agent/disk-ops.mjs";
 import { spentSubscription } from "../agent/words.mjs";
 import { clean } from "../agent/log.mjs";
 import { choices } from "../agent/models.mjs";
-import { isNote, runsAsTest, testPath, tidy } from "../agent/team-plan.mjs";
+import { stalePaths, isNote, runsAsTest, testPath, tidy } from "../agent/team-plan.mjs";
 import { paste, projectMap } from "./brief.mjs";
 import { applyEdits, changedPaths, diffAll, judge, readReplies, sources, syntaxErrors } from "./draft.mjs";
 import { discard, guard, location, materialize, revision, visible } from "./files.mjs";
@@ -122,7 +123,11 @@ class Room {
 export async function buildTeam(s, a, j, { start, test, accounts, refused, hidden, pause }) {
   const { plan, request, draft: from } = a.teamBuild;
   const manual = !!plan.hubTools;
-  const stored = s.load(j.project, []), base = revision(stored), { files: original } = visible(stored);
+  const disk=manual && plan.disk && await s.disk?.(j.project,plan,j);
+  guard(!plan.disk || disk && !stalePaths(plan,disk.files).length,"Dự án đã đổi sau khi duyệt.");
+  if(disk)hidden=disk.withheld;
+  const stored = disk ? disk.files : s.load(j.project, []), base = disk ? disk.version : revision(stored);
+  const original = disk ? stored : visible(stored).files;
   const area = files => manual ? files.filter(f=>allowedFile(f.path,plan)) : files;
   const testingFiles = files => manual ? files.filter(f => allowedFile(f.path,plan) ||
     plan.testInputs?.includes(f.path)) : files;
@@ -130,6 +135,9 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   if (manual && from) guard(old?.plan.hubTools && old.base===base &&
     JSON.stringify(old.plan.paths)===JSON.stringify(plan.paths) &&
     JSON.stringify(old.plan.testInputs)===JSON.stringify(plan.testInputs),"Bản gốc hoặc vùng được duyệt đã đổi. Hãy lập lại kế hoạch.");
+  const extra=disk ? diskActions(disk,plan,original,old?.files) : undefined;
+  const actions=extra?.actions || [];
+  const changedFiles=()=>[...changedPaths(original,staged),...actions.map(f=>f.path)];
   const analysis = (a.teamBuild.analysis || old?.analysis || "").slice(0, 12000), memory = clean(a.teamBuild.memory || "");
   // What travels with a draft: what is left to do, how many of the owner's
   // messages were answered, whether a test from before was broken when they last
@@ -165,9 +173,10 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     const seat = { steps: [] }, source = dir===untouched ? "Bản gốc" : "Bản nháp";
     // Tests never run in the copy that will be reviewed or saved.
     if (manual) {
-      const files=testingFiles(dir===untouched ? original : staged);
+      const baseTest=dir===untouched,files=testingFiles(baseTest ? original : staged);
       dir=mkdtempSync(join(root,"test-"));
-      materialize(dir,files);
+      materialize(dir,files,!!disk);
+      if(!baseTest)renderActions(dir,actions);
     }
     tests.add(seat);
     const executeTest = async () => {
@@ -200,7 +209,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   // Agents and tests read the draft from the folder, so it follows every change.
   const place = (before) => {
     for (const path of changedPaths(before, staged))
-      writeFileSync(location(work, path, true), staged.find((f) => f.path === path).text, { mode: 0o600 });
+      writeFileSync(location(work, path, true,!!disk), staged.find((f) => f.path === path).text, { mode: 0o600 });
   };
 
   const leave = (seat) => {
@@ -361,10 +370,10 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         guard(!other.length, other.join(", ") + " không thuộc phần bạn được sửa lúc này. Hãy làm phần của bạn và nói trong note điều cần đổi ở đó.");
         return { need: outside.slice(0, 20).map((p) => clean(p)), note: typeof reply.why === "string" ? flat(reply.why, 600) : note };
       }
-      const { files, problems } = applyEdits(staged, paths, reply.edits);
+      const { files, problems } = applyEdits(staged, paths, reply.edits,!!disk);
       guard(!problems.length, problems.join("\n"));
       const changed = changedPaths(staged, files);
-      if (manual) guard(changedPaths(original,files).length<=500,"Quá 500 tệp thay đổi. Không lưu.");
+      if (manual && !disk) guard(changedPaths(original,files).length<=500,"Quá 500 tệp thay đổi. Không lưu.");
       staged = files;
       return { note: note || (changed.length ? "Đã sửa " + changed.join(", ") : "Không cần sửa gì.") };
     }).catch((e) => {
@@ -455,7 +464,15 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const writeWithTools = async (seat,question) => {
     active();
     const member=seat.member, tools=draftTools({
-      plan, original, hidden, get:()=>staged, blocked:shut, overflow:()=>{ overflow=true; },
+      plan, original, hidden, disk, extra,
+      change(f){
+        active();
+        renderActions(work,[f]);
+        actions.push(f);
+        checked=undefined;
+        keep([{kind:"lost",seat:0,text:"Tiếp tục phần viết đang dở."}],true);
+      },
+      get:()=>staged, blocked:shut, overflow:()=>{ overflow=true; },
       update(files) {
         active();
         const before=staged;
@@ -495,7 +512,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const review = async () => {
     stage("Đang phản biện");
     const weak = [...new Set([...plan.unlocked, ...touched])].filter(testPath);
-    const changed = diffAll(original, staged);
+    const changed = [diffAll(original, staged),...actions.map(f=>[f.action,f.from,f.path].filter(Boolean).join(" "))].join("\n");
     // A few lines of notes need no long thought, unless a reviewer found something.
     const easy = !raised.length && changed.length <= 4000 && changedPaths(original, staged).every(isNote);
     for (const seat of reviewers) seat.easy = easy;
@@ -577,14 +594,14 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   };
 
   const result = (more) => ({
-    revision: base, paths: changedPaths(original, staged), turns: room.used, people: people.size, ...(j.report && { report: j.report }), ...more,
+    revision: base, paths: changedFiles(), turns: room.used, people: people.size, ...(j.report && { report: j.report }), ...more,
   });
   // The draft survives a stop, an error and a restart of the service.
   const keep = (open, running) => {
-    const paths = changedPaths(original, staged), draft = paths.length > 0;
+    const paths = changedPaths(original, staged), draft = paths.length + actions.length > 0;
     if (draft) keepDraft(s, j.project, {
       id: j.id, ...(manual && {ready,base,overflow}), plan, request, analysis, wrote: [...wrote], open, red, raised, fixed, notes: room.notes, heard, problems: open.map((p) => p.text.slice(0, 1000)).slice(0, 20),
-      files: paths.map((path) => ({ path, before: original.find((f) => f.path === path)?.text ?? null, after: staged.find((f) => f.path === path).text })),
+      files: paths.map((path) => ({ path, ...(disk && {stamp:disk.metadata.get(path)?.stamp,masked:disk.metadata.get(path)?.masked}), before: original.find((f) => f.path === path)?.text ?? null, after: staged.find((f) => f.path === path).text })).concat(actions),
     }, from, running);
     else dropDraft(s, j.project, j.id);
     return draft ? { draft: j.id } : drafts(s, j.project).some((d) => d.id === from) && { draft: from };
@@ -604,18 +621,18 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const save = () => {
     stage(manual ? "Chờ bạn xem và lưu" : "Đang lưu");
     guard(!j.cancelled, "Đã dừng.");
-    const paths = changedPaths(original, staged);
+    const paths = changedFiles();
     if (!paths.length) return stopped(undefined, "Không có thay đổi nào cần lưu.", []);
-    if (revision(s.load(j.project, [])) !== base) return stopped(undefined, "Chưa lưu: tệp của dự án đã đổi trong lúc nhóm làm.", []);
+    if (!disk && revision(s.load(j.project, [])) !== base) return stopped(undefined, "Chưa lưu: tệp của dự án đã đổi trong lúc nhóm làm.", []);
     // What is saved is exactly what was tested and reviewed.
-    guard(area(staged).every((f) => readFileSync(manual ? location(work, f.path) : join(work,f.path), "utf8") === f.text), "Bản nháp khác bản đã phản biện. Chưa lưu.");
+    guard(area(staged).filter(f=>!extra?.busy(f.path)).every((f) => readFileSync(manual ? location(work, f.path,false,!!disk) : join(work,f.path), "utf8") === f.text), "Bản nháp khác bản đã phản biện. Chưa lưu.");
     if (manual) {
       active();
-      guard(!overflow && paths.length<=500 && paths.every(path=>allowedFile(path,plan)), "Quá 500 tệp hoặc ngoài vùng duyệt. Không lưu.");
+      guard((disk || (!overflow && paths.length<=500)) && paths.every(path=>allowedFile(path,plan)), "Quá 500 tệp hoặc ngoài vùng duyệt. Không lưu.");
       ready=true;
       const verdict=reviewers.filter(r=>r.asked).map(r=>r.member.tag).join(", ");
       return result({applied:false,ready:true,...keep([]),
-        text:"Đã sửa "+paths.length+" tệp · "+(plan.untested?"Chưa kiểm thử. "+plan.untested:passed+" bài đạt"+(known?", "+known+" lỗi có từ trước":""))+
+        text:(disk && paths.length>500 ? "Lưu ý, hơn 500 tệp thay đổi. " : "")+"Đã sửa "+paths.length+" tệp · "+(plan.untested?"Chưa kiểm thử. "+plan.untested:passed+" bài đạt"+(known?", "+known+" lỗi có từ trước":""))+
           " · "+verdict+" đồng ý. Xem thay đổi rồi chọn Lưu hoặc Bỏ."});
     }
     const now = saveEdit(s, j.project, j.id, staged.filter((f) => paths.includes(f.path)));
@@ -641,12 +658,13 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     const compare = !plan.untested && testingFiles(original).some((f) => runsAsTest(f.path));
     for (const dir of compare ? [work, untouched] : [work]) {
       mkdirSync(dir);
-      materialize(dir, dir === work ? original : testingFiles(original));
+      materialize(dir, dir === work ? original : testingFiles(original),!!disk);
     }
     // If this one cannot run, the draft has to pass every test.
     if (compare) baseline = run(untouched).catch(() => ({}));
     if (old) {
-      staged = applyDraft(original, old, plan);
+      staged = applyDraft(original, {...old,files:old.files.filter(f=>!f.action)}, plan);
+      renderActions(work,actions);
       place(original);
       const todo = [...new Set(open.map((p) => writers[p.seat]).filter(Boolean))];
       if (todo.length) open = [...open.filter((p) => p.seat === undefined), ...await write(todo)];
@@ -662,7 +680,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         const failure = open.find(p=>["lost","quota","login","model"].includes(p.kind));
         if (failure) return stopped(failure.kind,"Chưa lưu. "+failure.why,open,{account:failure.account});
       }
-      const needs = open.filter((p) => p.need), changed = changedPaths(original, staged).length > 0;
+      const needs = open.filter((p) => p.need), changed = changedFiles().length > 0;
       if (needs.length) return beyond(sentences(needs.map((p) => p.why)), [...new Set(needs.flatMap((p) => p.need))], open);
       if (!changed && !open.length && room.notes.length === funded)
         return stopped(undefined, "Không có thay đổi nào cần lưu. " + (j.outputs.findLast((o) => o.role === "writer")?.text || ""), []);

@@ -14,6 +14,7 @@ import { execute, perform } from "../server/sandbox.mjs";
 import { requireRight } from "./permissions.mjs";
 import { Worker } from "node:worker_threads";
 import { deskBox } from "./desk-box.mjs";
+import { diskSave, diskUndo } from "./disk-changes.mjs";
 import { locate } from "./runner.mjs";
 
 const key = (project) => "work-" + digest(project);
@@ -60,7 +61,7 @@ export class Desk extends Engine {
     return this.hub.member;
   }
   get busy() {
-    return this.logins.size > 0 || [...this.jobs.values()].some((j) => j.status === "running");
+    return this.pendingSaves.size > 0 || this.logins.size > 0 || [...this.jobs.values()].some((j) => j.status === "running");
   }
   // Windows has a limit for the length of a path, and the projects need it.
   folder() {
@@ -88,6 +89,15 @@ export class Desk extends Engine {
       this.write(id, data);
       this.warm.stored(actor, id, data);
     };
+    if(this.localDraft){
+      s.disk=(id,plan,job)=>{
+        const {folder}=this.place(id);
+        guard(folder,noFolder);
+        const cache=join(s.root,"copy-"+digest(JSON.stringify([actor,id,folder])));
+        return this.readCopy(id,folder,cache,plan?.disk?.bytes,job);
+      };
+      s.undoDisk=(id,save,list)=>diskUndo(this,s,id,save,list);
+    }
     return s;
   }
   // Names only. The sign-ins stay on this PC.
@@ -100,6 +110,23 @@ export class Desk extends Engine {
   place(id) {
     const project = this.names.get(id), folder = project && this.hub.connector.binding(project);
     return { project, folder: folder && existsSync(folder) ? folder : "" };
+  }
+  copies = new Map();
+  async readCopy(id,root,cache,approvedBytes,job){
+    const actor=this.actor;
+    while(this.copies.has(id))await this.copies.get(id).done.catch(()=>{});
+    const active=()=>guard(!job.cancelled && !this.closed && this.actor===actor && root===this.place(id).folder,"Dự án đã đổi hoặc đã dừng.");
+    active();
+    const worker=new Worker(new URL("./disk-job.mjs",import.meta.url),{workerData:{root,cache,approvedBytes}});
+    const done=new Promise((resolve,reject)=>{
+      worker.once("message",m=>m.error?reject(Error(m.error)):resolve(m.value));
+      worker.once("error",()=>reject(Error("Không tạo được bản sao trên máy.")));
+      worker.once("exit",()=>reject(Error("Đã dừng tạo bản sao.")));
+    });
+    job.halt=()=>void worker.terminate();
+    this.copies.set(id,{worker,done});
+    try{const value=await done;active();return value;}
+    finally{this.copies.delete(id);delete job.halt;}
   }
   scans = new Map();
   async catalog(id,known,question,job={},offset=0) {
@@ -334,11 +361,24 @@ export class Desk extends Engine {
     return this.jobs.get(this.actor + id)?.project === k || !!this.past(s, k, id) ||
       s.load("saves" + k.slice(4), []).some((x) => x.id === id) || drafts(s, k).some((x) => x.id === id);
   }
-  saveDraft(project,id) {
+  pendingSaves=new Map();
+  saveDraft(project,id,confirmed) {
     guard(!this.closed && this.actor && ![...this.jobs.values()].some(j=>j.project===key(project) && j.status==="running"),
       "Dự án đang bận.");
     this.names.set(key(project),project);
-    return saveReviewed(this.scope(this.actor),key(project),id);
+    const s=this.scope(this.actor), k=key(project);
+    const d=drafts(s,k).find(x=>x.id===id);
+    if(d?.plan.disk || s.load("saves"+k.slice(4),[]).some(v=>v.id===id && v.disk)){
+      const pending=this.pendingSaves.get(k);
+      if(pending){
+        guard(pending.actor===this.actor && pending.id===id,"Đang lưu một bản nháp khác.");
+        return pending.promise;
+      }
+      const promise=diskSave(this,s,k,id,d,confirmed).finally(()=>this.pendingSaves.delete(k));
+      this.pendingSaves.set(k,{actor:this.actor,id,promise});
+      return promise;
+    }
+    return saveReviewed(s,k,id);
   }
   async ask(op, args) {
     guard(!this.closed, "Hub đang đóng.");
@@ -357,7 +397,7 @@ export class Desk extends Engine {
     if (this.closed) return;
     for (const j of this.jobs.values()) if (j.status === "running") this.halt(j);
     this.closed = true;
-    for(const {worker} of this.scans.values()) void worker.terminate();
+    for(const {worker} of [...this.scans.values(),...this.copies.values()]) void worker.terminate();
     clearInterval(this.timer);
     for (const { child } of this.logins.values()) child.kill("SIGKILL");
     this.warm.end(() => true);

@@ -39,7 +39,8 @@ export function FileView({ e, call, close }: { e: Row; call: Call; close: () => 
   );
 }
 
-type Change = { path: string; before: string | null; after: string | null };
+const actionNames = {move:"Chuyển hoặc đổi tên",delete:"Xóa",mkdir:"Tạo thư mục",binary:"Thay tệp nhị phân"};
+type Change = { action?:keyof typeof actionNames; from?:string; preview?:string; masked?:boolean; path: string; before: string | null; after: string | null };
 type Part = { kind: "same" | "add" | "cut" | "skip"; lines: string[]; a: number; b: number };
 // The shortest edit between two texts, line by line. Equal ends are cut off
 // first, so a small change in a long file stays cheap.
@@ -126,7 +127,7 @@ export function Changes({ e, undone, call, close, drop }: { e: Row; undone?: boo
     setSaving(true);
     fail("");
     try {
-      await call("saveDraft", { id:e.id, confirmed:true });
+      await call("saveDraft", { id:e.id, confirmed:true, masked:v?.files.some(f=>f.masked) });
       close();
     } catch (x) {
       fail(problem(x));
@@ -155,6 +156,8 @@ export function Changes({ e, undone, call, close, drop }: { e: Row; undone?: boo
           </ul>
         </Notice>
       )}
+      {v && v.files.length>500 && <Notice tone="warn">Hơn 500 tệp sẽ thay đổi. Hãy kiểm tra trước khi lưu.</Notice>}
+      {e.draft && v?.files.some(f=>f.masked) && <Notice tone="warn">Có dòng chứa mật khẩu đã che. Bấm Lưu tại đây để xác nhận thay đổi. Hub giữ nguyên giá trị thật.</Notice>}
       {!!v?.files.length && e.ready && e.draft && (
         <div className="outcomeActs">
           <Button kind="primary" disabled={saving} onClick={save}>{saving ? "Đang lưu…" : "Lưu"}</Button>
@@ -168,9 +171,11 @@ export function Changes({ e, undone, call, close, drop }: { e: Row; undone?: boo
             key={f.path}
             open={i < 3}
             title={<code dir="ltr">{f.path}</code>}
-            side={f.before === null ? <Badge tone="good">Tạo mới</Badge> : f.after === null ? <Badge tone="bad">Đã xóa</Badge> : undefined}
+            side={f.action ? <Badge tone={f.action==="delete" ? "bad" : "info"}>{actionNames[f.action]}</Badge> : f.before === null ? <Badge tone="good">Tạo mới</Badge> : f.after === null ? <Badge tone="bad">Đã xóa</Badge> : undefined}
           >
-            <Diff f={f} />
+            {f.from && <p>Từ <code>{f.from}</code></p>}
+            {f.preview && <img alt={"Xem trước "+f.path} src={f.preview} style={{maxWidth:"100%",maxHeight:320}}/>}
+            {f.action!=="mkdir" && <Diff f={f} />}
           </Fold>
         ))}
       </div>

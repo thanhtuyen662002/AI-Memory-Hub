@@ -211,6 +211,10 @@ export function Approve({
         </div>
       </header>
       <div className="approveBody" tabIndex={0}>
+        {a.disk && <Notice tone={a.disk.bytes>10e9 ? "warn" : "info"}>
+          {a.disk.bytes>10e9 ? "Duyệt để sao chép " : "Bản sao trên máy gồm "}{a.disk.count} tệp ({a.disk.bytes>1e9 ? (a.disk.bytes/1e9).toFixed(2)+" GB" : Math.ceil(a.disk.bytes/1e6)+" MB"}).
+          {" "}Chỉ tệp thuộc phạm vi đồng bộ mới lên VPS. {a.disk.local>0 && a.disk.local+" tệp có định dạng chỉ dùng trên máy này."}
+        </Notice>}
         {a.hubTools && (
           <p>Codex sửa và chạy thử trong một bản nháp, chỉ ở các tệp và thư mục dưới đây.
             Lúc chạy thử không có mạng, và Codex không chạy được lệnh nào khác.
@@ -259,7 +263,7 @@ export function Approve({
                 ? checkers && checkers + " phản biện trước khi lưu."
                 : "Chỉ lưu khi kiểm thử đạt" + (checkers ? " và " + checkers + " đồng ý." : "."),
               a.turns && "Tối đa " + a.turns + " lượt AI.",
-              a.hubTools && "Tối đa 30 phút và 500 tệp thay đổi.",
+              a.hubTools && (a.disk ? "Tối đa 30 phút. Trên 500 tệp thay đổi, Hub sẽ cảnh báo trước khi lưu." : "Tối đa 30 phút và 500 tệp thay đổi."),
             ]
               .filter(Boolean)
               .join(" ")}

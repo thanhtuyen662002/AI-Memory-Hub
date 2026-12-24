@@ -79,7 +79,7 @@ class Stub {
                         Fields(tool["inputSchema"],"additionalProperties properties required type");
                         names.Add(tool["name"]);
                     }
-                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test","tools");
+                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test hub_move hub_delete hub_mkdir hub_binary","tools");
                 } else Fields(p,"approvalPolicy config cwd ephemeral sandbox");
                 result=new {thread=new {id="t"},model="fake",isolatedDynamicTools=writer && mode!="old"};
             } else if(method=="turn/start"){
@@ -95,7 +95,17 @@ class Stub {
             string answer;
             if(mode=="sample"){
                 string path=File.ReadAllText(Path.Combine(folder,"sample"));
+                bool asset=File.Exists(Path.Combine(folder,"asset"));
                 if(writer){
+                    if(asset){
+                        Check(Tool("hub_list",new {offset=0}).Contains("map.asset"),"asset names");
+                        Tool("hub_delete",new {path="../bait.gd"},false);
+                        Tool("hub_move",new {path="scene/rename.gd",to="outside.gd"},false);
+                        Tool("hub_delete",new {path="scene/drop.gd"});
+                        Tool("hub_move",new {path="scene/rename.gd",to="scene/new.gd"});
+                        Tool("hub_mkdir",new {path="scene/empty"});
+                        Tool("hub_binary",new {path="scene/map.asset",base64="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="});
+                    }
                     Check(Tool("hub_read",new {path,offset=0}).Contains("25"),"original");
                     Tool("hub_replace",new {path,before="25",after="31"});
                     Check(Tool("hub_test",new {}).Contains("expected-thirty"),"red");
@@ -109,7 +119,7 @@ class Stub {
                     Check((text.Contains("Đã lưu 1 tệp") || text.Contains("Đã lưu 1")) && text.Contains(path),"saved context");
                     Check(File.ReadAllText(path).Contains("30"),"saved value");
                     answer="Confirmed saved rule 30";
-                }else answer="Propose\n```hub\n"+json.Serialize(new {edit=new {mode="draft",summary="Adjust rule",work=new[]{new {member="a1",paths=new[]{path},task="Change 25 to 30"}}}})+"\n```";
+                }else answer="Propose\n```hub\n"+json.Serialize(new {edit=new {mode="draft",summary="Adjust rule",work=new[]{new {member="a1",paths=new[]{asset?"scene/":path},task="Change 25 to 30"}}}})+"\n```";
             }else if(writer)answer=Write();
             else if(text.Contains("TEAM_REVIEW")){
                 Check(text.Contains("g0/p0.mjs"),"review");

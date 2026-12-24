@@ -383,14 +383,14 @@ async function contents() {
   assert.ok(paths.includes("agent/finora.mjs") && paths.includes("agent/team-work.mjs"));
   assert.deepEqual(paths.filter(p => /^agent\/(workbench|history|decision|rehearsal|work-team|project-checks)\.mjs$/.test(p)), []);
   console.log("PASS · Windows ZIP excludes the six disconnected modules");
-  for(const file of ["agent/draft-tools.mjs","agent/test-offline.mjs","server/team-build.mjs"]) assert.ok(paths.includes(file),file);
+  for(const file of ["agent/draft-tools.mjs","agent/disk-project.mjs","agent/disk-job.mjs","agent/disk-changes.mjs","agent/disk-ops.mjs","agent/test-offline.mjs","server/team-build.mjs"]) assert.ok(paths.includes(file),file);
   const unpacked=join(dir,"unpacked");
   mkdirSync(unpacked);
   await run(join(process.env.SystemRoot,"System32/tar.exe"),["-xf",zip],{cwd:unpacked,windowsHide:true});
   const samples = await run(process.execPath,["--test","tests/project-roundtrip.test.mjs"],{
     env:{...process.env,HUB_DRAFT_PACKAGE:unpacked},windowsHide:true,
   });
-  assert.match(samples.stdout,/pass 3\b/);
+  assert.match(samples.stdout,/pass 7\b/);
   assert.match(samples.stdout,/skipped 0\b/);
   console.log("PASS · ZIP Windows Godot, ERP and Vite round trips");
   const claude = await run(process.execPath,["--test","tests/claude-local.test.mjs"],{

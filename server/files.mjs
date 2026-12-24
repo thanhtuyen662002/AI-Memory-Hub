@@ -49,7 +49,7 @@ function nameIssue(name, file) {
   return "";
 }
 // Why a path or a text stays out of a project, in the owner's words. Empty: it may go in.
-export function pathIssue(path) {
+export function pathIssue(path, local = false) {
   if (typeof path !== "string" || !path) return "Thiếu tên tệp";
   const parts = path.split("/");
   if (path.length > 240 || parts.length > 16) return "Đường dẫn quá dài";
@@ -57,7 +57,7 @@ export function pathIssue(path) {
     const why = nameIssue(name, i === parts.length - 1);
     if (why) return why;
   }
-  return readable.test(path) ? "" : foreign;
+  return local === true || readable.test(path) ? "" : foreign;
 }
 export const validPath = (path) => !pathIssue(path);
 
@@ -120,8 +120,8 @@ function reason(f) {
   return looked.get(key);
 }
 // The root is a real folder and no part below it is a link, so the answer is the real place.
-export function location(root, path, create = false) {
-  guard(validPath(path), "Đường dẫn không được cấp quyền.");
+export function location(root, path, create = false, local = false) {
+  guard(!pathIssue(path,local), "Đường dẫn không được cấp quyền.");
   guard(
     realpathSync(root) === resolve(root) && lstatSync(root).isDirectory(),
     "Cần cấp lại thư mục gốc.",
@@ -241,12 +241,13 @@ export function discard(folder, tries = 20) {
 }
 // Fills a new folder that nobody else writes to, so one look at each directory
 // is enough. Returns what stays out.
-export function materialize(root, files) {
-  const { files: seen, withheld } = visible(files),
+export function materialize(root, files, local = false) {
+  const { files: seen, withheld } = local === true ? {files,withheld:[]} : visible(files),
     checked = new Set();
   for (const f of seen) {
+    if(local===true)guard(!pathIssue(f.path,true) && !textIssue(f.text,Infinity),"Tệp không hợp lệ trong bản sao.");
     const dir = dirname(f.path);
-    writeFileSync(checked.has(dir) ? join(root, f.path) : location(root, f.path, true), f.text, {
+    writeFileSync(checked.has(dir) ? join(root, f.path) : location(root, f.path, true,local), f.text, {
       flag: "wx",
       mode: 0o600,
     });

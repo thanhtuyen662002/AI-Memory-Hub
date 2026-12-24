@@ -178,12 +178,13 @@ export async function resume(hub, task, id) {
   place(hub, task);
   await start(new Build(hub, plan, from));
 }
-export function saveDraft(hub,project,task,id) {
+export async function saveDraft(hub,project,task,id,confirmed) {
   const {log}=hub, row=stable("stored/"+id);
   if (log.events.has(row)) return;
   const end=ended(hub,task,id,"draft","Không có bản nháp để lưu.");
   check(end.project===project && end.ready && newest(log,task,end) && !hub.runs.has(task) && hub.connector.desk, taken);
-  const saved=hub.connector.desk.saveDraft(project,end.draft), rows=log.rows(task), plan=log.events.get(end.ref);
+  const saved=await hub.connector.desk.saveDraft(project,end.draft,confirmed), rows=log.rows(task), plan=log.events.get(end.ref);
+  if(log.events.has(row))return;
   const text="Đã lưu "+saved.length+" tệp.";
   log.addAll([
     // The other conversations and machines hear of it, as after every saved edit.

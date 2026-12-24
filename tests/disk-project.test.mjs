@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync, linkSync} from "node:fs";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {inventory, refreshCopy, decodeFile, encodeFile} from "../agent/disk-project.mjs";
+
+test("K2 · Vietnamese and Western Windows code pages and UTF-16 preserve the exact source",()=>{
+  for (const [name,data,word] of [
+    ["windows-1258",Buffer.from([208,227,236,32,50,53,13,10]),"Đắ"],
+    ["windows-1252",Buffer.from([67,97,102,233,32,50,53,13,10]),"Café"],
+    ["utf-16le",Buffer.from("\ufeffGiá 25\r\n","utf16le"),"Giá"],
+    ["utf-16be",Buffer.from("\ufeffGiá 25\r\n","utf16le").swap16(),"Giá"],
+    ["utf-8",Buffer.from("\ufeffGiá 25\r\n"),"Giá"],
+  ]){
+    const doc=decodeFile(data,"Stock.vb");
+    assert.equal(doc.encoding,name);
+    assert.equal(doc.text.normalize("NFC"),word+" 25\r\n");
+    assert.deepEqual(encodeFile(doc,doc.text),data);
+    assert.equal(decodeFile(encodeFile(doc,doc.text.replace("25","30").replace("\r\n","\n")),"Stock.vb").text.normalize("NFC"),word+" 30\r\n");
+    if(name.startsWith("windows"))assert.throws(()=>encodeFile(doc,"🚫"),/bảng mã/);
+  }
+});
+
+test("K2 · only a masked config reaches the copy, edits to the same line require confirmation",()=>{
+  const before='<add connectionString="Server=test;Password=fake-test-12345678;Database=fake" />\r\n<size>25</size>';
+  const file=decodeFile(Buffer.from(before),"Web.config");
+  assert.ok(file.text.includes("Server=test"));
+  assert.ok(!file.text.includes("fake-test"));
+  assert.equal(encodeFile(file,file.text.replace("25","30")).toString(),before.replace("25","30"));
+  const change=file.text.replace("Server=test","Server=demo");
+  assert.throws(()=>encodeFile(file,change),/xác nhận/);
+  assert.equal(encodeFile(file,change,true).toString(),before.replace("Server=test","Server=demo"));
+  assert.throws(()=>encodeFile(file,change+change,true),/giá trị/);
+});
+
+test("K2 · disk copy is incremental, isolated, counts binary bytes and skips generated or linked files", t=>{
+  const home=mkdtempSync(join(tmpdir(),"hub-k2-"));
+  t.after(()=>rmSync(home,{recursive:true,force:true,maxRetries:5}));
+  const root=join(home,"root"),cache=join(home,"copy");
+  mkdirSync(root);
+  for(const d of ["Library","Temp","bin","obj","node_modules","DerivedDataCache",".vs",".hub"]){
+    mkdirSync(join(root,d));writeFileSync(join(root,d,"bad.js"),"ignored");
+  }
+  writeFileSync(join(home,"bait"),"test only");
+  linkSync(join(home,"bait"),join(root,"link.vb"));
+  writeFileSync(join(root,"a.gd"),"var score=25");
+  writeFileSync(join(root,"Web.config"),'<add connectionString="Server=test;Password=fake-test-12345678" />');
+  writeFileSync(join(root,"data.asset"),Buffer.from([1,0,2,3]));
+  assert.equal(inventory(root).entries.length,3);
+  assert.throws(()=>refreshCopy(root,cache,{threshold:1}),/GB/);
+  assert.equal(existsSync(cache),false);
+  const a=refreshCopy(root,cache);
+  assert.equal(a.copied,3);
+  assert.ok(!readFileSync(join(cache,"Web.config"),"utf8").includes("fake-test"));
+  assert.deepEqual([...readFileSync(join(cache,"data.asset"))],[1,0,2,3]);
+  assert.equal(refreshCopy(root,cache).copied,0);
+  writeFileSync(join(root,"a.gd"),"var score=30");
+  assert.equal(refreshCopy(root,cache).copied,1);
+  rmSync(join(root,"a.gd"));
+  refreshCopy(root,cache);
+  assert.equal(existsSync(join(cache,"a.gd")),false);
+});
+
+test("K2 · only the local disk plan can change file 501 outside the sync quota",async ()=>{
+  const {draftTools}=await import("../agent/draft-tools.mjs");
+  const original=Array.from({length:610},(_,i)=>({path:"src/p"+i+".gd",text:"const score=1"}));
+  let next=original.map((f,i)=>i<500?{...f,text:"const score=2"}:f);
+  const tools=draftTools({plan:{paths:["src/"],disk:{count:610}},original,get:()=>next,hidden:[],
+    log:()=>{},blocked:()=>[],update:rows=>next=rows,overflow:()=>assert.fail()});
+  const result=await tools.call("hub_replace",{path:"src/p500.gd",before:"1",after:"2"});
+  assert.equal(result.success,true,result.text);
+  assert.equal(next.filter(f=>f.text.endsWith("2")).length,501);
+});
+test("K2 · adding composed Vietnamese text to a Windows-1258 file preserves every tone",()=>{
+  const file=decodeFile(Buffer.from([208,227,236]),"Tax.vb");
+  const text="Việt Nam, Nguyễn, Trường, ợ, ặ, ự, ệ";
+  const saved=encodeFile(file,text);
+  assert.equal(new TextDecoder("windows-1258").decode(saved).normalize("NFC"),text);
+});

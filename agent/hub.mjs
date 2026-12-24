@@ -1074,7 +1074,7 @@ export class Hub {
         break;
       case "saveDraft":
         check(!cli && !peer && a.confirmed===true,"Bấm Lưu trên Hub Windows.");
-        saveDraft(this,project,task,a.id);
+        await saveDraft(this,project,task,a.id,a.masked===true);
         break;
       case "dropDraft":
         await dropDraft(this, project, task, a.id);

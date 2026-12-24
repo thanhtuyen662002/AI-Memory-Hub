@@ -123,6 +123,7 @@ export type Approval = {
   id: string;
   kind?: "edit" | "machine";
   hubTools?: boolean;
+  disk?: {bytes:number;count:number;local:number};
   testInputs?: string[];
   summary?: string;
   parts?: { name: string; tag?: string; agent?: string; task?: string; paths: string[] }[];

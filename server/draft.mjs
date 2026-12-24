@@ -43,7 +43,7 @@ function nearest(text, snippet) {
 
 // Puts literal replacements into the approved files, all of them or none. It
 // never reads a shell command, a patch header or a link that a model supplied.
-export function applyEdits(files, paths, edits) {
+export function applyEdits(files, paths, edits, disk=false) {
   const next = new Map(files.map((f) => [f.path, f.text])), problems = [];
   if (!Array.isArray(edits) || edits.length > 100) return { files, problems: ["edits phải là danh sách tối đa 100 thay đổi."] };
   for (const [i, edit] of edits.entries()) {
@@ -71,23 +71,26 @@ export function applyEdits(files, paths, edits) {
       }
     }
   }
-  const changed = [...next].filter(([path, text]) => files.find((f) => f.path === path)?.text !== text);
+  const original=new Map(files.map(f=>[f.path,f.text]));
+  const changed = [...next].filter(([path, text]) => original.get(path)!==text);
   for (const [path, text] of problems.length ? [] : changed) {
-    const why = text.trim() ? textIssue(text) : "Không được để trống cả tệp";
+    const why = text.trim() ? textIssue(text,disk ? Infinity : undefined) : "Không được để trống cả tệp";
     if (why) problems.push(path + ": " + why + ". Dùng biến môi trường hoặc giá trị mẫu nếu đó là khóa.");
   }
   if (problems.length) return { files, problems };
   const list = [...next].map(([path, text]) => ({ path, text }));
   try {
-    checkSize(list);
+    if(!disk) checkSize(list);
   } catch (e) {
     return { files, problems: [e.message] };
   }
   return { files: list, problems };
 }
 
-export const changedPaths = (before, after) =>
-  after.filter((f) => !before.some((b) => b.path === f.path && b.text === f.text)).map((f) => f.path);
+export const changedPaths = (before, after) => {
+  const old=new Map(before.map(f=>[f.path,f.text]));
+  return after.filter(f=>!old.has(f.path)||old.get(f.path)!==f.text).map(f=>f.path);
+};
 
 // Lines that stay, go and come. Very large changes count as one replaced block.
 function lines(a, b) {

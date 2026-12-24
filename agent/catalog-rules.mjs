@@ -1,9 +1,9 @@
-const made=/^(?:node_modules|dist|build|target|out|coverage|vendor|__pycache__|\.venv|\.next|\.cache|bin|obj)$/i;
+const made=/^(?:Library|Temp|DerivedDataCache|node_modules|dist|build|target|out|coverage|vendor|__pycache__|\.venv|\.next|\.cache|bin|obj)$/i;
 export const special=/^(?:\.gitignore|\.gitattributes|\.editorconfig|\.nvmrc|\.env\.example)$/i;
 const reserved=/^(?:aux|prn|con|nul|conin\$|conout\$|(?:lpt|com)[0-9¹²³]) *(?:\.|$)/i;
 export const privateName=/^\.?(?:id_(?:rsa|dsa|ecdsa|ed25519)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$)/i;
 export const code=/\.(?:[cm]?[jt]sx?|css|scss|sass|less|html?|vue|svelte|astro|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|rb|swift|lua|r)$/i;
-const docs=/\.(?:mdx?|txt|json|sql|graphql|sh|ps1|toml|ya?ml|xml|gradle|ino|prisma|lock|svg|csproj|sln|png|jpe?g|webp|gif|docx|xlsx|pptx|pdf|csv)$/i;
+const docs=/\.(?:mdx?|txt|json|sql|graphql|sh|ps1|toml|ya?ml|xml|gradle|ino|prisma|lock|svg|vb|vbproj|aspx|cshtml|razor|xaml|resx|config|pas|dfm|rpt|bat|cmd|psm1|unity|prefab|gd|tscn|godot|shader|hlsl|glsl|uproject|csproj|sln|png|jpe?g|webp|gif|docx|xlsx|pptx|pdf|csv)$/i;
 export function localIssue(path, directory=false) {
   if (!path || path.length>30000) return "Đường dẫn quá dài";
   const parts=path.split("/");

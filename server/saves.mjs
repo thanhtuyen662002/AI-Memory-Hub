@@ -48,6 +48,7 @@ export function saveReviewed(s, project, id) {
 export function undo(s, project, id) {
   const list = saves(s, project), save = list.find((x) => x.id === id);
   guard(save, "Không còn bản trước của lần lưu này. Hub giữ 5 lần lưu gần nhất.");
+  if(save.disk) return s.undoDisk(project,save,list);
   const old = s.load(project, []), files = new Map(old.map((f) => [f.path, f.text]));
   const not = (side) => save.files.filter((f) => (files.get(f.path) ?? null) !== f[side]).map((f) => f.path);
   // The answer to the first press may have been lost on its way, or its second write failed.
@@ -79,7 +80,7 @@ export function changes(s, project, { save, draft }) {
   const x = save ? saves(s, project).find((x) => x.id === save) : drafts(s, project).find((x) => x.id === draft);
   guard(x, save ? "Không còn bản trước của lần lưu này. Hub giữ 5 lần lưu gần nhất." : "Không còn bản nháp này. Hub giữ 3 bản gần nhất.");
   return {
-    files: x.files.map(({ path, before, after }) => ({ path, before, after })),
+    files: x.files.map(({ path, before, after, masked, action, from, preview }) => ({ path, before, after, ...(masked && {masked}), ...(action && {action,from,preview}) })),
     ...(draft && { problems: x.problems }),
   };
 }

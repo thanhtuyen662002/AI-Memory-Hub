@@ -5,6 +5,7 @@ import { guard, digest, textIssue } from "../server/files.mjs";
 import { seal, open } from "./log.mjs";
 import { clean } from "./secrets.mjs";
 import { formats } from "./document.mjs";
+import { decodeFile } from "./disk-project.mjs";
 import { localIssue } from "./catalog-rules.mjs";
 
 const stamp = s=>[s.dev,s.ino,s.ctimeNs,s.mtimeNs,s.size,s.nlink,s.mode].join("/");
@@ -96,7 +97,7 @@ function refresh(root,dbFile,key,use) {
           }
           if (old.get(path)!==tag) {
             guard(realpathSync(join(root,path))===join(root,path),unsafe);
-            const text=readChecked(root,path,s).toString("utf8");
+            const text=decodeFile(readChecked(root,path,s),path).text;
             const reason=textIssue(text,limit);
             if(reason) { leave(path,reason); continue; }
             body=seal(key,info(path,tag),text);
@@ -121,7 +122,7 @@ function refresh(root,dbFile,key,use) {
       catch {
         const s=regular(root,path);
         guard(stamp(s)===entry.tag,unsafe);
-        text=readChecked(root,path,s).toString("utf8");
+        text=decodeFile(readChecked(root,path,s),path).text;
         guard(!textIssue(text,limit),"Tệp không còn đủ điều kiện.");
         save.run(path,entry.tag,seal(key,info(path,entry.tag),text));
       }

@@ -400,7 +400,7 @@ export class Crew {
     actor.history.push({ received: short(actor.heard.join("\n\n"), 6000), answered: short(reply.text, 6000) });
     // The finished text takes the place of the live one in the same step.
     actor.seat.partial = "";
-    this.act(actor, reply, result, last);
+    await this.act(actor, reply, result, last);
   }
   // One bad moment costs no work. Each kind of trouble gets its own cure, once.
   async answer(actor) {
@@ -633,7 +633,7 @@ export class Crew {
     guard(!cut, "Câu trả lời bị dừng giữa chừng nên chưa nhận edit. Gửi lại đủ khối edit.");
     // Far more than a plan can hold. To compare thousands of paths takes seconds.
     const count = list(edit.work).reduce((n, w) => n + list(w?.paths).length, 0);
-    guard(count <= 200, "Kế hoạch có " + count + " tệp, quá nhiều cho một lần. Hãy chia việc và làm phần đầu trước.");
+    guard((this.localDraft && edit.work?.length===1) || count <= 200, "Kế hoạch có " + count + " tệp, quá nhiều cho một lần. Hãy chia việc và làm phần đầu trước.");
     const accounts = this.pool.filter((p) => this.works(p));
     // Whom the user named to come after the others checks the change.
     const checkers = this.actors.filter((a) => a.later && this.works(a.profile)).map((a) => ({ member: "@" + a.tag }));
@@ -641,7 +641,7 @@ export class Crew {
       who: (name) => accounts.find((p) => p === this.account(name)), accounts, limit: this.budget, auto: this.auto,
     });
   }
-  act(actor, reply, result, last) {
+  async act(actor, reply, result, last) {
     const lead = actor === this.lead, owed = new Set(actor.owes);
     // A newer word from the user replaces the plan made before it.
     if (lead && owed.has(USER)) this.edit = undefined;
@@ -661,7 +661,11 @@ export class Crew {
       problems.push("Người dùng nhắn thêm trong lúc bạn viết nên Hub chưa nhận khối edit trước đó. Vẫn cần sửa tệp thì gửi lại đủ khối edit, tính cả lời nhắn mới.");
     } else if (reply.edit) {
       try {
-        this.edit = this.propose(reply.edit, result.cut);
+        const before=actor.inbox.length;
+        const proposal=await this.propose(reply.edit, result.cut);
+        if(this.over)return;
+        if(actor.inbox.slice(before).some(m=>m.from===USER))throw Error("Có lời nhắn mới, hãy đọc lại trước khi lập kế hoạch.");
+        this.edit = proposal;
       } catch (e) {
         refused = true;
         problems.push(words(e.message));

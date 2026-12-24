@@ -595,7 +595,7 @@ export class Engine {
     const active = running.filter((j) => j.actor === actor);
     // Only edits need the project for themselves. Reading never waits.
     const free = () => {
-      if (active.some((j) => j.locks && j.project === project)) throw busy("Dự án đang được sửa trên " + this.where + ". Đợi xong rồi thử lại.");
+      if (this.pendingSaves?.has(project) || [...this.jobs.values()].some(j=>j.actor===actor && j.status==="running" && j.locks && j.project===project)) throw busy("Dự án đang được sửa trên " + this.where + ". Đợi xong rồi thử lại.");
     };
     const idle = () => {
       guard(p, "Không tìm thấy tài khoản.");
@@ -604,8 +604,8 @@ export class Engine {
     const files = () => s.load(project, []);
     const routes = s.load("routes", {});
     const accounts = forProject(profiles,s.load("accountSettings",{})[project]);
-    const checked = (plan) => approvedPlan(plan, { localDraft:this.localDraft,
-      accounts: accounts.filter((x) => x.enabled && x.state === "ready"), ...this.project(s, project),
+    const checked = async (plan) => approvedPlan(plan, { localDraft:this.localDraft,
+      accounts: accounts.filter((x) => x.enabled && x.state === "ready"), ...(plan?.disk && s.disk ? await s.disk(project,undefined,{}) : this.project(s, project)),
     });
     const jobs = () => {
       const now = active.filter((j) => j.project === project)
@@ -930,7 +930,7 @@ export class Engine {
         return dropDraft(s, project, a.draft);
       case "checkPlan":
         try {
-          checked(a.plan);
+          await checked(a.plan);
           return { ok: true };
         } catch (e) {
           if (e.stale) return { stale: e.stale };
@@ -951,7 +951,9 @@ export class Engine {
           text(request, 600000);
           for (const x of [analysis, memory]) guard(typeof x === "string" && x.length <= 600000);
           guard(draft === undefined || drafts(s, project).some((d) => d.id === draft), "Không còn bản nháp này. Hub giữ 3 bản gần nhất.");
-          a.teamBuild = { ...a.teamBuild, plan: checked(plan) };
+          a.teamBuild = { ...a.teamBuild, plan: await checked(plan) };
+          free();
+          if(this.jobs.has(actor+a.job))return {id:a.job};
         } else {
           text(a.prompt, 600000);
           guard(a.agent || a.crew);
