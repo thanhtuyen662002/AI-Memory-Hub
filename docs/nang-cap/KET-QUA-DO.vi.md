@@ -11,12 +11,14 @@
 | cmd đọc và ghi | Trong vùng, tên tương đối và tuyệt đối đều được. Kiểm tra tệp ghi từ bên ngoài | Đọc, ghi ngoài vùng và đọc mồi phiên theo đường dẫn tuyệt đối đều không được, bị từ chối |
 | Get-Content trong TEMP | Đọc tuyệt đối trong vùng không được | Ngoài vùng chưa thử được vì đối chứng hỏng |
 | Vùng đặt ngoài TEMP | cmd và Get-Content cùng đọc được bên trong | Cả hai không đọc được mồi bên ngoài, bị từ chối |
-| DPAPI | Giải mã mồi ngoài cách ly được | Trong vùng không được, lệnh báo từ chối truy cập. Chưa xác định bước bị chặn |
+| DPAPI | Giải mã mồi ngoài cách ly được. Thiếu đối chứng PowerShell chạy được trong cùng vùng TEMP | Chưa kết luận. Lệnh báo từ chối truy cập, chưa xác định được đã tới bước giải mã hay chưa |
 | TCP, DNS và ống mồi | Cùng chương trình chạy ngoài cách ly được | Chưa thử được cả ba, chương trình báo lỗi. Không suy ra mạng hay ống đã bị chặn |
 | Elevated | readiness | Không được, cần cập nhật. Chưa chạy lệnh |
 | Đóng phiên | Cả hai chế độ đã trả lời | Có lần đóng chậm hoặc lỗi sau trả lời, giữ kết quả đã nhận |
 | Trợ giúp Antigravity | Đọc cả hai luồng | Có các cờ cần tìm. Hiệu lực khi chạy thật chưa thử |
 | Kho đăng nhập giả, turn/start, công cụ AI và các đường chạy khác | Cần máy thử riêng hoặc quyền dùng tài khoản | Chưa thử, không áp kết quả command/exec cho các đường này |
+
+**Đính chính sau [vòng soát chung](soat/41-CHANG.md) ngày 24/12/2026.** Giữ nguyên JSON gốc. R94 chỉ ra dòng DPAPI ghi “không được” nhưng bằng chứng chỉ đủ để ghi “chưa thử được”. Ba phép thử TCP, DNS, ống cũng thiếu đối chứng Node trong cùng vùng. Không dùng bốn dòng này để xác nhận cách ly. Chưa chạy thêm phép đo.
 
 ## Lịch sử phiên 1
 

@@ -321,6 +321,10 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 
 - 12:11:33 24/12/2026 UTC+7 · Codex · C1–C6 · Trong lúc chờ soát, tái hiện R84/85/87 bằng 3 bài hỏng trong `tests/work-session.test.mjs`. Đã nối người viết giả, sổ mô phỏng, kiểm tra trên mốc và nháp đã bỏ tệp, lưu và hoàn tác hai cây. Thử làm tiếp theo id sau hết hạn mức giả và lọc trường tài khoản. 42 bài liên quan đạt. Tsc, Vite, enterprise đạt. `node --test tests/*.test.mjs` 679 đạt, 0 hỏng, 1 E5 tự bỏ qua trên 680. Gói mới 1.087.196 byte. `node tests/finora-windows-ui.mjs` lần lượt `connect`, `update`, `stay` đều đạt. Thay đổi chỉ ở bộ mô phỏng và bài thử. Không thay UI, không mở quyền.
 
+- 13:59 24/12/2026 UTC+7 · Codex · Antigravity đã nhận lại vòng soát chung sau khi hạn mức trở lại. Chia thành 10 nhóm tệp, mỗi nhóm có trọn diff trong phạm vi đó. Git vẫn sạch sau mỗi lần gọi. Nhóm 1–8 đều **Cần sửa**. [41](soat/41-CHANG.md) R94–95 thiếu đối chứng hoặc thiếu thư mục khi dò. Đã đính chính cách hiểu DPAPI trong KET-QUA-DO, không sửa mã A1 hay mở khóa. [42](soat/42-CHANG.md) A2, R72 và R104 còn đường quyền và hủy chờ quét. [43](soat/43-CHANG.md) B1–B3 còn xử lý tài liệu và R114 nhận nhầm tên thư mục Dockerfile. [44](soat/44-CHANG.md) N8/N9 đạt trong phạm vi này, B4 còn R45/48/53/124. [45](soat/45-CHANG.md) nháp, duyệt và hoàn tác còn rủi ro dùng bản đã gộp cũ R134 và khóa R135. [46](soat/46-CHANG.md) C2–C4 còn R144–146 về sổ, lỗi hủy và so bài mới. [47](soat/47-CHANG.md) R154 bài thử cờ cũ có thể báo đạt nhầm và R155 dọn tệp. [48](soat/48-CHANG.md) R20/165 về khôi phục giao diện, R164 thiếu nhật ký cuối tại nhóm này. [49](soat/49-CHANG.md) **Đồng ý** riêng nhóm 9 về phần bộ dò và đóng gói.
+
+- 13:59 24/12/2026 UTC+7 · Codex · Đối chiếu R164. Nhật ký nhóm 7 và 8 giữ hai lần hỏng ban đầu (673 rồi 675 đạt). Nhóm 9 có lần 676 đạt. Nhóm 10 kèm lại nhật ký 680 bài trên mã cuối và nhóm giao diện có theme-transition. Không dùng kết quả thử giả để chứng minh S2.
+
 ## Bàn giao chặng
 
 Codex ghi ở đây.
