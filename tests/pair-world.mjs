@@ -9,7 +9,7 @@ import { Engine } from "../server/engine.mjs";
 import { createPortal, digest, Fault } from "../enterprise/service.mjs";
 import { rooms } from "../enterprise/rooms.mjs";
 
-export async function world(t) {
+export async function world(t, WindowsHub = Hub) {
   const dir = mkdtempSync(join(tmpdir(), "hub-root-")), token = () => randomBytes(32).toString("hex");
   const engine = new Engine(dir, token()), key = randomBytes(32), hubs = new Set(), calls = [];
   // `editing` names the project the AIs change now. `refuse(a)` answers instead of the VPS.
@@ -65,7 +65,7 @@ export async function world(t) {
   const machine = (name) => {
     const base = join(dir, "profile-" + name), root = join(dir, "sync-" + name), s = paired[name];
     mkdirSync(base, { recursive: true });
-    const hub = new Hub(base, async (path, body) => {
+    const hub = new WindowsHub(base, async (path, body) => {
       if (net.down) throw new TypeError("fetch failed");
       const op = path.slice(5), data = JSON.parse(body);
       if (op === "hybrid") calls.push(name + ":" + data.op);

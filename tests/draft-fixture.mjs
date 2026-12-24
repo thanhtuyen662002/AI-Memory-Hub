@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { locate } from "../agent/runner.mjs";
 import { world, start } from "./pair-world.mjs";
 import { person, project } from "./run-world.mjs";
@@ -12,7 +13,8 @@ export async function fixture(t) {
   const local = mkdtempSync(join(tmpdir(), "draft-launch-")),
     old = process.env.LOCALAPPDATA;
   process.env.LOCALAPPDATA = local;
-  const pair = await world(t);
+  const packed = process.env.HUB_DRAFT_PACKAGE;
+  const pair = await world(t, packed ? (await import(pathToFileURL(join(packed, "agent/hub.mjs")))).Hub : undefined);
   t.after(async () => {
     if (old === undefined) delete process.env.LOCALAPPDATA;
     else process.env.LOCALAPPDATA = old;
@@ -28,6 +30,7 @@ export async function fixture(t) {
   );
   writeFileSync(join(cli, "active"), "codex.exe");
   assert.equal(locate("codex"), exe);
+  if (packed) assert.equal((await import(pathToFileURL(join(packed, "agent/runner.mjs")))).locate("codex"), exe);
   const pc = pair.machine("pc"),
     { hub } = pc,
     { desk } = hub.connector;

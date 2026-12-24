@@ -45,7 +45,7 @@ const { browser, end } = process.argv[2] === "package" ? { end: async () => {} }
 
 // A website of its own with one signed-in account, and a PC with the package.
 async function pc(name, initial = zip) {
-  const base = join(dir, name);
+  const base = join(dir, name + "-" + open.length);
   mkdirSync(base);
   const engine = new Engine(base, randomBytes(32).toString("hex"), async () => {
     throw Error("No AI in this test.");
@@ -341,9 +341,18 @@ async function update(initial) {
 // Build the published source, including its own packager, without installing
 // anything. Both paths must cross versions, even if the first one fails.
 async function upgrade() {
-  const src = join(dir, "published"), archive = join(dir, "published.tar"), previous = join(dir, "published.zip");
+  const errors=[];
+  for (const revision of ["5f450c8","2f42c62"]) {
+    try { await upgradeFrom(revision); }
+    catch(e) { errors.push(e); }
+  }
+  if(errors.length) throw new AggregateError(errors,"Windows upgrade");
+}
+
+async function upgradeFrom(revision) {
+  const src = join(dir, revision), archive = src+".tar", previous = src+".zip";
   mkdirSync(src);
-  await run("git", ["archive", "--format=tar", "-o", archive, "5f450c8"], { cwd: process.env.HUB_TEST_REPO || process.cwd(), windowsHide: true });
+  await run("git", ["archive", "--format=tar", "-o", archive, revision], { cwd: process.env.HUB_TEST_REPO || process.cwd(), windowsHide: true });
   const opts = { cwd: src, windowsHide: true };
   await run(join(process.env.SystemRoot, "System32/tar.exe"), ["-xf", archive], opts);
   const deps = join(src, "node_modules");
@@ -358,9 +367,9 @@ async function upgrade() {
   for (const scenario of [stay, update]) {
     try {
       await scenario(previous);
-      console.log("PASS · 5f450c8 → current · " + scenario.name);
+      console.log("PASS · " + revision + " → current · " + scenario.name);
     } catch (error) {
-      console.error("FAIL · 5f450c8 → current · " + scenario.name, error);
+      console.error("FAIL · " + revision + " → current · " + scenario.name, error);
       errors.push(error);
     }
   }
@@ -374,6 +383,15 @@ async function contents() {
   assert.ok(paths.includes("agent/finora.mjs") && paths.includes("agent/team-work.mjs"));
   assert.deepEqual(paths.filter(p => /^agent\/(workbench|history|decision|rehearsal|work-team|project-checks)\.mjs$/.test(p)), []);
   console.log("PASS · Windows ZIP excludes the six disconnected modules");
+  for(const file of ["agent/draft-tools.mjs","agent/test-offline.mjs","server/team-build.mjs"]) assert.ok(paths.includes(file),file);
+  const unpacked=join(dir,"unpacked");
+  mkdirSync(unpacked);
+  await run(join(process.env.SystemRoot,"System32/tar.exe"),["-xf",zip],{cwd:unpacked,windowsHide:true});
+  const check = await run(process.execPath,["--test","tests/draft-launch.test.mjs"],{
+    env:{...process.env,HUB_DRAFT_PACKAGE:unpacked},windowsHide:true,
+  });
+  assert.match(check.stdout,/pass 1\b/);
+  console.log("PASS · ZIP launches the Hub, writes and tests sixty files with a fake Codex, saves and undoes");
 }
 
 const parts = { connect, stay, update, upgrade, package: contents };
