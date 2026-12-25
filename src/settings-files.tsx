@@ -34,18 +34,20 @@ import { said, useAct, weight, type Vps, type VpsState } from "./vps";
 import { pack } from "./zip";
 
 export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: string) => void }) {
-  const { data, error } = vps;
+  const { data, error } = vps,
+    // Files from the time when the VPS had them. They can still be fetched and deleted.
+    old = hosted && !!room.data?.memoryOnly;
   return (
     <>
       <Projects room={room} />
       {!data ? (
-        error ? <Lost error={error} /> : <Waiting lines={5} />
+        old ? null : error ? <Lost error={error} /> : <Waiting lines={5} />
       ) : data.offline ? (
-        <Lost />
+        !old && <Lost />
       ) : (
         <>
           {error && <Notice tone="warn">{error}</Notice>}
-          <Place key={room.project + "/place"} data={data} room={room} vps={vps} />
+          {!room.data?.memoryOnly && <Place key={room.project + "/place"} data={data} room={room} vps={vps} />}
           {!hosted && room.data?.here && room.data.projectAccess && room.data.folder && (
             <div key={room.project+room.data.folder}>
               <ProjectAccess data={data} room={room} />
@@ -55,7 +57,7 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
               <SqlSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
             </div>
           )}
-          <Stored key={room.project} data={data} room={room} vps={vps} go={go} />
+          {(!old || !!data.files.length) && <Stored key={room.project} data={data} room={room} vps={vps} go={go} old={old} />}
         </>
       )}
     </>
@@ -100,7 +102,7 @@ function Projects({ room }: { room: Room }) {
   return (
     <Group
       title="Dự án"
-      hint="Mỗi dự án có tệp, cuộc trò chuyện và ghi nhớ riêng."
+      hint={hosted && room.data?.memoryOnly ? "Mỗi dự án có ghi nhớ và bản tóm tắt riêng." : "Mỗi dự án có tệp, cuộc trò chuyện và ghi nhớ riêng."}
       action={
         <Button icon={<Plus />} onClick={() => (fail(""), add(true))}>
           Dự án mới
@@ -123,7 +125,7 @@ function Projects({ room }: { room: Room }) {
             items={[
               {
                 label: "Ẩn dự án này",
-                hint: "Tệp và cuộc trò chuyện vẫn còn",
+                hint: "Mọi thứ bên trong vẫn còn",
                 icon: <EyeOff />,
                 run: () => void hide(room.project),
               },
@@ -220,7 +222,7 @@ function Place({ data, room, vps }: { data: Vps; room: Room; vps: VpsState }) {
   );
 }
 
-function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState; go: (at: string) => void }) {
+function Stored({ data, room, vps, go, old }: { data: Vps; room: Room; vps: VpsState; go: (at: string) => void; old?: boolean }) {
   const { files, withheld = [] } = data;
   const { busy, error, fail, act } = useAct(vps);
   const [text, search] = useState(""),
@@ -260,7 +262,7 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
         <>
           {names(marked.slice(0, 5))}
           {marked.length > 5 && <p>và {marked.length - 5} tệp khác.</p>}
-          {!!room.data?.machines?.length && <p>Máy đang đồng bộ dự án này cũng xóa theo và giữ lại một bản sao.</p>}
+          {old ? <p>Không lấy lại được. Tệp trên máy của bạn không bị ảnh hưởng.</p> : !!room.data?.machines?.length && <p>Máy đang đồng bộ dự án này cũng xóa theo và giữ lại một bản sao.</p>}
         </>
       ),
       action: "Xóa " + n,
@@ -285,9 +287,11 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
   return (
     <>
       <Group
-        title={data.here ? "Tệp của dự án" : "Tệp trên VPS"}
+        title={old ? "Tệp cũ của " + room.project + " trên VPS" : data.here ? "Tệp của dự án" : "Tệp trên VPS"}
         hint={
-          files.length
+          old
+            ? files.length + " tệp, " + weight(files.reduce((n, f) => n + f.bytes, 0)) + ". VPS không nhận tệp mới nữa. Tải về máy nếu bạn còn cần."
+            : files.length
             ? files.length +
               " tệp, " +
               weight(files.reduce((n, f) => n + f.bytes, 0)) +
@@ -303,7 +307,7 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
             )
           ) : (
             <Button icon={<FolderSync />} onClick={() => go("sync")}>
-              Mở Đồng bộ
+              {room.data?.memoryOnly ? "Thư mục & máy" : "Mở Đồng bộ"}
             </Button>
           )
         }
@@ -311,7 +315,7 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
         {error && <Notice tone="bad">{error}</Notice>}
         <div
           className={cx("fileBox", over && "over")}
-          {...(hosted && {
+          {...(hosted && !old && {
             onDragOver: (e: DragEvent) => (e.preventDefault(), hover(true)),
             onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node) && hover(false),
             onDrop: drop,
@@ -340,7 +344,7 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
                     <div className="grow">
                       <SearchBox label="Tìm tệp" value={text} onChange={search} />
                     </div>
-                    {hosted && <Add add={add} />}
+                    {hosted && !old && <Add add={add} />}
                   </>
                 )}
               </div>
@@ -371,7 +375,9 @@ function Stored({ data, room, vps, go }: { data: Vps; room: Room; vps: VpsState;
                 </>
               ) : (
                 <span>
-                  {synced
+                  {data.here
+                    ? "Chép tệp vào thư mục của dự án, hoặc chọn thư mục đang chứa mã nguồn."
+                    : synced
                     ? "Bỏ tệp vào thư mục của dự án này trên máy, Hub tự đưa lên VPS."
                     : "Bật Đồng bộ cho dự án này để đưa tệp lên VPS."}
                 </span>

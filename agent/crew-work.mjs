@@ -187,7 +187,7 @@ export class Room extends Run {
     for (const [i, note] of (result.remember || []).slice(0, 2).entries())
       hub.remember({ project, task, ref: run, text: note.text, always: note.always === true, shared: false, by: by.alias, id: this.row("note" + i) });
     const kept = notesOf(log, project).filter((n) => n.origin === run).map(({ id, text }) => ({ id, text }));
-    const last = { conclusion: true, ...(kept.length > 0 && { remembered: kept }) };
+    const last = { conclusion: true, ...(typeof result.brief === "string" && result.brief && { brief: clean(result.brief).slice(0, 900) }), ...(kept.length > 0 && { remembered: kept }) };
     if (held?.text === text) this.flush(last);
     else {
       if (held && !text.includes(held.text)) this.flush();

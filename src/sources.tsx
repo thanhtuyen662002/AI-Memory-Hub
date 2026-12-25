@@ -116,7 +116,7 @@ export function Sources({ room }: { room: Room }) {
         hint={
           "Hub chép phần chữ của các cuộc trò chuyện, để mọi AI dùng lại được. " +
           (companion ? "Mở AI trong thư mục của dự án nào thì lưu vào dự án đó, còn lại vào dự án bạn chọn. " : "Chúng nằm trong dự án bạn chọn. ") +
-          "Nội dung được mã hóa trước khi lên VPS."
+          (room.data.memoryOnly ? "Nội dung ở lại trên máy này. Các máy khác nhận bản tóm tắt ngắn." : "Nội dung được mã hóa trước khi lên VPS.")
         }
       >
         <Lines label="Ứng dụng trên máy này">

@@ -1,5 +1,5 @@
 export { clean, secretsIn } from "./secrets.mjs";
-import { DatabaseSync, backup } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import {
   randomUUID,
   randomBytes,
@@ -14,6 +14,7 @@ import {
   mkdirSync,
   renameSync,
   readdirSync,
+  rmSync,
   unlinkSync,
 } from "node:fs";
 export function secret(dir, name) {
@@ -88,6 +89,33 @@ class Events extends Map {
   }
 }
 const byTime = (list) => [...(list?.values() || [])].sort((a, b) => a.at - b.at);
+// The daily copy leaves out the index of the search by meaning. It is most of
+// the file and the Hub works it out again from the conversations. A second
+// connection reads one moment of the store, in small steps, while others write.
+async function copy(from, to) {
+  rmSync(to, { force: true });
+  const source = new DatabaseSync(from, { readOnly: true }), target = new DatabaseSync(to);
+  try {
+    source.exec("BEGIN");
+    target.exec("BEGIN");
+    const parts = source.prepare("SELECT type,name,sql FROM sqlite_master WHERE tbl_name<>'e5' AND name<>'e5' AND name NOT LIKE 'sqlite_%' AND type IN ('table','index') ORDER BY type DESC").all();
+    for (const { type, name, sql } of parts) {
+      target.exec(sql);
+      if (type !== "table") continue;
+      const columns = source.prepare("SELECT name FROM pragma_table_info(?)").all(name).length;
+      const put = target.prepare('INSERT INTO "' + name + '" VALUES(' + Array(columns).fill("?") + ")");
+      let n = 0;
+      for (const row of source.prepare('SELECT * FROM "' + name + '" ORDER BY rowid').iterate()) {
+        put.run(...Object.values(row));
+        if (++n % 500 === 0) await new Promise((next) => setImmediate(next));
+      }
+    }
+    target.exec("COMMIT");
+  } finally {
+    source.close();
+    target.close();
+  }
+}
 export class Log {
   constructor(dir, notify = () => {}, vaultKey) {
     this.dir = dir;
@@ -108,7 +136,7 @@ export class Log {
     this.seqs = new Map();
     this.clock = new Map();
     for (const { body, seq } of this.db
-      .prepare("SELECT body,seq FROM log ORDER BY seq IS NULL,seq,rowid")
+      .prepare("SELECT body,seq FROM log ORDER BY coalesce(seq,0)=0,coalesce(seq,0),rowid")
       .iterate()) {
       const x = JSON.parse(body);
       this.apply(x);
@@ -139,6 +167,19 @@ export class Log {
     this.onErase?.(task);
     this.deleted.add(task);
     for (const id of [...(this.events.tasks.get(task)?.keys() || [])]) this.events.delete(id);
+  }
+  // What `rule` does not let go stays on this machine for good. Its number is 0:
+  // it never waits to be sent, and no other machine has an order for it.
+  keep(rule) {
+    this.goes = rule;
+    const waiting = this.db.prepare("SELECT id FROM log WHERE seq IS NULL").all();
+    const stay = this.db.prepare("UPDATE log SET seq=0 WHERE id=?");
+    this.db.exec("BEGIN");
+    for (const { id } of waiting) {
+      const e = this.events.get(id);
+      if (e && !rule(e, e.kind)) stay.run(id);
+    }
+    this.db.exec("COMMIT");
   }
   save(x, seq = null) {
     if (x.kind === "delete")
@@ -197,17 +238,18 @@ export class Log {
   // All of them or none, with one wait for the disk. An event that is known
   // already, or whose conversation is deleted, gives false.
   addAll(list) {
-    const fresh = new Map();
+    const fresh = new Map(), stays = new Set();
     const ids = list.map(([task, data, opt = {}]) => {
       if (this.deleted.has(task) || this.events.has(opt.id) || fresh.has(opt.id)) return false;
       const x = this.make(task, data, opt);
       fresh.set(x.id, x);
+      if (this.goes && !this.goes(data, x.kind)) stays.add(x);
       return x.id;
     });
     if (!fresh.size) return ids;
     this.db.exec("BEGIN");
     try {
-      for (const x of fresh.values()) this.save(x);
+      for (const x of fresh.values()) this.save(x, stays.has(x) ? 0 : null);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -330,7 +372,7 @@ export class Log {
     if (this.saving || (!force && existsSync(folder + "/" + name))) return;
     this.saving = true;
     try {
-      await backup(this.db, folder + "/tmp");
+      await copy(this.dir + "/work.db", folder + "/tmp");
       renameSync(folder + "/tmp", folder + "/" + name);
       for (const n of readdirSync(folder)
         .filter((n) => /^\d{4}-\d\d-\d\d\.sqlite$/.test(n))

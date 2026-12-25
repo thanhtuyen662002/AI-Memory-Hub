@@ -13,6 +13,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Connector } from "./hybrid.mjs";
 import { replaceFile } from "./member.mjs";
 import { readState } from "./mirror.mjs";
+import { shareable, without } from "./digest.mjs";
 import { Inbox, webSources } from "./ingest.mjs";
 import { knowledge, branchPath } from "./tree.mjs";
 import { settings, loadGemini } from "./settings.mjs";
@@ -33,6 +34,10 @@ import {
   noteList,
   dropped,
   remember,
+  digestAt,
+  digestList,
+  digestTasks,
+  overdue,
   learn,
   change,
   settle,
@@ -102,7 +107,7 @@ const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], 
   at: at - (at % 60000),
 });
 // About the whole project, whatever conversation is open.
-const wide = new Set("view destination lowerRights note search project models hybrid settings semantic sync backup preview discard import".split(" "));
+const wide = new Set("view digest destination lowerRights note search project models hybrid settings semantic sync backup preview discard import".split(" "));
 // Nothing of this begins while Hub Windows changes places with a newer one.
 const begins = new Set("run say grant resume saveDraft undo installModel".split(" "));
 function overlaps(a, b) {
@@ -111,7 +116,10 @@ function overlaps(a, b) {
   return left.startsWith(right) || right.startsWith(left);
 }
 export class Hub {
-  constructor(dir, call, hostedKey, companion=false) {
+  // `memoryOnly`: the VPS keeps what the account knows. Conversations and files
+  // stay on the machine, and the website only shows the memory.
+  constructor(dir, call, hostedKey, companion=false, memoryOnly=false) {
+    this.memoryOnly=memoryOnly;
     this.dir = dir;
     this.call = call;
     this.peers = new Set();
@@ -128,6 +136,7 @@ export class Hub {
     };
     if (this.log.deleted.size) this.log.onErase();
     this.hosted = !!hostedKey&&!companion;
+    if (memoryOnly) this.log.keep(shareable);
     this.companion=companion;
     this.inbox = this.hosted ? { running: new Set(), settings: {} } : new Inbox(dir, this.log);
     if (!this.hosted) loadGemini(this);
@@ -183,6 +192,13 @@ export class Hub {
   async sync() {
     const previous = this.online;
     let approvals=[];
+    // What runs here does not depend on the network.
+    if (this.memoryOnly && !this.hosted) {
+      this.heed();
+      if (!this.looked) this.stranded();
+      this.looked = true;
+      this.digest();
+    }
     try {
       await this.log.sync(async (body) => {
         const held = [...this.runs].flatMap(([task, run]) =>
@@ -192,12 +208,13 @@ export class Hub {
         );
         // A VPS from before this version takes two at once. They take turns,
         // and each comes round long before its 15 minutes are over.
+        if (this.memoryOnly) held.length = 0;
         const renew = held.length > 2 ? [0, 1].map((i) => held[(this.turn + i) % held.length]) : held;
         this.turn += 2;
         const sent=performance.now();
         const reply = await this.send({ ...body, renew });
         if(this.companion && Array.isArray(reply.webApprovals))approvals=reply.webApprovals.map(x=>({...x,remaining:x.remaining-(performance.now()-sent)}));
-        if (Array.isArray(reply.leases))
+        if (Array.isArray(reply.leases) && !this.memoryOnly)
           this.leases = new Map(reply.leases.map((l) => [l.task, l]));
         return reply;
       });
@@ -233,9 +250,23 @@ export class Hub {
       throw Object.assign(Error(this.issue), { kind: e.kind });
     }
   }
+  // The other machines hear in a few lines what was done here.
+  digest() {
+    const { rev } = this.log.events, now = Date.now();
+    if (this.suspended || this.updating || (rev === this.told?.rev && !this.told.more) || now < (this.told?.at || 0) + 10000) return;
+    try {
+      const list = overdue(this.log, this.allProjects(), (t) => this.runs.has(t) || !!this.log.lease(t), this.connector.cfg.name);
+      this.log.addAll(list);
+      const young = this.log.all.some((e) => e.at > now - 20000 && e.device === this.log.device);
+      this.told = { rev: this.log.events.rev, at: now, more: list.length === 40 || young || this.runs.size > 0 };
+    } catch {} // A full disk says so elsewhere.
+  }
   // Runs on the VPS that nobody here follows, and runs here that were stopped
   // on another machine.
   heed() {
+    if (this.memoryOnly && !this.suspended)
+      for (const [task, lease] of this.log.leases())
+        if (!this.runs.has(task) && lease.device === this.log.device) this.recover(lease);
     for (const { task, remaining } of this.suspended ? [] : this.leases?.values() || []) {
       const run = this.runs.get(task), lease = this.log.lease(task);
       if (run?.ticket) {
@@ -284,7 +315,8 @@ export class Hub {
     return run;
   }
   // How long the machine of a lease may still stay silent.
-  left({ id, task, at }) {
+  left({ id, task, at, device }) {
+    if (this.memoryOnly && device === this.log.device) return 900000;
     const known = this.leases?.get(task);
     return known?.ticket === id.slice(0, 23) ? known.remaining : at + 900000 - Date.now();
   }
@@ -297,6 +329,10 @@ export class Hub {
       { project: lease.project, type: "unlease" },
       { kind: "release", id: lease.id.slice(0, 24) + uuid().slice(24) },
     );
+    if (this.memoryOnly) {
+      this.log.record(x, 0);
+      return this.recover(lease, true);
+    }
     const { ack } = await this.send({ cursor: this.log.cursor, batch: [x] });
     check(ack[0].seq, "Máy khác còn giữ lượt này. Đợi tối đa 15 phút rồi thử lại.");
     this.log.record(x, ack[0].seq);
@@ -405,7 +441,7 @@ export class Hub {
       hidden: this.hidden(),
       dropped: dropped(this.log, project),
       // An older VPS sends no state, and only those that are ready.
-      accounts: target !== "cloud" ? [] : this.recent("accounts " + (here ? "here " : "") + project, () =>
+      accounts: target !== "cloud" || (this.memoryOnly && this.hosted) ? [] : this.recent("accounts " + (here ? "here " : "") + project, () =>
         this.connector.ai("info", { project, rosterOnly: true }).then((v) => (v.profiles || []).map((p) => ({ state: "ready", ...p })))),
       machines: this.recent("machines", () => this.connector.rpc("devices").then((v) => v.devices.map(machine)))
         ?.map(({ projects, ...m }) => ({ ...m, works: projects.includes(key), ...(m.id === this.log.device && { me: true }) })),
@@ -414,6 +450,7 @@ export class Hub {
         .map(([id, v]) => ({ id, from: v.from, project: v.project })),
       device: this.log.device.slice(0, 8),
       companion: this.companion || undefined,
+      ...(this.memoryOnly && { memoryOnly: true, digests: digestList(this.log, project) }),
       alerts:this.connector.desk?.notices?.(),
       target,
       selected:this.connector.target(project),
@@ -1066,7 +1103,7 @@ export class Hub {
       }
       case "release": {
         check(task && !this.runs.has(task), "Lượt vẫn đang chạy.");
-        await this.sync();
+        await this.sync().catch((e) => { if (!this.memoryOnly) throw e; });
         // The sync may have found it on the VPS, where it goes on by itself.
         if (this.runs.has(task)) break;
         const lease = log.lease(task);
@@ -1169,7 +1206,16 @@ export class Hub {
         check(!all.some((t) => this.runs.has(t)), "Cuộc trò chuyện này đang có lượt chạy. Dừng lượt đó rồi mới xóa.");
         check(!all.some((t) => log.lease(t)), "Lượt trước chưa kết thúc. Mở cuộc trò chuyện để kiểm tra rồi mới xóa.");
         // What was remembered here moves out first, and both happen or none.
-        log.addAll(all.flatMap((t) => [...copies(log, t), [t, { project, type: "erased" }, { kind: "delete" }]]));
+        log.addAll(all.flatMap((t) => [
+          ...copies(log, t),
+          ...[t, ...digestTasks(log, t)].map((task) => [task, { project, type: "erased" }, { kind: "delete" }]),
+        ]));
+        break;
+      }
+      case "digest": {
+        const e = digestAt(log, a.id);
+        check(e?.project === project, "Không còn bản tóm tắt này.");
+        log.addAll(without(e, digestTasks(log, e.chat)));
         break;
       }
       case "rename":

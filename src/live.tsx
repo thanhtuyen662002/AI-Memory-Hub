@@ -216,7 +216,7 @@ export function Approve({
       <div className="approveBody" tabIndex={0}>
         {a.disk && <Notice tone={a.disk.bytes>10e9 ? "warn" : "info"}>
           {a.disk.bytes>10e9 ? "Duyệt để sao chép " : "Bản sao trên máy gồm "}{a.disk.count} tệp ({a.disk.bytes>1e9 ? (a.disk.bytes/1e9).toFixed(2)+" GB" : Math.ceil(a.disk.bytes/1e6)+" MB"}).
-          {" "}Chỉ tệp thuộc phạm vi đồng bộ mới lên VPS. {a.disk.local>0 && a.disk.local+" tệp có định dạng chỉ dùng trên máy này."}
+          {" "}{a.disk.local>0 && a.disk.local+" tệp có định dạng chỉ dùng trên máy này."}
         </Notice>}
         {!!families.length && <div className="part">
           <Check checked={box} disabled={busy} onChange={on=>{enable(on);allow(false);}} label="Chạy lệnh trong Docker cho việc này" />

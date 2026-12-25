@@ -1,7 +1,7 @@
 import { clean } from "../agent/log.mjs";
 
-const keys = ["send", "spawn", "edit", "remember", "title"];
-const starts = /^\s*\{\s*"(?:send|spawn|edit|remember|title)"\s*:/;
+const keys = ["send", "spawn", "edit", "remember", "title", "brief"];
+const starts = /^\s*\{\s*"(?:send|spawn|edit|remember|title|brief)"\s*:/;
 const loose = /^[ \t]*\{\s*"(?:send|spawn|edit)"\s*:/m;
 export const list = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
 // Only a hub fence says for sure who is meant. Anywhere else a request needs the
@@ -144,6 +144,7 @@ export function splitReply(raw, newest = true) {
     problem: parts.map((p) => p.problem).filter(Boolean).join("\n"),
     send: every("send"), spawn: every("spawn"), remember: every("remember"),
     title: all.findLast((v) => typeof v.title === "string")?.title,
+    brief: all.findLast((v) => typeof v.brief === "string")?.brief,
     edit, dropped: !edit && newest && all.some((v) => wanted(v.edit)),
   };
 }

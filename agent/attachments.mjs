@@ -14,6 +14,18 @@ const dbPath=log=>join(log.dir,"attachments.db");
 const usage="SELECT coalesce(sum(max(size,coalesce(actual,0))),0) total,count(*) count FROM files LEFT JOIN (SELECT id,sum(length(body)) actual FROM parts GROUP BY id) USING(id)";
 const limit=500000000, bad="Tệp chưa tải xong hoặc không còn đúng bản đã chọn.";
 const valid=x=>typeof x==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(x);
+// On the VPS the share of the person counts, on a PC a fixed part of its disk.
+const most=log=>log.fileRoom?.() ?? limit;
+const noRoom=log=>log.fileRoom ? "Đã hết chỗ lưu trên web. Xóa bớt cuộc trò chuyện cũ rồi thử lại." : "Đã hết chỗ lưu tệp. Mỗi người có 500 MB riêng cho tệp.";
+// What the store takes on the disk, without what was deleted.
+export function stored(log) {
+  if(!existsSync(dbPath(log)))return 0;
+  const db=new DatabaseSync(dbPath(log),{readOnly:true});
+  try {
+    const of=name=>Object.values(db.prepare("PRAGMA "+name).get())[0];
+    return (of("page_count")-of("freelist_count"))*of("page_size");
+  } finally { db.close(); }
+}
 function store(log,use) {
   const db=new DatabaseSync(dbPath(log));
   try {
@@ -50,8 +62,8 @@ function upload(log,f,db) {
   }
   checkName(name);
   guard(Number.isSafeInteger(size) && size>0 && size<=20000000 && /^[\da-f]{64}$/.test(hash),"Mỗi tệp tối đa 20 MB.");
-  const {total,count}=db.prepare(usage).get();
-  guard(total+size<=limit && count<20000,"Đã hết chỗ lưu tệp. Mỗi người có 500 MB riêng cho tệp.");
+  const {total,count}=db.prepare(usage).get(),room=most(log);
+  guard(total+size<=room && (count<20000 || room===Infinity),noRoom(log));
   db.prepare("INSERT INTO files VALUES(?,?,?,?,?,?,NULL,NULL)").run(id,project,name,size,hash,Date.now());
 }
 // No unvalidated part goes to disk. A stalled sender loses its limited RAM
@@ -100,7 +112,7 @@ async function finish(log,f,item,allowPhoto) {
         if(picture)value.png=chunk.toString("base64");
         add.run(f.id,n,seal(log.key,label(f,n),value));
       }
-      guard(db.prepare(usage).get().total<=limit,"Đã hết chỗ lưu tệp. Mỗi người có 500 MB riêng cho tệp.");
+      guard(db.prepare(usage).get().total<=most(log),noRoom(log));
     });
   } catch(e) {
     if (pending.get(item.key)===item) store(log,db=>db.prepare("DELETE FROM files WHERE id=? AND msg IS NULL").run(f.id));
@@ -302,7 +314,7 @@ export function roomPictures(log,project,task,msg,active,input=true){
           const chunk=bytes.subarray(i,i+partSize);
           add.run(f.id,n,seal(log.key,label(f,n),{hash:digest(chunk),text:"[Ảnh tạo trên máy]",png:chunk.toString("base64")}));
         }
-        guard(db.prepare(usage).get().total<=limit,"Đã hết chỗ lưu sản phẩm.");
+        guard(db.prepare(usage).get().total<=most(log),noRoom(log));
       });
       return f.name;
   }

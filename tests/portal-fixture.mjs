@@ -22,14 +22,14 @@ const origin = "http://127.0.0.1";
 const allowed = new Set("info start poll say stop rest download upload codexToken codexBrowser add account drop".split(" "));
 
 // `reply(prompt)` is what the invented account "Mây" answers.
-export async function portal({ reply = async () => ({ text: "Đã nhận." }) } = {}) {
+export async function portal({ reply = async () => ({ text: "Đã nhận." }), memoryOnly = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "finora-portal-")),
     key = randomBytes(32),
     ticket = secret(),
     engine = new Engine(dir, secret(), (_opts, _seat, prompt) => reply(prompt)),
     known = new Set(),
     refused = [];
-  let service, server, port = 0;
+  let service, server, hub, port = 0;
   // Signing in to an account would start the real program.
   engine.login = () => {};
   const site = {
@@ -37,7 +37,7 @@ export async function portal({ reply = async () => ({ text: "Đã nhận." }) } 
     // The website as a release: `root` is the page that it hands out.
     async up(root = built) {
       service = createPortal(dir, key, (d, k, db) =>
-        rooms(d, k, db, async (actor, a) => {
+        (hub = rooms(d, k, db, async (actor, a) => {
           if (!known.has(actor)) {
             known.add(actor);
             engine.scope(actor).save("profiles", [
@@ -55,7 +55,7 @@ export async function portal({ reply = async () => ({ text: "Đã nhận." }) } 
           } catch (e) {
             return Response.json({ error: e.message }, { status: 400 });
           }
-        }),
+        }, undefined, undefined, undefined, { memoryOnly })),
       );
       server = web(service, root, origin);
       server.prependListener("request", (req) => {
@@ -72,6 +72,8 @@ export async function portal({ reply = async () => ({ text: "Đã nhận." }) } 
       await new Promise((done) => server.close(done));
       service.close();
     },
+    // The store of one person, as the server has it.
+    room: (email) => hub.room(email),
     // What no person can do in a test: wait for a quarter of an hour, or for the next code.
     sql(text, ...values) {
       const db = new DatabaseSync(join(dir, "web.db"));

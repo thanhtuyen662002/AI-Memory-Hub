@@ -277,6 +277,7 @@ export class Crew {
       ...(this.edit && { edit: this.edit }),
       ...(this.keep.length && { remember: this.keep }),
       ...(this.title && { title: this.title }),
+      ...(this.brief && { brief: this.brief }),
       missed: missed.map((a) => a.tag),
       // The lead was told about its helpers, and whoever took over a lead does all of it.
       failed: this.actors.filter((a) => a.failed && a.role !== "helper" && !a.replaced).map((a) => a.failed),
@@ -773,13 +774,14 @@ export class Crew {
     }
   }
   // What the lead wants to keep, and its name for the conversation.
-  collect({ remember, title }) {
+  collect({ remember, title, brief }) {
     for (const v of remember) {
       const text = plain(typeof v === "string" ? v : v?.text, 400);
       if (text && this.keep.length < 2 && !this.keep.some((k) => k.text === text))
         this.keep.push({ text, always: v.always === true && rule.test(this.said.join("\n").normalize("NFC")) });
     }
     this.title = plain(title, 60) || this.title;
+    this.brief = plain(brief, 900) || this.brief;
   }
   helper(parent, v) {
     const name = plain(v?.name, 60).replaceAll("@", ""), text = words(v?.task);

@@ -68,7 +68,7 @@ export function readdress(text: string, all: Account[], to: Account) {
   return "@" + written(to) + " " + rest.trimStart();
 }
 
-const places = hosted ? "tải lên trong Cài đặt → Dự án & tệp." : "chép vào thư mục của dự án, xem trong Cài đặt → Đồng bộ.",
+const places = hosted ? "tải lên trong Cài đặt → Dự án & tệp." : "chép vào thư mục của dự án, xem trong Cài đặt → Dự án & tệp.",
   onlyOne = "Mỗi tin nhắn chỉ kèm một tệp. Nhiều tệp thì " + places;
 // Excel and older programs write their text in other ways than the web does.
 export function decode(bytes: Uint8Array<ArrayBuffer>) {

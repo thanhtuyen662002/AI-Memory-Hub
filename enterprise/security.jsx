@@ -35,7 +35,7 @@ function stops(others) {
   const pcs = others?.filter(isPC);
   if (pcs?.length === 0) return "";
   const which = pcs ? "Máy " + new Intl.ListFormat("vi").format(new Set(pcs.map(nameOf))) : "Các máy";
-  return which + " ngừng đồng bộ cho đến khi được kết nối lại.";
+  return which + " không nhận bộ nhớ chung cho đến khi được kết nối lại.";
 }
 
 export function Security({ me, mfa, setMfa, turnedOn, showCode, changed }) {
@@ -109,7 +109,7 @@ export function Security({ me, mfa, setMfa, turnedOn, showCode, changed }) {
       !(await ask({
         title: "Đăng xuất " + name + "?",
         text: isPC(x)
-          ? "Máy này ngừng đồng bộ và không nhận việc nữa. Tệp trên máy vẫn còn. Muốn dùng lại, bấm Đồng bộ trong Hub Windows trên máy này."
+          ? "Máy này không nhận bộ nhớ chung nữa. Tệp và cuộc trò chuyện trên máy vẫn còn. Muốn dùng lại, bấm Kết nối máy này trong Hub Windows trên máy này."
           : "Nơi đó phải đăng nhập lại mới vào được Hub.",
         action: "Đăng xuất",
         danger: true,

@@ -7,6 +7,7 @@ import { hosted } from "./transport";
 import type { Me } from "./hub";
 import { Room } from "./room";
 import { useRoom, type Room as State } from "./room-state";
+import { MemoryPage } from "./memory-page";
 import { Settings } from "./settings";
 import { Guard, Overlays } from "./ui";
 
@@ -56,6 +57,8 @@ export function App({ me, home: Home }: { me?: Me; home?: Page }) {
     },
     [navigate],
   );
+  // The website only shows the memory. Until the first answer nothing says which one it is.
+  const memoryOnly = hosted && (!room.data || !!room.data.memoryOnly);
   const start = Home && at.below === "#home";
   const close = useCallback(() => {
     if (history.state?.over) history.back();
@@ -63,10 +66,10 @@ export function App({ me, home: Home }: { me?: Me; home?: Page }) {
   }, [go, start, room.task]);
   return (
     <>
-      <Guard key={start ? "home" : "room"}>
-        {start ? <Home room={room} me={me} go={go} /> : <Room room={room} me={me} go={go} memory={memory} />}
+      <Guard key={start ? "home" : memoryOnly ? "memory" : "room"}>
+        {start ? <Home room={room} me={me} go={go} /> : memoryOnly ? <MemoryPage room={room} me={me} go={go} /> : <Room room={room} me={me} go={go} memory={memory} />}
       </Guard>
-      {at.route.startsWith("#settings") && (
+      {at.route.startsWith("#settings") && (!hosted || room.data) && (
         <Settings
           at={at.route.slice(10)}
           go={(at) => go("#settings" + (at && "/" + at))}

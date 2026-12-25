@@ -4,12 +4,14 @@ import { arch, totalmem, freemem, uptime, availableParallelism } from "node:os";
 import { createHmac, randomUUID } from "node:crypto";
 import { transfer,readAttachments,bindAttachments,releaseAttachments } from "../agent/attachments.mjs";
 import {pending} from "../agent/approval.mjs";
+import { shareable } from "../agent/digest.mjs";
 import { Hub } from "../agent/hub.mjs";
 import { unreachable } from "../agent/network.mjs";
 import { stable, clean, open, seal } from "../agent/log.mjs";
 import { Ledger } from "../server/ledger.mjs";
 import { Bridge } from "../server/bridge.mjs";
 import { guard, checkFiles } from "../server/files.mjs";
+import { share, used, onDisk, full, forFiles, dropCopies } from "./space.mjs";
 import { Semantic } from "../agent/semantic.mjs";
 import { Worker } from "node:worker_threads";
 
@@ -79,6 +81,13 @@ const engineOps = new Set(
 const peerOps = new Set(
   "pulse devices enqueue respond reply withdraw".split(" "),
 );
+// What is left of them where the VPS only keeps the memory: no AI works here,
+// and neither a conversation nor a file of a project is taken.
+const memoryOps = new Set("view project sync backup note review digest delete clear hybrid".split(" "));
+const memoryHybrid = new Set("state forgetMachine teamSend teamImport teamDelete teamList download upload".split(" "));
+// Files that were kept here before can still be fetched and deleted on the website.
+const ownRpc = new Set("info download upload".split(" "));
+const memoryRpc = new Set("roster pulse devices teamSend teamDelete teamList".split(" "));
 const uuid = (v) => typeof v === "string" && /^[a-f0-9-]{36}$/.test(v);
 const actor = (email) => stable("finora:web:v1/" + email);
 export function engineCall(key) {
@@ -93,16 +102,17 @@ export function engineCall(key) {
     });
 }
 // `newest`: when the release of Hub Windows was packed that this website hands out.
-export function rooms(dir, key, db, execute, model, updating = () => false, newest) {
+export function rooms(dir, key, db, execute, model, updating = () => false, newest, { memoryOnly = false } = {}) {
   let draining = false,
     closing = false;
   const unsent = "Hub đang cập nhật. Yêu cầu chưa được gửi. Vui lòng thử lại sau ít giây.";
   const acceptRun = () => guard(!draining && !updating(), unsent);
   // No answer is not a refusal: the PC keeps its files and asks again.
+  const onlyMemory = "VPS chỉ còn giữ bộ nhớ chung. Cập nhật Hub Windows trên máy này để tiếp tục.";
   const silent = () => Object.assign(Error("VPS không phản hồi. Thử lại sau ít phút."), { transient: true });
   // PCs that wait for news of their runs.
   const polls = new Set();
-  const shared = model && sharedEncoder(model);
+  const shared = memoryOnly || !model ? undefined : sharedEncoder(model);
   const users = new Map(),
     peers = new Bridge({ db }, key.toString("hex"));
   const derive = (name) =>
@@ -172,11 +182,9 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         })),
     };
   }
-  // The file never gets smaller, but what was deleted leaves room in it.
-  function full({ hub }) {
-    const of = (name) => Object.values(hub.log.db.prepare("PRAGMA " + name).get())[0];
-    return (of("page_count") - of("freelist_count")) * of("page_size") >= 256 * 1024 * 1024;
-  }
+  // The administrator owns the VPS. Everybody else has a share of its disk.
+  const unlimited = (email) => user(email)?.role === "admin";
+  const noRoom = (r) => full(r, unlimited(r.email));
   function remove(r) {
     r.hub.dismiss();
     clearInterval(r.hub.poll);
@@ -217,6 +225,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       guard(path === "/api/hybrid");
       const u = user(email);
       guard(u || a.op === "stop", "Tài khoản đã khóa.");
+      guard(!memoryOnly || memoryRpc.has(a.op) || ownRpc.has(a.op), onlyMemory);
       if (peerOps.has(a.op)) return Response.json({ ...peers.peers(id, a), ...(a.op === "devices" && { newest }) });
       if (["teamSend", "teamDelete", "teamList"].includes(a.op))
         return Response.json(team(u, a));
@@ -237,10 +246,11 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       }
       return response;
     };
-    const hub = new Hub(folder, call, derive("log/" + id));
+    const hub = new Hub(folder, call, derive("log/" + id), false, memoryOnly);
     hub.member = id;
     if (shared) hub.semantic = new Semantic(hub.log, model, shared.encode);
     const r = { id, hub, ledger, email, grants:new Map(), last: Date.now(), busy: 0 };
+    hub.log.fileRoom = () => forFiles(r, unlimited(email));
     users.set(email, r);
     return r;
   }
@@ -277,7 +287,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     guard(!closing, a?.op === "view" ? "Hub đang cập nhật. Trang sẽ tự kết nối lại." : unsent);
     guard(user(email));
     guard(
-      a && typeof a === "object" && allowed.has(a.op),
+      a && typeof a === "object" && (memoryOnly ? memoryOps : allowed).has(a.op),
       "Thao tác không khả dụng trên web.",
     );
     guard([a.task, a.id].every((v) => !v || uuid(v)));
@@ -304,7 +314,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       );
     }
     if (a.op === "hybrid") {
-      guard(hybrid.has(a.action), "Thao tác không khả dụng trên web.");
+      guard((memoryOnly ? memoryHybrid : hybrid).has(a.action), "Thao tác không khả dụng trên web.");
       if (a.action === "configure") {
         guard(a.target === "cloud" || uuid(a.target));
         a = {
@@ -321,6 +331,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
             a.remove.every((x) => typeof x === "string"),
         );
         checkFiles(a.files);
+        guard(!memoryOnly || !a.files.length, "VPS không nhận tệp của dự án nữa. Tệp nằm trên máy của bạn hoặc trên GitHub.");
       }
     }
     const r = room(email);
@@ -329,6 +340,10 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     try {
       const { hub } = r;
       if (!hub.online) await hub.sync();
+      if (a.op === "clear") {
+        guard(a.confirm === true);
+        return await (r.clearing ??= clear(r).finally(() => (r.clearing = null)));
+      }
       if (a.op === "semantic" && !hub.semantic) return { state: "unavailable" };
       if (a.action === "download" || a.action === "upload") {
         guard(a.op === "hybrid");
@@ -341,7 +356,10 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         });
       }
       if (["run", "note", "import", "project"].includes(a.op))
-        guard(!full(r), "Hub đã hết chỗ lưu. Xóa bớt cuộc trò chuyện cũ rồi thử lại.");
+      {
+        const why = noRoom(r);
+        guard(!why, why + (unlimited(email) ? "" : memoryOnly ? " Xóa bớt ghi nhớ hoặc tóm tắt cũ rồi thử lại." : " Xóa bớt cuộc trò chuyện cũ rồi thử lại."));
+      }
       if (a.op === "backup") {
         await hub.sync();
         if (hub.log.saving) throw Error("Đang sao lưu, vui lòng đợi.");
@@ -363,10 +381,61 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       r.busy--;
     }
   }
-  function status() {
+  // Conversations from before the VPS only kept the memory. They may go once a
+  // machine that is on now has every one of them.
+  function talks(email) {
+    const { log } = room(email).hub, tasks = new Set();
+    let last = 0;
+    for (const e of log.events.values()) {
+      if (shareable(e, e.kind)) continue;
+      tasks.add(e.task);
+      last = Math.max(last, log.seqs.get(e.id) || 0);
+    }
+    const holders = !tasks.size ? [] : peers.peers(actor(email), { op: "devices", device: log.device }).devices
+      .filter((d) => (d.live ?? Date.now() - d.at < 35000) && peers.has(actor(email), d.id) >= last).map((d) => d.name);
+    return { tasks, holders };
+  }
+  async function clear(r) {
+    const { tasks, holders } = talks(r.email), { hub, ledger } = r, { log } = hub;
+    guard(tasks.size, "Trên VPS không còn cuộc trò chuyện nào.");
+    guard(holders.length, "Chưa có máy nào đang mở có đủ các cuộc trò chuyện này. Mở Hub Windows, đợi đồng bộ xong rồi thử lại.");
+    const ids = [...log.events.values()].filter((e) => !shareable(e, e.kind)).map((e) => e.id);
+    for (const db of [ledger.db, log.db]) db.exec("PRAGMA secure_delete=FAST");
+    try {
+      const sent = ledger.db.prepare("DELETE FROM events WHERE id=?"), known = log.db.prepare("DELETE FROM log WHERE id=?");
+      for (let i = 0; i < ids.length; i += 400) {
+        const some = ids.slice(i, i + 400);
+        for (const db of [ledger.db, log.db]) db.exec("BEGIN");
+        for (const id of some) (sent.run(id), known.run(id));
+        for (const db of [ledger.db, log.db]) db.exec("COMMIT");
+        for (const id of some) (log.events.delete(id), log.seqs.delete(id));
+        await new Promise((next) => setImmediate(next));
+      }
+      ledger.db.exec("DELETE FROM claims");
+      log.db.exec("DROP TABLE IF EXISTS e5");
+      for (const task of tasks) if (!log.rows(task).length) log.onErase(task);
+      // Without this the disk stays as full as it was.
+      for (const db of [ledger.db, log.db]) db.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+      for (const db of [ledger.db, log.db]) db.exec("PRAGMA secure_delete=ON");
+    }
+    // The daily copies hold them as well. A new one is made of what is left.
+    dropCopies(log.dir);
+    await log.snapshot(true);
+    hub.ping();
+    return { count: tasks.size };
+  }
+  // What each person takes, for the administrator and for themselves.
+  const storage = (email, own) => ({
+    ...(own && memoryOnly && (({ tasks, holders }) => tasks.size && { talks: tasks.size, holders })(talks(email))),
+    used: users.has(email) ? used(users.get(email)) : onDisk(join(dir, "rooms", actor(email))),
+    limit: unlimited(email) ? null : share,
+  });
+  function status(email) {
     const disk = statfsSync(dir);
     return {
       snapshot: null,
+      ...(email && { storage: storage(email, true) }),
       server: {
         at: Date.now(),
         os: "Oracle Linux",
@@ -389,6 +458,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     if (!waits) r.busy++;
     try {
       if (a.op === "status") return status();
+      guard(!memoryOnly || a.op !== "attachment", onlyMemory);
       if(a.op==="attachment") {
         guard(typeof data?.project==="string" && data.project.trim() && data.project.length<=80);
         if(data.action==="release") {
@@ -404,9 +474,10 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       if (a.op === "sync") {
         guard(Array.isArray(data?.batch) && data.batch.length <= 100);
         // What only takes something away makes room.
-        if (data.batch.some((x) => x?.kind !== "delete") && full(r))
+        const why = data.batch.some((x) => x?.kind !== "delete") && noRoom(r);
+        if (why)
           throw Object.assign(
-            Error("Chỗ lưu của bạn trên web đã đầy. Mở trang web và xóa bớt cuộc trò chuyện cũ, máy này sẽ tự gửi tiếp."),
+            Error(unlimited(email) ? why : "Chỗ lưu của bạn trên web đã đầy. Mở trang web và xóa bớt " + (memoryOnly ? "ghi nhớ hoặc tóm tắt cũ" : "cuộc trò chuyện cũ") + ", máy này sẽ tự gửi tiếp."),
             { kind: "full" },
           );
         for (const entry of data.batch) {
@@ -417,6 +488,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
               content.project.length <= 80 &&
               typeof content.type === "string",
           );
+          guard(!memoryOnly || shareable(content, entry.kind), onlyMemory);
         }
         const output = r.ledger.sync(data);
         if(r.grants.size){
@@ -438,6 +510,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         return output;
       }
       guard(a.op === "hybrid" && data && data.op !== "upgrade");
+      guard(!memoryOnly || memoryRpc.has(data.op), onlyMemory);
       if (data.op === "upload") {
         guard(data.confirm === true);
         try {
@@ -512,6 +585,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     wake: (email) => users.get(email)?.hub.dismiss(),
     dispatch,
     status,
+    storage,
     stop,
     room,
     device,

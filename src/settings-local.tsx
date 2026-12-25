@@ -80,7 +80,7 @@ function Tools({ room }: { room: Room }) {
     <>
       <Group title="Công cụ AI trên máy này" hint={
           room.data?.companion
-            ? "Hub mở các chương trình này khi AI chạy trên máy. Tài khoản để trò chuyện nằm ở mục Tài khoản AI. Nút Đăng nhập ở đây chỉ dành cho câu hỏi gửi từ web."
+            ? "Hub mở các chương trình này khi AI chạy trên máy. Tài khoản để trò chuyện nằm ở mục Tài khoản AI. Nút Đăng nhập ở đây dành cho khi bạn mở thẳng chương trình đó."
             : "Dùng khi việc chạy ngay trên máy này, bằng tài khoản đã đăng nhập ở đây."
         }>
         {error && (

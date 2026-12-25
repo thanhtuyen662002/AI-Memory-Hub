@@ -6,6 +6,7 @@ import { useSecondStep } from "./security";
 import { ask, Badge, Button, CopyBox, Empty, Fold, Input, Notice, toast, Waiting } from "../src/ui";
 import { Group, Line, Lines } from "../src/settings-parts";
 import { day } from "../src/hub";
+import { weight } from "../src/vps";
 
 // What can be done with somebody, by the state of the account.
 const deeds = {
@@ -19,7 +20,7 @@ const deeds = {
   block: {
     label: "Khóa",
     title: "Khóa",
-    text: "Người này bị đăng xuất ở mọi nơi, các máy ngừng đồng bộ và các lượt AI đang chạy dừng lại. Dữ liệu được giữ nguyên.",
+    text: "Người này bị đăng xuất ở mọi nơi, các máy không nhận bộ nhớ chung nữa. Dữ liệu được giữ nguyên.",
     done: "Đã khóa tài khoản.",
   },
   // Nothing is lost by it, so nothing is asked.
@@ -117,7 +118,7 @@ export function Members({ me, mfa, turnedOn }) {
     );
   return (
     <>
-      <Group title="Mời thành viên" hint="Mỗi người có cuộc trò chuyện, dự án và tài khoản AI riêng.">
+      <Group title="Mời thành viên" hint="Mỗi người có bộ nhớ và dự án riêng, tối đa 2 GB.">
         <form ref={form} className="inviteForm" onSubmit={submit} noValidate>
           <Input
             label="Email"
@@ -167,9 +168,10 @@ export function Members({ me, mfa, turnedOn }) {
                   }
                   hint={
                     x.active
-                      ? x.mfa
-                        ? "Đã bật xác minh hai bước"
-                        : "Chưa bật xác minh hai bước"
+                      ? [
+                          x.mfa ? "Đã bật xác minh hai bước" : "Chưa bật xác minh hai bước",
+                          x.storage && "đang dùng " + weight(x.storage.used) + (x.storage.limit ? " trên " + weight(x.storage.limit) : ""),
+                        ].filter(Boolean).join(" · ")
                       : late
                         ? "Bấm Mời lại để có liên kết mới"
                         : "Liên kết dùng được đến " + day(x.expiry)

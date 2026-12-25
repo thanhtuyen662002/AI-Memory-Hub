@@ -31,13 +31,13 @@ function running(seconds: number) {
       : Math.max(1, Math.floor(seconds / 60)) + " phút";
 }
 
-export function Server({ vps, me, go }: { vps: VpsState; me?: Me; go: (at: string) => void }) {
+export function Server({ vps, me, go, memoryOnly }: { vps: VpsState; me?: Me; go: (at: string) => void; memoryOnly?: boolean }) {
   const { data: s, error } = usePolled(state, 15000);
   const { data, error: lost } = vps;
   return (
     <>
-      <Group title="VPS">{s ? <Health s={s} /> : error ? <Lost error={error} /> : <Waiting />}</Group>
-      {data && !data.offline ? (
+      <Group title="VPS">{s ? <Health s={s} memoryOnly={memoryOnly} /> : error ? <Lost error={error} /> : <Waiting />}</Group>
+      {memoryOnly ? null : data && !data.offline ? (
         <>
           {lost && <Notice tone="warn">{lost}</Notice>}
           <Programs vps={vps} data={data} me={me} go={go} />
@@ -52,14 +52,14 @@ export function Server({ vps, me, go }: { vps: VpsState; me?: Me; go: (at: strin
     </>
   );
 }
-function Health({ s }: { s: State }) {
+function Health({ s, memoryOnly }: { s: State; memoryOnly?: boolean }) {
   const memory = (100 * s.available) / s.ram,
     disk = (100 * s.free) / s.disk;
   const [text, advice] =
     disk <= 10
-      ? ["Sắp hết chỗ trên ổ đĩa", "Xóa bớt tệp và cuộc trò chuyện cũ, nếu không việc mới có thể không lưu được."]
+      ? ["Sắp hết chỗ trên ổ đĩa", memoryOnly ? "Dọn bớt chỗ trên VPS, nếu không ghi nhớ mới có thể không lưu được." : "Xóa bớt tệp và cuộc trò chuyện cũ, nếu không việc mới có thể không lưu được."]
       : memory <= 10
-        ? ["Sắp hết bộ nhớ", "Việc mới có thể chậm. Đợi các lượt đang chạy xong rồi giao tiếp."]
+        ? ["Sắp hết bộ nhớ", memoryOnly ? "Trang có thể mở chậm." : "Việc mới có thể chậm. Đợi các lượt đang chạy xong rồi giao tiếp."]
         : ["Đang chạy bình thường", ""];
   return (
     <Lines label="VPS">

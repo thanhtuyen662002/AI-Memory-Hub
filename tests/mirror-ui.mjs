@@ -321,7 +321,7 @@ async function program() {
   renameSync(pc.root, moved);
   pc.root = moved;
   await pc.round();
-  await pc.sees("Không thấy thư mục đồng bộ");
+  await pc.sees("Không thấy thư mục dự án");
   assert.equal(await pc.p.getByRole("button", { name: "Đồng bộ ngay" }).count(), 0);
   await pc.click("Chọn lại thư mục");
   const window = pc.p.getByRole("dialog", { name: "Chọn lại thư mục đồng bộ" });

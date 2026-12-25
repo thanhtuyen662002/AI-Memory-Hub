@@ -106,6 +106,8 @@ export type Note = {
   // An old suggestion nobody decided on.
   wait?: boolean;
 };
+// What was done in a conversation, for the machines that do not have it.
+export type Digest = { id: string; title: string; text: string; at: number; machine?: string; task?: string };
 export type Account = {
   id: string;
   agent: string;
@@ -228,6 +230,9 @@ export type View = {
   alias: string;
   gemini: boolean;
   companion?: boolean;
+  // The VPS keeps what the account knows. Conversations and files stay on their machine.
+  memoryOnly?: boolean;
+  digests?: Digest[];
 };
 // Who is signed in, and the settings that belong to the page around the room.
 export type Me = {

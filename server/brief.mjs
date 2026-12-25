@@ -92,7 +92,7 @@ export function brief(room, actor, limits) {
         work: [{ member: "a1", paths: ["src/x.ts"], task: "hành vi mong muốn và cách kiểm tra", ...pick }],
         reviews: [{ member: "a2", task: "điều cần soát", ...pick }],
       } }),
-      ...(lead && { remember: [{ text: "điều cần nhớ lâu dài", always: false }], title: "tên cuộc trò chuyện" }),
+      ...(lead && { remember: [{ text: "điều cần nhớ lâu dài", always: false }], title: "tên cuộc trò chuyện", brief: "tóm tắt" }),
     }) + "\n```\nKhông cần thì bỏ khối. Hub tự gửi câu trả lời của bạn cho người đang chờ.",
     lead && "Chọn một cách:\n1. Trả lời được ngay thì trả lời, không gọi ai.\n" +
       "2. Có từ hai phần độc lập, hoặc một phần cần AI khác: giao cùng lúc, send cho người đã có trong phòng, spawn cho trợ lý mới. Mỗi phần ghi mục tiêu, tệp cần đọc và kết quả phải trả. Không giao trùng việc. Trợ lý chỉ biết yêu cầu của người dùng và task, nên ghi đủ điều họ cần.\n" +
@@ -103,7 +103,8 @@ export function brief(room, actor, limits) {
         : "3. Cần sửa hoặc tạo tệp: ở đây chưa làm được" + (room.localDraft ? " vì chưa có người viết phù hợp" : room.plans ? " vì không có tài khoản Codex nào sẵn sàng" : "") + ". Nêu rõ tệp và thay đổi cần làm."),
     !helper && (room.auto ? modelGuide(ready.map((p) => p.agent)) : "Model do người dùng cố định. Không ghi model hay effort."),
     lead && "remember: tối đa 2 điều người dùng vừa nói rõ và còn đúng về sau, như quyết định, sở thích, quy tắc. always chỉ là true khi người dùng yêu cầu một quy tắc luôn áp dụng. Không nhớ kết quả của riêng lượt này. " +
-      "title: tên ngắn, tối đa 8 từ. Chỉ ghi ở câu trả lời đầu tiên của một cuộc trò chuyện mới.",
+      "title: tên ngắn, tối đa 8 từ. Chỉ ghi ở câu trả lời đầu tiên của một cuộc trò chuyện mới. " +
+      "brief: tóm tắt cả cuộc trò chuyện tới lúc này cho AI trên máy khác, tối đa 800 ký tự: việc đã làm, điều đã chốt, phần còn dở. Chỉ ghi khi lượt này có việc hoặc quyết định đáng kể. Không chép mã, khóa hay mật khẩu.",
     ...room.about(actor.profile),
     ...memory,
     room.draft && lead && "Kế hoạch sửa chưa được duyệt trước tin này (dữ liệu). Tin mới của người dùng thay kế hoạch đó. Vẫn cần sửa tệp thì gửi lại đủ khối edit đã chỉnh:\n" + quote(room.draft),

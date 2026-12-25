@@ -21,7 +21,7 @@ import { diskSave, diskUndo,diskDrop,restoreDirect } from "./disk-changes.mjs";
 import { locate } from "./runner.mjs";
 
 const key = (project) => "work-" + digest(project);
-export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn thư mục trong Cài đặt → Đồng bộ rồi thử lại.";
+export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn thư mục trong Cài đặt → Thư mục & máy rồi thử lại.";
 const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài khoản Google. Cập nhật Antigravity trong Công cụ AI trên máy rồi thử lại, hoặc đăng nhập tài khoản này ở máy khác.";
 
 import {Workload,Duration,workOptions,workAction,assertReserve,remaining} from "./workload.mjs";

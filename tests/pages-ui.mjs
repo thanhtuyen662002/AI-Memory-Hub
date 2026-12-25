@@ -43,16 +43,16 @@ try {
   const program = w.boot(),
     start = await program.next(),
     { origin } = new URL(start),
-    box = p.getByLabel("Thư mục đồng bộ"),
+    box = p.getByLabel("Thư mục dự án"),
     folder = join(w.dir, "Của tôi"),
     full = join(w.dir, "đầy");
   mkdirSync(full);
   writeFileSync(join(full, "a.txt"), "x");
   await p.goto(start);
-  assert.equal(await p.getByText(/Đồng bộ đang dừng/).isVisible(), false);
+  assert.equal(await p.getByText(/đã hết hạn hoặc bị thu hồi/).isVisible(), false);
   await check("connect");
   await box.fill(full);
-  await click("Đồng bộ");
+  await click("Kết nối máy này");
   const wrong = p.getByText(/Thư mục này đã có tệp/);
   await wrong.waitFor();
   await box.fill(folder);
@@ -61,7 +61,7 @@ try {
   assert.ok(!p.url().includes("#"));
   const allow = async () => {
     await box.fill(folder);
-    await click("Đồng bộ");
+    await click("Kết nối máy này");
     await p.waitForURL(/^https:.*#connect=/);
     return new URL(p.url()).hash.split(".")[1];
   };
@@ -69,7 +69,7 @@ try {
   const back = (state) => p.goto(origin + "/#connected=" + "c".repeat(24) + "." + state);
   w.site.answer = () => [403, { error: "Lượt cho phép này đã hết hạn hoặc đã sử dụng." }];
   await back(await allow());
-  await p.getByText(/đã sử dụng\. Bấm Đồng bộ để thử lại/).waitFor();
+  await p.getByText(/đã sử dụng\. Bấm Kết nối máy này để thử lại/).waitFor();
   assert.equal(await box.inputValue(), folder);
   await check("again");
   const known = { id: randomUUID(), sid: randomUUID(), email: "a@example.test", access: secret(), vault: secret() };
@@ -85,12 +85,12 @@ try {
   rmSync(w.session);
   const later = w.boot("--ended");
   await p.goto(await later.next());
-  await p.getByText(/Đồng bộ đang dừng/).waitFor();
+  await p.getByText(/đã hết hạn hoặc bị thu hồi/).waitFor();
   assert.equal(await box.inputValue(), folder);
   await check("ended");
   await click("Không dùng trên máy này nữa");
   await p.getByText(/không tự mở cùng Windows nữa/).waitFor();
-  assert.equal(await button("Đồng bộ").count(), 0);
+  assert.equal(await button("Kết nối máy này").count(), 0);
   await later.gone;
   assert.ok(!existsSync(w.atSignIn));
 

@@ -1,6 +1,6 @@
 // One dialog for everything that is not a conversation.
 import { useEffect, useRef, type ReactNode } from "react";
-import { BookOpen, ChevronDown, FolderOpen, FolderSync, MessagesSquare, Server as ServerIcon, SunMoon, UsersRound } from "lucide-react";
+import { BookOpen, ChevronDown, FolderOpen, FolderSync, HardDrive, MessagesSquare, Server as ServerIcon, SunMoon, UsersRound } from "lucide-react";
 import type { Me } from "./hub";
 import type { Room } from "./room-state";
 import { Accounts } from "./settings-accounts";
@@ -9,6 +9,7 @@ import { Guide } from "./settings-guide";
 import { Import } from "./settings-import";
 import { localSections } from "./settings-local";
 import { Look } from "./settings-look";
+import { MachinesSection, StorageSection } from "./settings-memory";
 import { Server } from "./settings-server";
 import { SyncSection } from "./settings-sync";
 import { Dialog, Guard } from "./ui";
@@ -36,28 +37,36 @@ export function Settings({ at, go, close, room, me }: SettingsProps) {
   const [name] = at.split("/");
   const parts = me?.parts || [],
     local = localSections({ room, me });
+  // The VPS only keeps the memory: no AI works there, and it takes no files.
+  const memoryOnly = !!room.data?.memoryOnly;
   // These sections do not show anything that the VPS has to tell.
-  const vps = useVps(room, !["sync", "import", "look", "guide", ...[...parts, ...local].map((s) => s.value)].includes(name));
+  const vps = useVps(room, !(memoryOnly && hosted && name === "server") && !["sync", "storage", "import", "look", "guide", ...[...parts, ...local].map((s) => s.value)].includes(name));
   const sections: Section[] = [
-    {
-      value: "accounts",
-      label: "Tài khoản AI",
-      icon: <UsersRound />,
-      body: <Accounts room={room} vps={vps} />,
-    },
-    { value: "files", label: "Dự án & tệp", icon: <FolderOpen />, body: <Files room={room} vps={vps} go={go} /> },
-    { value: "sync", label: "Đồng bộ", icon: <FolderSync />, body: <SyncSection room={room} /> },
-    { value: "import", label: "Nhập hội thoại", icon: <MessagesSquare />, body: <Import room={room} /> },
+    ...(memoryOnly && hosted
+      ? [
+          { value: "sync", label: "Máy của bạn", icon: <FolderSync />, body: <MachinesSection room={room} /> },
+          { value: "files", label: "Dự án", icon: <FolderOpen />, body: <Files room={room} vps={vps} go={go} /> },
+          { value: "storage", label: "Dung lượng", icon: <HardDrive />, body: <StorageSection room={room} /> },
+        ]
+      : [
+          { value: "accounts", label: "Tài khoản AI", icon: <UsersRound />, body: <Accounts room={room} vps={vps} /> },
+          { value: "files", label: "Dự án & tệp", icon: <FolderOpen />, body: <Files room={room} vps={vps} go={go} /> },
+          memoryOnly
+            ? { value: "sync", label: "Thư mục & máy", icon: <FolderSync />, body: <MachinesSection room={room} /> }
+            : { value: "sync", label: "Đồng bộ", icon: <FolderSync />, body: <SyncSection room={room} /> },
+          { value: "import", label: "Nhập hội thoại", icon: <MessagesSquare />, body: <Import room={room} /> },
+        ]),
     { value: "look", label: "Giao diện", icon: <SunMoon />, body: <Look /> },
     ...parts,
     // On the website only the administrator can do something there, in Hub Windows nobody.
     ...(room.data?.companion || (hosted && !parts.some((s) => s.value === "members"))
       ? []
-      : [{ value: "server", label: "Máy chủ", icon: <ServerIcon />, body: <Server vps={vps} me={me} go={go} /> }]),
+      : [{ value: "server", label: "Máy chủ", icon: <ServerIcon />, body: <Server vps={vps} me={me} go={go} memoryOnly={memoryOnly} /> }]),
     ...local,
-    // It is about the website. The Hub on a computer has other screens.
-    ...(hosted ? [{ value: "guide", label: "Hướng dẫn", icon: <BookOpen />, body: <Guide has={parts.map((s) => s.value)} go={go} /> }] : []),
   ];
+  // The older personal Hub has other screens than the guide tells about.
+  if (hosted || room.data?.companion)
+    sections.splice(sections.length - local.length, 0, { value: "guide", label: "Hướng dẫn", icon: <BookOpen />, body: <Guide has={sections.map((s) => s.value)} go={go} /> });
   const page = useRef<HTMLDivElement>(null);
   const now = sections.find((s) => s.value === name) || sections[0];
   useEffect(() => {

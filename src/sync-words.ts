@@ -210,6 +210,9 @@ export function machine(d: Device, now = Date.now()): Say {
   if (list.some((m) => m.state === "wait")) return { text: "Đang có việc. Máy đó đồng bộ tiếp khi xong.", tone: "info" };
   return { text: matched(total(list, (m) => m.files), Math.min(...list.map((m) => m.at)), now), tone: "good" };
 }
+// The same where only the memory is shared, so no file waits anywhere.
+export const present = (d: Device, now = Date.now()): Say =>
+  alive(d, now) ? { text: "Đang mở, nhận bộ nhớ chung", tone: "good" } : { text: "Ngoại tuyến " + since(d.at, now), hint: "Máy tự nhận phần mới khi mở lại", tone: "off" };
 // The machines a press of the button is about. One that syncs nothing has no news.
 export const syncing = (list: Device[], now = Date.now()) => {
   const on = list.filter((d) => alive(d, now)),

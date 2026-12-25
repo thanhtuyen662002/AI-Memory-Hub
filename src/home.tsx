@@ -5,6 +5,7 @@ import { clock, type Approval, type Me, type View } from "./hub";
 import { title } from "./marks";
 import type { Room } from "./room-state";
 import { Line } from "./settings-parts";
+import { WorkFolder } from "./settings-memory";
 import { FolderCard, Problem, SyncFolder } from "./settings-sync";
 import { pause, programs, resume } from "./sources";
 import { decisions } from "./sync-words";
@@ -17,10 +18,11 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
     pc = usePc(room.project),
     { data, error, load } = sync;
   const root = data?.local.root,
+    memoryOnly = !!data?.local.memoryOnly,
     asked = room.data?.remoteRequests || [];
   // Only one thing on this page is the next thing to do.
   const need = root && decisions(root),
-    calm =
+    calm = memoryOnly ||
       !!root?.folder && !root.issue && !need!.missing.length && !need!.choose.length && !need!.held.length && root.projects.some((p) => p.mirror);
   return (
     <main className="home">
@@ -35,7 +37,7 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
             <Settings2 />
           </IconButton>
         </header>
-        <h1>Đồng bộ máy này</h1>
+        <h1>{memoryOnly ? "Trò chuyện với AI trên máy này" : "Đồng bộ máy này"}</h1>
         {asked.map((r) => (
           <Request key={r.id} r={r} from={data?.devices.find((d) => d.id === r.from)?.name} />
         ))}
@@ -53,17 +55,19 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
             {root.issue && <Notice tone="warn">{root.issue}</Notice>}
             <SyncFolder sync={sync} root={root} />
           </section>
+        ) : memoryOnly ? (
+          <WorkFolder sync={sync} root={root} />
         ) : (
           <FolderCard sync={sync} data={data} root={root} main={asked.length ? "none" : "choice"} />
         )}
         <Button wide kind={calm && !asked.length ? "primary" : "plain"} icon={<MessagesSquare />} onClick={() => go("#work")}>
-          Trò chuyện với AI trên máy này
+          {memoryOnly ? "Mở phòng trò chuyện" : "Trò chuyện với AI trên máy này"}
         </Button>
         {data && root && (
           <ul className="lines" aria-label="Trên máy này">
             <Share sync={sync} />
-            <Talks pc={pc} go={go} />
-            <Work sync={sync} pc={pc} go={go} />
+            <Talks pc={pc} go={go} memoryOnly={memoryOnly} />
+            {!memoryOnly && <Work sync={sync} pc={pc} go={go} />}
           </ul>
         )}
         {data?.local.update &&
@@ -121,7 +125,7 @@ function Share({ sync }: { sync: Sync }) {
   );
 }
 // Copies new messages of the AI programs on this PC into the shared history.
-function Talks({ pc, go }: { pc: Pc; go: (hash: string) => void }) {
+function Talks({ pc, go, memoryOnly }: { pc: Pc; go: (hash: string) => void; memoryOnly: boolean }) {
   const { data, busy, act, ask } = pc;
   const all = data?.sources.filter((s) => programs.includes(s.id)) || [],
     on = all.filter((s) => s.enabled);
@@ -148,7 +152,7 @@ function Talks({ pc, go }: { pc: Pc; go: (hash: string) => void }) {
         hint={
           on.length
             ? "Đang lưu " + joined(on.map((s) => title[s.id])) + " vào dự án có thư mục đang mở. Ngoài các thư mục đó thì vào " + joined(places) + "."
-            : "Chép tin mới của " + joined(programs.map((id) => title[id])) + " vào dự án có thư mục đang mở, để mọi AI và máy khác dùng lại được. Ngoài các thư mục đó thì vào " + joined(places) + "."
+            : "Chép tin mới của " + joined(programs.map((id) => title[id])) + " vào dự án có thư mục đang mở, để mọi AI dùng lại được. " + (memoryOnly ? "Các máy khác nhận bản tóm tắt. " : "") + "Ngoài các thư mục đó thì vào " + joined(places) + "."
         }
       />
       {on.length > 0 && (

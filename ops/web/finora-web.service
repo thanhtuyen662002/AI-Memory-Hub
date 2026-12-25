@@ -24,10 +24,10 @@ LoadCredential=key:/etc/finora-web/key
 LoadCredential=engine:/etc/finora-web/engine
 LoadCredential=initial:/etc/finora-web/initial
 WorkingDirectory=/opt/finora-web/current
-ExecStart=/opt/ai-memory-hub/node/bin/node server.mjs
+ExecStart=/opt/ai-memory-hub/node/bin/node --max-old-space-size=6000 server.mjs
 IPAddressDeny=any
 IPAddressAllow=localhost
-MemoryMax=2500M
+MemoryMax=9G
 TasksMax=96
 
 [Install]

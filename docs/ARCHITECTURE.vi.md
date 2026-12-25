@@ -2,6 +2,18 @@
 
 Tài liệu này mô tả hệ thống theo mã hiện tại. Cách dùng nằm trong [hướng dẫn web](FINORA-WEB.vi.md) và [hướng dẫn cho Windows](HUONG-DAN.vi.md). Cách phát triển tiếp nằm trong [tài liệu bàn giao](CODEX-HANDOFF.vi.md).
 
+## VPS chỉ giữ bộ nhớ
+
+Từ tháng 12 năm 2026, trang web và Hub Windows chạy với cờ `memoryOnly`. Các phần bên dưới nói về AI, tệp hay đồng bộ trên VPS chỉ còn đúng với Hub cá nhân, nơi cờ này tắt.
+
+- **Lên VPS:** ghi nhớ, quyết định của người dùng về ghi nhớ, danh sách dự án, bản tóm tắt và lệnh xóa. `agent/digest.mjs` (`shareable`) là danh sách duy nhất, và cả hai đầu đều kiểm tra theo nó.
+- **Ở lại máy:** mọi dòng khác của nhật ký. Chúng nhận số thứ tự 0 và không bao giờ vào hàng đợi gửi.
+- **Bản tóm tắt** (`digest`): mỗi cuộc trò chuyện một bản, tối đa 1.200 ký tự. AI phụ trách tự viết phần `brief` khi kết luận; không có thì Hub ghép yêu cầu gần nhất và kết quả. Máy nói lượt cuối là máy viết. AI ở máy khác nhận ba bản mới nhất và các bản khớp câu hỏi.
+- **Quyền chạy** của một cuộc trò chuyện được giữ ngay trên máy, nên trò chuyện không cần mạng tới VPS.
+- **Máy cũ:** dịch vụ web từ chối cuộc trò chuyện và tệp từ Hub chưa cập nhật, kèm lời nhắc cập nhật. Hub đó vẫn tải được bản mới.
+- **Dung lượng** (`enterprise/space.mjs`): 2 GB mỗi thành viên, tính cả bản sao hằng ngày; quản trị viên không giới hạn. Bản sao cũ bị bỏ trước khi báo hết chỗ. Ổ đĩa sắp đầy thì không ai ghi thêm được. Bản sao hằng ngày không chứa chỉ mục tìm theo ý.
+- **Dữ liệu từ trước** nằm yên trên VPS cho đến khi người dùng bấm xóa. Dịch vụ chỉ cho xóa khi một máy đang mở báo đã nhận đủ mọi dòng của các cuộc trò chuyện đó.
+
 ## Hệ thống gồm những gì
 
 ```text
@@ -15,11 +27,11 @@ Hub Windows ──HTTPS──┘
 
 | Phần | Việc của nó | Mã |
 | --- | --- | --- |
-| Trang web | Phòng làm việc và hộp Cài đặt. Hub Windows và Hub cá nhân dùng chung giao diện này. | `src/`, `enterprise/app.jsx` |
-| Dịch vụ web `finora-web` | Đăng nhập, phiên, thành viên. Giữ cuộc trò chuyện, Ghi nhớ và hàng đợi giữa các máy của từng người. | `enterprise/service.mjs`, `enterprise/http.mjs`, `enterprise/rooms.mjs` |
-| Engine `finora-engine` | Giữ tài khoản AI và tệp dự án trên VPS. Gọi AI, chạy kiểm thử và lưu tệp. | `server/engine.mjs` |
+| Trang web | Trang bộ nhớ (`src/memory-page.tsx`) và hộp Cài đặt. Hub Windows và Hub cá nhân dùng chung giao diện này. | `src/`, `enterprise/app.jsx` |
+| Dịch vụ web `finora-web` | Đăng nhập, phiên, thành viên. Giữ Ghi nhớ và bản tóm tắt của từng người. | `enterprise/service.mjs`, `enterprise/http.mjs`, `enterprise/rooms.mjs` |
+| Engine `finora-engine` | Giữ tài khoản AI và tệp còn lại từ trước. Trang web chỉ còn dùng nó để tải về hoặc xóa tệp cũ. | `server/engine.mjs` |
 | `finora-https` | Caddy nhận HTTPS ở cổng 443 và chuyển vào dịch vụ web. | `ops/web/Caddyfile` |
-| Hub Windows | Đồng bộ thư mục, nhận hội thoại trên máy. Chạy chính engine của VPS ngay trên máy, với tài khoản AI đăng nhập tại máy. | `agent/finora.mjs`, `agent/desk.mjs`, `Finora-Windows.cmd` |
+| Hub Windows | Giữ cuộc trò chuyện và gửi bản tóm tắt. Chạy chính engine của VPS ngay trên máy, với tài khoản AI đăng nhập tại máy. | `agent/finora.mjs`, `agent/desk.mjs`, `Finora-Windows.cmd` |
 | Hub cá nhân | Hệ thống có trước, một chủ. Trang ở `127.0.0.1:47830`, nối VPS bằng SSH, có dịch vụ và dữ liệu riêng. | `Open-Hub.vbs`, `agent/launch.mjs`, `server/index.mjs` |
 
 Trong ba dịch vụ của bản web, chỉ Caddy nhận kết nối từ ngoài. Dịch vụ web và engine chỉ nghe tại `127.0.0.1`. Trình duyệt và Hub Windows không bao giờ gọi thẳng engine. Dịch vụ web gọi engine bằng một khóa riêng.
@@ -81,6 +93,8 @@ Codex giữ phiên trong `CODEX_HOME` riêng nên có nhiều tài khoản trên
 
 ## Đồng bộ
 
+Hub Windows chỉ đồng bộ sự kiện của bộ nhớ chung. Phần thư mục dưới đây dành cho Hub cá nhân.
+
 **Cuộc trò chuyện.** Mỗi sự kiện được mã hóa rồi gửi lên, và nhận số thứ tự từ máy chủ. Thứ tự này quyết định, không dựa vào đồng hồ từng máy. Hub Windows hỏi tin mới mỗi 6 giây.
 
 **Thư mục.** Mỗi máy có một thư mục đồng bộ, mỗi dự án là một thư mục con. Hub Windows so với bản trên VPS mỗi 10 giây.
@@ -98,7 +112,7 @@ Thư mục có tên bắt đầu bằng dấu chấm, `.env`, thư mục tạo t
 | --- | --- | --- |
 | Mật khẩu | Không rời trình duyệt. Trình duyệt dẫn xuất bằng PBKDF2-SHA-256, 600.000 vòng. Máy chủ chỉ giữ kết quả scrypt của phần dùng để đăng nhập. | Không ai. Vì vậy chưa có cách đặt lại mật khẩu đã quên. |
 | Ghi chú cá nhân và bản chia sẻ của bản web trước | Mã hóa trong trình duyệt. Giao diện hiện tại không còn hiện chúng, dữ liệu vẫn giữ. | Người sở hữu và người được chia sẻ. |
-| Cuộc trò chuyện, Ghi nhớ | AES-256-GCM, khóa riêng từng người, dẫn xuất từ khóa của dịch vụ web. | Người dùng, máy Windows đã ghép của họ, dịch vụ web khi chạy và người nắm VPS cùng khóa của nó. |
+| Ghi nhớ, bản tóm tắt và cuộc trò chuyện còn lại từ trước trên VPS | AES-256-GCM, khóa riêng từng người, dẫn xuất từ khóa của dịch vụ web. | Người dùng, máy Windows đã ghép của họ, dịch vụ web khi chạy và người nắm VPS cùng khóa của nó. |
 | Tệp dự án, tài khoản AI trên VPS | AES-256-GCM, khóa riêng từng người, dẫn xuất từ khóa của engine. | Người dùng, engine khi chạy và người nắm VPS cùng khóa của nó. |
 | Phiên đăng nhập của chương trình AI trên VPS | Tệp thường trong thư mục chỉ dịch vụ engine đọc được. | Engine và người quản trị VPS. |
 | Tài khoản AI đăng nhập trên Hub Windows | Danh sách và khóa API: AES-256-GCM. Phiên đăng nhập của chương trình AI: tệp thường trong hồ sơ Windows của người dùng. Riêng phiên Google của tài khoản Antigravity đầu tiên do Windows giữ. | Tài khoản Windows đó. |
@@ -107,7 +121,7 @@ Thư mục có tên bắt đầu bằng dấu chấm, `.env`, thư mục tạo t
 | Tệp trong thư mục đồng bộ | Tệp thường trên đĩa, để mở bằng mọi chương trình. | Người dùng được máy đó. |
 | Email, vai trò, tên phiên và tên máy, nhật ký bảo mật, thời gian | Không mã hóa trong cơ sở dữ liệu của dịch vụ web. | Dịch vụ web và người quản trị VPS. |
 
-Cuộc trò chuyện trên web **không** được mã hóa đầu cuối. AI phải đọc được nội dung để làm việc, nên câu hỏi, phần lịch sử và tệp liên quan cũng đến nhà cung cấp AI đã chọn.
+Bộ nhớ trên web **không** được mã hóa đầu cuối. AI phải đọc được nội dung để làm việc, nên câu hỏi, phần lịch sử và tệp liên quan cũng đến nhà cung cấp AI đã chọn.
 
 Hub cá nhân khác ở một điểm: khóa của cuộc trò chuyện nằm trên các máy của chủ, máy chủ chỉ giữ bản đã mã hóa. Khi chạy việc trên VPS, engine vẫn đọc được yêu cầu, ngữ cảnh và tệp của lượt đó.
 
@@ -132,7 +146,7 @@ Hub cá nhân khác ở một điểm: khóa của cuộc trò chuyện nằm tr
 | Chạy song song | 3 lượt mỗi người, 4 lượt trên cả VPS, 2 lượt trên một máy Windows |
 | Tệp dự án trên VPS | 600 tệp, 3 MB, mỗi tệp 400 KB, chỉ mã và văn bản |
 | Tài khoản và máy | 30 tài khoản AI, 12 phiên không ghi nhớ và 12 máy Windows mỗi người |
-| Dữ liệu trò chuyện trên web | 256 MB mỗi người |
+| Dữ liệu trên web | 2 GB mỗi thành viên, quản trị viên không giới hạn |
 | Kiểm thử | Chỉ `node --test`, tối đa 120 giây mỗi bài |
 
 Bản sao hằng ngày giữ 14 ngày cho dữ liệu đăng nhập và 30 ngày cho cuộc trò chuyện. Các bản này nằm cùng VPS nên chưa bảo vệ khi mất cả VPS.

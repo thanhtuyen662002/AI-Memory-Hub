@@ -118,6 +118,8 @@ export class Connector {
     return this.hub.bindings[projectId(p)]?.folder || "";
   }
   target(p) {
+    // The VPS only keeps the memory, so the AIs work where the files are.
+    if (this.hub.memoryOnly) return this.hub.hosted ? "cloud" : "local";
     return this.cfg.targets[projectId(p)] || (this.hub.hosted ? "cloud" : "local");
   }
   // The AIs of this project work on this PC, as they would on the VPS.
@@ -145,6 +147,7 @@ export class Connector {
       folder: this.binding(p),
       member: !!this.hub.member,
       companion: !!this.hub.companion,
+      memoryOnly: this.hub.memoryOnly || undefined,
       mirror: this.mirror.describe(p),
       root: this.root?.describe(),
       share: this.share?.describe(),
@@ -153,6 +156,7 @@ export class Connector {
   }
   // The projects in which this PC takes work from the web.
   allowed() {
+    if (this.hub.memoryOnly) return [];
     return Object.keys(this.cfg.permissions).filter((k) => this.cfg.permissions[k] && this.hub.bindings[k]?.folder);
   }
   revoke(p) {
@@ -244,6 +248,7 @@ export class Connector {
         rights: "read",
         mirror: this.mirror.report(),
         build,
+        ...(this.hub.memoryOnly && { have: this.hub.log.cursor }),
       });
       if (!item) return;
       const { id, from, to, body } = item;
@@ -267,6 +272,7 @@ export class Connector {
         rights: "read",
         mirror: this.mirror.report(),
         build,
+        ...(this.hub.memoryOnly && { have: this.hub.log.cursor }),
       });
       if (current.item?.id !== id || current.item.body !== body) return;
       let result;
@@ -595,6 +601,10 @@ export class Connector {
   // that wait for a choice stop an edit, never a question.
   async prepare(project, write = false) {
     const k = projectId(project);
+    if (this.hub.memoryOnly) {
+      guard(!write || existsSync(this.binding(project)), noFolder);
+      return this.ai("info", { project, hub: 2 });
+    }
     if (this.mirror.enabled(project)) {
       await this.mirror.now(project, 2).catch((e) => guard(!write, e.message));
       const { conflicts = [], held = 0 } = this.mirror.describe(project) || {},
@@ -775,9 +785,10 @@ export class Connector {
     if (action === "state") {
       const here = this.here(project);
       if (here) void this.roster(true);
+      const devices = this.rpc("devices"), { memoryOnly } = this.hub;
       const [server, peers, own] = await Promise.allSettled([
-        this.rpc("info", { project }),
-        this.rpc("devices"),
+        memoryOnly && !this.hub.hosted ? devices.then(() => ({ profiles: [], routes: {}, cli: [], files: [], jobs: [] })) : this.rpc("info", { project }),
+        devices,
         here && this.ai("info", { project }),
       ]);
       if (own.status === "rejected") throw own.reason;

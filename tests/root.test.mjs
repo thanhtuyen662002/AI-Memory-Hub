@@ -178,7 +178,7 @@ test("a lost folder or drive never deletes anything", async (t) => {
   await pc.go(); await laptop.go();
   renameSync(pc.root, pc.root + "-off");
   await pc.go(3);
-  assert.match(pc.hub.connector.root.issue, /Không thấy thư mục đồng bộ/);
+  assert.match(pc.hub.connector.root.issue, /Không thấy thư mục dự án/);
   assert.ok(!existsSync(pc.root));
   renameSync(pc.root + "-off", pc.root);
   renameSync(pc.file("Cá nhân"), join(pc.root, "..", "away"));
@@ -370,7 +370,7 @@ test("a damaged settings file is set aside, and the Hub opens and asks for the f
     pc = await pc.restart();
     await pc.go();
     assert.deepEqual([root().folder, pc.get("Cá nhân/a.md"), await names()], [pc.root, old, ["a.md", "b.md"]]);
-    assert.match(root().issue, /^Hub không đọc được cài đặt đồng bộ trên máy này\. Chọn lại thư mục/);
+    assert.match(root().issue, /^Hub không đọc được cài đặt thư mục trên máy này\. Chọn lại thư mục/);
     await pc.act("rootSet", { folder: root().folder });
     await pc.go(2);
     assert.deepEqual([root().issue, pc.get("Cá nhân/b.md"), await names()], ["", "b\n", ["a.md", "b.md"]]);
@@ -423,7 +423,7 @@ test("choosing the same folder again repairs it, and nothing moves in a foreign 
   // The whole folder was deleted. Choosing the same place brings the files back.
   rmSync(pc.root, { recursive: true });
   await pc.go();
-  assert.match(pc.hub.connector.root.issue, /Không thấy thư mục đồng bộ/);
+  assert.match(pc.hub.connector.root.issue, /Không thấy thư mục dự án/);
   await pc.act("rootSet", { folder: pc.root });
   await pc.go();
   assert.equal(pc.get("Cá nhân/a.md"), "2\n");
@@ -569,7 +569,7 @@ test("the button says done only when it is done", async (t) => {
   assert.match(v.text, /^Mất kết nối/);
   net.down = false;
   renameSync(pc.root, pc.root + "-off");
-  assert.match((await pc.act("rootNow")).text, /Không thấy thư mục đồng bộ/);
+  assert.match((await pc.act("rootNow")).text, /Không thấy thư mục dự án/);
 });
 test("a newer text that may not leave this PC is no equal file, and the AIs hear of it", async (t) => {
   const { machine, cloud, engine, actor, calls } = await world(t), pc = machine("pc"), why = "Có khóa hoặc mật khẩu ở dòng 2";

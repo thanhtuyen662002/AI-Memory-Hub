@@ -1,6 +1,7 @@
 // A paired PC and a page through the real website gate to the real AI service.
 // The other sync tests connect the PC straight to the service, so they cannot
 // see what the gate refuses or leaves out.
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID as uuid } from "node:crypto";
@@ -211,12 +212,18 @@ test("a message on its way to another machine is taken back from the page", asyn
 });
 
 test("a full storage still lets a PC delete, and tells it what helps", async (t) => {
-  const { pc, heard, room } = await world(t), { hub } = pc, web = room().hub, task = uuid();
+  const { dir, pc, heard, room } = await world(t), { hub } = pc, web = room().hub, task = uuid();
+  {
+    // The owner of the VPS has no limit, so this person is a member.
+    const web = new DatabaseSync(join(dir, "web.db"));
+    web.exec("UPDATE users SET role='member'");
+    web.close();
+  }
   const view = () => hub.dispatch({ op: "view", project, seen: {} });
   hub.log.add(task, { project, type: "user", source: "Bạn", text: "Chuyện cũ" });
   await hub.sync();
   assert.equal(web.log.rows(task).length, 1);
-  const { db } = web.log, prepare = db.prepare.bind(db), pages = { page_count: 70000, freelist_count: 0, page_size: 4096 };
+  const { db } = web.log, prepare = db.prepare.bind(db), pages = { page_count: 600000, freelist_count: 0, page_size: 4096 };
   db.prepare = (sql) => {
     const name = sql.replace("PRAGMA ", "");
     return name in pages ? { get: () => ({ [name]: pages[name] }) } : prepare(sql);
@@ -239,7 +246,7 @@ test("a full storage still lets a PC delete, and tells it what helps", async (t)
   assert.deepEqual([end.state, end.error], ["failed", "full"]);
   assert.match(end.text, /^Chỗ lưu của bạn trên web đã đầy/);
   // The owner made room there. The PC goes on by itself.
-  pages.freelist_count = 10000;
+  pages.freelist_count = 200000;
   await hub.sync();
   v = await view();
   assert.deepEqual([v.full, v.issue, v.pending], [false, "", 0]);

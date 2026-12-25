@@ -27,6 +27,7 @@ const portal = createPortal(
         : undefined,
       () => existsSync("/opt/finora-web/updating"),
       newest,
+      { memoryOnly: true },
     )),
 );
 const seed = process.env.CREDENTIALS_DIRECTORY + "/initial";

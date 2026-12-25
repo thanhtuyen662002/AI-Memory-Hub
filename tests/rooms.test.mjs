@@ -280,17 +280,25 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
     log.db.close();
   }
   // Deleting makes room, although the file stays as large as it was.
+  const role = (v) => {
+    const web = new DatabaseSync(join(dir, "web.db"));
+    web.prepare("UPDATE users SET role=? WHERE email=?").run(v, email);
+    web.close();
+  };
   const { db } = r.hub.log, prepare = db.prepare.bind(db);
-  const pages = { page_count: 70000, freelist_count: 0, page_size: 4096 };
+  const pages = { page_count: 600000, freelist_count: 0, page_size: 4096 };
   db.prepare = (sql) => {
     const name = sql.replace("PRAGMA ", "");
     return name in pages ? { get: () => ({ [name]: pages[name] }) } : prepare(sql);
   };
+  await hub({ op: "note", text: "Chủ máy chủ không giới hạn" });
+  role("member");
   await assert.rejects(hub({ op: "note", text: "Hết chỗ" }), /Xóa bớt cuộc trò chuyện cũ/);
   await assert.rejects(hub({ ...fresh(), ...run }), /Xóa bớt cuộc trò chuyện cũ/);
   await hub({ op: "delete", task });
-  pages.freelist_count = 10000;
+  pages.freelist_count = 200000;
   await hub({ op: "note", text: "Có chỗ lại" });
+  role("admin");
   delete db.prepare;
   const direct = () => ({
     ...fresh(),

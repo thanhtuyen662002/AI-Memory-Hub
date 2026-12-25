@@ -184,6 +184,12 @@ export class Mirror {
     const k = this.id(project),
       c = this.cfg[k];
     if (!c) return null;
+    // Only the folder is looked after. Its files stay on this machine.
+    if (this.hub.memoryOnly)
+      return {
+        state: existsSync(c.folder) ? "ok" : "missing", local: true, count: 0, fresh: true, auto: !!c.auto, skipped: 0, skippedList: [],
+        last: c.last || 0, issue: "", held: 0, heldList: [], conflicts: [], blocked: [], unsent: 0, sent: 0, received: 0,
+      };
     const live = this.live.get(k) || {},
       { conflicts = [], blocked = [], left = [], issue = "" } = live,
       { held = [] } = c;
@@ -231,6 +237,7 @@ export class Mirror {
   }
   // Counts and one sentence for the owner's other devices. Never a file name.
   report() {
+    if (this.hub.memoryOnly) return [];
     const lost = this.connector.root?.issue;
     return Object.entries(this.cfg)
       .map(([project, c]) => {
@@ -551,6 +558,7 @@ export class Mirror {
     try {
       this.connector.root?.provision();
     } catch {} // A folder in use is taken on the next round.
+    if (this.hub.memoryOnly) return;
     const list = Object.values(this.cfg),
       auto = list.filter((c) => c.auto && this.allowed(this.id(c.project), c));
     // One small question for all projects, then details only where needed.
@@ -638,6 +646,7 @@ export class Mirror {
     return new Map(files.map((f) => [low(f.path), f.text]));
   }
   async exchange(k, { accept, head, turn = 1 } = {}) {
+    if (this.hub.memoryOnly) return;
     const c = this.cfg[k];
     if (!c) return;
     if (this.connector.binding(c.project) !== c.folder) return this.off(k);

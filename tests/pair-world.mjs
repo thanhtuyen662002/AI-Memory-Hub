@@ -9,16 +9,16 @@ import { Engine } from "../server/engine.mjs";
 import { createPortal, digest, Fault } from "../enterprise/service.mjs";
 import { rooms } from "../enterprise/rooms.mjs";
 
-export async function world(t, WindowsHub = Hub) {
+export async function world(t, WindowsHub = Hub, memoryOnly = false) {
   const dir = mkdtempSync(join(tmpdir(), "hub-root-")), token = () => randomBytes(32).toString("hex");
   const engine = new Engine(dir, token()), key = randomBytes(32), hubs = new Set(), calls = [];
   // `editing` names the project the AIs change now. `refuse(a)` answers instead of the VPS.
   const net = { down: false, editing: "", refuse: () => "" };
-  let portal;
+  let portal, service;
   const boot = () => {
     portal?.close();
     portal = createPortal(dir, key, (d, k, db) =>
-      rooms(d, k, db, async (actor, a) => {
+      (service = rooms(d, k, db, async (actor, a) => {
         const error = net.refuse(a);
         if (error) return Response.json({ error }, { status: 400 });
         // An approved edit holds the project the way the service marks it.
@@ -29,7 +29,7 @@ export async function world(t, WindowsHub = Hub) {
         } catch (e) {
           return Response.json({ error: e.message, kind: e.kind, stale: e.stale, account: e.account }, { status: 400 });
         }
-      }));
+      }, undefined, undefined, undefined, { memoryOnly })));
   };
   boot();
   const ticket = token(), email = "owner@example.test", ip = "127.0.0.1";
@@ -76,7 +76,7 @@ export async function world(t, WindowsHub = Hub) {
         if (!(e instanceof Fault)) throw e;
         return Response.json({ error: e.message, ...e.more }, { status: e.status });
       }
-    }, Buffer.from(s.vault, "hex"), true);
+    }, Buffer.from(s.vault, "hex"), true, memoryOnly);
     hubs.add(hub);
     hub.member = s.id;
     // Never the programs of the person who runs the tests.
@@ -108,6 +108,6 @@ export async function world(t, WindowsHub = Hub) {
     (await engine.handle(actor, { op: "download", project })).files.find((f) => f.path === path)?.text ?? null;
   const names = async (project = "Cá nhân") =>
     (await engine.handle(actor, { op: "download", project })).files.map((f) => f.path).sort();
-  return { dir, machine, calls, net, engine, actor, boot, cloud, names, web:data=>portal.act({op:"hub",data},ctx) };
+  return { dir, machine, calls, net, engine, actor, boot, cloud, names, room: () => service.room(email), status: () => portal.act({ op: "infra" }, ctx), web:data=>portal.act({op:"hub",data},ctx) };
 }
 export const start = async (m) => { await m.act("rootSet", { folder: m.root }); await m.go(2); };

@@ -57,7 +57,7 @@ async function pc(name, initial = zip) {
       } catch (e) {
         return Response.json({ error: e.message }, { status: 400 });
       }
-    }),
+    }, undefined, undefined, undefined, { memoryOnly: true }),
   );
   // A folder of its own, so that a part can publish a package there.
   const site = join(base, "site");
@@ -94,8 +94,10 @@ async function pc(name, initial = zip) {
   t.device = (a) => portal.device(a, { ip: "127.0.0.1", setCookie() {} });
   t.act = (op, args) => portal.act({ op, ...args }, ctx);
   t.hub = (data) => t.act("hub", { data });
-  // The text of a file as the website has it.
-  t.cloud = async () => (await t.hub({ op: "hybrid", action: "download", project: "Dự án mới" }).catch(() => ({}))).files?.[0]?.text;
+  // The website has the projects and the machines. It has no file.
+  t.projects = async () => (await t.hub({ op: "view", project: "Cá nhân" })).projects;
+  t.live = async () => !!(await t.hub({ op: "hybrid", action: "state", project: "Cá nhân" })).devices?.some((d) => Date.now() - d.at < 15000);
+  t.files = async () => (await t.hub({ op: "hybrid", action: "download", project: "Dự án mới" })).files;
   const ticket = randomBytes(32).toString("hex");
   portal.bootstrap(email, digest(ticket));
   const { salt } = await t.act("invitation", { ticket }),
@@ -126,8 +128,13 @@ async function pc(name, initial = zip) {
   });
   t.button = (name, where = p) => where.getByRole("button", { name, exact: true }).last();
   t.click = (name, where) => t.button(name, where).click();
-  t.box = p.getByLabel("Thư mục đồng bộ", { exact: true });
-  t.synced = () => p.getByText("Mọi thứ đã khớp").first().waitFor({ timeout: 30000 });
+  t.box = p.getByLabel("Thư mục dự án", { exact: true });
+  // A release from before had other words for the same folder.
+  t.pick = async (folder) => {
+    await p.getByLabel(/^Thư mục (?:dự án|đồng bộ)$/).fill(folder);
+    await p.getByRole("button", { name: /^(?:Dùng thư mục này|Đồng bộ)$/ }).click();
+  };
+  t.settled = (folder) => p.getByText(folder, { exact: true }).first().waitFor({ timeout: 30000 });
   // Saved a while ago. A file from this very moment waits two seconds.
   t.write = (file, text) => {
     writeFileSync(file, text);
@@ -139,31 +146,31 @@ async function pc(name, initial = zip) {
 
 // The first connection, one folder, and what can go wrong on this PC.
 async function connect() {
-  const { w, p, pack, box, button, click, synced, write, cloud, errors } = await pc("connect");
+  const { w, p, pack, box, button, click, settled, write, projects, files, errors } = await pc("connect");
   const program = w.boot();
   await p.goto(await program.next());
   // A folder with files in it goes nowhere.
   assert.equal(await box.inputValue(), join(w.dir, "Finora"));
   await box.fill(join(pack, "agent"));
-  await click("Đồng bộ");
+  await click("Kết nối máy này");
   await p.getByText(/Thư mục này đã có tệp/).waitFor();
   assert.equal(w.seen.length, 0);
 
   // A path as Windows copies it, one sign-in and one yes on the website.
   const folder = join(w.dir, "Đồng bộ của tôi");
   await box.fill('"' + folder + '"');
-  await click("Đồng bộ");
+  await click("Kết nối máy này");
   await p.getByLabel("Email").fill(email);
   await p.getByLabel("Mật khẩu", { exact: true }).fill(password);
   await click("Đăng nhập");
-  await p.getByRole("heading", { name: "Cho phép máy này đồng bộ?" }).waitFor();
+  await p.getByRole("heading", { name: "Cho phép máy này kết nối?" }).waitFor();
   await p.getByText(email).waitFor();
   assert.ok(!existsSync(w.session));
   await fits(p, "the question on the website");
   await click("Cho phép");
-  await synced();
+  await settled(folder);
   assert.equal(new URL(p.url()).hash, "#home");
-  await p.getByText(folder, { exact: true }).waitFor();
+  await tidy(p, "windows-start");
   assert.ok(existsSync(join(folder, "Cá nhân")) && existsSync(w.session) && existsSync(w.atSignIn));
   assert.ok(!w.seen.some((a) => JSON.stringify(a).includes(password)), "the password reached the program");
 
@@ -203,13 +210,29 @@ async function connect() {
   console.log("PASS · K5 authenticated local settings, dummy SQL credential never returned, removed with no SQL connection");
   console.log("PASS · K4 real Windows gate, device authentication, wrong proof refused, no CLI launched");
 
-  // A new folder on this PC is a project of the account.
+  // A new folder on this PC is a project of the account. Its files stay here.
   mkdirSync(join(folder, "Dự án mới"));
   write(join(folder, "Dự án mới", "a.md"), "từ máy này\n");
-  await click("Đồng bộ ngay");
-  await until("the file on the website", async () => (await cloud()) === "từ máy này\n");
+  await until("the project on the website", async () => (await projects()).includes("Dự án mới"));
+  assert.deepEqual(await files(), []);
   await p.goto(new URL("/#settings/sync", p.url()).href);
-  await p.getByRole("list", { name: "Dự án trên máy này" }).getByText("Dự án mới").waitFor();
+  const list = p.getByRole("list", { name: "Dự án trên máy này" });
+  await list.getByText("Dự án mới", { exact: true }).waitFor();
+  await tidy(p, "windows-folders");
+  // One that has its code somewhere else is used where it is, with everything in it.
+  const elsewhere = join(w.dir, "Mã nguồn có sẵn");
+  mkdirSync(elsewhere);
+  write(join(elsewhere, "game.cs"), "class Game {}\n");
+  await click("Tùy chọn · Dự án mới");
+  await p.getByRole("menuitem", { name: "Chọn thư mục khác" }).click();
+  const other = p.getByRole("dialog", { name: "Thư mục của Dự án mới" });
+  await other.getByRole("textbox").fill(elsewhere);
+  await click("Dùng thư mục này", other);
+  await list.getByText(elsewhere, { exact: true }).waitFor();
+  assert.equal(readFileSync(join(elsewhere, "game.cs"), "utf8"), "class Game {}\n");
+  assert.equal(readFileSync(join(folder, "Dự án mới", "a.md"), "utf8"), "từ máy này\n");
+  assert.deepEqual(await files(), []);
+  for (const name of ["Đồng bộ ngay", "Tự nhận việc"]) assert.equal(await button(name).count(), 0, name);
 
   // Typing wins over a box of Windows that is still open behind the page.
   let answer;
@@ -219,12 +242,12 @@ async function connect() {
     await late;
     await r.fulfill({ json: { folder: "C:\\late" } });
   });
-  await click("Tùy chọn của thư mục đồng bộ");
+  await click("Tùy chọn của thư mục dự án");
   await p.getByRole("menuitem", { name: "Đổi thư mục" }).click();
-  const change = p.getByRole("dialog", { name: "Đổi thư mục đồng bộ" }),
-    path = change.getByRole("textbox", { name: "Thư mục đồng bộ" });
+  const change = p.getByRole("dialog", { name: "Đổi thư mục dự án" }),
+    path = change.getByRole("textbox", { name: "Thư mục dự án" });
   await path.fill(join(w.dir, "missing", "deeper"));
-  await click("Đồng bộ", change);
+  await click("Dùng thư mục này", change);
   await change.getByText(/Thư mục cha chưa có trên máy/).waitFor();
   await click("Chọn thư mục", change);
   await button("Mở lại hộp chọn", change).waitFor();
@@ -255,7 +278,7 @@ async function connect() {
 
 // A PC that is connected already, until the website ends its connection.
 async function stay(initial) {
-  const { name, w, p, act, hub, device, unpack, box, click, synced, write, cloud, errors } = await pc("stay", initial);
+  const { name, w, p, act, hub, device, unpack, box, pick, settled, write, projects, live, errors } = await pc("stay", initial);
   const home = join(w.dir, "AI-Memory-Hub", "finora"),
     verifier = randomBytes(32).toString("hex"),
     { code } = await hub({ op: "pairWindows", challenge: digest(verifier) });
@@ -267,19 +290,19 @@ async function stay(initial) {
   await p.goto(await program.next());
   const folder = join(w.dir, "Đồng bộ"),
     note = join(folder, "Dự án mới", "a.md");
-  await box.fill(folder);
-  await click("Đồng bộ");
-  await synced();
-  mkdirSync(join(folder, "Dự án mới"));
+  await pick(folder);
+  await settled(folder);
 
   // After a power cut it works again without a page and without a question.
   program.child.kill();
   await program.gone;
+  mkdirSync(join(folder, "Dự án mới"), { recursive: true });
   write(note, "khi máy tắt\n");
   program = w.boot("--background");
   let pages = 0;
   program.child.on("message", () => pages++);
-  await until("the file made while it was off", async () => (await cloud()) === "khi máy tắt\n");
+  await until("the machine is on again", live);
+  if (!initial) await until("the project made while it was off", async () => (await projects()).includes("Dự án mới"));
   assert.equal(pages, 0);
 
   // A newer package elsewhere takes over, still as the same machine.
@@ -290,7 +313,9 @@ async function stay(initial) {
   await until("old Hub exits on manual takeover", () => older.child.exitCode !== null);
   assert.equal((await older.gone)[0], 0);
   assert.equal(program.child.exitCode, null);
-  await synced();
+  await settled(folder);
+  await p.getByRole("heading", { name: "Trò chuyện với AI trên máy này" }).waitFor();
+  await until("the project made while it was off", async () => (await projects()).includes("Dự án mới"));
   assert.ok(readFileSync(w.atSignIn, "utf16le").includes(await newer));
   const devices = (await act("sessions")).items.filter((x) => x.device === "Finora Windows");
   assert.equal(devices.length, 1);
@@ -310,7 +335,7 @@ async function stay(initial) {
   await tidy(p, "windows-closed");
   program = w.boot("--ended");
   await p.goto(await program.next());
-  await p.getByText(/Đồng bộ đang dừng vì kết nối của máy này đã hết hạn hoặc bị thu hồi/).waitFor();
+  await p.getByText(/Kết nối của máy này đã hết hạn hoặc bị thu hồi/).waitFor();
   assert.equal(await box.inputValue(), folder);
   assert.deepEqual(errors, []);
   console.log("PASS · stay: back after a power cut without a page, taken over by a newer package, ended from the web, asked again");
@@ -319,7 +344,7 @@ async function stay(initial) {
 // The website has a newer package. The Hub takes it by itself, and the page that
 // is open goes on where it was.
 async function update(initial) {
-  const { name, w, p, pack, hub, device, unpack, box, click, synced, site, act, errors } = await pc("update", initial);
+  const { name, w, p, pack, hub, device, unpack, pick, settled, site, act, errors } = await pc("update", initial);
   const home = join(w.dir, "AI-Memory-Hub", "finora"), verifier = randomBytes(32).toString("hex"),
     { code } = await hub({ op: "pairWindows", challenge: digest(verifier) }), { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const card = (at) => JSON.stringify({ at, key: publicKey.export({ type: "spki", format: "pem" }) }), now = Date.now();
@@ -328,9 +353,9 @@ async function update(initial) {
   writeFileSync(join(pack, "agent", "release.json"), card(now - 9e7));
   const program = w.boot();
   await p.goto(await program.next());
-  await box.fill(join(w.dir, "Đồng bộ"));
-  await click("Đồng bộ");
-  await synced();
+  const folder = join(w.dir, "Đồng bộ");
+  await pick(folder);
+  await settled(folder);
   await p.getByText(/Hub tự cập nhật/).waitFor();
   const text = await p.getByText(/Hub tự cập nhật/).innerText();
   await p.evaluate(() => (window.before = true));
@@ -348,7 +373,7 @@ async function update(initial) {
   await program.gone;
   const again = w.boot();
   await p.goto(await again.next());
-  await synced();
+  await settled(folder);
   const mark = p.url().split("#")[0];
   await p.evaluate(() => (window.before = true));
   await until("old Hub exits after automatic update", () => {
@@ -358,7 +383,7 @@ async function update(initial) {
   assert.equal((await again.gone)[0], 0);
   // The page reloads itself at the same address, and is still signed in.
   await until("the page of the new Hub", () => p.evaluate(() => !window.before).catch(() => false));
-  await synced();
+  await settled(folder);
   assert.equal(p.url().split("#")[0], mark);
   assert.notEqual(await p.getByText(/Hub tự cập nhật/).innerText(), text);
   assert.match(readFileSync(join(pack, "dist", "theme.js"), "utf8"), /newer/);
@@ -378,7 +403,7 @@ async function update(initial) {
 // anything. Both paths must cross versions, even if the first one fails.
 async function upgrade() {
   const errors=[];
-  for (const revision of ["5f450c8","2f42c62","c9f2323"]) {
+  for (const revision of (process.argv[3]||"5f450c8,2f42c62,c9f2323,86147ca").split(",")) {
     try { await upgradeFrom(revision); }
     catch(e) { errors.push(e); }
   }

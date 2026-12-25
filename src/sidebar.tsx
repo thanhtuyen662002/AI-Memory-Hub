@@ -316,7 +316,7 @@ export function Rename({ t, room, done }: { t: Thread; room: Room; done: () => v
   );
 }
 
-function Projects({ room }: { room: Room }) {
+export function Projects({ room }: { room: Room }) {
   const [open, show] = useState(false),
     [query, search] = useState(""),
     [name, write] = useState<string>(),
@@ -403,7 +403,11 @@ function Projects({ room }: { room: Room }) {
 
 // One line that says whether files are safe on every machine. The state comes
 // first, because a long name is cut at its end.
-export function syncState(machines: Machine[] = []): { text: string; tone?: Tone } {
+export function syncState(machines: Machine[] = [], memoryOnly = false): { text: string; tone?: Tone } {
+  if (memoryOnly) {
+    const live = machines.filter((m) => m.live && !m.me);
+    return { text: "Bộ nhớ chung" + (live.length ? " · " + (live.length === 1 ? live[0].name : live.length + " máy khác") : ""), tone: "good" };
+  }
   if (!machines.length) return { text: "Đồng bộ với máy tính" };
   const sick = machines.find((m) => m.live && m.issue),
     waiting = machines.reduce((n, m) => n + m.waiting, 0),
@@ -423,7 +427,7 @@ export function SyncLine({ data, go }: { data?: View; go: Props["go"] }) {
       ? { text: "Web đã hết chỗ lưu", tone: "bad" as Tone }
       : issue
         ? { text: online ? "Chưa sao lưu được" : "Đang nối lại máy chủ", tone: "warn" as Tone }
-        : syncState(data.machines);
+        : syncState(data.machines, data.memoryOnly);
   return (
     <button type="button" className="railRow" onClick={() => go("#settings/sync")} data-tip={told ? issue : undefined}>
       <FolderSync />

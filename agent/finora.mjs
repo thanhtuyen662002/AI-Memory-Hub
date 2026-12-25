@@ -230,7 +230,7 @@ async function start(s) {
     if (r.status === 401 && !closed && !doubt) void recheck();
     return r;
   };
-  const hub = new Hub(dir, call, Buffer.from(s.vault, "hex"), true);
+  const hub = new Hub(dir, call, Buffer.from(s.vault, "hex"), true, true);
   hub.token = resume.token || secret();
   hub.clientToken = secret();
   hub.member = s.id;
@@ -513,7 +513,7 @@ async function finish(code) {
   if (!r?.ok || !whole(s))
     throw Error(
       (r ? s.error || "Finora chưa trả lời đúng." : "Chưa kết nối được. Kiểm tra mạng.") +
-        " Bấm Đồng bộ để thử lại.",
+        " Bấm Kết nối máy này để thử lại.",
     );
   try {
     prepare(home);

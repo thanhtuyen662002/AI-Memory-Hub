@@ -92,7 +92,7 @@ export function Accounts({ children }: { children: (me: Me) => ReactNode }) {
         companion
           ? {
               title: "Ngắt kết nối máy này?",
-              text: "Máy ngừng đồng bộ và không nhận việc từ web nữa. Tệp trên máy vẫn còn. Muốn dùng lại, mở Hub Windows trong menu Start rồi cho phép máy này trên web.",
+              text: "Máy không nhận bộ nhớ chung nữa. Tệp và cuộc trò chuyện trên máy vẫn còn. Muốn dùng lại, mở Hub Windows trong menu Start rồi cho phép máy này trên web.",
               action: "Ngắt kết nối",
               danger: true,
             }

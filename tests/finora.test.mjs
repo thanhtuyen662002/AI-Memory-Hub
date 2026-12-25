@@ -58,9 +58,9 @@ test("a PC connects after a failed try, and one wrong refusal does not end it", 
   let turn = await begin(page.key);
   const code = "c".repeat(24);
   for (const [answer, says] of [
-    [null, /Kiểm tra mạng.*Bấm Đồng bộ/],
-    [[502, "x"], /Bấm Đồng bộ để thử lại/],
-    [[403, { error: "Lượt cho phép này đã hết hạn hoặc đã sử dụng." }], /hết hạn.*Bấm Đồng bộ/],
+    [null, /Kiểm tra mạng.*Bấm Kết nối máy này/],
+    [[502, "x"], /Bấm Kết nối máy này để thử lại/],
+    [[403, { error: "Lượt cho phép này đã hết hạn hoặc đã sử dụng." }], /hết hạn.*Bấm Kết nối máy này/],
   ]) {
     site.answer = () => answer;
     assert.match((await page.ask(turn.state, "finish", { code })).error, says);

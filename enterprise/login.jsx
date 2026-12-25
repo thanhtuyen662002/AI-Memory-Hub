@@ -152,7 +152,7 @@ export function Login({ email: known = "", remember: before = false, note, machi
     return (
       <Card title="Dùng mã khôi phục">
         <Notice tone="warn" quiet>
-          Mã này tắt xác minh hai bước và đăng xuất mọi nơi khác, kể cả các máy đang đồng bộ.
+          Mã này tắt xác minh hai bước và đăng xuất mọi nơi khác, kể cả các máy đang kết nối.
         </Notice>
         <form
           ref={form}
@@ -383,12 +383,12 @@ export function Connect({ me, machine, leave }) {
       await new Promise(() => {});
     });
   return (
-    <Card title="Cho phép máy này đồng bộ?">
+    <Card title="Cho phép máy này kết nối?">
       <p>
-        Máy {pc(machine)} sẽ nhận và gửi tệp, cuộc trò chuyện của tài khoản <b>{me.email}</b>.
+        Máy {pc(machine)} sẽ dùng chung bộ nhớ của tài khoản <b>{me.email}</b>.
       </p>
       <Notice tone="warn" quiet>
-        Chỉ cho phép nếu bạn vừa bấm Đồng bộ trong Hub Windows trên máy này.
+        Chỉ cho phép nếu bạn vừa bấm Kết nối máy này trong Hub Windows trên máy này.
       </Notice>
       {problem}
       <Button kind="primary" wide busy={busy} onClick={allow}>

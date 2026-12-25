@@ -133,6 +133,11 @@ export class Run {
   // next Hub of this machine can go on with it.
   async claim() {
     const { hub, project, task } = this, { log } = hub, id = randomUUID();
+    // Nobody else has this conversation, so nobody has to be asked.
+    if (hub.memoryOnly) {
+      this.ticket = log.add(task, { project, type: "lease", machine: hub.connector.cfg.name, ref: this.run }, { kind: "claim", id, base: 0 });
+      return;
+    }
     await latest(hub);
     const base = log.rows(task).filter((e) => e.kind === "checkpoint").length;
     const lease = log.make(task, { project, type: "lease", machine: hub.connector.here(project) ? hub.connector.cfg.name : "Oracle VPS", ref: this.run }, { kind: "claim", id, base });
@@ -151,10 +156,14 @@ export class Run {
 }
 
 // What other machines did up to now. Without it nobody can decide anything.
-export const latest = (hub) =>
-  hub.sync().catch((e) => {
+export const latest = async (hub) => {
+  const news = hub.sync();
+  // The AIs of this PC work with what it knows, also without a network.
+  if (hub.memoryOnly) return void news.catch(() => {});
+  return news.catch((e) => {
     throw e.kind === "full" ? e : Object.assign(Error(offline), { transient: true });
   });
+};
 // The run before this one may just be ending.
 export async function settled(hub, task) {
   const before = hub.runs.get(task) || hub.recover(hub.log.lease(task) || {});

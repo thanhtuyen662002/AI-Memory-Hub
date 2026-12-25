@@ -3,6 +3,7 @@ import { clean, stable, timeOf } from "./log.mjs";
 import { norm, piece, pieces, ask, find, typed, around, cutAt } from "./words.mjs";
 import { handles } from "../src/mentions.mjs";
 import { pending } from "./approval.mjs";
+import { digestOf, digestRow, elsewhere, latest } from "./digest.mjs";
 export { norm };
 export const uuid = () => randomUUID();
 const check = (condition, msg) => {
@@ -31,7 +32,7 @@ export const mine = (e) =>
   ["user", "request"].includes(e.type) || (e.type === "import" && ["user", "human"].includes(e.role));
 const spoken = new Set(["user", "request", "answer", "import"]);
 // Rows about notes and names. A conversation made only of these is not listed.
-const aside = new Set(["note", "review", "share", "feedback", "amend", "rename", "branch", "project"]);
+const aside = new Set(["note", "review", "share", "feedback", "amend", "rename", "branch", "project", "digest"]);
 export const listed = (rows) => rows.some((e) => !aside.has(e.type));
 // What was really said. Helpers, talk between AIs, and answers that failed or
 // were replaced by a conclusion are left out.
@@ -93,6 +94,41 @@ export const threads = (log, project) =>
     }
     return list.sort((a, b) => b.at - a.at);
   });
+
+// ---- Digests
+
+const digests = (log) => once(log, "digests", () => [...latest(log).values()].filter((e) => e.text).sort((a, b) => (b.through || b.at) - (a.through || a.at)));
+const held = (log, chat) => listed(log.rows(chat));
+export const digestList = (log, project) =>
+  once(log, "digests " + project, () =>
+    digests(log).filter((e) => e.project === project).slice(0, 200)
+      .map((e) => ({ id: e.id, title: e.title, text: e.text, at: e.through || e.at, machine: e.machine, ...(held(log, e.chat) && { task: e.chat }) })));
+export const digestAt = (log, id) => digests(log).find((e) => e.id === id);
+export const digestTasks = (log, chat) => [...new Set(log.all.filter((e) => e.type === "digest" && e.chat === chat).map((e) => e.task))];
+// Conversations of this machine that went on since the others heard of them.
+export function overdue(log, projects, busy, machine, now = Date.now()) {
+  const known = latest(log), out = [];
+  for (const project of projects)
+    for (const t of threads(log, project)) {
+      if (out.length === 40) return out;
+      const old = known.get(t.id);
+      if (t.at > now - 15000 || busy(t.id) || (old && (old.through || 0) >= t.at)) continue;
+      const rows = log.rows(t.id), last = rows.findLast((e) => spoken.has(e.type));
+      // One that went on elsewhere is told by that machine. An old one from the
+      // website has no machine any more, so whoever has it tells it.
+      const own = last?.device === log.device;
+      if (!own && old) continue;
+      const data = digestOf(rows, { talk: said(rows), title: t.title, mine });
+      if (data) out.push(digestRow(old, t.id, project, t.at, own ? machine : undefined, data));
+    }
+  return out;
+}
+// What only other machines can tell in full, or tell better than the copy here.
+const away = (log, project, task, text) =>
+  elsewhere(digests(log).filter((e) => e.project === project && e.chat !== task && e.device !== log.device &&
+    !log.rows(e.chat).some((x) => spoken.has(x.type) && x.at >= (e.through || 0))), text)
+    .map((e) => ({ id: e.id, task: e.task, at: e.through || e.at, title: e.title, machine: e.machine, text: e.text }));
+const inLine = (e) => "[" + moment(e.at) + (e.machine ? ", " + e.machine : "") + "] “" + e.title + "”: " + e.text.replace(/\s+/g, " ");
 
 // ---- Notes
 
@@ -591,6 +627,7 @@ function gather(log, project, task, text, semantic, vector, until = Infinity) {
     // E5 knows the row that holds the words of now.
     near: relevant(some, q, close && new Map(some.filter((n) => close.has(n.row)).map((n) => [n.id, close.get(n.row)]))).sort(newest),
     other: passages(log, project, task, q, semantic, vector),
+    away: away(log, project, task, text),
   };
 }
 // The newest note comes first. A helper is only told the rules, so each list says it.
@@ -601,7 +638,7 @@ const list = (notes) =>
 // into files beside the project, and only when `memory` does not hold it all.
 // `until`: only what was said before this moment.
 export function roomContext(log, project, task, text, semantic, vector, until) {
-  const { rows, notes, rules, near, other } = gather(log, project, task, text, semantic, vector, until);
+  const { rows, notes, rules, near, other, away } = gather(log, project, task, text, semantic, vector, until);
   const parts = [];
   const add = (head, body) => body && parts.push("# " + head + "\n" + body);
   add("Quy tắc của chủ dự án\nChủ dự án đã đặt ra. Luôn làm theo, trừ khi tin nhắn mới nói khác.", list(rules));
@@ -609,6 +646,7 @@ export function roomContext(log, project, task, text, semantic, vector, until) {
   const extra = [
     near.length && [known, list(near.map((n) => ({ text: short(n.text, 1000, 500) })))],
     other.length && [old, other.map((v) => "- " + v.source + ". " + v.text).join("\n")],
+    away.length && ["Việc đã làm trên máy khác\nBản tóm tắt. Nội dung đầy đủ chỉ có trên máy đó.", away.map((e) => "- " + inLine(e)).join("\n")],
   ].filter(Boolean);
   const size = [...parts, ...extra.flat()].reduce((n, s) => n + s.length, 0);
   const now = recent(rows, Math.max(12000, 24000 - size));
@@ -655,7 +693,8 @@ export function sharedPages(log, project) {
   let left = 20000;
   const near = some.filter((n) => (left -= n.text.length) > 0);
   const line = (s) => plainHeads(short(s.replace(/\s+/g, " ").trim(), 260, 0));
-  const talks = [], index = [];
+  const talks = [], index = [], there = digests(log).filter((e) => e.project === project && !held(log, e.chat)).slice(0, 20)
+    .map((e) => ({ at: e.through || e.at, title: e.title, machine: e.machine, text: e.text }));
   for (const t of threads(log, project).slice(0, 20)) {
     const rows = log.rows(t.id), chat = said(rows), text = chat.length && wholeChat(rows, 60000);
     if (!text) continue;
@@ -674,14 +713,15 @@ export function sharedPages(log, project) {
     rules.length && "# Quy tắc của chủ dự án\nLuôn làm theo, trừ khi tin nhắn mới nói khác.\n" + list(rules),
     near.length && "# Ghi nhớ\n" + (near.length < some.length ? "Còn điều cũ hơn trong `.hub/notes.md`.\n" : "") + list(near),
     index.length && "# Trò chuyện gần đây\nMới nhất ở trên cùng. Mở tệp khi việc đang làm có liên quan.\n" + index.join("\n"),
-    !notes.length && !index.length && "Dự án chưa có ghi nhớ hay cuộc trò chuyện nào.",
+    there.length && "# Việc đã làm trên máy khác\nBản tóm tắt. Nội dung đầy đủ chỉ có trên máy đó.\n" + there.map((e) => "- " + inLine(e)).join("\n"),
+    !notes.length && !index.length && !there.length && "Dự án chưa có ghi nhớ hay cuộc trò chuyện nào.",
   ].filter(Boolean).join("\n\n") + "\n";
   return { main, notes: near.length < some.length ? wholeNotes(notes) + "\n" : "", talks };
 }
 // The same knowledge as a list, for runs on a PC and for other apps (MCP). When
 // a note was written tells which of two that contradict each other counts.
 export function collect(log, project, task, prompt, semantic, vector) {
-  const { rows, rules, near, other } = gather(log, project, task, prompt, semantic, vector);
+  const { rows, rules, near, other, away } = gather(log, project, task, prompt, semantic, vector);
   const note = (n) => ({
     id: n.id,
     task: n.task,
@@ -698,6 +738,7 @@ export function collect(log, project, task, prompt, semantic, vector) {
       ? [{ id: step.id, task, source: "Tiến độ", text: short(step.text, 1000, 500) }]
       : []),
     ...other,
+    ...away.map((e) => ({ id: e.id, task: e.task, source: "Tóm tắt từ máy khác", text: inLine(e) })),
     ...talk.map((e) => ({
       id: e.id,
       task,

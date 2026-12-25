@@ -38,19 +38,19 @@ export function Guide({ has, go }: { has: string[]; go: (at: string) => void }) 
           {found.map((t) => (
             // What was found is open. An empty search shows the list again.
             <Fold key={t.id + (words.length ? " found" : "")} className="line" title={t.title} open={words.length > 0 || t.id === "start"}>
-              <Body t={t} go={go} />
+              <Body t={t} go={go} has={has} />
             </Fold>
           ))}
         </div>
       ) : (
         <Empty icon={<SearchX />} title="Chưa có mục nào về điều này">
-          <p>Thử từ ngắn hơn, ví dụ “đồng bộ” hoặc “hoàn tác”.</p>
+          <p>Thử từ ngắn hơn, ví dụ “tài khoản” hoặc “hoàn tác”.</p>
         </Empty>
       )}
     </Group>
   );
 }
-function Body({ t, go }: { t: Topic; go: (at: string) => void }) {
+function Body({ t, go, has }: { t: Topic; go: (at: string) => void; has: string[] }) {
   return (
     <>
       {t.steps && (
@@ -67,7 +67,7 @@ function Body({ t, go }: { t: Topic; go: (at: string) => void }) {
           ))}
         </ul>
       )}
-      {t.open && (
+      {t.open && has.includes(t.open.at) && (
         <Button onClick={() => go(t.open!.at)}>
           {t.open.label}
           <ArrowRight />

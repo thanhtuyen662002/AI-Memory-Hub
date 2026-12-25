@@ -87,7 +87,7 @@ export function checkRoot(typed, home, id, last = "") {
       folder !== dirname(folder) &&
       !overlaps(folder, home) &&
       !folder.toLowerCase().split(sep).includes(".ssh"),
-    "Chọn một thư mục trống dành riêng cho đồng bộ.",
+    "Chọn một thư mục trống dành riêng cho các dự án.",
   );
   const known = owner(folder);
   guard(
@@ -130,7 +130,7 @@ export function lastRoot(home) {
 }
 // After a damaged file nobody knows for certain what is synced here.
 const unsure =
-  "Hub không đọc được cài đặt đồng bộ trên máy này. Chọn lại thư mục để đồng bộ tiếp. Tệp của bạn vẫn giữ nguyên.";
+  "Hub không đọc được cài đặt thư mục trên máy này. Chọn lại thư mục để tiếp tục. Tệp của bạn vẫn giữ nguyên.";
 export class Root {
   constructor(connector, id) {
     this.connector = connector;
@@ -280,8 +280,8 @@ export class Root {
       : this.connector.cfg.damaged
         ? unsure
         : existsSync(this.folder)
-          ? "Thư mục đồng bộ thiếu tệp đánh dấu của Hub. Chọn lại thư mục để tiếp tục."
-          : "Không thấy thư mục đồng bộ. Kiểm tra ổ đĩa, hoặc chọn lại thư mục.";
+          ? "Thư mục dự án thiếu tệp đánh dấu của Hub. Chọn lại thư mục để tiếp tục."
+          : "Không thấy thư mục dự án. Kiểm tra ổ đĩa, hoặc chọn lại thư mục.";
     return !this.issue;
   }
   provision() {
@@ -383,7 +383,7 @@ export class Root {
         this.release();
         break;
       case "rootOpen":
-        guard(this.folder && existsSync(this.folder), "Không thấy thư mục đồng bộ trên máy này.");
+        guard(this.folder && existsSync(this.folder), "Không thấy thư mục dự án trên máy này.");
         // Always in quotes, because Explorer splits a bare path at a comma.
         spawn("explorer.exe", ['"' + this.folder + '"'], {
           detached: true,
@@ -394,7 +394,7 @@ export class Root {
           .unref();
         return { ok: true };
       case "rootNow": {
-        guard(this.folder, "Chọn thư mục đồng bộ trước.");
+        guard(this.folder, "Chọn thư mục dự án trước.");
         this.working = true;
         this.hub.ping();
         try {
@@ -407,7 +407,7 @@ export class Root {
       }
       // Turn a project on again, or move it here from a folder of its own.
       case "rootJoin": {
-        guard(this.folder, "Chọn thư mục đồng bộ trước.");
+        guard(this.folder, "Chọn thư mục dự án trước.");
         guard(!this.mirror.paused(project), "Đợi lượt chạy trên máy này kết thúc.");
         guard(this.ready(), this.issue);
         if (this.inside(folder)) {

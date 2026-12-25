@@ -1,0 +1,136 @@
+/* The website that shows the shared memory. */
+.memoryPage {
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--bg);
+}
+.memoryPage > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.memoryPage > header > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 1120px;
+  height: 56px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+.memoryPage > header img {
+  width: 28px;
+  height: 28px;
+}
+.memoryPick {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+}
+.memoryPick .projectPick {
+  width: auto;
+  max-width: 320px;
+}
+.memoryBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 26px 20px 48px;
+}
+.memoryHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.memoryHead > div {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.memoryHead h1 {
+  font-size: 23px;
+  overflow-wrap: anywhere;
+}
+.memoryHead p,
+.memoryCols > section > header p,
+.memoryStart > p {
+  color: var(--muted);
+}
+.memoryStart {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.memoryStart h2,
+.memoryCols h2 {
+  font-size: 16px;
+  font-weight: 620;
+}
+.memoryTabs {
+  display: none;
+}
+.memoryCols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 24px;
+}
+.memoryCols > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.memoryCols > section > header p {
+  font-size: 13px;
+}
+.memoryCols .memory {
+  padding: 0;
+  overflow: visible;
+}
+.digest h3 {
+  font-size: 14.5px;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 780px) {
+  .memoryPage > header > div {
+    gap: 4px;
+    padding: 0 10px;
+  }
+  .memoryPage > header strong {
+    display: none;
+  }
+  .memoryPick {
+    padding: 0 4px;
+  }
+  .memoryBody {
+    padding: 18px 14px 36px;
+  }
+  .memoryHead > button {
+    margin-left: -14px;
+  }
+  .memoryTabs {
+    display: block;
+  }
+  .memoryTabs .segmented {
+    display: flex;
+  }
+  .memoryTabs button {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .memoryCols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .memoryCols > section > header,
+  .memoryCols > section.aside {
+    display: none;
+  }
+}

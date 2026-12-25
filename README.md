@@ -1,6 +1,6 @@
 # AI Memory Hub
 
-Phòng làm việc chung với nhiều AI: Codex, Antigravity, Claude Code và Gemini. Các AI dùng chung cuộc trò chuyện, ghi nhớ và tệp dự án, và chỉ sửa tệp khi người dùng duyệt.
+Phòng làm việc chung với nhiều AI: Codex, Antigravity, Claude Code và Gemini. AI chạy trên máy Windows của bạn và chỉ sửa tệp khi người dùng duyệt. VPS chỉ giữ bộ nhớ chung: ghi nhớ và bản tóm tắt của từng cuộc trò chuyện.
 
 - [Dùng trang web và vận hành máy chủ](docs/FINORA-WEB.vi.md)
 - [Hướng dẫn cho người dùng, gồm Hub Windows và Hub cá nhân](docs/HUONG-DAN.vi.md)
@@ -10,8 +10,8 @@ Phòng làm việc chung với nhiều AI: Codex, Antigravity, Claude Code và G
 
 | Cách | Mở bằng | Dữ liệu ở đâu |
 |---|---|---|
-| Trang web | [memory.finora.io.vn](https://memory.finora.io.vn) | VPS |
-| Hub Windows | `Finora-Windows.cmd`, sau đó là Hub Windows trong menu Start | VPS, cùng một thư mục trên từng máy |
+| Trang web: xem và sửa bộ nhớ chung | [memory.finora.io.vn](https://memory.finora.io.vn) | VPS |
+| Hub Windows: trò chuyện với AI | `Finora-Windows.cmd`, sau đó là Hub Windows trong menu Start | Cuộc trò chuyện và mã nguồn trên máy, bộ nhớ chung trên VPS |
 | Hub cá nhân, có trước trang web | `Open-Hub.vbs` | Máy Windows, bản mã hóa trên VPS |
 
 ## Các phần của mã
@@ -19,9 +19,9 @@ Phòng làm việc chung với nhiều AI: Codex, Antigravity, Claude Code và G
 | Thư mục | Vai trò |
 |---|---|
 | `src/` | Giao diện React, dùng chung cho cả ba cách |
-| `enterprise/` | Dịch vụ web: đăng nhập, thành viên, phòng làm việc của từng người |
+| `enterprise/` | Dịch vụ web: đăng nhập, thành viên, bộ nhớ chung của từng người |
 | `server/` | Engine chạy AI và kiểm thử, dữ liệu mã hóa, dịch vụ điều phối của Hub cá nhân |
-| `agent/` | Chương trình trên Windows: đồng bộ, đọc hội thoại, chạy AI trên máy |
+| `agent/` | Chương trình trên Windows: chạy AI, giữ cuộc trò chuyện, gửi bản tóm tắt |
 | `extension/` | Tiện ích trình duyệt để lưu cuộc trò chuyện, dùng với Hub cá nhân |
 | `windows/` | Tiện ích đăng nhập Codex `Finora-Codex.exe` |
 | `ops/` | Đóng gói, cài và cập nhật máy chủ |
@@ -29,17 +29,17 @@ Phòng làm việc chung với nhiều AI: Codex, Antigravity, Claude Code và G
 
 ## Một tin nhắn đi thế nào
 
-1. Trình duyệt gửi tin tới dịch vụ web. Dịch vụ lưu tin đã mã hóa, rồi giao việc cho engine.
+1. Hub Windows lưu tin đã mã hóa trên máy, rồi giao việc cho engine chạy ngay trên máy đó.
 2. Engine chọn AI phụ trách, gửi kèm phần trò chuyện, ghi nhớ và tệp liên quan. AI đó có thể gọi thêm AI khác.
 3. Muốn sửa tệp, Hub hỏi người dùng. Các AI chỉ đọc, Hub ghi bản nháp, chạy `node --test` không có mạng và nhờ AI khác soát lại.
-4. Kiểm thử đạt và người soát đồng ý thì Hub lưu. Hub Windows nhận tệp mới trong khoảng 10 giây.
+4. Kiểm thử đạt và người soát đồng ý thì Hub lưu. Lượt xong, máy gửi một bản tóm tắt ngắn lên VPS cho các máy khác.
 
 ## Giới hạn và bảo vệ
 
-- Dự án có tối đa 600 tệp và 3 MB, mỗi tệp 400 KB, chỉ mã nguồn và văn bản. Mỗi lần duyệt sửa tối đa 20 tệp.
-- Mỗi tin dùng tối đa 10, 12 hoặc 16 lượt AI, tùy số AI được chọn. Mỗi người chạy 3 việc cùng lúc, cả VPS chạy 4.
+- Mỗi thành viên có 2 GB trên VPS, người quản trị không giới hạn. VPS không nhận cuộc trò chuyện hay mã nguồn.
+- Mỗi tin dùng tối đa 10, 12 hoặc 16 lượt AI, tùy số AI được chọn. Một máy chạy 2 việc cùng lúc.
 - Mật khẩu không rời trình duyệt. Dữ liệu trên VPS được mã hóa theo từng người, nhưng máy chủ đọc được khi làm việc, nên đây không phải mã hóa đầu cuối.
-- AI và kiểm thử chạy trong vùng cách ly, dự án chỉ được đọc. Chưa có đơn vị độc lập nào kiểm tra bảo mật.
+- AI làm trên một bản sao của dự án. Chương trình AI vẫn chạy bằng tài khoản Windows của người dùng. Chưa có đơn vị độc lập nào kiểm tra bảo mật.
 
 ## Phát triển
 

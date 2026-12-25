@@ -393,7 +393,7 @@ async function places(browser) {
     await w.getByText(/Máy mẫu b đang chờ kết nối\. Đăng nhập để cho phép\./).waitFor();
     assert.equal(new URL(w.url()).hash, "");
     await login(w, pass, admin);
-    await w.getByRole("heading", { name: "Cho phép máy này đồng bộ?" }).waitFor();
+    await w.getByRole("heading", { name: "Cho phép máy này kết nối?" }).waitFor();
     await w.getByText(admin, { exact: true }).waitFor();
     await check(w, "connect", true);
     await click(w, "Không cho phép");
@@ -425,7 +425,7 @@ async function places(browser) {
     await section(p, "Bảo mật");
     await line(p, name).getByText(/^Hub Windows · Đang kết nối/).waitFor();
     await line(p, name).getByRole("button", { name: "Đăng xuất" }).click();
-    await dialog(p, "Đăng xuất " + name + "?").getByText(/ngừng đồng bộ và không nhận việc nữa\. Tệp trên máy vẫn còn/).waitFor();
+    await dialog(p, "Đăng xuất " + name + "?").getByText(/không nhận bộ nhớ chung nữa\. Tệp và cuộc trò chuyện trên máy vẫn còn/).waitFor();
     await dialog(p, "Đăng xuất " + name + "?").getByRole("button", { name: "Đăng xuất" }).click();
     await line(p, name).waitFor({ state: "detached" });
     assert.equal((await beat()).status, 401);

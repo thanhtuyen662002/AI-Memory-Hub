@@ -57,6 +57,7 @@ export class Bridge {
     devices.delete(id);
     for (const table of ["computers", "computer_builds", "computer_rights"]) this.accounts.db.prepare("DELETE FROM " + table + " WHERE actor=? AND id=?").run(actor, id);
   }
+  has = (actor, id) => this.users.get(actor)?.devices.get(id)?.have ?? -1;
   peers(actor, a) {
     guard(uuid(a.device));
     const now = Date.now();
@@ -88,6 +89,8 @@ export class Bridge {
         if (d.rights) this.accounts.db.prepare("INSERT OR REPLACE INTO computer_rights VALUES(?,?,?)").run(actor,me,JSON.stringify(d.rightProjects));
         else this.accounts.db.prepare("DELETE FROM computer_rights WHERE actor=? AND id=?").run(actor,me);
       }
+      // How far this machine has read what the account shares.
+      if (Number.isSafeInteger(a.have) && a.have >= 0) d.have = a.have;
       // Once a minute is enough for a list that must survive a restart.
       const fresh = now - (old?.kept || 0) < 60000;
       d.kept = fresh ? old.kept : now;

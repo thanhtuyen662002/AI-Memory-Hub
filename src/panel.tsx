@@ -1,12 +1,12 @@
 // "Ghi nhớ": what the AIs know about this project without being told again.
 import { useMemo, useState } from "react";
-import { Bookmark, Ellipsis, Plus } from "lucide-react";
+import { Bookmark, Ellipsis, MessagesSquare, Plus } from "lucide-react";
 import { Prose } from "./feed";
-import { finds, relative, type Note } from "./hub";
+import { finds, relative, type Digest, type Note } from "./hub";
 import type { Jot, Room } from "./room-state";
-import { Area, Badge, Button, Empty, Fold, Menu, SearchBox, Switch, ask } from "./ui";
+import { Area, Badge, Button, Empty, Fold, Menu, SearchBox, Switch, ask, toast } from "./ui";
 
-export function Memory({ room, open, forget }: { room: Room; open: (task: string, row?: string) => void; forget: (id: string) => void }) {
+export function Memory({ room, open, forget }: { room: Room; open?: (task: string, row?: string) => void; forget: (id: string) => void }) {
   const [query, search] = useState("");
   const { jots, jotDown } = room;
   const notes = room.data?.notes || [];
@@ -39,7 +39,9 @@ export function Memory({ room, open, forget }: { room: Room; open: (task: string
       }}
     />
   );
-  const fresh = jots();
+  const fresh = jots(),
+    // The website shows them beside the notes. Here only what this machine cannot open.
+    elsewhere = open ? (room.data?.digests || []).filter((d) => !d.task) : [];
   return (
     <div className="memory">
       {(total > 8 || query) && <SearchBox label="Tìm trong ghi nhớ" value={query} onChange={search} />}
@@ -88,7 +90,7 @@ export function Memory({ room, open, forget }: { room: Room; open: (task: string
       )}
       {!kept.length && !fresh && (
         <Empty icon={<Bookmark />} title={query ? "Không có ghi nhớ phù hợp" : "Chưa có ghi nhớ"}>
-          {!query && <p>Bấm dấu trang dưới một câu trả lời để giữ lại, hoặc nhắn “Hãy nhớ…”.</p>}
+          {!query && <p>{open ? "Bấm dấu trang dưới một câu trả lời để giữ lại, hoặc nhắn “Hãy nhớ…”." : "Viết điều mọi AI cần biết về dự án này."}</p>}
         </Empty>
       )}
       <ul className="notes" aria-label="Ghi nhớ">
@@ -107,7 +109,7 @@ export function Memory({ room, open, forget }: { room: Room; open: (task: string
                     { label: "Sửa", run: () => jotDown(n.id, { text: n.text, always: n.always }) },
                     { label: "Luôn áp dụng", checked: n.always, run: () => void change(n.id, { always: !n.always }) },
                     { label: "Dùng cho mọi dự án", checked: n.shared, run: () => void change(n.id, { shared: !n.shared }) },
-                    !!n.task && n.project === room.project && { label: "Mở cuộc trò chuyện gốc", run: () => open(n.task!) },
+                    !!open && !!n.task && n.project === room.project && { label: "Mở cuộc trò chuyện gốc", run: () => open(n.task!) },
                     { label: "Bỏ ghi nhớ", danger: true, apart: true, run: () => forget(n.id) },
                   ]}
                 >
@@ -125,6 +127,11 @@ export function Memory({ room, open, forget }: { room: Room; open: (task: string
           );
         })}
       </ul>
+      {!!elsewhere.length && (
+        <Fold title={"Việc đã làm trên máy khác · " + elsewhere.length} className="noteFold">
+          <Digests room={room} list={elsewhere} />
+        </Fold>
+      )}
       {!!dropped.length && (
         <Fold title={"Đã bỏ · " + dropped.length} className="noteFold">
           <ul className="notes">
@@ -144,6 +151,69 @@ export function Memory({ room, open, forget }: { room: Room; open: (task: string
       )}
     </div>
   );
+}
+
+// What was done in the conversations, told in a few lines.
+export function Digests({ room, list, open }: { room: Room; list: Digest[]; open?: (task: string) => void }) {
+  const [query, search] = useState(""),
+    [most, raise] = useState(30);
+  const found = list.filter((d) => finds(d.title + " " + d.text + " " + (d.machine || ""), query));
+  async function drop(d: Digest) {
+    const yes = await ask({
+      title: "Xóa bản tóm tắt này?",
+      text: "“" + d.title + "” sẽ không còn trong bộ nhớ chung. Cuộc trò chuyện trên máy đã làm vẫn giữ nguyên.",
+      action: "Xóa",
+      danger: true,
+    });
+    if (yes && (await room.act(() => room.call("digest", { id: d.id })))) toast("Đã xóa bản tóm tắt.");
+  }
+  if (!list.length)
+    return (
+      <Empty icon={<MessagesSquare />} title="Chưa có bản tóm tắt">
+        <p>Khi bạn trò chuyện với AI trong Hub Windows, bản tóm tắt tự hiện ở đây.</p>
+      </Empty>
+    );
+  return (
+    <>
+      {(list.length > 8 || query) && <SearchBox label="Tìm việc đã làm" value={query} onChange={search} />}
+      {!found.length && <p className="faint">Không có bản tóm tắt phù hợp.</p>}
+      <ul className="notes" aria-label="Bản tóm tắt">
+        {found.slice(0, most).map((d) => (
+          <li className="note digest" key={d.id}>
+            <div className="noteText">
+              <div>
+                <h3>{d.title}</h3>
+                <Text text={d.text} />
+              </div>
+              <Menu
+                size="s"
+                label={"Tùy chọn · " + d.title}
+                items={[
+                  !!open && !!d.task && { label: "Mở cuộc trò chuyện", run: () => open(d.task!) },
+                  { label: "Xóa bản tóm tắt", danger: true, run: () => void drop(d) },
+                ]}
+              >
+                <Ellipsis />
+              </Menu>
+            </div>
+            <div className="noteFoot">
+              <small>{[d.machine, relative(d.at)].filter(Boolean).join(" · ")}</small>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {found.length > most && (
+        <Button wide onClick={() => raise(most + 60)}>
+          Xem thêm {Math.min(60, found.length - most)} việc
+        </Button>
+      )}
+    </>
+  );
+}
+// A note leaves at once, and comes back as easily.
+export async function forget({ act, call }: Room, id: string) {
+  const change = (remove: boolean) => act(() => call("note", { id, remove }));
+  if (await change(true)) toast("Đã bỏ ghi nhớ", "good", { label: "Hoàn tác", run: () => void change(false) });
 }
 
 // A kept answer is written in Markdown and may fill the whole panel. A long one

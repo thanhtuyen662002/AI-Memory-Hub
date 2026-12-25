@@ -32,6 +32,7 @@ import {
   large,
   lookedAgain,
   machine,
+  present,
   overall,
   placed,
   syncing,
@@ -95,7 +96,7 @@ const report = (say: Say, text = say.text + ".") =>
   toast(text, say.tone === "good" || say.tone === "warn" || say.tone === "bad" ? say.tone : "info");
 
 type Inventory = { localCount:number; heldCount:number; count:number; local:string[]; withheld:{path:string;why:string}[] };
-function OnDisk({project}:{project:string}) {
+export function OnDisk({project}:{project:string}) {
   const [list,set]=useState<Inventory>(), [message,tell]=useState(""), [page,go]=useState(0), [busy,wait]=useState(false);
   async function inspect(offset=0) {
     wait(true); tell("");
@@ -104,7 +105,7 @@ function OnDisk({project}:{project:string}) {
     finally { wait(false); }
   }
   const rows=list ? [...list.withheld,...list.local.map(path=>({path,why:"Chỉ có trên máy này"}))] : [];
-  return <Group title={"Tệp AI có thể đọc trên máy · "+project} hint="Danh mục tìm kiếm trên máy tối đa 100.000 mục và 500 MB. Bản nháp dùng bản sao riêng. Phần đồng bộ tối đa 600 tệp và 3 MB.">
+  return <Group title={"Tệp AI có thể đọc trên máy · "+project} hint="Danh mục tìm kiếm trên máy tối đa 100.000 mục và 500 MB. Bản nháp dùng bản sao riêng.">
     <Button disabled={busy} onClick={()=>void inspect()}>{busy?"Đang kiểm tra…":"Xem tệp trên máy"}</Button>
     <div role="status">{message || (list && (list.count+" tệp đọc được, "+list.localCount+" chỉ trên máy, "+list.heldCount+" mục giữ lại."))}</div>
     {rows.length>0 && <><ul style={{overflowWrap:"anywhere"}}>{rows.map((f,i)=>
@@ -114,17 +115,18 @@ function OnDisk({project}:{project:string}) {
   </Group>;
 }
 
+export const lostSync = ({ error, load }: Sync) =>
+  error ? (
+    <Notice tone="bad" action={<Button size="s" onClick={() => void load()}>Thử lại</Button>}>
+      {error}
+    </Notice>
+  ) : (
+    <Waiting lines={5} />
+  );
 export function SyncSection({ room }: { room: Room }) {
   const sync = useSync(room.project),
-    { data, error, load } = sync;
-  if (!data)
-    return error ? (
-      <Notice tone="bad" action={<Button size="s" onClick={() => void load()}>Thử lại</Button>}>
-        {error}
-      </Notice>
-    ) : (
-      <Waiting lines={5} />
-    );
+    { data } = sync;
+  if (!data) return lostSync(sync);
   if (hosted) return <Web sync={sync} data={data} />;
   return (
     <>
@@ -149,7 +151,7 @@ export const Problem = ({ room: { data } }: { room: Room }) =>
 // A name of a machine stays in one piece, also with a dash in it.
 const named = (name: string) => <span className="machineName">{name}</span>;
 function MachineLine({ d, sync }: { d: Device; sync: Sync }) {
-  const say = machine(d),
+  const say = (sync.data?.local.memoryOnly ? present : machine)(d),
     on = alive(d),
     runs = edition(d.build, sync.data?.newest);
   async function forget() {
@@ -208,7 +210,7 @@ const lostPeers = (
   </Notice>
 );
 // This PC and the others of the same owner, as the website lists them.
-function Machines({ sync, data }: { sync: Sync; data: SyncData }) {
+export function Machines({ sync, data }: { sync: Sync; data: SyncData }) {
   const [naming, name] = useState(false),
     [adding, add] = useState(false);
   const { local, devices, noPeers, offline } = data,
@@ -218,7 +220,7 @@ function Machines({ sync, data }: { sync: Sync; data: SyncData }) {
       title="Các máy của bạn"
       hint={
         local.root && !others.length && !noPeers
-          ? "Muốn thêm máy: trên máy đó, mở Finora trên web rồi vào Cài đặt, mục Đồng bộ."
+          ? "Muốn thêm máy: trên máy đó, mở Finora trên web rồi vào Cài đặt, mục " + (local.memoryOnly ? "Máy của bạn" : "Đồng bộ") + "."
           : undefined
       }
     >
@@ -255,10 +257,11 @@ function Machines({ sync, data }: { sync: Sync; data: SyncData }) {
     </Group>
   );
 }
-function Web({ sync, data }: { sync: Sync; data: SyncData }) {
+export function Web({ sync, data }: { sync: Sync; data: SyncData }) {
   const [adding, add] = useState(false),
     [checking, check] = useState(false);
   const { devices, noPeers } = data,
+    { memoryOnly } = data.local,
     live = devices.filter((d) => alive(d));
   // Machines look at their files every few seconds. Wait for that round, then
   // tell what it found.
@@ -283,20 +286,24 @@ function Web({ sync, data }: { sync: Sync; data: SyncData }) {
   if (!devices.length && !noPeers)
     return (
       <Group
-        title="Dùng cùng một bộ tệp trên mọi máy"
-        hint="Mỗi máy có một thư mục chung. Hub giữ thư mục đó giống nhau trên các máy và trên VPS, nơi AI làm việc."
+        title={memoryOnly ? "Trò chuyện với AI trên máy của bạn" : "Dùng cùng một bộ tệp trên mọi máy"}
+        hint={
+          memoryOnly
+            ? "AI chạy trong Hub Windows, ngay trên máy. Mọi máy dùng chung ghi nhớ và bản tóm tắt."
+            : "Mỗi máy có một thư mục chung. Hub giữ thư mục đó giống nhau trên các máy và trên VPS, nơi AI làm việc."
+        }
       >
         <AddMachine />
-        <Rules />
+        {!memoryOnly && <Rules />}
       </Group>
     );
   return (
     <>
       <Group
         title="Các máy của bạn"
-        hint="Máy đang bật tự đồng bộ khoảng 10 giây một lần."
+        hint={memoryOnly ? "Máy đang mở tự nhận ghi nhớ và bản tóm tắt mới sau vài giây." : "Máy đang bật tự đồng bộ khoảng 10 giây một lần."}
         action={
-          !!live.length && (
+          !memoryOnly && !!live.length && (
             <Button kind="primary" icon={<RefreshCw />} busy={checking} onClick={() => void now()}>
               Đồng bộ ngay
             </Button>
@@ -318,7 +325,7 @@ function Web({ sync, data }: { sync: Sync; data: SyncData }) {
           </Button>
         </div>
       </Group>
-      <Rules />
+      {!memoryOnly && <Rules />}
       {adding && (
         <Dialog title="Thêm máy" close={() => add(false)}>
           <AddMachine />
@@ -327,7 +334,7 @@ function Web({ sync, data }: { sync: Sync; data: SyncData }) {
     </>
   );
 }
-function AddMachine() {
+export function AddMachine() {
   const [busy, wait] = useState(false),
     [error, fail] = useState("");
   const windows = /Windows/.test(navigator.userAgent);
@@ -352,7 +359,7 @@ function AddMachine() {
           Giải nén rồi mở <b>Finora-Windows.cmd</b>.
         </li>
         <li>
-          Chọn một thư mục trống, bấm <b>Đồng bộ</b>, rồi bấm <b>Cho phép</b> khi trang này hỏi.
+          Chọn một thư mục trống cho các dự án, bấm <b>Kết nối máy này</b>, rồi bấm <b>Cho phép</b> khi trang này hỏi.
         </li>
       </ol>
       {error && <Notice tone="bad">{error}</Notice>}
@@ -392,7 +399,7 @@ function Rules({ title = "Tệp nào được đồng bộ?", children }: { titl
 
 // A path typed or chosen in the Windows box. A refusal stays next to it. The
 // first folder is asked for on the page, another one in a small window.
-function FolderForm({
+export function FolderForm({
   label,
   hint,
   start,
@@ -510,20 +517,22 @@ function FolderForm({
 // a new name or place. Only a folder with files of its own is refused.
 export const SyncFolder = ({ sync, root, about, close }: { sync: Sync; root: RootState; about?: ReactNode; close?: () => void }) => (
   <FolderForm
-    title={root.issue ? "Chọn lại thư mục đồng bộ" : "Đổi thư mục đồng bộ"}
+    title={(root.issue ? "Chọn lại thư mục " : "Đổi thư mục ") + (sync.data?.local.memoryOnly ? "dự án" : "đồng bộ")}
     about={about}
-    label="Thư mục đồng bộ"
+    label={sync.data?.local.memoryOnly ? "Thư mục dự án" : "Thư mục đồng bộ"}
     hint={
-      root.folder && root.issue
+      sync.data?.local.memoryOnly
+        ? "Chọn một thư mục trống. Hub tạo trong đó một thư mục con cho mỗi dự án."
+        : root.folder && root.issue
         ? "Vừa đổi tên hoặc chuyển thư mục? Chọn đúng thư mục đó, tệp giữ nguyên. Nếu không còn, chọn một thư mục trống."
         : "Chọn một thư mục trống, hoặc thư mục đã đồng bộ trước đây. Mỗi dự án là một thư mục con, giống nhau trên mọi máy."
     }
     start={root.folder || root.suggestion}
-    action="Đồng bộ"
+    action={sync.data?.local.memoryOnly ? "Dùng thư mục này" : "Đồng bộ"}
     sync={sync}
     submit={async (folder) => {
       await sync.call("rootSet", { folder });
-      toast("Đang đồng bộ thư mục này.");
+      toast(sync.data?.local.memoryOnly ? "Đã chọn thư mục dự án." : "Đang đồng bộ thư mục này.");
     }}
     close={close}
   />

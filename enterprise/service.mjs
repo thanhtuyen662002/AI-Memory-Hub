@@ -565,7 +565,7 @@ export function createPortal(dir, key, workspace) {
           limit("profiles:" + email, 30, 60000);
         const result =
           a.data?.op === "infra"
-            ? hub.status()
+            ? hub.status(email)
             : await hub.dispatch(email, a.data);
         session(ctx);
         return result;
@@ -839,7 +839,7 @@ export function createPortal(dir, key, workspace) {
       return {
         people: all(
           "SELECT email,team,role,blocked,expiry,proof IS NOT NULL AS active,otp IS NOT NULL AS mfa FROM users ORDER BY email",
-        ),
+        ).map((p) => ({ ...p, ...(p.active && hub?.storage && { storage: hub.storage(p.email) }) })),
         events: all("SELECT * FROM audit ORDER BY rowid DESC LIMIT 40"),
       };
     if (a.op === "invite") {

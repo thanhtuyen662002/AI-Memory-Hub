@@ -102,6 +102,7 @@ export type SyncData = {
     folder: string;
     member: boolean;
     companion?: boolean;
+    memoryOnly?: boolean;
     mirror: MirrorState | null;
     // Only in the Windows program of the website: one folder for every project.
     root?: RootState;

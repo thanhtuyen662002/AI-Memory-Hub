@@ -16,7 +16,7 @@ import {Pictures} from "./pictures";
 import {WorkStatus} from "./workload";
 import {SqlApproval} from "./sql";
 import { Approve, Live } from "./live";
-import { Memory } from "./panel";
+import { Memory, forget } from "./panel";
 import { Divider, toggle, usePanes, type Side } from "./panes";
 import { standing, useRoster } from "./people";
 import { Changes, FileView } from "./room-dialogs";
@@ -637,11 +637,6 @@ async function agreed(people: string[], all?: Account[]) {
       action: "Gửi và chấp nhận phí",
     })
   );
-}
-// A note leaves at once, and comes back as easily.
-async function forget({ act, call }: State, id: string) {
-  const change = (remove: boolean) => act(() => call("note", { id, remove }));
-  if (await change(true)) toast("Đã bỏ ghi nhớ", "good", { label: "Hoàn tác", run: () => void change(false) });
 }
 // The browser tab says what happened while the person was elsewhere.
 function useTabTitle(title: string, running: boolean, waits: boolean, end = "") {
