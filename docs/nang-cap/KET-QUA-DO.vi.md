@@ -220,3 +220,16 @@ K5 vòng hai · 06:23 · Bổ sung hai lượt LocalDB riêng, đã xóa cả ha
 - Chủ dự án bật riêng qua xác minh K7. Hub chỉ đọc đối tượng Git rời và ghi đối tượng mới, không chạy chương trình Git trong kho người dùng. Chỉ áp dụng cho bản nháp văn bản, không có thay đổi riêng trên cùng tệp, không dùng liên kết, packed-refs, LFS, submodule, worktree. Không push, không merge. Báo trạng thái ở Cài đặt dự án. Lịch sử chỉ đưa mã commit và tên tệp đổi ở commit cuối.
 - Thử thật Docker Linux với Node và Python, chương trình Codex giả yêu cầu chạy và xuất ZIP tệp chữ tiếng Việt. Ba bài isolated-round đạt, đã thử lưu ZIP tại thư mục sau xác nhận. Kho trên máy dùng chung hạn 500 MB với tệp đính kèm, tên trong phòng, tìm theo tên, xem ảnh, tải về, bỏ, Lưu vào dự án khi không trùng tên. Không lưu trên VPS. Mỗi sản phẩm tối đa 6 MB. Chỉ hỗ trợ ZIP phẳng tệp chữ, Office XML đơn giản và PDF có lớp chữ đọc được bằng bộ đọc B3. Đã thử dữ liệu cấu trúc nhỏ cho XLSX, DOCX, PPTX và PDF, chưa xác nhận mở bằng Office hoặc xem trước trang đầu. Không coi bộ đọc này là kiểm tra an toàn toàn bộ tệp. Không bật nội dung chủ động.
 - Chờ thử thật AI, chưa đạt bài giao bảng tính và PDF thật từ CSV, chưa có chuyển ảnh giữa máy hoặc tự gửi cho AI khác.
+
+### K9 · Kiểm tra lại sản phẩm · 25/12/2026
+
+- Khi xuất ZIP sau khi tải gói Python, thông báo cài đặt lẫn vào dữ liệu tệp. Sau sửa, chạy lại với `packaging==24.2` và tách đầu ra sản phẩm. Thử Edge tải hơn 2 MB rồi so từng byte. Ảnh Docker dùng để thử đã gỡ.
+- R267–272 · Tái hiện từng lỗi trên mẫu nhỏ, kiểm tra cả dữ liệu gốc và sau giải nén, chặn phần nhúng trong Office. Chỉ nhận PDF có lớp chữ đơn giản với luồng không nén hoặc FlateDecode đơn, không nhận ảnh nhúng và tham số giải mã. Bài thử gồm siêu dữ liệu, chú thích, mã trùng, luồng thiếu đầu cuối và bộ lọc khác. Cách kiểm tra chặt có thể từ chối cả PDF hợp lệ, ví dụ có chữ `stream` trong siêu dữ liệu. Xem [84-K9](soat/84-K9.md). Không đổi bộ đọc tài liệu đầu vào.
+
+## Phiên 5 · Kiểm tra giữa các gói · 25/12/2026
+
+Trên `6c8c641`, bốn bài R276–279 trong `tests/package-boundaries.test.mjs` hỏng. R280 hỏng riêng khi chương trình giả ghi nhận tùy chọn web của người phản biện bị bỏ trống. Tại `913d88c` năm bài đều đạt.
+
+- Mô phỏng hết năm phút trước và sau khi hàng chờ nhận việc. Từ chối vé hết hạn trước khi nhận. Vé còn hạn lúc nhận chỉ dùng được một lần cho chính việc đó. Không phải phép đo chờ năm phút thật.
+- Bật kỹ năng và tìm web trên dự án giả, hạ mức xuống Chỉ đọc. Không cấp công cụ cho lượt mới, gọi lại công cụ cũ và bật thêm đều bị từ chối. Tắt được quyền đã lưu. Kiểm tra cấu hình gửi cho người phản biện Codex trên Windows trước khi mở tiến trình. Hiệu lực trên Codex thật vẫn chờ đăng nhập.
+- Gửi qua Hub, giữ một bản sao khác chưa xong, bấm Dừng khi việc đang chờ. Việc kết thúc trước khi nhả bản sao kia. Đối chiếu điều kiện hoãn cập nhật với phiên trực tiếp, đang lưu, đăng nhập, nhận tệp và cài công cụ. Bài này kiểm tra hàm quyết định, chưa mô phỏng đủ từng loại bận khi mở gói từ Explorer. Xem [86-K1-K9](soat/86-K1-K9.md).

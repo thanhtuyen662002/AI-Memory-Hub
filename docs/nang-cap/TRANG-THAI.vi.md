@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Codex · phiên 5, K5–K9 trên `nang-cap-tiep` · [Yêu cầu phiên 5](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Claude Code · nghiệm thu phiên 5 lần hai trên `nang-cap-tiep` · [Yêu cầu phiên 5](NGHIEM-THU-CHANG.vi.md)
 
 **Phiên:** 5 · **Chặng:** gộp phần còn lại · **Nhánh:** `nang-cap-tiep` · **Điểm bắt đầu:** `c9f2323`, bản đang phát hành
 
@@ -596,3 +596,34 @@ Khi nghiệm thu xin chú ý Toàn quyền là một cửa sổ gốc, chỉ ch�
 10:09 · Codex · Kết quả soát [83-K9](soat/83-K9.md) · R270 đã sửa đủ bốn trường hợp, R271 đạt, R273 Để sau. Nhận R272 mới. Trước sửa hỏng trường hợp định dạng luồng chưa hỗ trợ, sau sửa 26 bài đạt. Giới hạn xuất PDF chỉ nhận luồng chữ đơn giản, một bộ lọc FlateDecode hoặc không nén, không ảnh nhúng, không tham số giải mã, kiểm tra số đầu và cuối luồng, không thay đổi bộ đọc B3. Tại 483a0aa đủ 48 lệnh đạt. Mời soát riêng sửa R272.
 10:19 · Codex · Kết quả soát [84-K9](soat/84-K9.md) · Đồng ý. Phát hành được tới 9aa30a0 trong phạm vi đã kiểm. R274–275 Để sau. Đủ 48 lệnh trả 0, Node 795 đạt, 0 lỗi, 2 bỏ qua gồm E5 và MCP Docker đã thử riêng. Windows ZIP, ba dự án, nâng cấp từ 5f450c8, 2f42c62 và c9f2323 đạt. Chưa phát hành. Mời soát chung phiên 5 một lượt riêng các điểm nối giữa gói, nhất là Desk, quyền và vòng đời tác vụ.
 10:38 · Codex · Kết quả soát chung [85-K1-K9](soat/85-K1-K9.md) · Cần sửa tại 6c8c641, cây sạch sau soát. Nhận R276–279 và R280. Năm bài đỏ trước sửa, đạt sau sửa. Gắn một lượt duyệt lệnh với đối tượng việc lúc nhận, kiểm tra lại thư mục và quyền trước dùng. Chặn công cụ ở Chỉ đọc cả khi gọi lại, chặn bật trên giao diện, yêu cầu Codex tắt tìm web khi phản biện bản nháp Windows. Dừng cả khi đợi sao chép và khi Worker chạy. Mở cập nhật tay và tự động cùng đợi Hub rảnh. Tsc, Vite, enterprise, nhóm 100 bài, native-ui và cập nhật Windows đạt. R281–283 Để sau. Mời đối chiếu riêng thay đổi R276–280 từ 6c8c641.
+10:52 · Codex · Kết quả soát [86-K1-K9](soat/86-K1-K9.md) · Đồng ý R276–280 trên 913d88c, cây sạch sau soát. Không thấy đường vượt bản sao, tự nâng quyền hay mất chức năng c9f2323 trong phạm vi soát. R284–285 Để sau. Đã kiểm lại toàn bộ lệnh sau sửa. Hai lần hết thời gian đã đạt khi chạy lại trọn nhóm cùng mã.
+
+## Bàn giao chặng · phiên 5 · lần hai · 25/12/2026 10:52 · Codex
+
+**Phát hành được tới `913d88c` trong phạm vi đã kiểm.** Mời Claude Code nghiệm thu trên `nang-cap-tiep`. So với bản đang dùng `c9f2323`, xem toàn phiên hoặc chỉ phần sau lần bàn giao đầu bằng `git diff 5d66fec..913d88c`. Đã gộp `nang-cap` trước mỗi gói K5–K9. Nhánh đó vẫn ở `5d66fec`.
+
+| Gói | Mốc đã thử | Bằng chứng và phạm vi |
+| --- | --- | --- |
+| K1 | `e0b2df1` | [62](soat/62-K1.md) · Hai Claude giả đăng nhập và trả lời đồng thời ở hai thư mục, không tự đổi tài khoản khi hết hạn mức. |
+| K2 | `7f35719` | [65](soat/65-K2.md) · Bản sao 30.000 tệp và 5 GB. Thử mã cũ, che giá trị trong Web.config, di chuyển, xóa, lưu và hoàn tác. Xem giới hạn tệp trong [số đo](KET-QUA-DO.vi.md). |
+| K3 | `4869647` | [67](soat/67-K3.md) · Docker Linux đạt 18 phép kiểm và sáu lệnh Node, Python, .NET. Chủ máy duyệt từng việc và chọn riêng quyền tải gói. Lệnh không có mạng. Cách ly Windows chưa đạt. |
+| K4 | `4572f88` | [70](soat/70-K4.md) · Ba mức quyền theo dự án. Hai người viết bản nháp với chương trình giả, ba cửa sổ gốc giả ở Toàn quyền. Antigravity chỉ hỏi và soát trong Hub, chưa cho viết bản nháp vì không khóa được tìm web riêng. |
+| K5 | `9854781` | [72](soat/72-K5.md) · LocalDB riêng, dữ liệu bịa, Codex giả. Duyệt cả câu đọc. Thử che cột, từ chối, hoàn trả khi số dòng lệch và ghi đúng. Chỉ nhận tập câu SQL đã liệt kê trong số đo. Đã xóa các phiên bản thử. |
+| K6 | `b6ece49` | [75](soat/75-K6.md) · Hàng chờ, hạn mức và mốc tiếp tục. Thử thời gian dài bằng đồng hồ giả và mở lại Desk sau 10 lần ngắt. Chưa chạy liền tám giờ hoặc tắt nguồn thật. Duyệt qua web đã thử với tài khoản bịa, chưa thử điện thoại thật. |
+| K7 | `e10dac5` | [77](soat/77-K7.md) · Mỗi lần duyệt một tệp. Antigravity thật gọi kỹ năng và MCP Node qua Docker, trả đúng 76, tắt xong không được cấp lại. Chỉ MCP không khóa, không mạng. Quyền tìm web áp dụng trong phòng trên máy cho Codex và Claude. |
+| K8 | `262b4a6` | [79](soat/79-K8.md) · Dán ảnh bằng Edge, gửi và nhận ảnh với Codex giả. Edge thử HTML tĩnh đã duyệt, không JavaScript. [G1 giữ tắt](DIEU-KHIEN.vi.md), chưa cho điều khiển cửa sổ Windows hay trang động. |
+| K9 | `9aa30a0` | [84](soat/84-K9.md) · Git thật xác nhận nhánh riêng sau Lưu và HEAD, index không đổi. Chỉ hỗ trợ đối tượng rời và bản nháp văn bản đủ điều kiện. Không tự đẩy hoặc gộp. Đã xuất ZIP thật từ Docker và thử kho sản phẩm cục bộ. Office, PDF mới thử cấu trúc đơn giản. |
+
+**Các gói dùng chung Desk.** [85](soat/85-K1-K9.md) phát hiện bốn lỗi chặn. [86](soat/86-K1-K9.md) đồng ý sau khi sửa cả bốn và cờ web R280. Quyền lệnh không mất do chờ lâu, chỉ dùng một lần. Chỉ đọc ngừng cấp công cụ đã bật. Dừng ngắt cả việc đợi sao chép. Hai cách cập nhật cùng đợi Hub rảnh. Khi phản biện bản nháp, Hub Windows yêu cầu Codex tắt tìm web. Trong phạm vi đã soát, Antigravity không thấy đường vượt bản sao, tự nâng quyền hoặc mất việc của `c9f2323`. Đây là kết quả rà mã và đối chiếu nhật ký, chưa xác nhận mọi giới hạn trên AI thật.
+
+**10:38–10:52 · Kiểm thử cuối.** 800 bài Node đạt, 0 lỗi, 2 tự bỏ qua là E5 thật và MCP Docker đã thử riêng ở K7. ZIP Windows qua ba dự án từ giao việc, Duyệt, thử hỏng, sửa đạt, Lưu, hỏi lại tới Hoàn tác. Lượt đầu 46/48 lần gọi đạt. Chạy lại nguyên nhóm nâng cấp và giao diện phòng cùng mã, không nới thời hạn. Sáu đường nâng cấp tự động và mở tay từ `5f450c8`, `2f42c62`, `c9f2323` và 12 tình huống trong phòng đều đạt. Không còn lệnh hỏng.
+
+**Chờ thử thật.** Đã báo đăng nhập một lần. Nhà tạm phiên 5 chưa có xác nhận của chủ máy cho Codex hoặc Claude, không dùng lại sự đồng ý của phiên 4. Chưa xác nhận với tài khoản thật việc tách phiên Claude, giới hạn công cụ gốc, tìm web, ảnh và giao sản phẩm từ CSV. Đã dùng 14/30 lượt đo Antigravity trên dữ liệu bịa, tách khỏi soát mã.
+
+**Khi nghiệm thu.** Dùng bản sao sạch, thử `node --test tests/package-boundaries.test.mjs` rồi đối chiếu [nhật ký kiểm thử](KIEM-THU-PHIEN-5.vi.md) và [số đo](KET-QUA-DO.vi.md). Kiểm tra lại mức Chỉ đọc sau khi đã bật công cụ, Dừng khi chờ tạo bản sao, cập nhật khi đang lưu và lệnh chờ lâu. Không bật tính năng chưa đủ bằng chứng. Toàn quyền mở cửa sổ gốc một phiên sau khi chủ máy xác minh. AI có thể đọc và sửa ngoài dự án. Hub chỉ chặn chắc chắn hành động đi qua Hub. Hoàn tác chỉ phục hồi tệp đã ghi mốc, không thu hồi tác động bên ngoài, giao dịch SQL hoặc nhánh Git.
+
+**Để sau.** Xem các biên bản từng gói và [85](soat/85-K1-K9.md). R281 ẩn ô Docker trên web khi máy chủ đã chặn, R282 tránh xuất trùng khi thử lại bản gộp, R283 xử lý kho khi cuộc trò chuyện vừa bị xóa và nói rõ khi chưa biết hạn mức Claude. Chưa kiểm chứng thông báo Windows thật, điều khiển ứng dụng, chuyển sản phẩm giữa máy, hay mở tệp bằng Office.
+
+**Trạng thái máy và phát hành.** Docker Desktop đã dừng, đã gỡ ảnh thử và bộ đệm gói. Kiểm duyệt tự động chặn xóa ba thư mục tạm K3 gồm bản thử gắn thư mục có liên kết Linux, thư mục mồi và cấu hình Docker trống. Không tự cài lớp cách ly, không đổi Windows. Chưa đẩy mã, ký hay triển khai. Giữ bản đang phát hành `c9f2323` trong lúc nghiệm thu.
+
+R284–285 trong [86](soat/86-K1-K9.md) cũng để sau. Nếu máy đột ngột bận đúng lúc chuyển giao, cần kiểm tra thời gian tự thử cập nhật lại. Cần thêm bài bấm công tắc ở mức Chỉ đọc và mở gói qua đường ống thật khi đang bận.
