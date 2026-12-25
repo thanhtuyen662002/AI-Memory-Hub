@@ -49,3 +49,31 @@ test("K9 · Office sheets, slides, text and a basic PDF go through the local pro
   await assert.rejects(media.product("bad.pdf",Buffer.from(pdf.replace("/Page","/OpenAction /Page")).toString("base64")));
   assert.equal(picture(log,project,task,{action:"shelf"}).items.length,4);
 });
+
+import {convert} from "../agent/document.mjs";
+import {deflateSync} from "node:zlib";
+test("R267 · accept two compressed streams with NUL, reject secrets in metadata and decoded content",async()=>{
+  function pdf(metadata="",comment=""){
+    let body="%PDF-1.4\n"+metadata+"\n";
+    for(let i=1;i<=2;i++){
+      const stream=deflateSync(Buffer.from(comment+"\nBT (Page "+i+") Tj ET"),{level:0});
+      assert.ok(stream.includes(0));
+      body+=i+" 0 obj << /Type /Page /Contents "+(i+2)+" 0 R >> endobj\n"+(i+2)+" 0 obj << /Filter /FlateDecode >>stream\n"+stream.toString("latin1")+"\nendstream\nendobj\n";
+    }
+    return convert("doc.pdf",Buffer.from(body+"%%EOF","latin1"),undefined,true);
+  }
+  assert.match((await pdf()).text,/Page 2/);
+  const marker='% password="demo_23456789"';
+  await assert.rejects(pdf(marker),/khóa/);
+  await assert.rejects(pdf("",marker),/khóa/);
+});
+test("R268 · reject embedded and active Office parts even when the extension is XML",async()=>{
+  for(const path of ["word/activeX/entry.xml","word/embeddings/file.xml","word/printerSettings/_rels/part.rels"]){
+    const bytes=Buffer.from(await pack([
+      {path:"[Content_Types].xml",text:'<Types><Override PartName="/word/document.xml"/></Types>'},
+      {path:"word/document.xml",text:"<w:document><w:t>Trial</w:t></w:document>"},
+      {path,text:"<node/>"}
+    ]).arrayBuffer());
+    await assert.rejects(convert("trial.docx",bytes,undefined,true),/mã thực thi/);
+  }
+});

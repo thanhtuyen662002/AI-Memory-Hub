@@ -92,6 +92,7 @@ async function office() {
     for(const e of entries) {
       const p=e.fileName;
       if(workerData.product){
+        check(!/(?:^|\/)(?:embeddings|activeX|printerSettings)\//i.test(p),macro);
         check(!textIssue(p) && !/[\x00-\x1f:]/.test(p) && !(e.externalFileAttributes>>>28===10));
         if(p.endsWith("/")){check(e.uncompressedSize===0);continue;}
         check(ext===".zip"?/^[\p{L}\d_ .-]+\.(?:txt|md|csv|json)$/iu.test(p):/\.(xml|rels)$/i.test(p));
@@ -172,16 +173,30 @@ function pdf() {
   check(raw.startsWith("%PDF-") && /%%EOF\s*$/.test(raw));
   const names=raw.replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
   check(!/\/Encrypt\b/.test(names),locked);
-  if(workerData.product)check(!/\/(?:URI|Annot|Annots|Action)\b/.test(names) && !textIssue(names,8000000),macro);
+  const privateData="Tệp có thể chứa khóa hoặc mật khẩu.";
+  const checkPrivate=text=>check(!textIssue(text.replaceAll("\0",""),24000000),privateData);
+  if(workerData.product){
+    check(!/\/(?:URI|Annot|Annots|Action)\b/.test(names),macro);
+    checkPrivate(names.replace(/\bstream\r?\n[\s\S]*?\r?\nendstream\b/g,"\n"));
+  }
   check(!/\/(?:JavaScript|JS|Launch|EmbeddedFiles?|OpenAction|RichMedia|AA|XFA|Filespec|EF|FileAttachment|SubmitForm|GoToR|GoToE)\b/.test(names),macro);
   // The simple reader cannot map glyph ids or unpack compressed object tables.
   // Reject the format before showing partial or misleading text.
   check(!/\/(?:ObjStm|ToUnicode)\b/.test(names),unsupportedPdf);
   const objects=new Map([...raw.matchAll(/(?:^|\n)(\d+)\s+0\s+obj\b([\s\S]*?)endobj/g)].map(m=>[m[1],m[2]]));
+  let inspected=0;
   for (const obj of objects.values()) {
     const dict=obj.split(/\bstream\b/,1)[0].replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
     if(/\/Subtype\s*\/Image\b/.test(dict)) continue;
     if(/\/Filter\b/.test(dict)) check(/\/Filter\s*(?:\/FlateDecode\b|\[\s*\/FlateDecode\s*\])/.test(dict));
+    if(workerData.product){
+      for(const [,stream] of obj.matchAll(/\bstream\r?\n([\s\S]*?)\r?\nendstream\b/g)){
+        const data=Buffer.from(stream,"latin1");
+        const decoded=dict.includes("/FlateDecode")?inflateSync(data,{maxOutputLength:8000000}):data;
+        check((inspected+=decoded.length)<=32000000,huge);
+        checkPrivate(decoded.toString("latin1"));
+      }
+    }
   }
   const pages=[];
   const seen=new Set();
