@@ -82,6 +82,11 @@ try {
   await tidy(p,"long-work");
   await btn("Giới hạn cho việc mới").click();
   console.log("PASS · K6 settings, notifications remain off");
+  await btn("Sản phẩm trên máy này").click();
+  await p.getByLabel("Tìm sản phẩm theo tên").fill("Hub-");
+  await btn("Xem sản phẩm").click();
+  await p.getByText(/Ảnh AI tạo/).first().waitFor();
+  await btn("Sản phẩm trên máy này").click();
   await btn("Quản lý quyền công cụ").click();
   await p.getByLabel("Đường dẫn trong dự án").fill("tips/SKILL.md");
   await btn("Kiểm tra tệp").click();

@@ -445,7 +445,7 @@ export function Room({ room, me, go, memory }: Props) {
                     hit={hit && x.rows.has(hit.id) ? hit : undefined}
                     accounts={roster}
                   >
-                    {data?.here && data.projectAccess && x.ask && x.end && (data.pictureTurns?.includes(x.ask.id) || x.ask.attachments?.some(f=>/\.png$/i.test(f.name))) && <Pictures key={x.ask.id+x.end.id} call={room.call} msg={x.ask.id}/>}
+                    {data?.here && data.projectAccess && x.ask && x.end && (data.pictureTurns?.includes(x.ask.id) || x.ask.attachments?.some(f=>/\.png$/i.test(f.name))) && <Pictures key={x.ask.id+x.end.id} call={room.call} folder={data.folder} device={data.workload?.device} msg={x.ask.id}/>}
                     {x === at && (older || !sent.length) && (
                       <>
                         {sent}

@@ -1,10 +1,10 @@
 // Separate per-owner store. Unfinished uploads are reservations, not chat rows.
 // All SQL runs synchronously with no user callback while a transaction is open.
 import { DatabaseSync } from "node:sqlite";
-import { existsSync } from "node:fs";
+import { existsSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clean,seal,open } from "./log.mjs";
-import { digest,guard,textIssue } from "../server/files.mjs";
+import { digest,guard,textIssue,location } from "../server/files.mjs";
 import {randomUUID} from "node:crypto";
 import { visual,convert,formats,visionLocked } from "./document.mjs";
 import { code,privateName,special } from "./catalog-rules.mjs";
@@ -245,13 +245,24 @@ function png(log,file){
   guard(digest(Buffer.from(data,"base64"))===file.hash,bad);
   return data;
 }
-export function picture(log,project,task,{msg,action,ref}){
+export function picture(log,project,task,{msg,action,ref},folder){
+  if(action==="shelf"){
+    if(!existsSync(dbPath(log)))return {items:[]};
+    return {items:store(log,db=>db.prepare("SELECT files.id,name,size,task,msg FROM files JOIN photos USING(id) WHERE project=? AND generated>0 ORDER BY at DESC").all(project).filter(f=>!log.deleted?.has(f.task)))};
+  }
   const rows=localPhotos(log,project,task,msg);
   const items=rows.map(({id,name,size,generated})=>({id,name,size,generated:!!generated}));
   if(action==="list")return {items};
   const file=rows.find(f=>f.id===ref);
   guard(file,bad);
   if(action==="open")return {data:png(log,file)};
+  if(action==="save"){
+    guard(folder && file.generated,"Chỉ lưu được sản phẩm mới.");
+    checkName(file.name);
+    guard(/\.(?:png|pdf|xlsx|pptx|docx|zip)$/i.test(file.name),"Loại tệp chưa hỗ trợ.");
+    writeFileSync(location(folder,file.name,false,true),Buffer.from(png(log,file),"base64"),{flag:"wx"});
+    return {path:file.name};
+  }
   guard(action==="remove" && file.generated,"Chỉ bỏ được ảnh do AI tạo.");
   store(log,db=>db.prepare("DELETE FROM files WHERE id=? AND msg=? AND task=?").run(ref,msg,task));
   return {items:items.filter(item=>item.id!==ref)};
@@ -264,11 +275,24 @@ export function roomPictures(log,project,task,msg,active,input=true){
   const inputs=input?localPhotos(log,project,task,msg).filter(x=>!x.generated):[];
   return {
     urls:inputs.map(f=>"data:image/png;base64,"+png(log,f)),
+    async product(name,data,signal){
+      checkName(name);
+      guard(/^[\p{L}\d_-][\p{L}\d _-]{0,75}\.(?:docx|xlsx|pptx|pdf|zip)$/iu.test(name) &&
+        typeof data==="string" && data.length<=8000000,"Tên hoặc loại sản phẩm không hỗ trợ.");
+      const bytes=Buffer.from(data,"base64");
+      guard(bytes.toString("base64")===data,"Tệp không đúng định dạng.");
+      await convert(name,bytes,signal,true);
+      return keep(name,bytes,signal);
+    },
     async save(data,signal){
       guard(typeof data==="string" && data.length<=8000000,"Ảnh quá lớn hoặc hãng chỉ trả tham chiếu.");
       const bytes=await visual("image.png",Buffer.from(data,"base64"),({bytes})=>bytes,signal);
+      return keep("Hub-"+randomUUID().slice(0,8)+".png",bytes,signal);
+    }
+  };
+  function keep(name,bytes,signal){
       guard(!signal?.aborted && active() && !log.deleted?.has(task) && log.events.get(msg)?.task===task,"Đã dừng.");
-      const f={id:randomUUID(),name:"Hub-"+randomUUID().slice(0,8)+".png",hash:digest(bytes),size:bytes.length,project};
+      const f={id:randomUUID(),name,hash:digest(bytes),size:bytes.length,project};
       store(log,db=>{
         upload(log,f,db);
         db.prepare("UPDATE files SET task=?,msg=? WHERE id=?").run(task,msg,f.id);
@@ -278,8 +302,8 @@ export function roomPictures(log,project,task,msg,active,input=true){
           const chunk=bytes.subarray(i,i+partSize);
           add.run(f.id,n,seal(log.key,label(f,n),{hash:digest(chunk),text:"[Ảnh tạo trên máy]",png:chunk.toString("base64")}));
         }
-        guard(db.prepare(usage).get().total<=limit,"Đã hết chỗ lưu ảnh.");
+        guard(db.prepare(usage).get().total<=limit,"Đã hết chỗ lưu sản phẩm.");
       });
-    }
-  };
+      return f.name;
+  }
 }

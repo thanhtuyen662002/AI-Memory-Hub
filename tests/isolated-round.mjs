@@ -39,3 +39,27 @@ for(const failed of [true,false])test(failed?"K3 · green hub_test cannot hide a
   await act("undo",rows().findLast(x=>x.save).id);
   assert.equal(pc.get(project+"/"+sample.path),sample.old);
 });
+
+test("K9 · Python delivers an encrypted local ZIP via a fake writer and the actual command gate",async t=>{
+  const sample={path:"src/price.ts",old:"export const price=25;",files:{
+    "package.json":'{"name":"demo","version":"1.0.0","scripts":{"test":"node --test price.test.mjs"}}',
+    "deliver.py":'import zipfile\nwith zipfile.ZipFile("report.zip","w") as z: z.writestr("giá.txt","Cà phê")'
+  }};
+  const {hub,profile,cli,diag}=await fixture(t,sample);
+  writeFileSync(join(cli,"product"),"yes");
+  writeFileSync(join(cli,"docker"),"yes");
+  const msg=randomUUID();
+  const {task}=await hub.dispatch({op:"run",project,id:msg,members:[profile.id],target:"cloud",text:"Update the rule, npm test and export ZIP"});
+  await until(()=>!hub.runs.size,"plan",200);
+  const plan=hub.log.rows(task).findLast(x=>x.type==="plan");
+  assert.ok(plan?.approval.disk.commands.families.some(x=>x.name==="python"),diag(task));
+  await hub.dispatch({op:"grant",task,project,id:plan.id,confirmed:true,box:true});
+  await until(()=>!hub.runs.size,"grant",200);
+  const rows=hub.log.rows(task);
+  assert.ok(rows.findLast(x=>x.type==="finish").ready,diag(task));
+  const shelf=await hub.dispatch({op:"picture",action:"shelf",project});
+  assert.equal(shelf.items[0]?.name,"report.zip",diag(task));
+  const action={op:"picture",action:"save",project,task,msg,ref:shelf.items[0].id,device:hub.log.device,folder:hub.connector.binding(project)};
+  await assert.rejects(hub.dispatch(action));
+  assert.equal((await hub.dispatch({...action,confirmed:true})).path,"report.zip");
+});

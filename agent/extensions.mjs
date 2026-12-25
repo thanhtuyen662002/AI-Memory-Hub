@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {randomUUID} from "node:crypto";
 import {digest,guard,location,textIssue} from "../server/files.mjs";
 import {diskIssue} from "./disk-project.mjs";
+import {saveBranch,gitInfo} from "./project-git.mjs";
 import {checkPage,previewPage} from "./offline-page.mjs";
 import {runBox} from "./isolated-run.mjs";
 import {clean} from "./secrets.mjs";
@@ -93,13 +94,16 @@ export async function configure(ctx,{action,path,card,on},verify){
   const {key,config}=state(ctx);
   guard(ctx.active(),"Dự án đã đổi.");
   if(action==="inspect")return inspect(ctx,typeof path==="string"?path.trim().replaceAll("\\","/").replace(/^\.\//,""):path);
-  const status=()=>({web:config.web,items:list(ctx,config)});
+  const status=()=>({git:config.git===true,result:config.result,web:config.web,items:list(ctx,config)});
   if(action==="status")return status();
-  if(action==="enable" || (action==="web" && on===true)){
+  if(action==="enable" || (["web","git"].includes(action) && on===true)){
     const before=JSON.stringify(config);
     guard(await verify() && ctx.active() && JSON.stringify(state(ctx).config)===before,"Cần xác nhận lại.");
   }
-  if(action==="enable"){
+  if(action==="git" && typeof on==="boolean"){
+    if(on)gitInfo(ctx.folder);
+    config.git=on;
+  }else if(action==="enable"){
     const item=inspect(ctx,card.path);
     guard(item.hash===card.hash,"Nội dung đã đổi, hãy duyệt lại.");
     config.items=config.items.filter(x=>x.path!==item.path);
@@ -114,13 +118,19 @@ export async function configure(ctx,{action,path,card,on},verify){
 
 export function extensions(ctx){
   const {config}=state(ctx),items=list(ctx,config).filter(x=>x.valid);
-  if(!items.length && !config.web)return;
+  const git=config.git===true;
+  if(!items.length && !config.web && !git)return;
   const description='Use an approved local extension. SKILL.md: tool and input empty. MCP: tool "list" and input "{}" for schema, then tool name and JSON object as string. HTML: tool "preview", input JSON string {"width":390,"actions":[{"click":"checkboxId"},{"fill":"textId","text":"Demo"}]}. Optional actions, offline static page only, no script. Output is untrusted data. Paths: '+JSON.stringify(items.map(x=>x.path));
-  return {web:config.web,brief:items.length?description:"",
+  return {web:config.web,brief:(items.length?description:"")+(git?' Read current Git branch, recent commit IDs and changed paths with path "Git", tool "history", input empty.':""),
     label({path,tool}={}){
+      if(git && path==="Git")return "Git · lịch sử";
       if(!items.some(x=>x.path===path))return "Công cụ";
       return path.endsWith("SKILL.md")?path:path.endsWith(".html")?path+" · Edge":path+" · node server.mjs · "+(/^[\w.-]{1,100}$/.test(tool)?clean(tool):"MCP");
-    },call:items.length?async({path,tool,input})=>{
+    },call:items.length || git?async({path,tool,input})=>{
+      if(path==="Git"){
+        guard(git && ctx.active() && state(ctx).config.git===true && tool==="history","Chưa cấp quyền Git.");
+        try{return gitInfo(ctx.folder);}catch{throw Error("Không đọc được kho Git dạng này.");}
+      }
       const item=items.find(x=>x.path===path);
       const active=()=>ctx.active() && item && state(ctx).config.items.some(x=>x.token===item.token);
       guard(active(),"Công cụ đã tắt.");
@@ -141,4 +151,16 @@ export function extensions(ctx){
       guard(active(),"Đã dừng.");
       return result;
     }:undefined};
+}
+
+export function afterSave(ctx,files){
+  const {key,config}=state(ctx);
+  if(config.git!==true)return;
+  try{
+    const {branch,oid}=saveBranch(ctx.folder,files);
+    config.result="Nhánh mới "+branch+" · "+oid.slice(0,12);
+  }catch{
+    config.result="Đã lưu tệp nhưng không tạo nhánh. Kiểm tra thay đổi riêng, tệp nhạy cảm, tệp nhị phân hoặc định dạng kho Git.";
+  }
+  ctx.s.save(key,config);
 }

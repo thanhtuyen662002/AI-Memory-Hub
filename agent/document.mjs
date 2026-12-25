@@ -5,12 +5,12 @@ import { textIssue,guard } from "../server/files.mjs";
 
 export const formats=/\.(?:csv|docx|xlsx|pptx|pdf|png|jpe?g|webp|gif)$/i;
 export const visionLocked="Chưa xác minh AI nào nhận ảnh an toàn trên máy này. Hãy mô tả ảnh bằng chữ.";
-export async function convert(name,bytes,signal) {
-  guard(formats.test(name) && clean(name)===name && !textIssue(name),"Tên hoặc loại tệp không dùng được.");
+export async function convert(name,bytes,signal,product=false) {
+  guard((formats.test(name) || product && /\.zip$/i.test(name)) && clean(name)===name && !textIssue(name),"Tên hoặc loại tệp không dùng được.");
   guard(bytes?.length && bytes.length<=20000000,"Cần tệp từ 1 byte tới 20 MB.");
   guard(!signal?.aborted,"Đã dừng.");
   const worker=new Worker(new URL("./document-worker.mjs",import.meta.url),{
-    workerData:{ext:extname(name).toLowerCase(),bytes},
+    workerData:{product,ext:extname(name).toLowerCase(),bytes},
     resourceLimits:{maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:16,stackSizeMb:4}
   });
   const task=Promise.withResolvers();

@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {writeFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {join} from "node:path";
 import {randomUUID} from "node:crypto";
 import {fixture} from "./draft-fixture.mjs";
 import {project,until} from "./run-world.mjs";
@@ -23,7 +26,20 @@ const samples=[
 ];
 for(const sample of samples) test("Windows sample · "+sample.name+" · approve, red, repair, green, save, next message and undo",
   {skip:process.platform!=="win32"},async t=>{
-    const {hub,pc,profile,diag}=await fixture(t,sample);
+    const {hub,pc,profile,diag,cli}=await fixture(t,sample);
+    const folder=hub.connector.binding(project),desk=hub.connector.desk;
+    const git=(...args)=>execFileSync("git",args,{cwd:folder,encoding:"utf8",windowsHide:true,env:{
+      PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,HOME:folder,GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:join(folder,"empty")
+    }}).trim();
+    const settings=action=>desk.extensions({project,folder,device:hub.log.device,action,on:true},async()=>true);
+    if(sample.name==="Vite"){
+      git("init","-q","-b","demo","--template=");
+      git("config","core.autocrlf","false");
+      git("add",sample.path);
+      git("-c","user.name=Trial","-c","user.email=trial@example.test","commit","-qm","Demo");
+      await settings("git");
+      writeFileSync(join(cli,"git-trial"),"on");
+    }
     const run=(text,task)=>hub.dispatch({op:"run",project,id:randomUUID(),members:[profile.id],target:"cloud",text,task});
     const {task}=await run("Adjust the rule in "+sample.path);
     const wait=()=>until(()=>!hub.runs.size,"room",100);
@@ -36,7 +52,8 @@ for(const sample of samples) test("Windows sample · "+sample.name+" · approve,
     await wait();
     const end=rows().findLast(x=>x.type==="finish");
     assert.ok(end.ready,diag(task));
-    assert.deepEqual(rows().filter(x=>x.type==="test").map(x=>x.ok),[false,true]);
+    assert.deepEqual(rows().filter(x=>x.type==="test").map(x=>x.ok),sample.name==="Vite"?[true,false,true]:[false,true]);
+    if(sample.name==="Vite")assert.match(rows().find(x=>x.type==="test").text,/Git/);
     assert.equal(pc.get(project+"/"+sample.path),sample.old);
     assert.deepEqual((await act("changes",end.id)).files.map(x=>x.path),[sample.path]);
     if(sample.name==="ERP VB"){
@@ -50,6 +67,11 @@ for(const sample of samples) test("Windows sample · "+sample.name+" · approve,
     await act("saveDraft",end.id);
     if(sample.name==="ERP VB")assert.equal(pc.get(project+"/notes.txt"),"owner's edit");
     const saved=rows().findLast(x=>x.save);
+    if(sample.name==="Vite"){
+      const branch=git("branch","--list","hub/*").trim();
+      assert.match(branch,/^hub\//,String((await settings("status")).result));
+      assert.equal(git("show",branch+":"+sample.path),sample.old.replace("25","30"));
+    }
     if(sample.name==="Vite")assert.ok((await pc.act("mirrorHistory",{},project)).items.some(x=>x.paths.includes(sample.path)));
     assert.equal(pc.get(project+"/"+sample.path),sample.old.replace("25","30"));
     await run("saved-question",task);

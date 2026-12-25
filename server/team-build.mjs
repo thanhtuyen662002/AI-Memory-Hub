@@ -547,7 +547,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
           if(Array.isArray(argv) && argv.every(a=>typeof a==="string"))label=flat(safeText(argv.join(" ")),400);
         }catch{}
         try{
-          const result=await box.run(args,seat.branch || staged,actions);
+          const result=await box.run(args,seat.branch || staged,actions,s.pictures?.(j.project,j));
           active();
           row.ok=result.ok;
           if(seat.branch && row.ok)verifyCommands.set(JSON.stringify([seat.member.tag,args]),()=>tools.call("hub_run",args));

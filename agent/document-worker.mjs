@@ -91,13 +91,18 @@ async function office() {
     });
     for(const e of entries) {
       const p=e.fileName;
+      if(workerData.product){
+        check(!textIssue(p) && !/[\x00-\x1f:]/.test(p) && !(e.externalFileAttributes>>>28===10));
+        if(p.endsWith("/")){check(e.uncompressedSize===0);continue;}
+        check(ext===".zip"?/^[\p{L}\d_ .-]+\.(?:txt|md|csv|json)$/iu.test(p):/\.(xml|rels)$/i.test(p));
+      }
       check(!all.has(p.toLowerCase()));all.add(p.toLowerCase());
       check(!e.isEncrypted(),locked);
       check(!/vbaProject/i.test(p),macro);
       size+=e.uncompressedSize;
       check(size<=48000000 && e.uncompressedSize<=Math.max(1000000,e.compressedSize*200),huge);
       // Never unpack chart workbooks or interpret printer data and embedded controls.
-      if(/\/(?:embeddings|activeX|printerSettings)\//i.test(p) || !/\.(?:xml|rels)$/i.test(p)) continue;
+      if(/\/(?:embeddings|activeX|printerSettings)\//i.test(p) || ext!==".zip" && !/\.(?:xml|rels)$/i.test(p)) continue;
       check(e.uncompressedSize<=12000000,huge);
       const stream=await promisify(dir.openReadStream.bind(dir))(e),chunks=[];
       let n=0;
@@ -106,9 +111,14 @@ async function office() {
       check(crc32(buf)===e.crc32);
       const text=decode(buf);
       check(!/<!DOCTYPE|<!ENTITY|vbaProject/i.test(text),macro);
+      if(workerData.product){
+        check(!textIssue(text,12000000));
+        check(!/TargetMode\s*=\s*["\x27]External|DDEAUTO|WEBSERVICE\s*\(|HYPERLINK\s*\(|<w:instrText\b|<externalLink\b|<oleObject\b/i.test(text),macro);
+      }
       xml.set(p,text);
     }
   } finally {dir.close();}
+  if(ext===".zip"){check(xml.size);return [...xml.keys()].join("\n");}
   const types=xml.get("[Content_Types].xml");
   check(types);
   if(ext===".docx") {

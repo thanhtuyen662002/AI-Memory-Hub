@@ -4,6 +4,7 @@ import {openSync,closeSync,readSync,lstatSync,existsSync,mkdirSync,rmdirSync,mkd
 import {join} from "node:path";
 import {createHash,randomUUID} from "node:crypto";
 import {digest,discard,guard,location,materialize,pathIssue,textIssue} from "../server/files.mjs";
+import {afterSave} from "./extensions.mjs";
 import {dropDraft} from "../server/saves.mjs";
 import {decodeFile,encodeFile,diskIssue,inventory} from "./disk-project.mjs";
 import {allowedOperation,renderActions} from "./disk-ops.mjs";
@@ -195,6 +196,7 @@ export async function diskSave(desk,s,id,job,d,confirmed,seat){
   }catch(e){s.save(key(id),latest);removeBlocks(s,refs);throw e;}
   removeBlocks(s,latest.slice(4).flatMap(r=>r.files.flatMap(f=>[f.to,f.fromBytes])));
   dropDraft(s,id,job);
+  try{afterSave({s,id,folder},files);}catch{ /* The saved files are authoritative even if Git is unavailable. */ }
   return files.filter(f=>!f.implicit).map(f=>f.path);
 }
 export function diskUndo(desk,s,id,save,list){

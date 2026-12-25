@@ -6,7 +6,7 @@ import {Button,Fold,Input,Secret} from "./ui";
 import {said} from "./vps";
 
 type Card={path:string;hash:string;text:string;command:string};
-type Settings={items:{path:string;valid:boolean}[];web:boolean};
+type Settings={git?:boolean;result?:string;items:{path:string;valid:boolean}[];web:boolean};
 export function ExtensionSettings({project,folder,device}:{project:string;folder:string;device:string}){
   const [config,set]=useState<Settings>(),[msg,show]=useState(""),[path,choose]=useState("");
   const [card,preview]=useState<Card>(),[busy,wait]=useState(false);
@@ -37,6 +37,9 @@ export function ExtensionSettings({project,folder,device}:{project:string;folder
   }
   return <Group title="Kỹ năng và công cụ" hint={"Chỉ áp dụng cho "+project+" trên máy này."}>
     {config && <Fold title="Quản lý quyền công cụ">
+      <p>Git · {config.git?"Đang bật":"Đang tắt"}. Khi bật, AI được xem nhánh, mã commit gần đây và danh sách tệp đã đổi. Mỗi lần Lưu bản nháp văn bản sẽ tạo một nhánh hub/ riêng. Không chuyển nhánh, gộp hay đẩy. Hoàn tác tệp vẫn giữ nhánh.</p>
+      <p>Chỉ hỗ trợ kho Git thông thường với đối tượng rời. Nếu không thể commit, tệp đã lưu vẫn giữ nguyên.</p>
+      {config.result && <p style={{overflowWrap:"anywhere"}}>{config.result}</p>}
       <p>Trong phòng, Codex và Claude Code có thể tìm web bằng công cụ của hãng. Câu tìm có thể chứa dữ liệu dự án. Antigravity chưa hỗ trợ công tắc này và vẫn có thể tìm web riêng.</p>
       <p>Tìm web · {config.web?"Đang bật":"Đang tắt"}</p>
       {config.items.map(item=><div key={item.path} style={{overflowWrap:"anywhere"}}>
@@ -53,6 +56,7 @@ export function ExtensionSettings({project,folder,device}:{project:string;folder
       <Secret label="Mật khẩu Hub để bật" autoComplete="current-password" value={password} onChange={type} maxLength={256}/>
       <Secret label="Mã xác minh nếu có" autoComplete="one-time-code" value={code} onChange={enter} maxLength={6}/>
       {card && <Button disabled={busy || !password} onClick={()=>void change("enable")}>Duyệt và bật tệp này</Button>}
+      <Button disabled={busy || (!config.git && !password)} onClick={()=>void change("git","",!config.git)}>{config.git?"Tắt Git":"Bật Git và commit khi Lưu"}</Button>
       <Button disabled={busy || (!config.web && !password)} onClick={()=>void change("web","",!config.web)}>{config.web?"Tắt tìm web":"Bật tìm web"}</Button>
     </Fold>}
     {msg && <p role="status">{msg}</p>}

@@ -80,7 +80,7 @@ class Stub {
                         Fields(tool["inputSchema"],"additionalProperties properties required type");
                         names.Add(tool["name"]);
                     }
-                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"extension"))?" hub_extension":"")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
+                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"extension")) || File.Exists(Path.Combine(folder,"git-trial"))?" hub_extension":"")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
                 } else {
                     Fields(p,"approvalPolicy config cwd ephemeral sandbox");
                     if(File.Exists(Path.Combine(folder,"extension")))
@@ -106,6 +106,8 @@ class Stub {
                     string data=Tool("hub_sql",new {query="SELECT * FROM dbo.Items",expected=""});
                     Check(data.Contains("4201") && !data.Contains("51010"),"sql filtered");
                 }
+                if(writer && File.Exists(Path.Combine(folder,"git-trial")))
+                  Check(Tool("hub_extension",new {path="Git",tool="history",input=""}).Contains("demo"),"git history");
                 var ext=new {path="tips/SKILL.md",tool="",input=""};
                 if(writer && File.Exists(Path.Combine(folder,"extension")))
                   Check(Tool("hub_extension",ext).Contains("Trial-blue"),"skill");
@@ -157,6 +159,8 @@ class Stub {
                     Check(Tool("hub_test",new {}).Contains("expected-thirty"),"red");
                     Tool("hub_replace",new {path,before="31",after="30"});
                     if(File.Exists(Path.Combine(folder,"docker")))Check(Tool("hub_run",new {family="node",command="[\"npm\",\"test\"]"}).Contains("pass 1"),"docker green");
+                    if(File.Exists(Path.Combine(folder,"product")))
+                      Check(Tool("hub_run",new {family="python",command="[\"hub-export\",\"report.zip\",\"python\",\"deliver.py\"]"}).Contains("report.zip"),"product");
                     Check(Tool("hub_test",new {}).Contains("pass 1"),"green");
                     if(File.Exists(Path.Combine(folder,"last-red")))Tool("hub_run",new {family="node",command="[\"node\",\"-e\",\"process.exit(1)\"]"});
                     if(File.Exists(Path.Combine(folder,"last-red")))Tool("hub_run",new {family="node",command="[\"node\",\"flood.mjs\"]"},false);

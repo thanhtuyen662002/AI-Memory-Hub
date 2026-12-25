@@ -23,6 +23,7 @@ import { Lost } from "./settings-accounts";
 import { Group, Line, Lines } from "./settings-parts";
 import { Upload, choose, dropped, names } from "./settings-upload";
 import {WorkSettings} from "./workload";
+import {Pictures} from "./pictures";
 import {ExtensionSettings} from "./extensions";
 import {SqlSettings} from "./sql";
 import {derive} from "../enterprise/crypto.mjs";
@@ -49,6 +50,7 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
             <div key={room.project+room.data.folder}>
               <ProjectAccess data={data} room={room} />
               <WorkSettings project={room.project} folder={room.data.folder} data={data}/>
+              <Pictures call={room.call} folder={room.data.folder} device={data.local.device}/>
               <ExtensionSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
               <SqlSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
             </div>

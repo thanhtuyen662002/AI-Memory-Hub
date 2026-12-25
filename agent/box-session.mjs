@@ -12,7 +12,7 @@ export function commandSession(ticket,files,root){
   const controller=new AbortController(),{signal}=controller;
   const caches=new Map(),active=new Set();
   let total=0;
-  async function run({family,command},current,actions){
+  async function run({family,command},current,actions,media){
     guard(!signal.aborted && ++total<=40,"Đã dừng hoặc quá 40 lệnh.");
     const platform=card.families.find(f=>f.name===family);
     guard(platform && command.length<=12000,"Cần duyệt môi trường chạy.");
@@ -31,8 +31,15 @@ export function commandSession(ticket,files,root){
       materialize(dir,current,true);
       renderActions(dir,actions);
       const cache=caches.get(family);
-      const commandArgs=installCommand(dir,files,family,cache,args);
-      const result=await runBox(dir,family,commandArgs,{signal});
+      const product=args[0]==="hub-export" && media;
+      if(product)guard(args.length>=3 && /^[\p{L}\d_-][\p{L}\d _-]{0,75}\.(?:docx|xlsx|pptx|pdf|zip)$/iu.test(args[1]),"Kiểm tra tên sản phẩm.");
+      const commandArgs=installCommand(dir,files,family,cache,product?
+        ["/bin/sh","-ec",'file=$1; shift; "$@" >/dev/null 2>&1; test -f "$file"; test ! -L "$file"; base64 -w0 -- "$file"',"export",...args.slice(1)]:args);
+      const result=await runBox(dir,family,commandArgs,product?{signal,raw:true,limit:8000000}:{signal});
+      if(product){
+        guard(result.ok,"Không tạo được sản phẩm trong vùng chạy.");
+        result.text="Đã tạo "+await media.product(args[1],result.text,signal);
+      }
       return {...result,label:clean(args.join(" ")).slice(0,400)};
     }finally{discard(dir);}
   }
