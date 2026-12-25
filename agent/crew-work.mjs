@@ -54,6 +54,7 @@ export async function message(hub, { project, task, id, text, members, agreed, f
   const { log } = hub, known = () => log.events.get(id);
   if (!known()) {
     const people = members.length ? named(await hub.connector.ai("info", { project }), members, agreed) : [];
+    if(file?.hasImages)check(hub.connector.here(project) && people.length===1 && people[0].agent==="codex","Hãy chọn đúng một Codex trên máy để xem ảnh.");
     await settled(hub, task);
     if (!known()) {
       place(hub, task,project);
@@ -95,6 +96,7 @@ export class Room extends Run {
     const now = info.crewVersion > 1, old = pending(rows);
     const lead = members.length ? info.profiles.find((p) => p.id === members[0]) : chosen(rows, info);
     check(lead, gone);
+    if(file?.hasImages)check(hub.connector.here(project) && lead.agent==="codex","Chọn lại Codex trên máy.");
     if (!members.length) this.lead = lead.id;
     const { used, ...known } = recall
       ? { ...roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text)), earlier: earlier(rows,[ask.id],60000,await attachmentReader(hub,rows.filter(e=>e.id!==ask.id))) }
@@ -104,6 +106,7 @@ export class Room extends Run {
     return {
       agent: lead.agent, profileId: lead.id, prompt: ask.text, task, base: info.revision, write: false, models,
       crew: {
+        ...(file?.hasImages && {localImages:true}),
         members: now || members.length ? members : [lead.id],
         ...(now && { lead: lead.id }),
         limit: members.length > 2 ? 16 : members.length > 1 ? 12 : 10,

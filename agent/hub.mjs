@@ -44,7 +44,7 @@ import {
 } from "./memory.mjs";
 import { mark, news } from "./watch.mjs";
 import { card, pending } from "./approval.mjs";
-import { transfer as uploadPart,attached,checkInline,eraseAttachments } from "./attachments.mjs";
+import { transfer as uploadPart,attached,picture,pictureTurns,checkInline,eraseAttachments } from "./attachments.mjs";
 import { offline, unreachable } from "./network.mjs";
 import { run, revision, installed } from "./runner.mjs";
 import { mentions } from "../src/mentions.mjs";
@@ -417,6 +417,7 @@ export class Hub {
       alerts:this.connector.desk?.notices?.(),
       target,
       selected:this.connector.target(project),
+      ...(here && task && this.connector.desk?.live && {pictureTurns:pictureTurns(this.log,project,task)}),
       uploads:here || ((this.hosted || this.companion) && target==="cloud"),
       ...(!this.hosted && { rights: this.connector.rights(project) }),
       ...(here && this.member && this.connector.desk?.live && this.connector.desk.accessStatus && {projectAccess:this.connector.desk.accessStatus(project),workload:this.connector.desk.workState?.(project)}),
@@ -683,6 +684,9 @@ export class Hub {
         check(!rows.length || rows[0].project === project, "Không tìm thấy cuộc trò chuyện trong dự án này.");
         await this.warm(project, task);
         return this.config(project, task);
+      case "picture":
+        check(!cli && !peer && !this.suspended && this.connector.here(project) && desk?.live,"Ảnh chỉ có trên máy chạy AI.");
+        return picture(log,project,task,a);
       case "attachment":
         check(!cli && !peer && !this.suspended &&
           (this.connector.here(project) || ((this.hosted || this.companion) && this.connector.target(project)==="cloud")),
@@ -703,7 +707,7 @@ export class Hub {
           check(!this.suspended && this.connector.target(project)==="cloud","Nơi chạy đã đổi.");
           return result;
         }
-        return uploadPart(log,project,a);
+        return uploadPart(log,project,a,!!(this.connector.here(project) && desk?.live));
       case "models": {
         check(!cli && !peer, "Cần thao tác trên Hub.");
         const key = projectId(project);

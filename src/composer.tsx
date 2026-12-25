@@ -267,7 +267,9 @@ export function Composer({
     };
   }, [attach]);
   const words = (target ? plain.slice(target.end) : plain).trim();
-  const ready = (!!words || !!draft.file) && words !== "@" && !!data && !blocked && !uploading && !draft.file?.refs?.some(f=>f.preview);
+  const images=draft.file?.refs?.filter(f=>f.preview)??[];
+  const canSee=images.every(f=>f.localPhoto) && data?.here && chosen.length===1 && roster.some(p=>p.id===chosen[0] && p.agent==="codex");
+  const ready = (!!words || !!draft.file) && words !== "@" && !!data && !blocked && !uploading && (!images.length || canSee);
   function submit() {
     if (!ready) return;
     warn("");
@@ -328,7 +330,7 @@ export function Composer({
         <button className="btn" type="button" onClick={()=>void attach([largeFile.file],true)}>Tải theo phần · {largeFile.file.name}</button>
       </div>}
       {uploading && <p className="boxNote" role="status">Đang tải tệp…</p>}
-      {draft.file?.refs?.some(f=>f.preview) && <p className="boxNote warn" role="status">Chưa xác minh AI nào nhận ảnh trên máy này. Bỏ ảnh để gửi các tệp khác.</p>}
+      {!!images.length && <p className="boxNote warn" role="status">{canSee?"Ảnh sẽ gửi cho Codex. Hãy che mật khẩu và thông tin riêng trước khi gửi. Ảnh động chỉ gửi khung đầu.":images.every(f=>f.localPhoto)?"Chọn một tài khoản Codex trên máy này để gửi ảnh.":"Nơi này chưa nhận ảnh. Bỏ ảnh để gửi các tệp khác."}</p>}
       {draft.file?.refs && <div className="uploadList">{draft.file.refs.map((f,i,refs)=><div className="chip" key={f.id}>
         {f.preview ? <img width={40} height={40} style={{objectFit:"contain"}} alt={"Xem trước "+f.name} src={f.preview}/> : <FileText aria-hidden="true"/>}
         <span>{f.name}</span><small>{Math.ceil(f.size/1000)} KB</small>

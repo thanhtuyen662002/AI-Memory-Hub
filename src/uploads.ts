@@ -6,7 +6,7 @@ export const combine=(refs:Attachment[]):Upload|undefined=>refs.length ? {
   refs,name:refs.map(x=>x.name).join(", "),size:refs.reduce((s,x)=>s+x.size,0),text:""
 } : undefined;
 export async function drop(room:Room,f:Attachment) {
-  if (f.preview) return;
+  if (f.preview && !f.localPhoto) return;
   await room.call("attachment",{action:"drop",ref:f.id,task:""});
 }
 export async function upload(room:Room,files:File[]) {
@@ -16,12 +16,30 @@ export async function upload(room:Room,files:File[]) {
   if(files.some(f=>!f.size || f.size>20000000)) throw Error("Mỗi tệp từ 1 byte tới 20 MB.");
   const pending:Attachment[]=[];
   try {
-    for(const f of files) {
+    for(const source of files) {
+      const localPhoto=!!(isPicture(source) && room.data?.here && room.data?.projectAccess);
+      let f=source;
+      if(localPhoto){
+        const bitmap=await createImageBitmap(source);
+        try{
+          if(bitmap.width*bitmap.height>24000000)throw Error("Ảnh quá lớn.");
+          const canvas=document.createElement("canvas");
+          const scale=Math.min(1,2048/Math.max(bitmap.width,bitmap.height));
+          canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+          canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+          canvas.getContext("2d")!.drawImage(bitmap,0,0,canvas.width,canvas.height);
+          const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,"image/png"));
+          if(!blob || blob.size>6000000)throw Error("Ảnh PNG sau chuyển đổi vượt 6 MB. Hãy cắt ảnh trước.");
+          f=new File([blob],source.name.replace(/\.(png|jpe?g|webp|gif)$/i,"")+".png",{type:"image/png"});
+        }finally{bitmap.close();}
+      }
+      if([...previous,...pending].reduce((n,x)=>n+x.size,f.size)>50000000)throw Error("Sau chuyển đổi mỗi tin tối đa 50 MB.");
       const ref=crypto.randomUUID(), bytes=new Uint8Array(await f.arrayBuffer());
       const item:Attachment={id:ref,name:f.name,size:f.size};
       pending.push(item);
       const send=(action:string,data:object)=>room.call("attachment",{ref,action,task:"",...data});
-      if (!isPicture(f)) {
+      if(localPhoto)item.localPhoto=true;
+      if (!isPicture(f) || localPhoto) {
       await send("begin",{name:f.name,size:f.size,hash:await hash(bytes)});
       for(let i=0,n=0;i<bytes.length;i+=960000,n++){
         const part=bytes.slice(i,i+960000);

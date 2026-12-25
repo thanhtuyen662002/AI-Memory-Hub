@@ -118,6 +118,10 @@ export class CodexSession {
       this.paint.ask();
     } else if (e.method === "item/started" || e.method === "item/completed") {
       const item = v.item || {};
+      if(item.type==="imageGeneration" && e.method==="item/completed" && this.media?.save &&
+        (!v.turnId || !turn.id || v.turnId===turn.id) && item.status==="completed"){
+        (turn.images??=[]).push(item.result);
+      }
       if (item.type === "agentMessage") {
         // Remarks between two steps are not the answer.
         turn.aside = e.method === "item/started" && item.phase === "commentary";
@@ -186,12 +190,18 @@ export class CodexSession {
       const started = await this.call("turn/start", {
         threadId: this.thread, ...on, serviceTier: tier,
         // The thread remembers it, so only a change is told.
-        input: [{ type: "text", text: about && about !== this.about ? "[Hub]\n" + about + "\n\n" + text : text, text_elements: [] }],
+        input: [{ type: "text", text: about && about !== this.about ? "[Hub]\n" + about + "\n\n" + text : text, text_elements: [] },...(this.media?.urls.splice(0).map(url=>({type:"image",url})) || [])],
       });
       this.about = about;
       turn.id ||= started?.turn?.id;
       await turn.promise;
       if (this.tools) await this.chain;
+      if(!turn.cut && turn.images?.length){
+        for(const data of turn.images.slice(0,4)){
+          try{await this.media.save(data);if(!turn.said.length)turn.said.push("Đã tạo ảnh trên máy này.");}
+          catch{turn.said.push("Không lưu được ảnh. Cần dữ liệu PNG tối đa 6 MB và còn chỗ trên máy.");}
+        }
+      }
     } finally {
       timers.forEach(clearTimeout);
       this.paint.stop();

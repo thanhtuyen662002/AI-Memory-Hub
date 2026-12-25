@@ -109,7 +109,13 @@ class Stub {
                 var ext=new {path="tips/SKILL.md",tool="",input=""};
                 if(writer && File.Exists(Path.Combine(folder,"extension")))
                   Check(Tool("hub_extension",ext).Contains("Trial-blue"),"skill");
-                if(!writer && (text.Contains("ExtensionTrial") || text.Contains("[HubToolResult]"))){
+                if(!writer && text.Contains("VisionTrial")){
+                  Check(p["input"].Length==2 && p["input"][1]["type"]=="image","image input");
+                  string url=p["input"][1]["url"];
+                  Check(url.StartsWith("data:image/png;base64,iVBOR") && !text.Contains("iVBOR"),"png content");
+                  Send(new {method="item/completed",@params=new {threadId="t",turnId="u",item=new {type="imageGeneration",id="fake",status="completed",result=url.Split(',')[1]}}});
+                  answer="Vision OK";
+                }else if(!writer && (text.Contains("ExtensionTrial") || text.Contains("[HubToolResult]"))){
                   answer=text.Contains("Trial-blue")?"Trial OK":text.Contains("hub_extension")?json.Serialize(new {hub_extension=ext}):"disabled now";
                 }else if(!writer && (text.Contains("HubSQLResult") || text.Contains("DBTrial-"))){
                   if(text.Contains("HubSQLResult")){

@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {PNG} from "pngjs";
+import {randomUUID} from "node:crypto";
+import {digest} from "../server/files.mjs";
+import {fixture} from "./draft-fixture.mjs";
+import {project,until} from "./run-world.mjs";
+
+test("K8 · PNG stays local from upload to Codex, reply thumbnail, removal and conversation deletion",{skip:process.platform!=="win32"},async t=>{
+  const {hub,profile,diag}=await fixture(t,{path:"src/demo.ts",old:"v=25",files:{}});
+  const ref=randomUUID(),id=randomUUID();
+  const image=PNG.sync.write(new PNG({width:3,height:4}));
+  const put=(action,more)=>hub.dispatch({op:"attachment",project,ref,action,...more});
+  await put("begin",{name:"blue.png",size:image.length,hash:digest(image)});
+  await put("part",{data:image.toString("base64"),hash:digest(image),n:0});
+  const request={op:"run",project,id,text:"VisionTrial",attachments:[ref],target:"cloud"};
+  await assert.rejects(hub.dispatch({...request,members:[]}),/Codex/);
+  const {task}=await hub.dispatch({...request,members:[profile.id]});
+  await until(()=>!hub.runs.size,"vision");
+  const rows=hub.log.rows(task);
+  assert.ok(rows.some(x=>x.type==="answer" && x.text.includes("Vision OK")),diag(task));
+  assert.ok(!JSON.stringify(rows).includes("iVBOR"));
+  const see=(action,ref,cli=false)=>hub.dispatch({op:"picture",project,task,msg:id,ref,action},cli);
+  const {items}=await see("list");
+  assert.equal(items.length,2);
+  const made=items.find(f=>f.generated);
+  await assert.rejects(see("open",made.id,true));
+  assert.equal((await see("open",made.id)).data,image.toString("base64"));
+  await see("remove",made.id);
+  assert.equal((await see("list")).items.length,1);
+  const {eraseAttachments}=await import("../agent/attachments.mjs");
+  eraseAttachments(hub.log,task);
+  assert.equal((await see("list")).items.length,0);
+});

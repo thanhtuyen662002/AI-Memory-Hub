@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { currentProject, hosted, rememberProject } from "./transport";
 import { draft as handed, problem, rpc, token, type Call, type Row, type View } from "./hub";
 
-export type Attachment = {id:string;name:string;size:number;preview?:string};
+export type Attachment = {id:string;name:string;size:number;preview?:string;localPhoto?:boolean};
 export type Upload = { name: string; text: string; size: number; refs?:Attachment[] };
 type File=Upload;
 export type Draft = { text: string; file?: File; people?: string[] };

@@ -25,6 +25,7 @@ export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn t
 const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài khoản Google. Cập nhật Antigravity trong Công cụ AI trên máy rồi thử lại, hoặc đăng nhập tài khoản này ở máy khác.";
 
 import {Workload,Duration,workOptions,workAction,assertReserve,remaining} from "./workload.mjs";
+import {roomPictures} from "./attachments.mjs";
 import {configure,extensions} from "./extensions.mjs";
 import {Database} from "./database.mjs";
 
@@ -265,6 +266,16 @@ export class Desk extends Engine {
         return result;
       };
       s.long=id=>workOptions(s,id).mode==="long";
+      s.pictures=(id,job)=>{
+        const {folder,project}=this.place(id),log=this.hub.log;
+        if(!folder || !log?.events?.has(job.id))return;
+        const active=()=>!job.cancelled && !this.closed && !this.hub.suspended && this.actor===actor && log===this.hub.log &&
+          this.hub.connector.here(project) && this.place(id).folder===folder;
+        let event=log.events.get(job.id);
+        for(let i=0;i<8 && event && event.type!=="user";i++)event=log.events.get(event.run || event.ref);
+        if(active() && event?.type==="user" && event.task===job.task && event.project===project)
+          return roomPictures(log,project,job.task,event.id,active,event.id===job.id);
+      };
       s.extensions=(id,job)=>{
         const {folder,project}=this.place(id);
         if(!folder)return;
@@ -272,7 +283,11 @@ export class Desk extends Engine {
           this.hub.connector.here(project) && this.place(id).folder===folder;
         if(!active())return;
         job.extensionStop??=new AbortController();
-        return extensions({s,id,folder,active,signal:job.extensionStop.signal});
+        return extensions({s,id,folder,active,signal:job.extensionStop.signal,save:data=>{
+          const media=s.pictures(id,job);
+          guard(media,"Không có nơi lưu ảnh.");
+          return media.save(data);
+        }});
       };
       s.sql=(id,job)=>{
         const {folder,project}=this.place(id);

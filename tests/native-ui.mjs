@@ -12,7 +12,7 @@ const { browser, end } = await edge(),
   cleanup = [];
 let server, p;
 try {
-  const { hub,pc } = await fixture({ after: (f) => cleanup.push(f) });
+  const { hub,pc } = await fixture({ after: (f) => cleanup.push(f) },{path:"src/price.ts",old:"v=25",files:{}});
 
   pc.put(project+"/tips/SKILL.md","Use blue"+"\n".repeat(100)+"End");
   hub.token = randomBytes(32).toString("hex");
@@ -49,6 +49,24 @@ try {
   await p.goto(hub.origin + "/#unlock/" + hub.token);
   await btn("Trò chuyện với AI trên máy này").click();
   await choose(p, "Dự án", project);
+  const input=p.getByRole("textbox",{name:"Tin nhắn"});
+  await input.fill("@May VisionTrial");
+  await input.evaluate(async el=>{
+    const c=document.createElement("canvas");
+    c.width=4;c.height=2;c.getContext("2d").fillRect(1,1,2,1);
+    const file=new File([await new Promise(resolve=>c.toBlob(resolve,"image/jpeg"))],"example.jpg",{type:"image/jpeg"});
+    const data=new DataTransfer();data.items.add(file);
+    el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+  });
+  try{
+    await p.getByText(/Ảnh sẽ gửi cho Codex/).waitFor();
+    await btn("Gửi").click();
+    await p.getByText(/Vision OK/).first().waitFor();
+    await p.getByText(/Ảnh AI tạo/).first().waitFor();
+    await btn("Xem ảnh lớn").click();
+    await tidy(p,"vision");
+    console.log("PASS · K8 paste, receive, enlarge");
+  }catch(e){console.error((await p.locator("body").innerText()).slice(-750));throw e;}
   await p.evaluate(()=>location.hash="#settings/files");
   await p.getByText("Quyền AI trên máy này").first().waitFor();
   await choose(p,"Mức quyền","Toàn quyền");

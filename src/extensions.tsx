@@ -43,8 +43,8 @@ export function ExtensionSettings({project,folder,device}:{project:string;folder
         <p>{item.path} · {item.valid?"Đã duyệt":"Tệp đã đổi hoặc thiếu, cần duyệt lại"}</p>
         <Button disabled={busy} onClick={()=>void change("disable",item.path)}>Tắt {item.path}</Button>
       </div>)}
-      <p>Chọn một tệp trong dự án, tối đa 32 KB. MCP stdio cần Docker Desktop và ảnh Node của Hub. Không cấp khóa, mạng hay thư mục thật. Kỹ năng chỉ đọc tệp SKILL.md.</p>
-      <Input label="Đường dẫn trong dự án" value={path} onChange={v=>{choose(v);preview(undefined);}} placeholder="tips/SKILL.md hoặc tools/demo.mjs" />
+      <p>Chọn một tệp trong dự án, tối đa 32 KB. MCP stdio cần Docker Desktop và ảnh Node của Hub. Không cấp khóa, mạng hay thư mục thật. Kỹ năng chỉ đọc tệp SKILL.md. Edge xem trang .html tĩnh đã duyệt, không chạy mã trang, chỉ thử ô nhập đơn giản và lưu ảnh trong phòng.</p>
+      <Input label="Đường dẫn trong dự án" value={path} onChange={v=>{choose(v);preview(undefined);}} placeholder="tips/SKILL.md, tools/demo.mjs hoặc index.html" />
       <Button disabled={busy || !path} onClick={()=>void change("inspect")}>Kiểm tra tệp</Button>
       {card && <div style={{overflowWrap:"anywhere"}}>
         <p>{card.path} · {card.command} · Không tên miền</p>

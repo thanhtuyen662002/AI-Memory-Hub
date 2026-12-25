@@ -5,7 +5,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clean,seal,open } from "./log.mjs";
 import { digest,guard,textIssue } from "../server/files.mjs";
-import { convert,formats,visionLocked } from "./document.mjs";
+import {randomUUID} from "node:crypto";
+import { visual,convert,formats,visionLocked } from "./document.mjs";
 import { code,privateName,special } from "./catalog-rules.mjs";
 
 export const partSize=960000;
@@ -16,7 +17,7 @@ const valid=x=>typeof x==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{
 function store(log,use) {
   const db=new DatabaseSync(dbPath(log));
   try {
-    db.exec("PRAGMA busy_timeout=3000; PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,project TEXT,name TEXT,size INTEGER,hash TEXT,at INTEGER,task TEXT,msg TEXT); CREATE TABLE IF NOT EXISTS parts(id TEXT REFERENCES files(id) ON DELETE CASCADE,n INTEGER,body TEXT,PRIMARY KEY(id,n));CREATE TABLE IF NOT EXISTS holds(id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE, token TEXT);BEGIN IMMEDIATE");
+    db.exec("PRAGMA busy_timeout=3000; PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,project TEXT,name TEXT,size INTEGER,hash TEXT,at INTEGER,task TEXT,msg TEXT); CREATE TABLE IF NOT EXISTS parts(id TEXT REFERENCES files(id) ON DELETE CASCADE,n INTEGER,body TEXT,PRIMARY KEY(id,n));CREATE TABLE IF NOT EXISTS holds(id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE, token TEXT);CREATE TABLE IF NOT EXISTS photos(id TEXT PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,generated INTEGER);BEGIN IMMEDIATE");
     db.prepare("DELETE FROM files WHERE msg IS NULL AND at<?").run(Date.now()-86400000);
     const result=use(db);
     db.exec("COMMIT");
@@ -64,18 +65,22 @@ function free(id) {
 
   pending.delete(id);
 }
-async function finish(log,f,item) {
+async function finish(log,f,item,allowPhoto) {
   const bytes=Buffer.concat(Array.from({length:item.parts.size},(_,n)=>item.parts.get(n)));
   try {
     guard(bytes.length===f.size && digest(bytes)===f.hash,bad);
     const csv=/\.csv$/i.test(f.name);
-    let text;
+    let text,picture;
     if (formats.test(f.name) && !csv) {
       guard(!converting.has(item.owner) && converting.size<2,"Máy đang đọc nhiều tệp. Thử lại sau.");
       converting.add(item.owner);
       const result=await convert(f.name,bytes).finally(()=>converting.delete(item.owner));
-      guard(!result.image,visionLocked);
-      text=result.text;
+      if(result.image){
+        guard(allowPhoto && result.format==="png" && f.size<=6000000,visionLocked);
+        picture=await visual(f.name,bytes,({bytes})=>bytes);
+        guard(picture.equals(bytes),"Hãy dán lại ảnh để bỏ siêu dữ liệu.");
+        text="[Ảnh trên máy, chỉ gửi trong lượt được chọn]";
+      }else text=result.text;
     } else {
       const bom=bytes.readUInt16LE?.bind(bytes);
       const encoding=bytes.length<2?"utf-8":bom()===0xfeff?"utf-16le":bom()===0xfffe?"utf-16be":"utf-8";
@@ -87,10 +92,12 @@ async function finish(log,f,item) {
     store(log,db=>{
       const row=db.prepare("SELECT * FROM files WHERE id=?").get(f.id);
       guard(row && row.hash===f.hash && row.project===f.project && !row.msg,bad);
+      if(picture)db.prepare("INSERT INTO photos VALUES(?,0)").run(f.id);
       const add=db.prepare("INSERT INTO parts VALUES(?,?,?)");
       for (const [n,chunk] of item.parts) {
         const value={hash:digest(chunk),text:text.slice(n*partSize,(n+1)*partSize)};
         if(n===item.parts.size-1) value.text=text.slice(n*partSize);
+        if(picture)value.png=chunk.toString("base64");
         add.run(f.id,n,seal(log.key,label(f,n),value));
       }
       guard(db.prepare(usage).get().total<=limit,"Đã hết chỗ lưu tệp. Mỗi người có 500 MB riêng cho tệp.");
@@ -100,7 +107,7 @@ async function finish(log,f,item) {
     throw e;
   } finally { if (pending.get(item.key)===item) free(item.key); }
 }
-export function transfer(log,project,a) {
+export function transfer(log,project,a,allowPhoto=false) {
   guard(valid(a.ref),bad);
   const key=dbPath(log)+":"+a.ref;
   const f=store(log,db=>{
@@ -139,7 +146,7 @@ export function transfer(log,project,a) {
     item.bytes+=f.bytes.length;
   }
   if(item.parts.size===Math.ceil(f.size/partSize)) {
-    item.done??=finish(log,f,item);
+    item.done??=finish(log,f,item,allowPhoto);
     return item.done.then(()=>({n:a.n}));
   }
   return {n:a.n};
@@ -209,7 +216,7 @@ export function readAttachments(log,project,task,msg,ids,reserve=false,token=msg
   });
   let bound=false;
   const refs=files.map(({id,name,size})=>({id,name,size}));
-  return {refs,text:snippets.join("\n\n"),name:refs.map(x=>x.name).join(", ").slice(0,150),
+  return {refs,hasImages:files.some(x=>/\.png$/i.test(x.name)),text:snippets.join("\n\n"),name:refs.map(x=>x.name).join(", ").slice(0,150),
     unbind() {
       store(log,db=>db.prepare("UPDATE files SET task=NULL,msg=NULL WHERE task=? AND msg=?").run(task,msg));
     },
@@ -222,4 +229,57 @@ export function readAttachments(log,project,task,msg,ids,reserve=false,token=msg
       });
       bound=true;
     }};
+}
+
+function localPhotos(log,project,task,msg){
+  if(!valid(msg) || !valid(task) || !existsSync(dbPath(log)))return [];
+  const e=log.events.get(msg);
+  if(!e || e.type!=="user" || e.task!==task || e.project!==project || log.deleted?.has(task))return [];
+  const ids=new Set(e.attachments?.map(f=>f.id));
+  return store(log,db=>db.prepare("SELECT files.*,generated FROM files JOIN photos USING(id) WHERE project=? AND task=?").all(project,task)
+    .filter(f=>f.generated?f.msg===msg:ids.has(f.id)));
+}
+function png(log,file){
+  const data=store(log,db=>db.prepare("SELECT n,body FROM parts WHERE id=? ORDER BY n").all(file.id)
+    .map(({n,body})=>open(log.key,{...label(file,n),blob:body}).png).join(""));
+  guard(digest(Buffer.from(data,"base64"))===file.hash,bad);
+  return data;
+}
+export function picture(log,project,task,{msg,action,ref}){
+  const rows=localPhotos(log,project,task,msg);
+  const items=rows.map(({id,name,size,generated})=>({id,name,size,generated:!!generated}));
+  if(action==="list")return {items};
+  const file=rows.find(f=>f.id===ref);
+  guard(file,bad);
+  if(action==="open")return {data:png(log,file)};
+  guard(action==="remove" && file.generated,"Chỉ bỏ được ảnh do AI tạo.");
+  store(log,db=>db.prepare("DELETE FROM files WHERE id=? AND msg=? AND task=?").run(ref,msg,task));
+  return {items:items.filter(item=>item.id!==ref)};
+}
+export function pictureTurns(log,project,task){
+  if(!task || !existsSync(dbPath(log)))return [];
+  return store(log,db=>db.prepare("SELECT DISTINCT msg FROM files JOIN photos USING(id) WHERE project=? AND task=?").all(project,task).map(x=>x.msg));
+}
+export function roomPictures(log,project,task,msg,active,input=true){
+  const inputs=input?localPhotos(log,project,task,msg).filter(x=>!x.generated):[];
+  return {
+    urls:inputs.map(f=>"data:image/png;base64,"+png(log,f)),
+    async save(data){
+      guard(typeof data==="string" && data.length<=8000000,"Ảnh quá lớn hoặc hãng chỉ trả tham chiếu.");
+      const bytes=await visual("image.png",Buffer.from(data,"base64"),({bytes})=>bytes);
+      guard(active() && !log.deleted?.has(task) && log.events.get(msg)?.task===task,"Đã dừng.");
+      const f={id:randomUUID(),name:"Hub-"+randomUUID().slice(0,8)+".png",hash:digest(bytes),size:bytes.length,project};
+      store(log,db=>{
+        upload(log,f,db);
+        db.prepare("UPDATE files SET task=?,msg=? WHERE id=?").run(task,msg,f.id);
+        db.prepare("INSERT INTO photos VALUES(?,1)").run(f.id);
+        const add=db.prepare("INSERT INTO parts VALUES(?,?,?)");
+        for(let i=0,n=0;i<bytes.length;i+=partSize,n++){
+          const chunk=bytes.subarray(i,i+partSize);
+          add.run(f.id,n,seal(log.key,label(f,n),{hash:digest(chunk),text:"[Ảnh tạo trên máy]",png:chunk.toString("base64")}));
+        }
+        guard(db.prepare(usage).get().total<=limit,"Đã hết chỗ lưu ảnh.");
+      });
+    }
+  };
 }

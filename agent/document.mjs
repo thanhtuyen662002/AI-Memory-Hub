@@ -28,8 +28,7 @@ export async function convert(name,bytes,signal) {
     await worker.terminate();
   }
 }
-// The transport must be supplied by a verified adapter. The desktop currently
-// has no production vision transport. Never fall back to sending image bytes as text.
+// Only the local Codex room has a native vision adapter. Never fall back to sending image bytes as text.
 export async function visual(name,bytes,adapter,signal) {
   bytes=Buffer.from(bytes);
   const image=await convert(name,bytes,signal);

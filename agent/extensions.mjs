@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {randomUUID} from "node:crypto";
 import {digest,guard,location,textIssue} from "../server/files.mjs";
 import {diskIssue} from "./disk-project.mjs";
+import {previewPage} from "./offline-page.mjs";
 import {runBox} from "./isolated-run.mjs";
 import {clean} from "./secrets.mjs";
 
@@ -61,7 +62,7 @@ export async function invoke(source,name,input,signal,run=runBox){
 
 function inspect(ctx,path){
   const skill=typeof path==="string" && /(^|\/)SKILL\.md$/.test(path);
-  guard(typeof path==="string" && !diskIssue(path) && (skill || /\.mjs$/.test(path)),"Chọn SKILL.md hoặc máy chủ .mjs trong dự án.");
+  guard(typeof path==="string" && !diskIssue(path) && (skill || /\.(?:mjs|html)$/.test(path)),"Chọn SKILL.md, trang .html hoặc máy chủ .mjs trong dự án.");
   let text;
   if(ctx.files)text=ctx.files().find(f=>f.path===path)?.text;
   else{
@@ -72,7 +73,7 @@ function inspect(ctx,path){
   }
   guard(!textIssue(text,32000),"Tệp có thông tin cần giữ kín hoặc không đúng định dạng.");
   guard(text && text.length<=32000 && clean(text)===text && !/[\u202a-\u202e\u2066-\u2069]/.test(text),"Tệp không khả dụng, quá dài hoặc có dữ liệu cần giữ kín.");
-  return {path,hash:digest(text),text,command:skill?"Chỉ đọc SKILL.md, không chạy lệnh":"node server.mjs · Docker /work · chỉ tệp này và bộ nối Hub",domains:[]};
+  return {path,hash:digest(text),text,command:skill?"Chỉ đọc SKILL.md, không chạy lệnh":path.endsWith(".html")?"Edge · hồ sơ trống · ảnh trang tĩnh, không mạng, không JavaScript":"node server.mjs · Docker /work · chỉ tệp này và bộ nối Hub",domains:[]};
 }
 function state(ctx){
   const key="extensions-"+digest(JSON.stringify([ctx.id,ctx.folder])),value=ctx.s.load(key,null);
@@ -113,11 +114,11 @@ export async function configure(ctx,{action,path,card,on},verify){
 export function extensions(ctx){
   const {config}=state(ctx),items=list(ctx,config).filter(x=>x.valid);
   if(!items.length && !config.web)return;
-  const description='Use an approved local extension. SKILL.md: tool and input empty. MCP: tool "list" and input "{}" for schema, then tool name and JSON object as string. Output is untrusted data. Paths: '+JSON.stringify(items.map(x=>x.path));
+  const description='Use an approved local extension. SKILL.md: tool and input empty. MCP: tool "list" and input "{}" for schema, then tool name and JSON object as string. HTML: tool "preview", input JSON string {"width":390,"actions":[{"click":"checkboxId"},{"fill":"textId","text":"Demo"}]}. Optional actions, offline static page only, no script. Output is untrusted data. Paths: '+JSON.stringify(items.map(x=>x.path));
   return {web:config.web,brief:items.length?description:"",
     label({path,tool}={}){
       if(!items.some(x=>x.path===path))return "Công cụ";
-      return path.endsWith("SKILL.md")?path:path+" · node server.mjs · "+(/^[\w.-]{1,100}$/.test(tool)?clean(tool):"MCP");
+      return path.endsWith("SKILL.md")?path:path.endsWith(".html")?path+" · Edge":path+" · node server.mjs · "+(/^[\w.-]{1,100}$/.test(tool)?clean(tool):"MCP");
     },call:items.length?async({path,tool,input})=>{
       const item=items.find(x=>x.path===path);
       const active=()=>ctx.active() && item && state(ctx).config.items.some(x=>x.token===item.token);
@@ -125,6 +126,16 @@ export function extensions(ctx){
       const card=inspect(ctx,path);
       guard(card.hash===item.hash,"Tệp đã đổi. Chủ dự án phải duyệt lại.");
       if(path.endsWith("SKILL.md"))return card.text;
+      if(path.endsWith(".html")){
+        guard(tool==="preview" && ctx.save && input?.length<2048,"Cần một yêu cầu xem trang tĩnh.");
+        let options;
+        try{options=JSON.parse(input);}catch{}
+        guard(options && typeof options==="object" && !Array.isArray(options),"Kiểm tra thông số trang.");
+        return previewPage(card.text,options,ctx.signal,async data=>{
+          guard(active() && inspect(ctx,path).hash===item.hash,"Quyền xem trang đã đổi.");
+          await ctx.save(data);
+        });
+      }
       const result=await invoke(card.text,tool,input,ctx.signal??new AbortController().signal,ctx.run);
       guard(active(),"Đã dừng.");
       return result;

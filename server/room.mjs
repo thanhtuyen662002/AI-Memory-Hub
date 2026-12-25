@@ -90,6 +90,7 @@ function lasting(engine, s, p, opts, actor, run, kept) {
     get closed() { return !!session?.closed; },
     ask: (text, tuning) => run(async () => {
       open();
+      session.media=opts.media;
       if(opts.budget)session.time=Math.max(1,opts.budget.left());
       try {
         return await session.ask(text, tuning);
@@ -175,7 +176,9 @@ export async function runRoom(engine, s, a, j) {
   const accounts=engine.accounts(s,project).filter(p=>!j.available || j.available(p) || a.crew.members.includes(p.id) || p.method==="subscription")
     .map(p=>j.available && !j.available(p) && p.method==="subscription"?{...p,blocked:Number.MAX_SAFE_INTEGER}:p);
   if(!accounts.length && j.available)throw refusal("Chưa rõ hạn mức hoặc đã tới mức chừa lại.","quota");
-  const seats = roomPool(accounts, s.load("routes", {})[project], a.crew.members, a.crew.lead);
+  const media=s.pictures?.(project,j),withImage=!!a.crew.localImages;
+  if(withImage)guard(media?.urls.length && a.crew.members.length===1,"Ảnh chưa có trên máy này.");
+  const seats = roomPool(withImage?accounts.filter(p=>p.agent==="codex" && p.id===a.crew.members[0]):accounts, s.load("routes", {})[project], a.crew.members, a.crew.lead);
   const local=await engine.localContext?.(project,a.prompt,j);
   const budget=j.budget;
   const {files,withheld}=local || engine.project(s,project);
@@ -188,7 +191,7 @@ export async function runRoom(engine, s, a, j) {
   const localData=local?.attached;
   guard(!j.cancelled,"Đã dừng.");
   const extensions=s.extensions?.(project,j);
-  if(extensions)engine.warm.end(e=>e.project===project);
+  if(extensions || withImage)engine.warm.end(e=>e.project===project);
   let old = engine.warm.take({ ...key, revision: before, profile: memory ? seats.pool[0] : undefined }), stays = false;
   const root = old?.root ?? mkdtempSync(join(s.root, "session-")), work = join(root, "work");
   const sql=s.sql?.(project,j);
@@ -215,7 +218,7 @@ export async function runRoom(engine, s, a, j) {
       engine.update(s, p.id, { refused: p.refused }, p.version ?? "");
     },
     open: (actor) => {
-      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget, ...(s.extensions && {web:!!extensions?.web}) };
+      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget, ...(media && p.agent==="codex" && {media}), ...(s.extensions && {web:!!extensions?.web}) };
       const run = async (fn, warm) => {
         guard(!j.cancelled, "Đã dừng.");
         const saved = s.load("profiles", []).find((x) => x.id === p.id);
@@ -258,7 +261,7 @@ export async function runRoom(engine, s, a, j) {
     for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
     Object.assign(j, { crew, events: crew.events, halt: () => {j.extensionStop?.abort();s.stopSql?.(j.id);crew.stop();}, stage: "", step: "" });
     const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = local ? revision(files) : now();
-    stays = !budget && !extensions && !sql && !!session && !session.closed && (local || after===before) && !j.rest;
+    stays = !withImage && !budget && !extensions && !sql && !!session && !session.closed && (local || after===before) && !j.rest;
     if (stays) engine.warm.keep({ ...key, profile: crew.lead.profile, revision: before, session, told, root });
     else crew.shut(crew.lead);
     return { ...summary, revision: after };

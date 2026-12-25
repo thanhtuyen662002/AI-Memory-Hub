@@ -174,6 +174,7 @@ export type Machine = {
   me?: boolean;
 };
 export type View = {
+  pictureTurns?: string[];
   uploads?: boolean;
   // Sent back unchanged with the next question, so only changes travel.
   seen?: Record<string, unknown>;
