@@ -60,7 +60,7 @@ export async function world(t, WindowsHub = Hub) {
   t.after(async () => {
     for (const h of hubs) await close(h);
     portal.close();
-    rmSync(dir, { recursive: true, force: true, maxRetries: 6 });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 14 });
   });
   const machine = (name) => {
     const base = join(dir, "profile-" + name), root = join(dir, "sync-" + name), s = paired[name];

@@ -1,6 +1,6 @@
 # Trạng thái nâng cấp Hub
 
-**Đến lượt:** Claude Code · nghiệm thu phiên 5 lần hai trên `nang-cap-tiep` · [Yêu cầu phiên 5](NGHIEM-THU-CHANG.vi.md)
+**Đến lượt:** Chủ dự án · phiên 5 đã nghiệm thu và phát hành, giao phiên 6 khi sẵn sàng · [Biên bản và yêu cầu phiên 6](NGHIEM-THU-CHANG.vi.md)
 
 **Phiên:** 5 · **Chặng:** gộp phần còn lại · **Nhánh:** `nang-cap-tiep` · **Điểm bắt đầu:** `c9f2323`, bản đang phát hành
 
@@ -38,19 +38,19 @@ Trạng thái: Chưa làm, Đang làm, Chờ soát, Cần sửa, Chờ thử th�
 | G1 | Điều khiển ứng dụng Windows | Chưa làm | | Chờ chủ dự án đồng ý |
 | H1 | Việc nền | Chưa làm | | |
 
-Phiên 5 gom các việc trên thành chín gói. Codex cập nhật bảng này sau mỗi gói.
+Phiên 5 gom các việc trên thành chín gói. Claude Code điền bảng này khi nghiệm thu ngày 25/12/2026.
 
 | Gói | Tên | Trạng thái | Phát hành được tới | Còn lại |
 | --- | --- | --- | --- | --- |
-| K1 | Nhiều tài khoản Claude | Chưa làm | | |
-| K2 | Đọc và sửa cả dự án lớn | Chưa làm | | |
-| K3 | Chạy lệnh an toàn | Chưa làm | | |
-| K4 | Mọi AI viết, ba mức quyền | Chưa làm | | |
-| K5 | SQL Server | Chưa làm | | |
-| K6 | Việc dài | Chưa làm | | |
-| K7 | Công cụ thêm | Chưa làm | | |
-| K8 | Nhìn và điều khiển | Chưa làm | | |
-| K9 | Git và sản phẩm | Chưa làm | | |
+| K1 | Nhiều tài khoản Claude | Chờ thử thật | Đăng nhập nhiều tài khoản | Thử với Claude thật |
+| K2 | Đọc và sửa cả dự án lớn | Xong | Cả dự án, bảng mã cũ, tệp nhị phân | Dọn bản sao cũ |
+| K3 | Chạy lệnh an toàn | Chờ thử thật | Chạy lệnh khi có Docker Desktop | Không có Docker, xem M3 |
+| K4 | Mọi AI viết, ba mức quyền | Chờ thử thật | Codex và Claude viết, ba mức quyền | Antigravity viết, xem M8 |
+| K5 | SQL Server | Cần sửa | Câu đơn giản, duyệt từng câu | Câu cho ERP, xem M1 |
+| K6 | Việc dài | Xong | Hàng chờ, việc dài, báo khi xong | Duyệt trên điện thoại thật chưa thử |
+| K7 | Công cụ thêm | Cần sửa | Kỹ năng, MCP không mạng | MCP có khóa, xem M6 |
+| K8 | Nhìn và điều khiển | Cần sửa | Dán ảnh, xem trang HTML tĩnh | Điều khiển máy và trang động, xem M2, M5 |
+| K9 | Git và sản phẩm | Cần sửa | Sản phẩm Office, PDF, zip. Git mới tạo | Git đã clone, xem M4 |
 
 ## Cần chủ dự án quyết
 

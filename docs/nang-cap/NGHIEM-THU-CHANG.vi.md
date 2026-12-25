@@ -2,6 +2,78 @@
 
 Biên bản mới nhất ở trên. Mã lỗi đánh số tiếp, không dùng lại.
 
+# Phiên 5
+
+25/12/2026 · Claude Code · `dab3f71..b34486a` trên `nang-cap` và `nang-cap-tiep`, cộng phần sửa khi nghiệm thu
+
+## Kết luận: đạt phần lớn, phát hành sau khi sửa
+
+Chín gói đều có mã chạy được và giữ đúng ranh giới của ba mức quyền. Hai lượt soát riêng không tìm thấy đường nào để AI, tệp dự án, VPS hay máy khác tự nâng quyền, tự duyệt lệnh hoặc ghi ra ngoài bản sao. Bản `b34486a` còn mười lỗi chặn phát hành (N23 tới N32). Tất cả đã sửa ở đây.
+
+Bốn phần của đích chưa đạt và chuyển sang phiên 6: điều khiển máy tính và chụp cửa sổ, SQL ngoài vài mẫu câu đơn giản, chạy lệnh khi không có Docker Desktop, kho Git đã `clone`.
+
+## Đã kiểm tra
+
+Trên bản sao sạch, dữ liệu bịa, AI giả.
+
+| Phép thử | Kết quả |
+| --- | --- |
+| `tsc`, `vite build`, `enterprise/build.mjs` | Đạt |
+| `node --test tests/*.test.mjs` | 818 đạt, 0 hỏng, 2 bỏ qua (E5 và MCP Docker thật). Một bài hỏng lúc dọn thư mục tạm khi máy bận, chạy riêng đạt 3 trên 3 |
+| `finora-windows-ui.mjs` | `package`, `connect`, `stay`, `update` đạt. `upgrade` đạt cả tự động và mở tay, từ `5f450c8`, `2f42c62` và `c9f2323` |
+| Giao diện | 16 nhóm `web-layout`, 10 nhóm `local`, 27 lượt của các bộ còn lại đều đạt, có bộ mới `owner-decides-ui` |
+| ERP giả đi trọn đường | Giao việc, duyệt, viết, thử, lưu, hoàn tác trên hai máy. Tệp trong `Library`, mã Windows-1258, `Web.config` có mật khẩu, nhật ký đang ghi |
+| SQL trên LocalDB tạm | Đọc cấu trúc, đọc, sửa có duyệt, từ chối, hoàn lại. Máy chủ tạm đã xóa |
+| Dữ liệu riêng trong các lượt ghi mới | Không thấy email, tên máy, đường dẫn riêng, khóa |
+
+Chưa thử: Codex, Claude và Antigravity thật, SQL Server cài thường (mới thử LocalDB), Docker thật, ổ đĩa đầy.
+
+## Claude Code đã sửa khi nghiệm thu
+
+Lỗi chặn phát hành, mỗi chỗ có bài thử trong `disk-return`, `owner-decides`, `disk-project`, `catalog` hoặc `sql`.
+
+- **N23 · Mất tệp khi lưu hỏng giữa chừng.** Một tệp đang bị khóa làm lần lưu quay lại, tệp kế tiếp cũng bị khóa thì bản dự phòng bị xóa luôn. Nay trả lại từng tệp, còn sót thì giữ bản trước và nêu tên. Máy tắt giữa chừng thì lần bấm **Lưu** hoặc **Bỏ** sau tự trả lại trước.
+- **N24 · Một tệp đang mở hoặc nhật ký đang ghi chặn cả dự án.** Nay chỉ tệp đó đứng ngoài, có nêu lý do. Lúc lưu chỉ so tệp trong vùng duyệt và tệp bài thử dùng.
+- **N25 · Mật khẩu trong `Web.config` tới AI.** Chưa che dạng `key="DbPassword" value="…"`, `<value>`, `<password>`, `validationKey`. Nay che hết các dạng này.
+- **N26 · Hub đứng khi lưu tệp dài kiểu Windows.** Tệp 1 MB mất 33 giây. Nay dưới 1 giây.
+- **N27 · Thư mục `Library`, `Temp`, `Intermediate` biến mất không báo.** Bản `c9f2323` thấy được. Nay chỉ bỏ khi nằm cạnh dự án Unity hoặc Unreal.
+- **N28 · Hoàn tác kẹt.** Unity hay bản dựng đặt thêm tệp vào thư mục mới thì hoàn tác hỏng hết. Nay thư mục đó ở lại, tệp vẫn được trả về.
+- **N29 · Hoàn tác sau Toàn quyền là tất cả hoặc không gì.** Đổi chữ hoa một tên tệp là mất đường về. Nay làm từng tệp, tệp chủ dự án đã sửa thì hỏi rồi mới bỏ qua.
+- **N30 · AI soát không đồng ý thì không lưu được.** Đây nhiều khả năng là lý do lượt Codex thật lúc 11:01 không lưu được: kiểm thử đạt nhưng hết lượt soát. Nay chủ dự án bấm **Xem và lưu**, đọc ý phản biện, rồi **Vẫn lưu**. Chỉ mở khi kiểm thử đạt trên đúng các tệp đó.
+- **N31 · Codex không tìm web được nữa.** `c9f2323` không chặn. Nay giữ như cũ cho tới khi chủ dự án tự chọn.
+- **N32 · SQL Server cài trên máy không kết nối được** vì đòi chứng chỉ. Nay máy này không cần, máy chủ khác có ô chọn tin chứng chỉ tự ký.
+
+Sửa thêm:
+
+- Cửa sổ **Toàn quyền** chỉ khóa dự án của nó. Codex và Claude trong cửa sổ đó dùng hồ sơ Windows của chủ dự án, nên có cấu hình Git, NuGet, Unity.
+- Dự án nhiều tệp không làm Hub đứng khi lập bản thử. Mốc của Toàn quyền chịu được dự án hàng trăm MB.
+- Tệp chữ trên 20 MB đi cùng bản sao như ảnh. Chữ Việt mã Windows-1258 tìm và sửa được bình thường.
+- Tệp nguồn tên `Password.vb`, `ChangePassword.aspx` không còn bị coi là nơi cất khóa.
+
+## Còn lại, không chặn phát hành
+
+- Hoàn tác sau Toàn quyền không gồm `.env`, `.gitignore`, `bin`, `obj`, `build`, `.sqlite`, `.bak`. Màn hình đã nói rõ.
+- Bản sao của dự án đã bỏ liên kết chưa được dọn. Mốc của Toàn quyền tốn khoảng gấp đôi dung lượng dự án.
+- Tệp nguồn có mật khẩu viết thẳng trong mã vẫn bị giữ lại cả tệp, giống bản cũ.
+- Claude và Codex thật với đường bản nháp mới: **Chờ thử thật**.
+
+## Phiên 6 · Phần còn thiếu của đích
+
+Luật soát và điều kiện nghiệm thu giữ như phiên 5. Bản so sánh là bản phát hành sau phiên 5. Làm theo thứ tự.
+
+| Gói | Việc | Xong khi |
+| --- | --- | --- |
+| M1 | SQL đủ dùng cho ERP: `JOIN`, `ORDER BY`, `TOP`, `COUNT`, `SUM`, `WHERE` với phép so sánh, tên có dấu, sửa nhiều cột, xem định nghĩa view, procedure, trigger. Thẻ chờ lâu hơn 90 giây. Tài khoản chỉ đọc do SQL Server xác nhận thì câu đọc không cần duyệt từng câu | Mười câu ERP mẫu chạy trên LocalDB. Mọi câu ghi vẫn phải duyệt |
+| M2 | Điều khiển máy tính và chụp cửa sổ theo [DIEU-KHIEN](DIEU-KHIEN.vi.md). Chủ dự án chọn ứng dụng, thấy đang điều khiển, dừng ngay được | AI giả mở một ứng dụng thử, bấm, gõ, chụp. Ngoài ứng dụng đã chọn thì bị chặn |
+| M3 | Chạy lệnh khi không có Docker: đo lại vùng cách ly của Windows sau khi chủ dự án cập nhật Codex. Chưa đạt thì hướng dẫn cài Docker ngay trong thẻ | Có số đo với đối chứng |
+| M4 | Git thật: kho đã `clone`, đã `gc`, có `.gitattributes`. Đọc bằng `git.exe` khi đã tắt hook và cấu hình lạ | Ba loại kho đều xem được lịch sử và tạo được nhánh khi lưu |
+| M5 | Trang web động: chạy máy chủ thử của dự án, AI xem, bấm, gõ và chụp | Web Vite mẫu |
+| M6 | MCP có khóa và có mạng, chủ dự án duyệt từng máy chủ, khóa cất trên máy | MCP giả cần khóa |
+| M7 | Khi bản nháp thật không xong thì ghi lại lý do dừng, để chủ dự án và phiên sau đọc được | Lượt giả dừng vì ba lý do khác nhau, mỗi lý do đọc được |
+| M8 | Antigravity viết bản nháp nếu bản mới tắt được công cụ mạng riêng. Chưa được thì ghi lý do | Số đo |
+
+---
+
 # Phiên 4
 
 25/12/2026 · Claude Code · nhánh `nang-cap`, `eb98cb9..6638792`, cộng bốn sửa khi nghiệm thu
