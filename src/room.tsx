@@ -547,7 +547,7 @@ export function Room({ room, me, go, memory }: Props) {
             {data?.projectAccess?.sql && data.folder && !hosted && <SqlApproval key={project} device={data.projectAccess.sql} project={project} folder={data.folder}/>}
             {approval && task && (
               <Approve key={approval.id}
-                {...{ approval, project }}
+                project={project} approval={{...approval,duration:data?.workload?.mode}}
                 busy={room.busy}
                 grant={(box,download) =>
                   void act(() =>

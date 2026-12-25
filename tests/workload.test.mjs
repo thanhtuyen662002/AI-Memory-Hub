@@ -102,3 +102,70 @@ test("K6 · authorized web room can approve only one local file plan, no command
   await assert.rejects(pair.web(grant));
   assert.equal(pc.get(project+"/src/price.ts"),"value=25");
 });
+
+test("R233 · an oversized job runs at the available width and releases it",async()=>{
+  const q=new Workload(1);
+  let seats;
+  const result=await Promise.race([q.add({id:1,cost:3},async width=>{seats=width;return true;}),delay(100,false)]);
+  assert.ok(result);
+  assert.equal(seats,1);
+});
+test("R235 · spare quota never uses the other model's remaining allowance",async()=>{
+  const {assertReserve}=await import("../agent/workload.mjs");
+  const p={agent:"antigravity",id:"example",limits:[{name:"Claude & GPT",remaining:0},{name:"Gemini",remaining:22}]};
+  assert.equal(remaining(p),22);
+  assert.throws(()=>assertReserve({leave:{example:25}},p),e=>e.kind==="quota" && e.account===p.id);
+});
+test("R236 · a child never inherits an expired budget and a live tool does not time out",()=>{
+  let now=0;
+  const d=new Duration("long",()=>now,()=>now);
+  for(let i=0;i<12;i++){now+=60000;d.touch();assert.equal(d.issue(),"");}
+  now+=31*60000;assert.match(d.issue(),/phản hồi/);
+  now+=8*3600000;assert.match(d.issue(),/thời gian/);
+});
+test("R234 · relative expiry and in-flight approval, transient failures permit retry",async t=>{
+  const {fixture}=await import("./draft-fixture.mjs"),{project}=await import("./run-world.mjs");
+  const {hub}=await fixture(t),d=hub.connector.desk;
+  d.workload({action:"save",confirmed:true,device:hub.log.device,folder:hub.connector.binding(project),project,config:{mode:"long",slots:2,quietFrom:22,quietTo:7,remote:true}});
+  const item={project,id:"1",task:"test",remaining:12000,until:Date.now()-30000,...d.invite(project,"test","1")};
+  assert.equal(d.acceptsWeb({...item,remaining:0}),false);
+  assert.ok(d.acceptsWeb(item));assert.ok(!d.acceptsWeb(item));
+  d.webResult(item,false);assert.ok(d.acceptsWeb(item));
+  d.webResult(item,true);assert.ok(!d.acceptsWeb(item));
+});
+test("R237 · a cancelled queue entry never stays as a resumable empty draft",async t=>{
+  const {fixture}=await import("./draft-fixture.mjs"),{project,until}=await import("./run-world.mjs");
+  const {hub,profile}=await fixture(t,{path:"src/price.ts",old:"v=25",files:{}});
+  const d=hub.connector.desk;
+  d.workload({action:"save",confirmed:true,device:hub.log.device,folder:hub.connector.binding(project),project,config:{mode:"long",slots:1,quietFrom:22,quietTo:7}});
+  const {task}=await hub.dispatch({op:"run",project,text:"Price",id:crypto.randomUUID(),members:[profile.id],target:"cloud"});
+  await until(()=>!hub.runs.size,"plan",400);
+  const row=hub.log.rows(task).findLast(x=>x.type==="plan");
+  const hold=Promise.withResolvers(),other=d.queue.add({id:"other",cost:1},()=>hold.promise);
+  try{
+    await hub.dispatch({op:"grant",project,task,id:row.id,confirmed:true});
+    await hub.dispatch({op:"stop",project,task});
+    await until(()=>!hub.runs.size,"cancel",400);
+    assert.ok(!hub.log.rows(task).findLast(x=>x.type==="finish").draft);
+  }finally{hold.resolve();await other;}
+});
+
+test("R235 · automatic Desk uses another permitted account when the main account has no fresh allowance",{skip:process.platform!=="win32"},async t=>{
+  const {fixture}=await import("./draft-fixture.mjs");
+  const {project,until,person}=await import("./run-world.mjs");
+  const {hub,profile,diag}=await fixture(t,{path:"src/price.ts",old:"v=25",files:{}});
+  const d=hub.connector.desk,other=person("Lan","codex",{checked:Date.now()});
+  d.scope(d.actor).save("profiles",[profile,other]);
+  d.workload({project,device:hub.log.device,folder:hub.connector.binding(project),action:"save",confirmed:true,
+    config:{mode:"long",slots:1,leave:{[profile.id]:10},quietFrom:22,quietTo:7}});
+  const {task}=await hub.dispatch({op:"run",project,id:crypto.randomUUID(),members:[],target:"cloud",text:"Price"});
+  await until(()=>!hub.runs.size,"lead",400);
+  const plan=hub.log.rows(task).findLast(x=>x.type==="plan");
+  assert.equal(plan?.approval.parts[0].profileId,other.id,diag(task));
+});
+test("R233 · two separate projects can start together with two different accounts",async()=>{
+  const q=new Workload(2),hold=Promise.withResolvers();
+  const active=[];
+  const jobs=["A","B"].map(id=>q.add({id,project:id,keys:[id],cost:1},async()=>{active.push(id);await hold.promise;}));
+  try{await delay(10);assert.deepEqual(active,["A","B"]);}finally{hold.resolve();await Promise.all(jobs);}
+});

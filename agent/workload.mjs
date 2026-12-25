@@ -13,7 +13,7 @@ export function workSettings(a){
   return {mode:a.mode,slots:a.slots,quietFrom:a.quietFrom,quietTo:a.quietTo,notify:a.notify===true,remote:a.remote===true,leave};
 }
 export function remaining(p){
-  return (p.limits || []).filter(l=>!l.extra && Number.isFinite(l.remaining) && (!l.reset || l.reset>Date.now()))
+  return (p.limits || []).filter(l=>!l.extra && !(p.agent==="antigravity" && /^Claude/i.test(l.name)) && Number.isFinite(l.remaining) && (!l.reset || l.reset>Date.now()))
     .toSorted((a,b)=>a.remaining-b.remaining)[0]?.remaining ?? null;
 }
 export class Duration{
@@ -24,6 +24,10 @@ export class Duration{
     const born=clock(),start=monotonic();
     let used=0;
     this.left=()=>Math.max(0,this.duration-(used=Math.max(used,monotonic()-start,clock()-born)));
+    let recent=0;
+    this.touch=()=>{recent=this.duration-this.left();};
+    this.issue=()=>!this.left()?"Đã hết thời gian của việc.":
+      this.duration-this.left()-recent>1800000?"AI không phản hồi trong 30 phút.":"";
     this.repeats=0;
   }
   progress(signature){
@@ -51,11 +55,12 @@ export class Workload{
     const max=this.capacity();
     let used=[...this.active.values()].reduce((n,e)=>n+e.cost,0);
     for(const item of [...this.waiting]){
-      if(used+item.cost>max || [...this.active.values()].some(x=>x.keys?.some(k=>item.keys?.includes(k))))continue;
+      const width=Math.min(item.cost,max);
+      if(used+width>max || [...this.active.values()].some(x=>x.keys?.some(k=>item.keys?.includes(k))))continue;
       this.waiting.splice(this.waiting.indexOf(item),1);
-      this.active.set(item.id,item);
-      used+=item.cost;
-      Promise.resolve().then(item.run).then(item.resolve,item.reject).finally(()=>{this.active.delete(item.id);this.pump();});
+      this.active.set(item.id,{...item,cost:width});
+      used+=width;
+      Promise.resolve().then(()=>item.run(width)).then(item.resolve,item.reject).finally(()=>{this.active.delete(item.id);this.pump();});
     }
     this.waiting.forEach((e,i)=>e.position?.(i+1));
     if(this.waiting.length)this.timer=setTimeout(()=>this.pump(),3000).unref();
@@ -96,5 +101,5 @@ export function workAction(desk,input,id){
 
 export function assertReserve(cfg,p){
   const min=cfg.leave[p.id];
-  if(min)guard((remaining(p) ?? -1)>min,"Chưa rõ hạn mức hoặc đã tới mức chừa lại. Hãy chọn tài khoản khác.");
+  if(min && (remaining(p) ?? -1)<=min)throw Object.assign(Error("Chưa rõ hạn mức hoặc đã tới mức chừa lại. Hãy chọn tài khoản khác."),{kind:"quota",account:p.id});
 }

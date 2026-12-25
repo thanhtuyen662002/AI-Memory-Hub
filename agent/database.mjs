@@ -89,7 +89,7 @@ export class Database{
       x.done(false);
     }
   }
-  tools(s,id,job,valid,folder){
+  tools(s,id,job,valid,folder,notice){
     const c=s.load(storage(id),null);
     if(!c || c.folder!==folder)return;
     return async args=>{
@@ -101,6 +101,7 @@ export class Database{
       const consent=new Promise(done=>this.queue.set(ticket,{id,job,revision:c.revision,card,done,controller}));
       const timer=setTimeout(()=>this.answerTimeout(ticket),90000);
       try{
+        notice?.(ticket);
         this.ping();
         guard(await consent && Date.now()<until && !controller.signal.aborted,"Chưa được duyệt SQL.");
         clearTimeout(timer);

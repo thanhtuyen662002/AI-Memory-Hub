@@ -21,7 +21,7 @@ test("K4 · Claude writes on this PC, old host and unproved providers cannot",()
   assert.throws(()=>approvedPlan({...plan,hubTools:false},opts));
 });
 
-for(const multi of [false,true])test(multi?"K4 · two independent writers, one conflict and a third reviewer":"K4 · Windows Desk, Codex delegates to Claude, red, repair, green, independent review, save, context and undo",{skip:process.platform!=="win32"},async t=>{
+for(const multi of [false,true,"single"])test(multi==="single"?"R233 · two writers on one available seat":multi?"K4 · two independent writers, one conflict and a third reviewer":"K4 · Windows Desk, Codex delegates to Claude, red, repair, green, independent review, save, context and undo",{skip:process.platform!=="win32"},async t=>{
   const path="src/price.ts",old="export const price=25;";
   const {hub,pc,profile,diag,cli}=await fixture(t,{path,old,files:{"package.json":'{"name":"demo"}'}});
   const desk=hub.connector.desk, lan=person("Lan","claudecode",{checked:Date.now(),method:"subscription"});
@@ -34,6 +34,8 @@ for(const multi of [false,true])test(multi?"K4 · two independent writers, one c
   if(multi)writeFileSync(join(cli,"multi"),"yes");
   const huy=person("Huy","codex",{checked:Date.now()});
   desk.scope(desk.actor).save("profiles",multi?[profile,lan,huy]:[profile,lan]);
+  if(multi==="single")desk.workload({project,folder:hub.connector.binding(project),device:hub.log.device,action:"save",confirmed:true,
+    config:{mode:"long",slots:1,quietFrom:22,quietTo:7}});
   const run=(text,task)=>hub.dispatch({op:"run",project,id:randomUUID(),members:[profile.id],target:"cloud",text,task});
   const {task}=await run("Adjust price");
   const wait=()=>until(()=>!hub.runs.size,"room",100),rows=()=>hub.log.rows(task);

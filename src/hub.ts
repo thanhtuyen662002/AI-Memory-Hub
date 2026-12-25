@@ -123,6 +123,7 @@ export type Approval = {
   id: string;
   kind?: "edit" | "machine";
   hubTools?: boolean;
+  duration?:string;
   disk?: {bytes:number;count:number;local:number;commands?:{families:{name:string;packages:string[];problem:string}[]}};
   testInputs?: string[];
   summary?: string;
@@ -190,6 +191,7 @@ export type View = {
   models?: Models;
   autoModel?: boolean;
   selected?: string;
+  alerts?: {id:string;project:string;task:string;review:boolean}[];
   workload?: {device:string;mode:string;notify:boolean;quietFrom:number;quietTo:number;list:{id:string;task:string;position?:number;used:number;limit?:number;since:number;remaining:(number|null)[]}[]};
   projectAccess?: {level:"read"|"draft"|"full";undo:boolean;recover?:boolean;sql?:string};
   rights?: { level: "read"; blocked: string; canRevoke?: boolean };

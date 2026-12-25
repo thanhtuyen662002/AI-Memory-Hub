@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from "react";
+import {Elapsed} from "./live";
 import {account} from "./this-pc";
 import type {Room} from "./room-state";
 import {Group} from "./settings-parts";
@@ -51,31 +52,27 @@ export function WorkSettings({project,folder,data}:{project:string;folder:string
 }
 export function WorkStatus({room,open}:{room:Room;open:(task:string)=>void}){
   const {project,task,data}=room,w=data!.workload!,current=w.list.find(j=>j.task===task);
-  const prior=useRef<string[]>([]),last=useRef("");
-  useEffect(()=>{
-    const review=data?.approval?.id || (data?.projectAccess?.sql?task:"");
-    const done=prior.current.filter(t=>!w.list.some(j=>j.task===t));
-    prior.current=w.list.map(j=>j.task);
-    const show=review && last.current!==review;
-    last.current=review || "";
-    if(!w.notify || !("Notification" in window) || Notification.permission!=="granted")return;
-    const h=new Date().getHours(),{quietFrom:a,quietTo:b}=w;
-    if(a>b?h>=a || h<b:h>=a && h<b)return;
-    const announce=(id:string,label:string)=>{
-      try{
-        const message=new Notification("Hub Windows",{body:label,tag:id});
-        message.onclick=()=>{window.focus();location.hash="#work/"+encodeURIComponent(id);message.close();};
-      }catch{/* The room still shows the status. */}
-    };
-    if(show)announce(task,"Có việc chờ bạn duyệt.");
-    for(const id of done)if(id!==task || !show)announce(id,"Một việc đã kết thúc. Mở phòng để xem kết quả.");
-  },[w,data,task]);
   if(!current || (!current.position && w.mode==="normal"))return null;
   const first=()=>account("workload",{project,device:w.device,folder:data!.folder,action:"first",id:current.id}).catch(e=>toast(said(e),"warn"));
   const next=w.list.find(x=>x.position && x.task!==task);
-  return <Notice action={current.position?<Button size="s" onClick={()=>void first()}>Đưa lên đầu</Button>:
+  return <Notice action={current.position && current.position>1?<Button size="s" onClick={()=>void first()}>Đưa lên đầu</Button>:
     next?<Button size="s" onClick={()=>open(next.task)}>Xem hàng chờ</Button>:undefined}>
-    {current.position?"Hàng chờ · số "+current.position+" · Bấm Dừng để bỏ":
+    <Elapsed since={current.since}/> · {current.position?"Hàng chờ · số "+current.position+" · Bấm Dừng để bỏ":
       current.used+" / "+(current.limit || "…")+" lượt · Hạn mức còn "+(current.remaining.map(v=>v===null?"chưa rõ":v+"%").join(", ") || "chưa rõ")}
   </Notice>;
+}
+
+export function useWorkAlerts(room:Room){
+  const seen=useRef(new Set<string>());
+  useEffect(()=>{
+    if(!("Notification" in window) || Notification.permission!=="granted")return;
+    for(const {task,project,id,review} of room.data?.alerts || []){
+      if(seen.current.has(id))continue;
+      seen.current.add(id);
+      try{
+        const message=new Notification("Hub Windows",{body:review?"Có việc chờ bạn duyệt.":"Một việc đã kết thúc. Mở phòng để xem kết quả.",tag:id});
+        message.onclick=()=>{window.focus();location.hash="#work/"+encodeURIComponent(task)+"/"+encodeURIComponent(project);message.close();};
+      }catch{/* The room still shows the status. */}
+    }
+  },[room.data]);
 }

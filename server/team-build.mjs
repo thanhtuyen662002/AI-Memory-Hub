@@ -236,7 +236,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     if (seat.profile.method === "subscription") return;
     const others = new Set(seats.filter((x) => x !== seat).map((x) => x.profile.id));
     seat.gone.add(seat.profile.id);
-    const pool = accounts(), spent = spentSubscription(pool);
+    const all=accounts(),pool=all.filter(p=>!j.available || j.available(p)), spent=spentSubscription(all,p=>p.blocked>Date.now() || (j.available && !j.available(p)));
     return pool.find((p) => !(spent && p.method === "subscription") && p.method !== "api" && !(p.blocked > Date.now()) && !seat.gone.has(p.id) &&
       (seat.paths ? !others.has(p.id) && writerAllowed(p.agent,manual && !fallback) && !reviewers.some((r) => r.profile.id === p.id) : !wrote.has(p.id) && !others.has(p.id)));
   };
@@ -260,6 +260,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const turn = async (seat, question, extra, tools) => {
     const { member } = seat;
     active();
+    budget?.touch();
     guard(!budget || room.used<budget.turns,"Đã hết số lượt.");
     room.used++;
     for (let again = false, useDefault = false; ; ) {
@@ -411,6 +412,15 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     room.notes.map((n) => "- @" + n.to + ": " + n.text).join("\n");
   const testing = plan.untested ? "Dự án này không chạy kiểm thử được: " + lower(plan.untested) + ". Hãy tự kiểm tra kỹ."
     : "Hub chạy node --test sau khi ghi, không có mạng và không có gói npm. Không làm yếu hoặc bỏ qua bài kiểm thử.";
+  const batch=async(items,run)=>{
+    const width=j.slots || items.length || 1,results=[];
+    for(let i=0;i<items.length;i+=width){
+      const group=items.slice(i,i+width);
+      results.push(...await Promise.all(group.map(run)));
+      if(j.slots)for(const seat of group)if(seat.session)leave(seat);
+    }
+    return results;
+  };
   const write = async (parts) => {
     stage("Đang viết thay đổi");
     const before = staged;
@@ -419,7 +429,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       seat.branch=before.slice();
       seat.writerDir=mkdtempSync(join(root,"writer-"));
     }
-    const problems = (await Promise.all(parts.map((seat) => propose(seat, seat.paths, lines(
+    const problems = (await batch(parts,(seat) => propose(seat, seat.paths, lines(
       "TEAM_EDIT · Bạn soạn thay đổi, Hub ghi vào bản nháp rồi kiểm thử và nhờ người khác phản biện. Đọc các tệp liên quan trước khi sửa.",
       "Việc của bạn: " + seat.task,
       "Chỉ sửa: " + seat.paths.join(", "),
@@ -433,7 +443,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     )).then(() => [], (e) => [{
       kind: e.kind || "lost", account:e.account, file: seat.paths[0], seat: writers.indexOf(seat), why: e.message, need: e.need,
       text: "Phần chưa làm (" + seat.paths.join(", ") + "): " + flat(seat.task, 1500) + (j.cancelled ? "" : "\n   Lý do: " + e.message),
-    }])))).flat();
+    }]))).flat();
     if(independent){
       const merged=mergeBranches(before,parts.map(w=>w.branch));
       for(const seat of parts)delete seat.branch;
@@ -609,7 +619,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     // A few lines of notes need no long thought, unless a reviewer found something.
     const easy = !actions.length && !raised.length && changed.length <= 4000 && changedPaths(original, staged).every(isNote);
     for (const seat of reviewers) seat.easy = easy;
-    const results = await Promise.all(reviewers.map(async (seat) => {
+    if(j.slots)for(const seat of writers)if(seat.session)leave(seat);
+    const results = await batch(reviewers,async (seat) => {
       try {
         const { note, blocking, remarks, result } = await ask(seat, lines(
           "TEAM_REVIEW · Đối chiếu yêu cầu với thay đổi cuối cùng. Chỉ đọc. Xem cả nơi dùng tới phần bị đổi trong bản nháp.",
@@ -641,7 +652,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
         failed(seat, "reviewer", e);
         return e;
       }
-    }));
+    });
     const lost = results.filter((x) => x instanceof Error);
     // Nobody looked at it, so nobody can agree to it.
     if (lost.length === results.length) throw Object.assign(Error(lost[0].message), { kind: kindOf(lost[0]) || "review", account: lost[0].account });

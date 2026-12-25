@@ -434,7 +434,9 @@ export async function perform(opts, job, prompt, launch = box) {
   };
   if (id === "gemini") return gemini(opts, job, prompt, models.gemini?.model || "gemini-3.5-flash", draw).finally(paint.stop);
   const began = Date.now();
-  const p = (job.child = launch({ ...opts, operation: id === "test" ? "test" : "cli", params: cmd, ...(id !== "test" && { timeout: opts.budget?.left() || TURN + 30000 }) }));
+  if(opts.budget && opts.budget.left()<=0)throw wrong("lost","Đã hết thời gian của việc.");
+  const p = (job.child = launch({ ...opts, operation: id === "test" ? "test" : "cli", params: cmd, ...(id !== "test" && { timeout: Math.max(1,opts.budget?.left() ?? TURN + 30000) }) }));
+  if(opts.budget){opts.budget.touch();p.stdout.on("data",opts.budget.touch);p.stderr.on("data",opts.budget.touch);}
   const { code, log, out } = await execute(p, {
     input:
       id === "test"

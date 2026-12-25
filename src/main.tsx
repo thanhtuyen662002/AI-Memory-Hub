@@ -29,6 +29,7 @@ function current() {
   return next;
 }
 // `home`: the start page of the Windows program. The website starts in the room.
+import {useWorkAlerts} from "./workload";
 export function App({ me, home: Home }: { me?: Me; home?: Page }) {
   const [memory] = useState(() => /^#(tree|knowledge)$/.test(location.hash));
   // Settings lie over a page, which stays as it is below them.
@@ -38,6 +39,7 @@ export function App({ me, home: Home }: { me?: Me; home?: Page }) {
     [],
   );
   const room = useRoom();
+  useWorkAlerts(room);
   useEffect(() => {
     const change = () => navigate(current());
     addEventListener("hashchange", change);

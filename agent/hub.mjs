@@ -194,8 +194,9 @@ export class Hub {
         // and each comes round long before its 15 minutes are over.
         const renew = held.length > 2 ? [0, 1].map((i) => held[(this.turn + i) % held.length]) : held;
         this.turn += 2;
+        const sent=performance.now();
         const reply = await this.send({ ...body, renew });
-        if(this.companion && Array.isArray(reply.webApprovals))approvals=reply.webApprovals;
+        if(this.companion && Array.isArray(reply.webApprovals))approvals=reply.webApprovals.map(x=>({...x,remaining:x.remaining-(performance.now()-sent)}));
         if (Array.isArray(reply.leases))
           this.leases = new Map(reply.leases.map((l) => [l.task, l]));
         return reply;
@@ -209,10 +210,10 @@ export class Hub {
       this.heed();
       for(const item of approvals){
         const plan=pending(this.log.rows(item.task));
-        if(item.until>Date.now() && item.until<=Date.now()+15000 && plan?.id===item.id && plan.deskTicket===item.deskTicket && plan.project===item.project &&
+        if(plan?.id===item.id && plan.deskTicket===item.deskTicket && plan.project===item.project &&
           plan.device===this.log.device && !plan.stale && !this.updating && !this.runs.has(item.task) &&
           this.connector.desk?.acceptsWeb?.(item)){
-          void this.dispatch({op:"grant",project:item.project,task:item.task,id:item.id,confirmed:true}).catch(()=>this.ping());
+          void this.dispatch({op:"grant",project:item.project,task:item.task,id:item.id,confirmed:true}).then(()=>this.connector.desk?.webResult(item,true),()=>{this.connector.desk?.webResult(item,false);this.ping();});
         }
       }
       if (!this.looked) this.stranded();
@@ -413,6 +414,7 @@ export class Hub {
         .map(([id, v]) => ({ id, from: v.from, project: v.project })),
       device: this.log.device.slice(0, 8),
       companion: this.companion || undefined,
+      alerts:this.connector.desk?.notices?.(),
       target,
       selected:this.connector.target(project),
       uploads:here || ((this.hosted || this.companion) && target==="cloud"),

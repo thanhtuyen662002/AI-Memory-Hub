@@ -276,7 +276,7 @@ export function Approve({
                 ? checkers && checkers + " phản biện trước khi lưu."
                 : "Chỉ lưu khi kiểm thử đạt" + (checkers ? " và " + checkers + " đồng ý." : "."),
               a.turns && "Tối đa " + a.turns + " lượt AI.",
-              a.hubTools && (a.disk ? "Tối đa 30 phút. Trên 500 tệp thay đổi, Hub sẽ cảnh báo trước khi lưu." : "Tối đa 30 phút và 500 tệp thay đổi."),
+              a.hubTools && "Tối đa "+(a.duration==="long" || a.turns===200?"8 giờ":a.duration==="quick"?"8 phút":"30 phút")+(a.disk ? ". Trên 500 tệp thay đổi, Hub sẽ cảnh báo trước khi lưu." : " và 500 tệp thay đổi."),
             ]
               .filter(Boolean)
               .join(" ")}

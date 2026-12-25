@@ -159,7 +159,10 @@ function sqlSeat(seat,call,crew,actor){
 }
 export async function runRoom(engine, s, a, j) {
   const project = j.project, { limit, auto, plans } = a.crew, context = read(a.crew.context), { memory, draft, file } = context;
-  const seats = roomPool(engine.accounts(s, project), s.load("routes", {})[project], a.crew.members, a.crew.lead);
+  const accounts=engine.accounts(s,project).filter(p=>!j.available || j.available(p) || a.crew.members.includes(p.id) || p.method==="subscription")
+    .map(p=>j.available && !j.available(p) && p.method==="subscription"?{...p,blocked:Number.MAX_SAFE_INTEGER}:p);
+  if(!accounts.length && j.available)throw refusal("Chưa rõ hạn mức hoặc đã tới mức chừa lại.","quota");
+  const seats = roomPool(accounts, s.load("routes", {})[project], a.crew.members, a.crew.lead);
   const local=await engine.localContext?.(project,a.prompt,j);
   const budget=j.budget;
   const {files,withheld}=local || engine.project(s,project);
@@ -223,12 +226,13 @@ export async function runRoom(engine, s, a, j) {
     },
   });
   crew.slots=j.slots;
+  crew.readySeat=j.ready;
   if(budget){
     crew.deadline=Date.now()+budget.duration;
     crew.maximum=budget.turns;
     crew.progress=signature=>budget.progress(signature);
   }
-  const stop=budget && setTimeout(()=>crew.stop(),budget.left());
+  const stop=budget && setTimeout(()=>{j.interruption="Đã hết thời gian của việc.";crew.stop();},budget.left());
   try {
     if (!old) {
       mkdirSync(work);

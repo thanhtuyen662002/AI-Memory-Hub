@@ -422,7 +422,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         if(r.grants.size){
           const now=Date.now();
           for(const [id,g] of r.grants)if(g.until<=now || pending(r.hub.log.rows(g.task))?.id!==id)r.grants.delete(id);
-          output.webApprovals=[...r.grants.values()];
+          output.webApprovals=[...r.grants.values()].map(({until,...g})=>({...g,remaining:Math.min(15000,until-now)}));
         }
         if (data.batch.length) {
           await r.hub.log.syncing;

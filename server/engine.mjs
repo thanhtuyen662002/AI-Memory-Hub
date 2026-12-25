@@ -456,6 +456,10 @@ export class Engine {
       j.error = j.cancelled ? "Đã dừng." : safeError(e);
       if (!j.cancelled) Object.assign(j, told(e));
     } finally {
+      if(j.interruption){
+        j.status="error"; j.kind="lost"; j.error=j.interruption;
+        if(j.summary)j.summary={...j.summary,error:"lost",text:j.interruption};
+      }
       j.ended = Date.now();
       try {
         this.record(s, j, this.view(j));

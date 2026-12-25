@@ -102,6 +102,7 @@ export class CodexSession {
       return;
     }
     const v = e.params || {}, turn = this.turn;
+    if(e.method?.startsWith("item/") || e.method?.startsWith("turn/"))this.opts.budget?.touch();
     // What is left of the account, told for free with each answer.
     if (e.method === "account/rateLimits/updated" && (v.rateLimits?.limitId ?? "codex") === "codex") {
       const limits = codexLimits(v);

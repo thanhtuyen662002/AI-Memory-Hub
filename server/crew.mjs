@@ -424,6 +424,10 @@ export class Crew {
   }
   async ask(actor, text, again) {
     // An idle process can end between turns. A new one gets the history again.
+    if(this.readySeat){
+      for(const other of this.actors)if(other!==actor && !other.running && other.session && this.active.size>=this.slots)this.shut(other);
+      await this.readySeat();
+    }
     if (actor.session?.closed) actor.session = null;
     const s = (actor.session ||= this.open(actor)), told = (s.told ||= new Set());
     const points = s.persistent && actor.briefed === s ? [] : brief(this, actor, limits);

@@ -90,6 +90,10 @@ export class Run {
       // A Hub that closes writes no end. The next one gets it from the VPS.
       if (hub.suspended) return;
       await this.end(state, this.error).catch((e) => this.finish(trouble(e)));
+      if(this.pc && hub.connector.desk?.notice){
+        const last=hub.log.rows(task).findLast(x=>x.type==="finish" && x.run===run);
+        if(last)hub.connector.desk.notice(project,task,last.id,last.state==="approval");
+      }
       if (this.ticket)
         hub.log.add(task, { project, type: "unlease" }, { kind: "release", id: this.ticket.slice(0, 24) + randomUUID().slice(24) });
     } finally {
