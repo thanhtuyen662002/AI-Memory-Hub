@@ -169,3 +169,42 @@ test("R233 · two separate projects can start together with two different accoun
   const jobs=["A","B"].map(id=>q.add({id,project:id,keys:[id],cost:1},async()=>{active.push(id);await hold.promise;}));
   try{await delay(10);assert.deepEqual(active,["A","B"]);}finally{hold.resolve();await Promise.all(jobs);}
 });
+
+test("R242 · an idle app-server yields to a third participant even if only one actor is speaking",async()=>{
+  const {Crew}=await import("../server/crew.mjs");
+  const actor={},closed=[];
+  const group={actors:[actor,...[1,2].map(n=>({running:false,session:{close:()=>closed.push(n)}}))],
+    active:new Set([actor]),slots:2,shut:Crew.prototype.shut,readySeat:async()=>{throw Error("before launch");}};
+  await assert.rejects(Crew.prototype.ask.call(group,actor,"ask"),/before launch/);
+  assert.ok(closed.length);
+});
+test("R243 · a long build does not lock the same Codex account in a second project",{skip:process.platform!=="win32"},async t=>{
+  const {fixture}=await import("./draft-fixture.mjs");
+  const {project,until}=await import("./run-world.mjs");
+  const {hub,profile,pc,diag}=await fixture(t,{path:"src/price.ts",old:"v=25",files:{}});
+  const d=hub.connector.desk,other="Demo Two";
+  await hub.dispatch({op:"project",project:other});
+  pc.put(other+"/src/price.ts","v=25");
+  await pc.go(2);
+  d.workload({action:"save",confirmed:true,project,folder:hub.connector.binding(project),device:hub.log.device,config:{mode:"long",slots:2,quietFrom:22,quietTo:7}});
+  const run=project=>hub.dispatch({op:"run",project,text:"price",id:crypto.randomUUID(),members:[profile.id],target:"cloud"});
+  const {task}=await run(project);
+  await until(()=>!hub.runs.size,"first plan",400);
+  const plan=hub.log.rows(task).findLast(x=>x.type==="plan");
+  const hold=Promise.withResolvers(),started=Promise.withResolvers();
+  const open=d.seat.bind(d);
+  d.seat=(...args)=>{
+    const seat=open(...args),ask=seat.ask;
+    seat.ask=async(...inputs)=>{started.resolve();await hold.promise;return ask(...inputs);};
+    return seat;
+  };
+  try{
+    await hub.dispatch({op:"grant",project,task,id:plan.id,confirmed:true});
+    await Promise.race([started.promise,delay(5000)]);
+    const second=await run(other);
+    await until(()=>!hub.runs.has(second.task) || d.queue.waiting.length,"other",300);
+    assert.equal(d.queue.waiting.length,0);
+    assert.ok(hub.log.rows(second.task).some(x=>x.type==="plan"),diag(second.task));
+    assert.ok(hub.runs.has(task));
+  }finally{hold.resolve();await until(()=>!hub.runs.size,"release",400);}
+});

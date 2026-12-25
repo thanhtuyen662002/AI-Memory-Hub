@@ -56,7 +56,7 @@ export class Workload{
     let used=[...this.active.values()].reduce((n,e)=>n+e.cost,0);
     for(const item of [...this.waiting]){
       const width=Math.min(item.cost,max);
-      if(used+width>max || [...this.active.values()].some(x=>x.keys?.some(k=>item.keys?.includes(k))))continue;
+      if(used+width>max)continue;
       this.waiting.splice(this.waiting.indexOf(item),1);
       this.active.set(item.id,{...item,cost:width});
       used+=width;

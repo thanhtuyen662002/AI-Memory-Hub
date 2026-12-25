@@ -109,7 +109,7 @@ export class Desk extends Engine {
           open:plan.parts.map((_,seat)=>({kind:"lost",seat,text:"Làm tiếp từ hàng chờ."})),problems:[]},undefined,true);
       }
       j.halt=()=>q.stop(j.id);
-      const go=await q.add({id:j.id,actor:j.actor,project:id,cost,keys:people,
+      const go=await q.add({id:j.id,actor:j.actor,project:id,cost,
         position:n=>{j.position=n;j.step="Hàng chờ · vị trí "+n;this.hub.ping();}},async width=>{
         delete j.position;
         j.step="Đang chuẩn bị";
@@ -121,7 +121,7 @@ export class Desk extends Engine {
         if(cfg.mode!=="normal")j.budget=new Duration(cfg.mode);
         j.slots=width;
         j.ready=async()=>{
-          for(let i=0;i<100 && this.processes.size>=q.slots && [...this.processes].some(p=>p.stopping);i++)
+          for(let i=0;i<100 && [...this.processes].some(p=>p.stopping);i++)
             await new Promise(resolve=>setTimeout(resolve,40));
           guard(!this.closed && !j.cancelled,"Đã dừng.");
         };

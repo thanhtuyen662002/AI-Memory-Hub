@@ -425,7 +425,15 @@ export class Crew {
   async ask(actor, text, again) {
     // An idle process can end between turns. A new one gets the history again.
     if(this.readySeat){
-      for(const other of this.actors)if(other!==actor && !other.running && other.session && this.active.size>=this.slots)this.shut(other);
+      if(!actor.session || actor.session.closed){
+        // Count idle sessions and reserve seats for concurrent starts before yielding.
+        const occupied=this.actors.filter(a=>a!==actor && (a.running || a.session && !a.session.closed));
+        let available=this.slots-occupied.length;
+        for(const other of occupied){
+          if(available>0)break;
+          if(!other.running){this.shut(other);available++;}
+        }
+      }
       await this.readySeat();
     }
     if (actor.session?.closed) actor.session = null;
