@@ -348,7 +348,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       }
       if (a.op === "wipe") {
         guard(a.confirm === true);
-        return await (r.clearing ??= anew(r).finally(() => (r.clearing = null)));
+        return await (r.clearing ??= anew(r, a.projects === true).finally(() => (r.clearing = null)));
       }
       if (a.op === "semantic" && !hub.semantic) return { state: "unavailable" };
       if (a.action === "download" || a.action === "upload") {
@@ -402,12 +402,13 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     return { tasks, holders };
   }
   // Everything from before goes, here and on every machine (`wipe.mjs`).
-  async function anew(r) {
+  async function anew(r, projects) {
     const { hub, ledger } = r;
-    hub.log.add(...wipeRow);
+    hub.log.add(...wipeRow(projects));
     strip(ledger.db, "events", doomedNow(hub.log).keys());
     await hub.sync();
     guard(!wipeDue(hub.log), "Chưa xóa xong. Hãy bấm lại sau ít phút.");
+    hub.tidy();
     ledger.db.exec("DELETE FROM claims");
     compact(ledger.db);
     hub.ping();
@@ -605,6 +606,17 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     status,
     storage,
     stop,
+    // The administrator empties what a member has here. The account stays.
+    async empty(email) {
+      const r = room(email);
+      r.busy++;
+      try {
+        if (!r.hub.online) await r.hub.sync();
+        await (r.clearing ??= anew(r, true).finally(() => (r.clearing = null)));
+      } finally {
+        r.busy--;
+      }
+    },
     room,
     device,
     peers,

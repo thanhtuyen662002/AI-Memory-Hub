@@ -1,9 +1,9 @@
 // "Thành viên" in the settings: who else may use this Hub. For administrators.
 import { useEffect, useRef, useState } from "react";
-import { ShieldCheck, UserRound } from "lucide-react";
+import { Ellipsis, ShieldCheck, UserRound } from "lucide-react";
 import { api, useForm } from "./api";
 import { useSecondStep } from "./security";
-import { ask, Badge, Button, CopyBox, Empty, Fold, Input, Notice, toast, Waiting } from "../src/ui";
+import { ask, Badge, Button, CopyBox, Empty, Fold, Input, Menu, Notice, toast, Waiting } from "../src/ui";
 import { Group, Line, Lines } from "../src/settings-parts";
 import { day } from "../src/hub";
 import { weight } from "../src/vps";
@@ -22,6 +22,14 @@ const deeds = {
     title: "Khóa",
     text: "Người này bị đăng xuất ở mọi nơi, các máy không nhận bộ nhớ chung nữa. Dữ liệu được giữ nguyên.",
     done: "Đã khóa tài khoản.",
+  },
+  empty: {
+    label: "Xóa dữ liệu",
+    title: "Xóa hết dữ liệu của",
+    text:
+      "Mọi dự án, ghi nhớ, tài liệu, bản tóm tắt và cuộc trò chuyện của người này bị xóa khỏi VPS và khỏi Hub trên các máy của họ. Không lấy lại được. " +
+      "Tài khoản, mã nguồn và đăng nhập AI vẫn giữ nguyên.",
+    done: "Đã xóa dữ liệu. Các máy của người này sẽ xóa khi mở Hub.",
   },
   // Nothing is lost by it, so nothing is asked.
   unblock: {
@@ -98,7 +106,7 @@ export function Members({ me, mfa, turnedOn }) {
     if (text && !(await ask({ title: title + " " + x.email + "?", text, action: label, cancel: keep, danger: true })))
       return;
     await act(op + x.email, async () => {
-      await api(op, { email: x.email });
+      await api(op, { email: x.email, ...(op === "empty" && { confirm: true }) });
       if (link?.email === x.email) show();
       toast(done);
       await load();
@@ -190,6 +198,16 @@ export function Members({ me, mfa, turnedOn }) {
                   <Button size="s" disabled={still} busy={busy === op + x.email} onClick={() => change(op, x)}>
                     {deeds[op].label}
                   </Button>
+                  {!!x.active && (
+                    <Menu
+                      size="s"
+                      label={"Tùy chọn · " + x.email}
+                      disabled={still}
+                      items={[{ label: deeds.empty.label, danger: true, run: () => void change("empty", x) }]}
+                    >
+                      <Ellipsis />
+                    </Menu>
+                  )}
                 </Line>
               );
             })}

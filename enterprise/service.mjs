@@ -873,6 +873,12 @@ export function createPortal(dir, key, workspace) {
       }
       return {};
     }
+    if (a.op === "empty") {
+      check(other.proof && a.confirm === true && hub?.empty);
+      await hub.empty(target);
+      audit(email, "Xóa dữ liệu", target);
+      return {};
+    }
     throw new Fault(404, "Không tìm thấy thao tác.");
   }
   async function snapshot() {

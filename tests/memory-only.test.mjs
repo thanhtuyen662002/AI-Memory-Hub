@@ -11,7 +11,7 @@ import { share } from "../enterprise/space.mjs";
 import { alike, notesOf, overdue, sharedPages, threads } from "../agent/memory.mjs";
 import { shareable, digestOf, latest } from "../agent/digest.mjs";
 import { said, mine } from "../agent/memory.mjs";
-import { world } from "./pair-world.mjs";
+import { start, world } from "./pair-world.mjs";
 import { Vps, until } from "./run-world.mjs";
 
 const project = "Quán Mây", secret = "Câu nói chỉ có trên máy này";
@@ -489,4 +489,56 @@ test("many notes are compared in a moment", async (t) => {
   log.add(uuid(), { project, type: "user", text: "Chào" });
   alike(log, project);
   assert(performance.now() - again < 400, "nothing is compared twice");
+});
+
+test("projects can go as well, on every machine, and the same name begins anew", async (t) => {
+  const w = await world(t, Hub, true), pc = w.machine("pc"), laptop = w.machine("laptop"), room = w.room().hub;
+  const real = Date.now;
+  let ahead = 0;
+  Date.now = () => real() + ahead;
+  t.after(() => (Date.now = real));
+  const names = (hub) => [...hub.projects(), ...hub.hidden()].sort(), rows = (hub) => hub.log.all.filter((e) => e.type === "project" && e.project === project).length;
+  await op(pc, "project");
+  await start(pc); await start(laptop);
+  pc.put(project + "/a.js", "let a = 1;"); laptop.put(project + "/b.js", "let b = 1;");
+  await op(laptop, "project", { project: "Ẩn đi" });
+  await op(laptop, "project", { project: "Ẩn đi", hidden: true });
+  await op(pc, "note", { text: secret });
+  await laptop.go(2); await pc.go(2); await laptop.go(2);
+  assert.deepEqual([names(pc.hub), names(room)], [["Cá nhân", project, "Ẩn đi"].sort(), ["Cá nhân", project, "Ẩn đi"].sort()]);
+  ahead += 70000;
+  // The PC is off.
+  await w.web({ op: "wipe", confirm: true, projects: true });
+  await laptop.go(4);
+  const gone = (m) => {
+    const hub = m.hub ?? m;
+    assert.deepEqual([names(hub), rows(hub)], [["Cá nhân"], 0]);
+    assert(!everything(hub).includes(secret));
+    for (const file of ["work.db", ...readdirSync(join(hub.log.dir, "backups")).map((n) => "backups/" + n)]) {
+      const db = new DatabaseSync(join(hub.log.dir, file), { readOnly: true });
+      assert.equal(db.prepare("SELECT count(*) n FROM log WHERE json_extract(body,'$.kind')<>'delete'").get().n, hub.log.all.length, file);
+      db.close();
+    }
+  };
+  gone(room); gone(laptop);
+  assert.equal(w.room().ledger.db.prepare("SELECT count(*) n FROM events WHERE kind<>'delete'").get().n, room.log.all.length);
+  // The files stay. Their folder is not a project any more, however long the Hub looks.
+  assert.equal(laptop.get(project + "/b.js"), "let b = 1;");
+  assert.ok(!Object.values(laptop.hub.bindings).some((b) => b.project === project));
+  // A new one of the same name, on a machine whose clock is ten minutes behind.
+  ahead -= 600000;
+  await op(laptop, "project");
+  await op(laptop, "note", { text: "Ghi nhớ mới" });
+  ahead += 700000;
+  await laptop.go(3);
+  assert.equal(laptop.hub.bindings[Object.keys(laptop.hub.bindings).find((k) => laptop.hub.bindings[k].project === project)].folder.toLowerCase(), laptop.file(project).toLowerCase());
+  // The PC comes back: the old things go there too, the new project is there.
+  for (let i = 0; i < 4; i++) await pc.go();
+  for (const m of [pc.hub, room, laptop.hub]) {
+    assert.deepEqual([names(m), rows(m)], [["Cá nhân", project].sort(), 1]);
+    assert(!everything(m).includes(secret) && everything(m).includes("Ghi nhớ mới"));
+  }
+  assert.equal(pc.get(project + "/a.js"), "let a = 1;");
+  w.boot();
+  assert.deepEqual(names(w.room().hub), ["Cá nhân", project].sort());
 });

@@ -141,6 +141,7 @@ export class Log {
     INSERT OR IGNORE INTO meta VALUES('cursor',0);`);
     this.events = new Events();
     this.deleted = new Set();
+    this.since = 0;
     // Relay order of each event, and the latest time seen in each task.
     this.seqs = new Map();
     this.clock = new Map();
@@ -168,6 +169,8 @@ export class Log {
         kind: x.kind,
         base: x.base,
       });
+      // What is written after the owner cleared everything is never dated before.
+      if (d.wipe === true && d.at > this.since) this.since = d.at;
       if (d.type !== "import" && d.at > (this.clock.get(x.task) || 0))
         this.clock.set(x.task, d.at);
     }
@@ -222,7 +225,7 @@ export class Log {
   // message it answers. A clock wrong by more than a day is not followed.
   now(task) {
     const now = Date.now(),
-      last = this.clock.get(task) || 0;
+      last = Math.max(this.clock.get(task) || 0, this.since);
     return last >= now && last - now < 86400000 ? last + 1 : now;
   }
   // The relay decides who holds a task, so use its order, not local clocks.

@@ -16,7 +16,7 @@ import { readState } from "./mirror.mjs";
 import { replaced, shareable, without } from "./digest.mjs";
 import { Intake, documentList, findInDocuments, readPart, removeDocument } from "./documents.mjs";
 import { Inbox, webSources } from "./ingest.mjs";
-import { wipe, wipeDue } from "./wipe.mjs";
+import { former, wipe, wipeDue } from "./wipe.mjs";
 import { knowledge, branchPath } from "./tree.mjs";
 import { settings, loadGemini } from "./settings.mjs";
 import { queued, drain } from "./hook.mjs";
@@ -260,6 +260,8 @@ export class Hub {
   // The owner asked to start anew. What works here ends first.
   async anew() {
     if (!this.memoryOnly || (!this.wiping && (this.runs.size || this.suspended || this.updating || !wipeDue(this.log)))) return;
+    // Before the new daily copy is made, so that it has none of them either.
+    this.tidy();
     this.wiping ??= wipe(this.log, !this.hosted).then(() => this.ping(), () => {
       this.issue = "Chưa xóa xong dữ liệu cũ trên máy này. Hub sẽ tự thử lại.";
     }).finally(() => (this.wiping = null));
@@ -269,7 +271,8 @@ export class Hub {
   // `ledger`: where the VPS keeps what other machines still have to fetch.
   tidy() {
     if (!this.memoryOnly || this.log.events.rev === this.tidied) return;
-    const old = replaced(this.log);
+    const gone = former(this.log), old = [...replaced(this.log), ...gone.map((e) => e.id)];
+    if (gone.length && !this.hosted) this.connector.root.forget(gone);
     if (old.length) {
       this.ledger?.drop(old);
       this.log.drop(old);

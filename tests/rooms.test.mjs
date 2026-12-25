@@ -268,6 +268,23 @@ test("Web Hub runs a room of AIs, isolates users, syncs Windows and revokes sess
     await member.act("revoke", { id: tab.sid });
     await ended;
     assert(Date.now() - since < 2000);
+    // The administrator empties what one member has. Nobody else can, and the
+    // account goes on as before.
+    const theirs = service.room(second).hub, mine = service.room(email).hub, before = mine.log.all.length;
+    await theirs.dispatch({ op: "project", project: "Riêng của họ" });
+    assert(before > 0 && theirs.log.all.some((x) => x.text === "From browser"));
+    const boss = await member.again();
+    await assert.rejects(boss.act("empty", { email, confirm: true }), { status: 403 });
+    await assert.rejects(act("empty", { email: second }));
+    await assert.rejects(act("empty", { email, confirm: true }));
+    // Clearing belongs to a VPS that only keeps the memory (`memory-only.test.mjs`).
+    theirs.memoryOnly = true;
+    await act("empty", { email: second, confirm: true });
+    theirs.memoryOnly = false;
+    assert.deepEqual(theirs.projects(), ["Cá nhân"]);
+    assert.deepEqual(theirs.log.all.filter((x) => x.type !== "project"), []);
+    assert.equal(mine.log.all.length, before);
+    await (await member.again()).hub({ op: "note", text: "Dùng tiếp được" });
     const other = await pair();
     await act("block", { email: second });
     // Also what the PC of a blocked person has started ends at once.

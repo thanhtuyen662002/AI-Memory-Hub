@@ -9,7 +9,7 @@ import { FolderForm, Machines, OnDisk, Problem, SyncFolder, Web, lostSync } from
 import type { Place, RootState } from "./sync-words";
 import { hub, usePolled, useSync, type Sync, type SyncData } from "./this-pc";
 import { hosted, remote } from "./transport";
-import { Button, Menu, Meter, Notice, Waiting, ask, toast } from "./ui";
+import { Button, Menu, Meter, Notice, Switch, Waiting, ask, toast } from "./ui";
 import { said, weight } from "./vps";
 
 export function MachinesSection({ room }: { room: Room }) {
@@ -161,7 +161,8 @@ function Folders({ sync, root }: { sync: Sync; root: RootState }) {
 type Storage = { used: number; limit: number | null; talks?: number; holders?: string[] };
 export function StorageSection({ room }: { room: Room }) {
   const { data: s, error, reload } = usePolled<Storage>(infra, 15000);
-  const [busy, wait] = useState(false);
+  const [busy, wait] = useState(false),
+    [projects, withProjects] = useState(false);
   if (!s) return error ? <Lost error={error} /> : <Waiting />;
   const share = s.limit ? (100 * s.used) / s.limit : 0,
     ready = !!s.holders?.length;
@@ -190,14 +191,16 @@ export function StorageSection({ room }: { room: Room }) {
       title: "Xóa sạch và dùng lại từ đầu?",
       text:
         "Mọi ghi nhớ, tài liệu, gợi ý, bản tóm tắt và cuộc trò chuyện từ trước đến giờ bị xóa khỏi VPS và khỏi Hub trên mọi máy của bạn. Không lấy lại được. " +
-        "Máy đang tắt sẽ tự xóa khi mở lại. Dự án, thư mục, mã nguồn và tài khoản AI đã đăng nhập vẫn giữ nguyên.",
+        "Máy đang tắt sẽ tự xóa khi mở lại. " +
+        (projects ? "Mọi dự án cũng mất khỏi danh sách. Thư mục, mã nguồn" : "Dự án, thư mục, mã nguồn") +
+        " và tài khoản AI đã đăng nhập vẫn giữ nguyên.",
       action: "Xóa sạch",
       danger: true,
     });
     if (!yes) return;
     wait(true);
     try {
-      await room.call("wipe", { confirm: true });
+      await room.call("wipe", { confirm: true, projects });
       toast("Đã xóa sạch trên VPS. Các máy đang mở sẽ xóa trong ít phút.");
     } catch (e) {
       toast(said(e), "bad");
@@ -241,6 +244,13 @@ export function StorageSection({ room }: { room: Room }) {
         </Lines>
       </Group>
       <Group title="Dùng lại từ đầu" hint="Xóa toàn bộ bộ nhớ và cuộc trò chuyện, trên VPS và trên mọi máy của bạn. Mã nguồn và tài khoản AI vẫn giữ nguyên.">
+        <Switch
+          label="Xóa cả các dự án"
+          hint="Danh sách chỉ còn Cá nhân. Thư mục trên máy giữ nguyên, tạo lại dự án cùng tên trong Hub là dùng tiếp được."
+          checked={projects}
+          disabled={busy}
+          onChange={withProjects}
+        />
         <div>
           <Button size="s" icon={<Trash2 />} busy={busy} onClick={() => void anew()}>
             Xóa sạch

@@ -1,14 +1,20 @@
 // The owner starts anew: every conversation, note, suggestion and digest from
 // before goes, on the VPS and on each machine. The website writes one row about
-// it. A machine that was off does its part when it hears of it. Projects, their
-// folders, source code and signed-in accounts stay.
+// it. A machine that was off does its part when it hears of it. Folders, source
+// code and signed-in accounts stay, and the list of projects if the owner wants.
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { stable } from "./log.mjs";
 
 const home = "Cá nhân", place = stable("workspace:" + home);
 // It looks like any other row about a project, so an older Hub passes it on.
-export const wipeRow = [place, { project: home, type: "project", wipe: true }];
+export const wipeRow = (projects) => [place, { project: home, type: "project", wipe: true, ...(projects === true && { projects }) }];
+// The rows of projects from before the owner let all of them go. They just go,
+// so nobody has to hear of it, and a project of the same name can begin anew.
+export function former(log) {
+  const at = log.rows(place).findLast((e) => e.wipe === true && e.projects === true)?.at;
+  return at ? log.all.filter((e) => e.type === "project" && e.task !== place && e.at <= at) : [];
+}
 const asked = (log) => log.rows(place).findLast((e) => e.wipe === true && e.type === "project")?.at || 0;
 const done = (log) => log.db.prepare("SELECT v FROM meta WHERE k='wiped'").get()?.v || 0;
 export const wipeDue = (log) => asked(log) > done(log);

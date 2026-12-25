@@ -154,6 +154,8 @@ export function useRoom() {
   const take = useCallback((d: View, from: { project: string; task: string }) => {
     // The address names a conversation of another project.
     if (d.found) return setProject(d.found);
+    // The owner has let every project go, here or on another machine.
+    if (d.projects && ![...d.projects, ...(d.hidden || [])].includes(from.project)) return setProject("Cá nhân");
     seen.current = d.seen || {};
     setData((old) => {
       const next = { ...old, ...d } as View;

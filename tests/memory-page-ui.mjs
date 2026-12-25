@@ -106,6 +106,7 @@ async function owner(act) {
   await toast(p, "Đã thêm 2 tài liệu.");
   await docs.getByText("1 trang chỉ có ảnh nên AI không đọc được").waitFor();
   await docs.getByText(/lưu thành \.docx/).waitFor();
+  await papers.nth(1).waitFor();
   assert.equal(await papers.count(), 2);
   await papers.filter({ hasText: "Sổ tay kho.pdf" }).getByText(/3 trang · .*Trang web/).waitFor();
   await check(p, "memory-docs-wide");
@@ -233,12 +234,15 @@ async function owner(act) {
   await p.keyboard.press("Escape");
   await ends.waitFor({ state: "detached" });
   assert(left(room) > 0);
+  await p.getByRole("switch", { name: "Xóa cả các dự án" }).click();
   await button(p, "Xóa sạch").click();
+  await ends.getByText(/Mọi dự án cũng mất khỏi danh sách/).waitFor();
   await ends.getByRole("button", { name: "Xóa sạch" }).click();
   await toast(p, "Đã xóa sạch trên VPS. Các máy đang mở sẽ xóa trong ít phút.");
   assert.equal(left(room), 0);
   for (let i = 0; i < 3; i++) await pc.sync();
   assert.equal(left(pc), 0);
+  assert.deepEqual([room.projects(), pc.projects()], [["Cá nhân"], ["Cá nhân"]]);
   await p.goto(site.url + "/");
   await p.reload();
   await p.getByText("Chưa có ghi nhớ").waitFor();
@@ -250,7 +254,12 @@ async function others(act, p) {
   const ticket = secret();
   // An invitation needs the second step of the owner. That way has tests of its own.
   site.sql("INSERT INTO users(email,role,team,ticket,expiry,salt) SELECT ?,'member',team,?,?,? FROM users LIMIT 1", member, digest(ticket), Date.now() + 3600000, secret());
-  await account(member, ticket);
+  const theirs = await account(member, ticket), here = await machine(theirs, "Máy của thành viên");
+  await theirs("hub", { data: { op: "project", project: "Việc riêng" } });
+  await theirs("hub", { data: { op: "note", project: "Việc riêng", text: "Ghi nhớ của thành viên" } });
+  await theirs("hub", { data: { op: "sync" } });
+  await here.sync();
+  assert(here.projects().includes("Việc riêng"));
   const m = (seen = await who.open());
   await login(m, pass, member);
   await click(m, "Cài đặt");
@@ -265,7 +274,26 @@ async function others(act, p) {
   await p.reload();
   await p.getByText(/đang dùng .* trên 2 GB/).waitFor();
   await check(p, "members");
-  console.log("PASS · a member has 2 GB, and the owner sees how much is used");
+  // All a member has goes on one yes of the owner. The account stays.
+  const menu = p.getByRole("button", { name: "Tùy chọn · " + member }), sure = dialog(p, "Xóa hết dữ liệu của " + member + "?");
+  await menu.click();
+  await p.getByRole("menuitem", { name: "Xóa dữ liệu" }).click();
+  await sure.getByText(/Tài khoản, mã nguồn và đăng nhập AI vẫn giữ nguyên/).waitFor();
+  await check(p, "members-empty");
+  await p.keyboard.press("Escape");
+  await sure.waitFor({ state: "detached" });
+  assert((await theirs("hub", { data: { op: "view", project: "Việc riêng" } })).projects.includes("Việc riêng"));
+  await menu.click();
+  await p.getByRole("menuitem", { name: "Xóa dữ liệu" }).click();
+  await sure.getByRole("button", { name: "Xóa dữ liệu" }).click();
+  await toast(p, "Đã xóa dữ liệu.");
+  const v = await theirs("hub", { data: { op: "view", project: "Việc riêng" } });
+  assert.deepEqual([v.projects, v.notes], [["Cá nhân"], []]);
+  for (let i = 0; i < 3; i++) await here.sync();
+  assert.deepEqual([here.projects(), here.log.all.filter((e) => e.type !== "project" && e.kind !== "delete")], [["Cá nhân"], []]);
+  // The member is still signed in and goes on.
+  await theirs("hub", { data: { op: "note", project: "Cá nhân", text: "Bắt đầu lại" } });
+  console.log("PASS · a member has 2 GB, the owner sees how much is used and can empty it");
 }
 try {
   const act = await account(admin, site.invitation.split("=")[1]), p = await owner(act);

@@ -263,6 +263,18 @@ export class Root {
     delete this.hub.bindings[this.id(project)];
     this.hub.saveBindings();
   }
+  // These projects are no more. Their files stay, and a folder here does not make
+  // a project of itself again. One that is made anew by the same name takes it.
+  forget(rows) {
+    const { hub, connector } = this;
+    for (const project of new Set(rows.map((e) => e.project))) {
+      const k = this.id(project), folder = hub.bindings[k]?.folder;
+      if (hub.log.rows(k).some((e) => e.type === "project" && !rows.includes(e))) continue;
+      if (this.folder) (connector.cfg.rootSkip ??= {})[k] = "gone";
+      if (folder !== undefined) this.unbind(project);
+    }
+    connector.save();
+  }
   // The folder of this project is gone from this machine and the owner does not
   // want it back. The project stays on the VPS and on the other machines.
   leave(project) {
@@ -295,7 +307,7 @@ export class Root {
     );
     for (const project of projects.slice(0, 200)) {
       const k = this.id(project);
-      if (bindings[k]?.folder || this.connector.cfg.rootSkip?.[k]) continue;
+      if (bindings[k]?.folder || this.connector.cfg.rootSkip?.[k] === true) continue;
       const base = folderName(project);
       let folder = join(this.folder, base);
       // The name can belong to another project, to a link or to a file.
@@ -306,6 +318,10 @@ export class Root {
       try {
         if (!existsSync(folder)) mkdirSync(folder);
         this.join(project, realpathSync(folder));
+        if (this.connector.cfg.rootSkip?.[k]) {
+          delete this.connector.cfg.rootSkip[k];
+          this.connector.save();
+        }
       } catch {
         this.issue =
           "Không tạo được thư mục " + basename(folder) + ". Kiểm tra quyền ghi và dung lượng ổ đĩa.";
@@ -350,7 +366,9 @@ export class Root {
           : this.connector.cfg.rootSkip?.[k]
             ? this.hub.isHidden(name)
               ? "Dự án này đang ẩn. Hiện lại dự án trước rồi bật"
-              : "Dự án này đang tắt trên máy này"
+              : this.connector.cfg.rootSkip[k] === "gone"
+                ? "Dự án đã xóa. Tạo lại dự án cùng tên để dùng thư mục này"
+                : "Dự án này đang tắt trên máy này"
             : !known && (unfit(name) || hollow(folder));
       if (why) {
         if (why !== empty) ignored.push({ name: e.name, why });
