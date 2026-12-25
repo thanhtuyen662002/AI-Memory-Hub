@@ -3,6 +3,7 @@
 // the browser and other programs, so no AI starts and nothing is reached.
 // Windows packages: node tests/finora-windows-ui.mjs connect | stay | update | upgrade | package
 // Start it from PowerShell: the tar of Git Bash knows no ZIP files.
+import { pdf } from "./document-fixture.mjs";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
@@ -148,7 +149,7 @@ async function pc(name, initial = zip) {
 
 // The first connection, one folder, and what can go wrong on this PC.
 async function connect() {
-  const { w, p, pack, box, button, click, settled, write, projects, files, errors } = await pc("connect");
+  const { w, p, pack, box, button, click, settled, write, projects, files, errors, hub } = await pc("connect");
   const program = w.boot();
   await p.goto(await program.next());
   // A folder with files in it goes nowhere.
@@ -211,6 +212,30 @@ async function connect() {
   assert.equal((await access({...database,action:"remove"})).data.database,undefined);
   console.log("PASS · K5 authenticated local settings, dummy SQL credential never returned, removed with no SQL connection");
   console.log("PASS · K4 real Windows gate, device authentication, wrong proof refused, no CLI launched");
+
+  // A document for this machine alone, read by the packaged program.
+  await p.goto(new URL("/#work", p.url()).href);
+  await click("Mở Ghi nhớ");
+  const shelf = p.getByRole("complementary", { name: "Ghi nhớ" });
+  await shelf.getByRole("radio", { name: "Tài liệu" }).click();
+  await shelf.getByRole("switch", { name: /^Chỉ giữ trên máy này/ }).click();
+  await shelf.locator('input[type="file"]').setInputFiles([{ name: "Lương nội bộ.pdf", mimeType: "", buffer: pdf(["Bảng lương\nBậc một nhận mười triệu.", "Phụ cấp\nĂn trưa ba mươi nghìn."]) }]);
+  await shelf.getByText("Chỉ máy này", { exact: true }).waitFor();
+  await shelf.getByText(/^2 trang/).waitFor();
+  await tidy(p, "windows-documents");
+  await shelf.getByLabel("Tìm trong tài liệu").fill("an trua");
+  await shelf.getByRole("list", { name: "Chỗ tìm thấy" }).getByRole("button").first().click();
+  await p.getByRole("dialog", { name: "Lương nội bộ.pdf" }).getByText(/Ăn trưa ba mươi nghìn/).waitFor();
+  await p.keyboard.press("Escape");
+  await shelf.getByLabel("Tìm trong tài liệu").fill("");
+  assert.ok(!w.seen.some((a) => JSON.stringify(a).includes("Lương nội bộ")), "nothing of it goes to the web");
+  // The next one follows the switch of the last.
+  assert.equal(await shelf.getByRole("switch", { name: /^Chỉ giữ trên máy này/ }).isChecked(), true);
+  await shelf.getByRole("switch", { name: /^Chỉ giữ trên máy này/ }).click();
+  await shelf.locator('input[type="file"]').setInputFiles([{ name: "Nội quy.txt", mimeType: "", buffer: Buffer.from("Đi làm đúng giờ") }]);
+  await shelf.getByRole("list", { name: "Tài liệu" }).getByText("Nội quy.txt").waitFor();
+  await until("the shared one on the website", async () => (await hub({ op: "view", project: "Cá nhân" })).documents.map((d) => d.name).join() === "Nội quy.txt");
+  console.log("PASS · documents: one stays on this machine, one goes to the website");
 
   // A new folder on this PC is a project of the account. Its files stay here.
   mkdirSync(join(folder, "Dự án mới"));

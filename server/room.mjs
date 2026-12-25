@@ -183,6 +183,9 @@ export async function runRoom(engine, s, a, j) {
   const budget=j.budget;
   const {files,withheld}=local || engine.project(s,project);
   const {folder,papers}=beside(context,files), map=local?.map || projectMap(files,withheld);
+  // The documents of the project have a folder of their own there. They can be long,
+  // so an AI that opens files looks things up in them.
+  const docs=s.documents?.(project) || [], shelf=folder+"/tai-lieu";
   const size = [...papers, ...files].reduce((n, x) => n + x.text.length, 0), few = size > 0 && size <= 30000;
   // The rules and the team. An open session would go on with one that is gone.
   const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
@@ -207,6 +210,7 @@ export async function runRoom(engine, s, a, j) {
       p.agent === "gemini" ? "Bạn không mở được thư mục của dự án. Nội dung tệp nằm ở cuối tin."
         : p.agent === "antigravity" && few ? "Nội dung tệp của dự án nằm ở cuối tin, không cần mở lại. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng."
         : "Đọc tệp liên quan trong thư mục hiện tại trước khi kết luận về dự án." + papers.map((x) => " " + x.use + ": " + x.path + ".").join("") +
+          (docs.length ? " Tài liệu của dự án: thư mục " + shelf + ". Tìm bằng từ khóa rồi đọc quanh chỗ tìm thấy." : "") +
           (p.agent === "antigravity" ? " Chỉ dùng công cụ xem và tìm tệp. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng." : ""),
       map,
     ],
@@ -260,7 +264,9 @@ export async function runRoom(engine, s, a, j) {
       else materialize(work, files);
     }
     rmSync(join(work, folder), { recursive: true, force: true });
-    if (papers.length) mkdirSync(join(work, folder));
+    if (papers.length || docs.length) mkdirSync(join(work, folder));
+    if (docs.length) mkdirSync(join(work, shelf));
+    for (const d of docs) writeFileSync(join(work, shelf, d.file), d.text, { mode: 0o600 });
     for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
     Object.assign(j, { crew, events: crew.events, halt: () => {j.extensionStop?.abort();j.copyStop?.abort();s.stopSql?.(j.id);crew.stop();}, stage: "", step: "" });
     const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = local ? revision(files) : now();

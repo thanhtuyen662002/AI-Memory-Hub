@@ -16,6 +16,7 @@ import {Pictures} from "./pictures";
 import {WorkStatus} from "./workload";
 import {SqlApproval} from "./sql";
 import { Approve, Live } from "./live";
+import { Documents } from "./documents";
 import { Memory, forget } from "./panel";
 import { Divider, toggle, usePanes, type Side } from "./panes";
 import { standing, useRoster } from "./people";
@@ -24,7 +25,7 @@ import { LocalTools, localRun, noPlan } from "./room-local";
 import type { Room as State, Sent } from "./room-state";
 import { Rename, Sidebar, threadActions } from "./sidebar";
 import { hosted } from "./transport";
-import { Button, IconButton, Menu, Notice, Waiting, ask, cx, toast } from "./ui";
+import { Button, IconButton, Menu, Notice, Segmented, Waiting, ask, cx, toast } from "./ui";
 
 type Props = { room: State; me?: Me; go: (hash: string) => void; memory?: boolean };
 const box = () => document.querySelector<HTMLTextAreaElement>(".composer textarea");
@@ -40,7 +41,8 @@ export function Room({ room, me, go, memory }: Props) {
     [hit, aim] = useState<Hit>(),
     // The project that turned out to have no files.
     [bare, strip] = useState(""),
-    [away, leave] = useState(false);
+    [away, leave] = useState(false),
+    [shelf, turnShelf] = useState<"notes" | "docs">("notes");
   const feed = useRef<HTMLDivElement>(null),
     follow = useRef(true),
     lastTop = useRef(0),
@@ -616,7 +618,18 @@ export function Room({ room, me, go, memory }: Props) {
               <X />
             </IconButton>
           </header>
-          <Memory room={room} open={open} forget={(id) => void forget(room, id)} />
+          <div className="panelTabs">
+            <Segmented
+              label="Phần đang xem"
+              value={shelf}
+              options={[
+                { value: "notes", label: "Ghi nhớ" },
+                { value: "docs", label: "Tài liệu" + (data?.documents?.length ? " · " + data.documents.length : "") },
+              ]}
+              onChange={turnShelf}
+            />
+          </div>
+          {shelf === "docs" ? <Documents room={room} /> : <Memory room={room} open={open} forget={(id) => void forget(room, id)} />}
           {panes.right.open && <Divider side="right" pane={panes.right} close={() => flip("right", false)} />}
         </aside>
       )}

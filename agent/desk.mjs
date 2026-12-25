@@ -2,6 +2,7 @@
 // drafts are the same. The AI programs run here, their sign-ins stay here, and
 // the files are those of the project folder, which the Mirror keeps equal with
 // the VPS and the other machines.
+import { documentFiles } from "./documents.mjs";
 import { createHmac, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -267,6 +268,10 @@ export class Desk extends Engine {
       if (!id.startsWith("work-")) return save(id, data);
       this.write(id, data);
       this.warm.stored(actor, id, data);
+    };
+    s.documents=id=>{
+      const {project}=this.place(id);
+      return project && this.actor===actor && this.hub.log && this.hub.connector.here(project)?documentFiles(this.hub.log,project):[];
     };
     if(this.localDraft){
       s.disk=async(id,plan,job)=>{

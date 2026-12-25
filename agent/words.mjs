@@ -234,9 +234,9 @@ export function typed(text) {
     return best;
   };
 }
-// About 160 characters around the place where a question is found.
-export function around(text, { terms, weight }, part = 0) {
-  const places = [], length = 160, list = scan(piece(text, part), places);
+// Where in a piece most of a question stands together.
+export function spot(text, { terms, weight }, part = 0, length = 160) {
+  const places = [], list = scan(piece(text, part), places);
   let at = 0, top = 0;
   for (let i = 0; i < list.length; i++) {
     if (!terms.has(list[i])) continue;
@@ -250,8 +250,10 @@ export function around(text, { terms, weight }, part = 0) {
     }
     if (sum > top) [top, at] = [sum, places[i][0]];
   }
-  return cutAt(text, at + part * step, length);
+  return at + part * step;
 }
+// About 160 characters around the place where a question is found.
+export const around = (text, q, part) => cutAt(text, spot(text, q, part));
 export function cutAt(text, at, length = 160) {
   // Start and end with a whole word.
   const from = at < 40 ? 0 : at - 30 + text.slice(at - 30, at).search(/\s/) + 1;

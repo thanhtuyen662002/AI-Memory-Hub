@@ -235,6 +235,21 @@ export type View = {
   // The VPS keeps what the account knows. Conversations and files stay on their machine.
   memoryOnly?: boolean;
   digests?: Digest[];
+  documents?: Doc[];
+};
+export type Doc = {
+  id: string;
+  name: string;
+  size: number;
+  pages?: number;
+  chars: number;
+  parts: number;
+  machine?: string;
+  at: number;
+  // Kept on this machine alone.
+  here?: boolean;
+  // Some of it is still on its way.
+  coming?: boolean;
 };
 // Who is signed in, and the settings that belong to the page around the room.
 export type Me = {

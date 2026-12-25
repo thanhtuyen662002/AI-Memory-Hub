@@ -84,7 +84,7 @@ const peerOps = new Set(
 );
 // What is left of them where the VPS only keeps the memory: no AI works here,
 // and neither a conversation nor a file of a project is taken.
-const memoryOps = new Set("view project sync backup note review digest delete clear wipe hybrid".split(" "));
+const memoryOps = new Set("view project sync backup note review digest doc delete clear wipe hybrid".split(" "));
 const memoryHybrid = new Set("state forgetMachine teamSend teamImport teamDelete teamList download upload".split(" "));
 // Files that were kept here before can still be fetched and deleted on the website.
 const ownRpc = new Set("info download upload".split(" "));
@@ -361,10 +361,10 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
           withheld: a.withheld,
         });
       }
-      if (["run", "note", "import", "project"].includes(a.op))
+      if (["run", "note", "import", "project"].includes(a.op) || (a.op === "doc" && ["begin", "finish"].includes(a.action)))
       {
         const why = noRoom(r);
-        guard(!why, why + (unlimited(email) ? "" : memoryOnly ? " Xóa bớt ghi nhớ hoặc tóm tắt cũ rồi thử lại." : " Xóa bớt cuộc trò chuyện cũ rồi thử lại."));
+        guard(!why, why + (unlimited(email) ? "" : memoryOnly ? " Xóa bớt tài liệu, ghi nhớ hoặc tóm tắt cũ rồi thử lại." : " Xóa bớt cuộc trò chuyện cũ rồi thử lại."));
       }
       if (a.op === "backup") {
         await hub.sync();
@@ -495,7 +495,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         const why = data.batch.some((x) => x?.kind !== "delete") && noRoom(r);
         if (why)
           throw Object.assign(
-            Error(unlimited(email) ? why : "Chỗ lưu của bạn trên web đã đầy. Mở trang web và xóa bớt " + (memoryOnly ? "ghi nhớ hoặc tóm tắt cũ" : "cuộc trò chuyện cũ") + ", máy này sẽ tự gửi tiếp."),
+            Error(unlimited(email) ? why : "Chỗ lưu của bạn trên web đã đầy. Mở trang web và xóa bớt " + (memoryOnly ? "tài liệu, ghi nhớ hoặc tóm tắt cũ" : "cuộc trò chuyện cũ") + ", máy này sẽ tự gửi tiếp."),
             { kind: "full" },
           );
         for (const entry of data.batch) {

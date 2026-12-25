@@ -3,7 +3,10 @@ import { crc32,inflateSync } from "node:zlib";
 import { promisify } from "node:util";
 import { textIssue } from "../server/files.mjs";
 
-const {ext}=workerData, b=Buffer.from(workerData.bytes);
+const {ext,store}=workerData, b=Buffer.from(workerData.bytes);
+// A document for the shared memory (document-text.mjs) may be large. A file that is
+// sent along with a message, or handed over, keeps the narrow limits.
+const entry=store?60000000:12000000,whole=store?160000000:48000000;
 const unsupportedPdf="Hub chưa đọc được loại PDF này, hãy lưu thành DOCX hoặc dán chữ";
 const broken="Tệp hỏng, sai đuôi hoặc có cấu trúc chưa hỗ trợ.";
 const huge="Tệp mở ra quá lớn.";
@@ -74,7 +77,7 @@ const unescapeXml=s=>s.replace(/&(lt|gt|quot|amp|apos|#x[\da-f]+|#\d+);/gi,(_,x)
     ({lt:"<",gt:">",quot:'"',amp:"&",apos:"'"})[x.toLowerCase()]);
 const attr=(s,n)=>unescapeXml(new RegExp('(?:^|\\s)'+n+'\\s*=\\s*["\\x27]([^"\\x27]*)["\\x27]').exec(s)?.[1]||"");
 const strip=s=>unescapeXml(s.replace(/<[^>]+>/g,""));
-async function office() {
+async function unzip() {
   check(b.readUInt32BE()!==0xd0cf11e0,locked);
   check(b.readUInt32LE()===0x04034b50);
   const zip=await import("yauzl");
@@ -100,11 +103,12 @@ async function office() {
       check(!all.has(p.toLowerCase()));all.add(p.toLowerCase());
       check(!e.isEncrypted(),locked);
       check(!/vbaProject/i.test(p),macro);
+      if(store && !/\.(?:xml|rels)$/i.test(p))continue;
       size+=e.uncompressedSize;
-      check(size<=48000000 && e.uncompressedSize<=Math.max(1000000,e.compressedSize*200),huge);
+      check(size<=whole && e.uncompressedSize<=Math.max(1000000,e.compressedSize*200),huge);
       // Never unpack chart workbooks or interpret printer data and embedded controls.
       if(/\/(?:embeddings|activeX|printerSettings)\//i.test(p) || ext!==".zip" && !/\.(?:xml|rels)$/i.test(p)) continue;
-      check(e.uncompressedSize<=12000000,huge);
+      check(e.uncompressedSize<=entry,huge);
       const stream=await promisify(dir.openReadStream.bind(dir))(e),chunks=[];
       let n=0;
       for await(const c of stream) {n+=c.length;check(n<=e.uncompressedSize,huge);chunks.push(c);}
@@ -120,6 +124,10 @@ async function office() {
       xml.set(p,text);
     }
   } finally {dir.close();}
+  return xml;
+}
+async function office() {
+  const xml=await unzip();
   if(ext===".zip"){check(xml.size);return [...xml.keys()].join("\n");}
   const types=xml.get("[Content_Types].xml");
   check(types);
@@ -255,13 +263,21 @@ function pdf() {
     return "Trang "+(i+1)+"\n"+lines.join(" ");
   }).join("\n");
 }
+// Its words, with what could hide or break them taken care of by documents.mjs.
+async function stored() {
+  const {pdfText,officeText,fileText}=await import("./document-text.mjs");
+  if(ext===".pdf")check(b.subarray(0,1024).includes("%PDF-"));
+  const v=ext===".pdf"?await pdfText(new Uint8Array(b)):/^\.(?:docx|pptx|xlsx)$/.test(ext)?officeText(ext,await unzip()):fileText(b);
+  return {...v,text:v.text.normalize("NFC").toWellFormed().replace(/\r\n?/g,"\n").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\uFEFF]/g,"").trim()};
+}
 try {
-  if (/\.(?:png|jpe?g|gif|webp)$/.test(ext)) parentPort.postMessage(image());
+  if (store) parentPort.postMessage(await stored());
+  else if (/\.(?:png|jpe?g|gif|webp)$/.test(ext)) parentPort.postMessage(image());
   else {
     const text=ext===".pdf"?pdf():ext===".csv"?"Trang tính CSV\n"+decode(b):await office();
     check(!/[\x00-\x08\x0e-\x1f]/.test(text));
     parentPort.postMessage({text:safe(text)});
   }
 } catch(e) {
-  parentPort.postMessage({error:[macro,broken,locked,huge,unsupportedPdf].includes(e.message)||/^(Kích thước ảnh|PDF không|Tệp có thể)/.test(e.message)?e.message:broken});
+  parentPort.postMessage({error:[macro,broken,locked,huge,unsupportedPdf].includes(e.message)||store&&/^(?:PDF|Tệp chữ|long$)/.test(e.message)||/^(Kích thước ảnh|PDF không|Tệp có thể)/.test(e.message)?e.message:broken});
 }

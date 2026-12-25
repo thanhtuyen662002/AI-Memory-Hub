@@ -14,6 +14,7 @@ import { Connector } from "./hybrid.mjs";
 import { replaceFile } from "./member.mjs";
 import { readState } from "./mirror.mjs";
 import { replaced, shareable, without } from "./digest.mjs";
+import { Intake, documentList, findInDocuments, readPart, removeDocument } from "./documents.mjs";
 import { Inbox, webSources } from "./ingest.mjs";
 import { wipe, wipeDue } from "./wipe.mjs";
 import { knowledge, branchPath } from "./tree.mjs";
@@ -111,9 +112,9 @@ const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], 
   at: at - (at % 60000),
 });
 // About the whole project, whatever conversation is open.
-const wide = new Set("view digest destination lowerRights note search project models hybrid settings semantic sync backup preview discard import".split(" "));
+const wide = new Set("view digest doc destination lowerRights note search project models hybrid settings semantic sync backup preview discard import".split(" "));
 // Nothing of this begins while Hub Windows changes places with a newer one.
-const begins = new Set("run say grant resume saveDraft undo installModel".split(" "));
+const begins = new Set("run say doc grant resume saveDraft undo installModel".split(" "));
 function overlaps(a, b) {
   const left = resolve(a).toLowerCase() + sep,
     right = resolve(b).toLowerCase() + sep;
@@ -478,6 +479,7 @@ export class Hub {
       device: this.log.device.slice(0, 8),
       companion: this.companion || undefined,
       ...(this.memoryOnly && { memoryOnly: true, digests: digestList(this.log, project) }),
+      documents: documentList(this.log, project),
       alerts:this.connector.desk?.notices?.(),
       target,
       selected:this.connector.target(project),
@@ -1111,6 +1113,16 @@ export class Hub {
       }
       case "note":
         return this.note(project, task, a);
+      case "doc": {
+        check(!cli && !peer, "Cần thao tác trên Hub.");
+        const intake = (this.intake ??= new Intake(this));
+        if (["begin", "part", "finish"].includes(a.action)) return intake[a.action](project, a);
+        if (a.action === "read") return readPart(log, project, a.id, a.part);
+        if (a.action === "remove") return removeDocument(log, project, a.id);
+        check(a.action === "find", "Yêu cầu không hợp lệ.");
+        const text = field(a.text, 300);
+        return { hits: findInDocuments(log, project, text, this.semantic, await this.meaning(text)) };
+      }
       case "feedback": {
         check(
           rows.some((e) => e.type === "note" && e.id === a.ref) &&

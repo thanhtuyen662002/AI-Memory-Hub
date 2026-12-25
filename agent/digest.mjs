@@ -7,8 +7,9 @@ import { ask, find } from "./words.mjs";
 
 // The only rows that leave a machine. An end of a conversation (`delete`) has
 // no words in it and reaches every place that still has a copy.
-const common = new Set(["note", "review", "share", "feedback", "amend", "project", "digest"]);
-export const shareable = (data, kind = "entry") => kind === "delete" || (kind === "entry" && common.has(data?.type));
+const common = new Set(["note", "review", "share", "feedback", "amend", "project", "digest", "doc"]);
+// `here`: the owner keeps this document on one machine.
+export const shareable = (data, kind = "entry") => kind === "delete" || (kind === "entry" && common.has(data?.type) && data.here !== true);
 
 const most = 1200;
 const flat = (text, n) => {

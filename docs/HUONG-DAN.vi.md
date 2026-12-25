@@ -52,9 +52,16 @@ Từ đó Hub tự chạy cùng Windows, muốn mở lại thì bấm biểu tư
 - **Hoàn tác** một lần sửa tệp ở đúng máy đã chạy lượt đó. **Tắt máy giữa lượt** thì lượt đó dừng.
 - **Quyền của AI:** AI làm trên một bản sao của dự án, và Hub chỉ ghi tệp sau khi bạn duyệt. Chương trình AI vẫn chạy bằng tài khoản Windows của bạn, nên có thể đọc tệp khác trên máy.
 
+### Tài liệu của dự án
+1. Trong phòng trò chuyện, bấm **Mở Ghi nhớ** ở góc trên bên phải, rồi chọn **Tài liệu**.
+2. Tài liệu mật của công ty thì bật **Chỉ giữ trên máy này** trước.
+3. Bấm **Thêm tài liệu** hoặc kéo tệp thả vào. AI tự tra khi làm việc.
+
+Chi tiết nằm ở phần [Tài liệu](FINORA-WEB.vi.md#tài-liệu).
+
 ### Mở thẳng Codex, Claude Code hoặc Antigravity
 1. Ở trang Hub Windows, bật **Cho AI mở trực tiếp đọc bộ nhớ chung**. Bật riêng trên từng máy.
-2. Mở AI trong thư mục của dự án. AI tự đọc quy tắc, ghi nhớ, bản tóm tắt từ máy khác và các cuộc trò chuyện gần đây trên máy này.
+2. Mở AI trong thư mục của dự án. AI tự đọc quy tắc, ghi nhớ, tài liệu, bản tóm tắt từ máy khác và các cuộc trò chuyện gần đây trên máy này.
 3. Bật thêm **Lưu hội thoại trên máy này** để những gì bạn nói với AI đó cũng vào Hub.
 
 - Hub đặt một thư mục ẩn `.hub` trong từng dự án, và thêm một đoạn ngắn vào tệp hướng dẫn chung của từng AI. Tắt công tắc hoặc ngắt kết nối thì Hub gỡ sạch cả hai.

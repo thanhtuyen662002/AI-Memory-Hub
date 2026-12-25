@@ -69,6 +69,26 @@ test("a message on the PC is answered there, with the memory of the account, and
   assert.ok(left.filter((n) => n.endsWith(".enc")).length > 1);
 });
 
+test("an AI on the PC gets the passage that fits, and every document as a file it can search", async (t) => {
+  let there;
+  const { pc, asked, send } = await pair(t, (_, { work }) => {
+    const dir = join(work, "hub", "tai-lieu");
+    there = readdirSync(dir).map((n) => [n, readFileSync(join(dir, n), "utf8")]);
+    return "Đã xem.";
+  });
+  const text = "Kho mở cửa lúc bảy giờ. ".repeat(3000) + "\nTrang 9\nHàng hỏng phải lập biên bản trong bốn giờ.";
+  const { id } = await pc.hub.dispatch({ op: "doc", project, action: "begin", name: "Nội quy.txt", size: Buffer.byteLength(text) });
+  await pc.hub.dispatch({ op: "doc", project, action: "part", id, n: 0, data: Buffer.from(text).toString("base64") });
+  await pc.hub.dispatch({ op: "doc", project, action: "finish", id, here: true });
+  const task = await send(pc, "Hàng hỏng thì lập biên bản trong bao lâu?");
+  assert.equal(pc.hub.log.rows(task).find((e) => e.type === "finish").state, "done");
+  assert.match(asked[0].prompt, /“Nội quy\.txt”, trang 9:[^]*bốn giờ/);
+  assert.match(asked[0].prompt, /thư mục hub\/tai-lieu/);
+  assert.equal(there.length, 1);
+  assert.match(there[0][0], /^Nội quy-[0-9a-f]{8}\.md$/);
+  assert.ok(there[0][1].includes("bốn giờ") && there[0][1].length > 60000);
+  assert.ok(!existsSync(asked[0].work));
+});
 test("Codex opens its session in the copy of the project, and only reads there", async (t) => {
   const { pc, laptop, send } = await pair(t), { desk } = pc.hub.connector, seen = [];
   const { launch, apps } = codexApp(({ opts }) => (seen.push(readdirSync(opts.work).sort()), "Cà phê đang giá 25."));

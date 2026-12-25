@@ -9,7 +9,7 @@ import { guard } from "../server/files.mjs";
 import { sharedPages } from "./memory.mjs";
 
 export const place = ".hub";
-const ours = "# Hub Windows";
+const ours = "# Hub Windows", paper = /-[0-9a-f]{8}\.md(?:\.tmp)?$/;
 const open = "<!-- AI Memory Hub: bắt đầu. Hub Windows viết phần này và tự gỡ khi bạn tắt. -->",
   close = "<!-- AI Memory Hub: kết thúc -->";
 const words = `## Bộ nhớ chung của dự án
@@ -155,9 +155,27 @@ export class Share {
     for (const name of ["notes", "done"])
       if (pages[name]) put(join(at, name + ".md"), pages[name]);
       else drop(join(at, name + ".md"));
+    this.papers(join(at, "docs"), pages.docs);
     put(join(at, "MEMORY.md"), pages.main);
     const kept = new Set(pages.talks.map((t) => t.name));
     for (const name of readdirSync(talks)) if (/^\d{4}-\d\d-\d\d-[0-9a-f]{8}\.md$/.test(name) && !kept.has(name)) drop(join(talks, name));
+  }
+  // The documents. One with this name never changes, so its size tells enough.
+  papers(dir, list) {
+    if (!existsSync(dir)) {
+      if (!list.length) return;
+      mkdirSync(dir);
+    }
+    guard(lstatSync(dir).isDirectory(), "Thư mục " + dir + " là liên kết nên Hub không ghi vào.");
+    const names = new Set(list.map((d) => d.file)), known = (this.sizes ??= new Map());
+    for (const d of list) {
+      const file = join(dir, d.file);
+      if (existsSync(file) && statSync(file).size === known.get(file)) continue;
+      put(file, d.text);
+      known.set(file, statSync(file).size);
+    }
+    for (const name of readdirSync(dir)) if (paper.test(name) && !names.has(name)) drop(join(dir, name));
+    if (!readdirSync(dir).length) rmdirSync(dir);
   }
   // Only what was written here. A file somebody else put there stays, and so
   // does its folder.
@@ -170,6 +188,7 @@ export class Share {
       for (const name of readdirSync(talks)) if (/^\d{4}-\d\d-\d\d-[0-9a-f]{8}\.md(?:\.tmp)?$/.test(name)) drop(join(talks, name));
       if (!readdirSync(talks).length) rmdirSync(talks);
     }
+    if (existsSync(join(at, "docs"))) this.papers(join(at, "docs"), []);
     for (const name of ["MEMORY.md", "notes.md", "done.md", "MEMORY.md.tmp", "notes.md.tmp", "done.md.tmp", ".gitignore.tmp"]) drop(join(at, name));
     if (readdirSync(at).every((n) => n === ".gitignore" && read(join(at, n)).startsWith(ours))) {
       drop(join(at, ".gitignore"));

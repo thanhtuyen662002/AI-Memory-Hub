@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { LogOut, Monitor, Moon, Settings2, Sun } from "lucide-react";
 import type { Me } from "./hub";
+import { Documents } from "./documents";
 import { Digests, Memory, forget } from "./panel";
 import type { Room } from "./room-state";
 import { AddMachine } from "./settings-sync";
@@ -14,7 +15,7 @@ import "./memory-page.css";
 export function MemoryPage({ room, me, go }: { room: Room; me?: Me; go: (hash: string) => void }) {
   const { data, project, error, lost, fail } = room,
     { dark } = useTheme();
-  const [part, show] = useState<"notes" | "done">("notes");
+  const [part, show] = useState<"notes" | "docs" | "done">("notes");
   useEffect(() => room.recall(me?.email || ""), [me?.email]);
   const machines = data?.machines,
     on = machines?.filter((m) => m.live) || [];
@@ -71,6 +72,7 @@ export function MemoryPage({ room, me, go }: { room: Room; me?: Me; go: (hash: s
             value={part}
             options={[
               { value: "notes", label: "Ghi nhớ" },
+              { value: "docs", label: "Tài liệu" },
               { value: "done", label: "Việc đã làm" },
             ]}
             onChange={show}
@@ -86,6 +88,13 @@ export function MemoryPage({ room, me, go }: { room: Room; me?: Me; go: (hash: s
                 <p>Quy tắc và điều các AI cần biết về dự án.</p>
               </header>
               <Memory room={room} forget={(id) => void forget(room, id)} />
+            </section>
+            <section className={cx(part !== "docs" && "aside")} aria-label="Tài liệu của dự án">
+              <header>
+                <h2>Tài liệu</h2>
+                <p>AI tự tra khi làm việc và nói rõ lấy từ trang nào.</p>
+              </header>
+              <Documents room={room} />
             </section>
             <section className={cx(part !== "done" && "aside")} aria-label="Việc đã làm">
               <header>

@@ -79,8 +79,12 @@
 .memoryCols {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
   align-items: start;
   gap: 24px;
+}
+.memoryCols > section:first-child {
+  grid-row: span 2;
 }
 .memoryCols > section {
   display: grid;
@@ -128,6 +132,10 @@
   }
   .memoryCols {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .memoryCols > section:first-child {
+    grid-row: auto;
   }
   .memoryCols > section > header,
   .memoryCols > section.aside {

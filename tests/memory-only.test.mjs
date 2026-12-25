@@ -320,7 +320,7 @@ test("a member has 2 GB, the owner as much as the disk has", async (t) => {
   assert((await kept()).used > share);
   role("member");
   assert.equal((await kept()).limit, share);
-  await assert.rejects(note("Hết chỗ"), /2 GB.*Xóa bớt ghi nhớ hoặc tóm tắt cũ/);
+  await assert.rejects(note("Hết chỗ"), /2 GB.*Xóa bớt tài liệu, ghi nhớ hoặc tóm tắt cũ/);
   await op(pc, "note", { text: "Viết trên máy lúc hết chỗ" });
   await assert.rejects(pc.hub.sync(), { kind: "full" });
   assert.equal(pc.hub.log.pending > 0, true, "it waits on the machine");

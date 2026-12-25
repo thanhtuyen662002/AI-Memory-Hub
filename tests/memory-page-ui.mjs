@@ -9,6 +9,7 @@ import { randomUUID as uuid } from "node:crypto";
 import { Hub } from "../agent/hub.mjs";
 import { createVault, derive } from "../enterprise/crypto.mjs";
 import { digest } from "../enterprise/service.mjs";
+import { pdf, wordFile } from "./document-fixture.mjs";
 import { edge } from "./merge-fixture.mjs";
 import { button, check as look, click, label, login, people, portal, secret, section } from "./portal-fixture.mjs";
 
@@ -94,6 +95,50 @@ async function owner(act) {
   await p.getByRole("radio", { name: "Ghi nhớ" }).click();
   await p.setViewportSize({ width: 1440, height: 900 });
   console.log("PASS · digests: read, more, search, removed, on a phone");
+
+  // Documents: put in on the website, read by the PC, looked up, replaced, deleted.
+  const docs = p.getByRole("region", { name: "Tài liệu của dự án" }), papers = docs.getByRole("list", { name: "Tài liệu" }).getByRole("listitem");
+  await docs.getByText("Chưa có tài liệu").waitFor();
+  assert.equal(await docs.getByRole("switch").count(), 0, "a website is no machine");
+  const book = pdf(["Sổ tay kho\nThủ kho ký phiếu nhập trong vòng 24 giờ.", "Kiểm kê\nMỗi quý kiểm kê toàn bộ kệ hàng một lần.", ""], "/Info << /X (" + "x".repeat(1200000) + ") >> ");
+  const put = (...files) => docs.locator('input[type="file"]').setInputFiles(files);
+  await put({ name: "Sổ tay kho.pdf", mimeType: "application/pdf", buffer: book }, { name: "Quy trình bán hàng.docx", mimeType: "", buffer: await wordFile() }, { name: "cũ.doc", mimeType: "", buffer: Buffer.from("x") });
+  await toast(p, "Đã thêm 2 tài liệu.");
+  await docs.getByText("1 trang chỉ có ảnh nên AI không đọc được").waitFor();
+  await docs.getByText(/lưu thành \.docx/).waitFor();
+  assert.equal(await papers.count(), 2);
+  await papers.filter({ hasText: "Sổ tay kho.pdf" }).getByText(/3 trang · .*Trang web/).waitFor();
+  await check(p, "memory-docs-wide");
+  await pc.sync();
+  assert.match((await pc.dispatch({ op: "context", project: "Cá nhân", text: "Bao lâu kiểm kê kệ hàng một lần?" })).map((x) => x.source + x.text).join("\n"), /Sổ tay kho\.pdf”, trang 2[^]*Mỗi quý/);
+  await label(docs, "Tìm trong tài liệu").fill("ke hang");
+  const spots = docs.getByRole("list", { name: "Chỗ tìm thấy" });
+  await spots.getByText("trang 2", { exact: true }).first().waitFor();
+  await spots.getByRole("button").first().click();
+  await dialog(p, "Sổ tay kho.pdf").getByText(/Mỗi quý kiểm kê/).waitFor();
+  await check(p, "memory-doc-text");
+  await dialog(p, "Sổ tay kho.pdf").getByRole("button", { name: "Đóng" }).click();
+  await label(docs, "Tìm trong tài liệu").fill("không hề có");
+  await docs.getByText("Không có chỗ nào phù hợp trong tài liệu.").waitFor();
+  await label(docs, "Tìm trong tài liệu").fill("");
+  await put({ name: "Sổ tay kho.pdf", mimeType: "", buffer: pdf(["Bản mới của sổ tay"]) });
+  await dialog(p, "Thay tài liệu cũ?").getByRole("button", { name: "Thay bản cũ" }).click();
+  await toast(p, "Đã thêm tài liệu.");
+  await papers.filter({ hasText: "Sổ tay kho.pdf" }).getByText(/^1 trang/).waitFor();
+  assert.equal(await papers.count(), 2);
+  await docs.getByRole("button", { name: "Tùy chọn · Sổ tay kho.pdf" }).click();
+  await p.getByRole("menuitem", { name: "Xóa tài liệu" }).click();
+  await dialog(p, "Xóa tài liệu này?").getByText(/Tệp gốc bạn đang giữ không bị xóa/).waitFor();
+  await dialog(p, "Xóa tài liệu này?").getByRole("button", { name: "Xóa", exact: true }).click();
+  await toast(p, "Đã xóa tài liệu.");
+  await p.waitForFunction(() => document.querySelectorAll(".doc").length === 1);
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.getByRole("radio", { name: "Tài liệu" }).click();
+  await papers.first().waitFor();
+  await check(p, "memory-docs");
+  await p.getByRole("radio", { name: "Ghi nhớ" }).click();
+  await p.setViewportSize({ width: 1440, height: 900 });
+  console.log("PASS · documents: added, read by a PC, looked up, replaced, deleted, on a phone");
 
   // Two that say the same, and two that contradict each other.
   const jot = (text, more) => pc.dispatch({ op: "note", project: "Cá nhân", text, ...more });

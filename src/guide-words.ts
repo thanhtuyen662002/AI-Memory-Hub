@@ -130,6 +130,22 @@ export const topics: Topic[] = [
     ],
   },
   {
+    id: "documents",
+    title: "Đưa tài liệu của dự án vào cho AI tra",
+    steps: [
+      "Trên trang web, tìm phần **Tài liệu**. Trong Hub Windows, bấm **Mở Ghi nhớ** ở góc trên bên phải, rồi chọn Tài liệu.",
+      "Bấm **Thêm tài liệu**, hoặc kéo tệp thả vào đó. Nhận PDF, Word, Excel, PowerPoint, CSV, TXT và MD.",
+      "Hỏi AI như bình thường. AI tự tra trong tài liệu và nói lấy từ tệp nào, trang nào.",
+    ],
+    tips: [
+      "Tài liệu mật của công ty: thêm bằng Hub Windows và bật **Chỉ giữ trên máy này** trước. Tài liệu không lên VPS và không sang máy khác. AI bạn hỏi vẫn đọc được phần nó tra, như khi bạn dán vào chat.",
+      "Bấm vào tên tài liệu để xem đúng phần chữ AI đọc được.",
+      "PDF chụp từ giấy không có chữ để đọc. Hãy xuất lại từ phần mềm gốc.",
+      "Có bản mới thì thêm tệp cùng tên, bản mới thay bản cũ.",
+      "Hub chỉ giữ phần chữ. Hình vẽ trong tài liệu không được đọc, và tệp gốc vẫn nằm ở chỗ của bạn.",
+    ],
+  },
+  {
     id: "direct",
     title: "Mở thẳng Codex, Claude Code hoặc Antigravity",
     steps: [
@@ -148,10 +164,10 @@ export const topics: Topic[] = [
     open: { at: "storage", label: "Mở Dung lượng" },
     needs: "storage",
     tips: [
-      "Mỗi thành viên có 2 GB cho ghi nhớ và bản tóm tắt. Xem đã dùng bao nhiêu ở mục **Dung lượng**.",
-      "Hết chỗ thì xóa bớt ghi nhớ và bản tóm tắt cũ. Phần mới vẫn an toàn trên máy và tự gửi khi có chỗ.",
+      "Mỗi thành viên có 2 GB cho ghi nhớ, tài liệu và bản tóm tắt. Xem đã dùng bao nhiêu ở mục **Dung lượng**.",
+      "Hết chỗ thì xóa bớt tài liệu, ghi nhớ và bản tóm tắt cũ. Phần mới vẫn an toàn trên máy và tự gửi khi có chỗ.",
       "Cuộc trò chuyện từ trước còn nằm trên VPS chỉ mất khi bạn bấm **Xóa khỏi VPS**. Nút này chỉ mở khi một máy của bạn đã có đủ.",
-      "Muốn bắt đầu lại từ đầu thì bấm **Xóa sạch**. Mọi ghi nhớ, bản tóm tắt và cuộc trò chuyện mất khỏi VPS và khỏi Hub trên mọi máy, không lấy lại được. Mã nguồn và tài khoản AI vẫn còn.",
+      "Muốn bắt đầu lại từ đầu thì bấm **Xóa sạch**. Mọi ghi nhớ, tài liệu, bản tóm tắt và cuộc trò chuyện mất khỏi VPS và khỏi Hub trên mọi máy, không lấy lại được. Mã nguồn và tài khoản AI vẫn còn.",
     ],
   },
   {

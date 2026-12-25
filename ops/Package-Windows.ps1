@@ -15,9 +15,11 @@ try {
         'package-lock.json', 'package.json', 'docs/HUONG-DAN.vi.md', 'docs/NGHIEM-THU.vi.md', 'docs/FINORA-WEB.vi.md',
         'node_modules/safer-buffer/safer.js', 'node_modules/bcrypt-pbkdf/index.js',
         'node_modules/yauzl/index.js','node_modules/yauzl/crc32.js','node_modules/yauzl/fd-slicer.js','node_modules/pend/index.js',
-        'node_modules/tweetnacl/nacl-fast.js'
+        'node_modules/tweetnacl/nacl-fast.js',
+        # The words of a PDF. Drawing it, fonts and scripts stay behind.
+        'node_modules/pdfjs-dist/legacy/build/pdf.min.mjs','node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'
     )
-    foreach ($name in 'yauzl','pend','ssh2','asn1','safer-buffer','bcrypt-pbkdf','tweetnacl') {
+    foreach ($name in 'yauzl','pend','ssh2','asn1','safer-buffer','bcrypt-pbkdf','tweetnacl','pdfjs-dist') {
         $files += "node_modules/$name/package.json", "node_modules/$name/LICENSE"
     }
     # The AIs work here as they do on the VPS. Its accounts and its database stay there.

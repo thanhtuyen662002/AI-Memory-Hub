@@ -98,7 +98,7 @@ test(
       root = join(dir, "Hub của tôi");
     // Packed from a copy with a page of its own: the real one may be built right now.
     for (const name of ["agent", "docs", "extension", "ops", "server", "src", "windows", "Finora-Windows.cmd", "Open-Hub.vbs", "package.json", "package-lock.json"]
-      .concat(["asn1", "bcrypt-pbkdf", "safer-buffer", "ssh2", "tweetnacl", "yauzl", "pend"].map((n) => "node_modules/" + n)))
+      .concat(["asn1", "bcrypt-pbkdf", "safer-buffer", "ssh2", "tweetnacl", "yauzl", "pend", "pdfjs-dist"].map((n) => "node_modules/" + n)))
       cpSync(name, join(from, name), { recursive: true });
     mkdirSync(join(from, "dist"));
     writeFileSync(join(from, "dist", "index.html"), "<!doctype html>");

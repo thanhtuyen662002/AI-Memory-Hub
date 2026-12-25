@@ -1385,6 +1385,16 @@ ul.paths code {
   color: var(--muted);
   font-size: 13px;
 }
+.panelTabs {
+  padding: 0 16px 10px;
+}
+.panelTabs .segmented {
+  display: flex;
+}
+.panelTabs button {
+  flex: 1;
+  white-space: nowrap;
+}
 .memory {
   flex: 1;
   display: grid;

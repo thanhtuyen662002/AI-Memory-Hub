@@ -35,6 +35,15 @@ export function timeOf(value) {
   const at = Math.round(n < 1e11 ? n * 1000 : n);
   return at > 1.4e12 && at < Date.now() + 86400000 ? at : 0;
 }
+// Worked out again only after the log changed.
+const made = new WeakMap();
+export function once(log, name, make) {
+  const { rev } = log.events;
+  let v = made.get(log);
+  if (v?.rev !== rev) made.set(log, (v = { rev, parts: new Map() }));
+  if (!v.parts.has(name)) v.parts.set(name, make());
+  return v.parts.get(name);
+}
 export function stable(input) {
   const hex = createHash("sha256").update(input).digest("hex").slice(0, 32);
   return hex.replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
@@ -255,7 +264,7 @@ export class Log {
       if (this.deleted.has(task) || this.events.has(opt.id) || fresh.has(opt.id)) return false;
       const x = this.make(task, data, opt);
       fresh.set(x.id, x);
-      if (this.goes && !this.goes(data, x.kind)) stays.add(x);
+      if (data.here === true || (this.goes && !this.goes(data, x.kind))) stays.add(x);
       return x.id;
     });
     if (!fresh.size) return ids;

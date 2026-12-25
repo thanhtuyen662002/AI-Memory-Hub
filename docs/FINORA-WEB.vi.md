@@ -1,7 +1,7 @@
 # Finora trên web
 Trang [memory.finora.io.vn](https://memory.finora.io.vn) giữ bộ nhớ chung của bạn: ghi nhớ và bản tóm tắt ngắn của từng cuộc trò chuyện. AI chạy trong Hub Windows, trên máy của bạn. Cách cài và cách làm việc với AI nằm ở [hướng dẫn cho Windows](HUONG-DAN.vi.md).
 
-[Bắt đầu](#bắt-đầu) · [Cái gì nằm ở đâu](#cái-gì-nằm-ở-đâu) · [Ghi nhớ](#ghi-nhớ) · [Việc đã làm](#việc-đã-làm) · [Dự án](#dự-án) · [Máy của bạn](#máy-của-bạn) · [Dung lượng](#dung-lượng) · [Bảo mật](#bảo-mật) · [Thành viên](#thành-viên) · [Phạm vi](#phạm-vi-và-bảo-mật) · [Vận hành](#vận-hành)
+[Bắt đầu](#bắt-đầu) · [Cái gì nằm ở đâu](#cái-gì-nằm-ở-đâu) · [Ghi nhớ](#ghi-nhớ) · [Tài liệu](#tài-liệu) · [Việc đã làm](#việc-đã-làm) · [Dự án](#dự-án) · [Máy của bạn](#máy-của-bạn) · [Dung lượng](#dung-lượng) · [Bảo mật](#bảo-mật) · [Thành viên](#thành-viên) · [Phạm vi](#phạm-vi-và-bảo-mật) · [Vận hành](#vận-hành)
 
 ## Bắt đầu
 1. Mở liên kết mời mà người quản trị gửi riêng cho bạn. Liên kết dùng một lần, trong 24 giờ, hết hạn thì xin liên kết mới.
@@ -15,6 +15,7 @@ Trên máy của riêng bạn, chọn **Ghi nhớ đăng nhập trên máy này*
 | Nội dung | Nằm ở |
 |---|---|
 | Ghi nhớ, bản tóm tắt của từng cuộc trò chuyện, danh sách dự án | VPS và mọi máy của bạn |
+| Phần chữ của tài liệu dự án | VPS và mọi máy của bạn. Tài liệu bật **Chỉ giữ trên máy này** thì chỉ nằm trên máy đó |
 | Toàn bộ cuộc trò chuyện, tệp đính kèm, bản nháp | Máy đã trò chuyện |
 | Mã nguồn | Máy của bạn. Muốn dùng ở máy khác thì đưa qua GitHub |
 | Phiên đăng nhập của các AI | Máy đã đăng nhập |
@@ -26,6 +27,16 @@ Ghi nhớ là điều mọi AI trong dự án cần biết, ví dụ quy định
 - **Sửa hoặc bỏ:** bấm dấu ba chấm để **Sửa**, **Dùng cho mọi dự án** hoặc **Bỏ ghi nhớ**. Lỡ bỏ thì bấm **Hoàn tác**, hoặc mở mục "Đã bỏ" rồi bấm **Dùng lại**.
 - **Có thể trùng hoặc trái nhau** gom các ghi nhớ nói cùng một điều hoặc ngược nhau. Bấm **Chỉ giữ điều này** ở điều đúng, hoặc báo đây là các điều khác nhau để Hub không hỏi lại. Điều không giữ nằm trong phần **Đã bỏ**.
 - Ghi nhớ tới các máy đang mở sau vài giây.
+
+## Tài liệu
+Đưa tài liệu thiết kế, quy trình, bảng mã hàng… vào một lần, AI trên mọi máy tra được và nói lấy từ tệp nào, trang nào.
+1. Ở phần **Tài liệu**, bấm **Thêm tài liệu** hoặc kéo tệp thả vào. Trong Hub Windows, phần này nằm cạnh Ghi nhớ.
+2. Bấm vào tên tài liệu để xem đúng phần chữ AI đọc được. Ô tìm kiếm tìm trong mọi tài liệu của dự án.
+- **Nhận:** PDF, Word, Excel, PowerPoint, CSV, TXT, MD. Mỗi tệp tối đa 30 MB trên trang web, 100 MB trong Hub Windows, và 4 triệu chữ cái. Cả dự án tối đa 20 triệu chữ cái.
+- **Tài liệu mật:** thêm bằng Hub Windows và bật **Chỉ giữ trên máy này**. Tài liệu không lên VPS và không sang máy khác. Hai điều cần biết: AI bạn hỏi vẫn nhận phần nó tra được, và bản tóm tắt cuộc trò chuyện vẫn vào bộ nhớ chung.
+- **Chưa đọc được:** PDF chụp từ giấy, hình vẽ, tệp có mật khẩu, và định dạng cũ .doc, .xls, .ppt (hãy lưu lại thành .docx, .xlsx, .pptx).
+- **Bản mới:** thêm tệp cùng tên, bản mới thay bản cũ trên mọi máy.
+- Hub chỉ giữ phần chữ, không giữ tệp gốc. Chỗ giống mật khẩu hoặc khóa được ẩn đi.
 
 ## Việc đã làm
 Khi một lượt trò chuyện xong, máy gửi lên một bản tóm tắt ngắn: đã làm gì, tệp nào đã sửa, còn gì dở. AI ở máy khác đọc bản này để biết việc trước đó.
@@ -43,9 +54,9 @@ Mở **Cài đặt**, rồi mở **Máy của bạn** để tải Hub Windows v�
 
 ## Dung lượng
 Mỗi thành viên có 2 GB, người quản trị không giới hạn. Mở **Cài đặt**, rồi mở **Dung lượng** để xem đã dùng bao nhiêu.
-- **Hết chỗ:** xóa bớt ghi nhớ và bản tóm tắt cũ. Phần mới vẫn an toàn trên máy và tự gửi khi có chỗ.
+- **Hết chỗ:** xóa bớt tài liệu, ghi nhớ và bản tóm tắt cũ. Phần mới vẫn an toàn trên máy và tự gửi khi có chỗ.
 - **Cuộc trò chuyện từ trước còn trên VPS:** không tự mất. Bấm **Xóa khỏi VPS** nếu muốn dọn. Nút này chỉ mở khi một máy đang mở của bạn đã giữ đủ các cuộc đó, và xóa rồi thì không lấy lại được từ VPS.
-- **Dùng lại từ đầu:** bấm **Xóa sạch**. Mọi ghi nhớ, gợi ý, bản tóm tắt và cuộc trò chuyện mất khỏi VPS và khỏi Hub trên mọi máy của bạn, không lấy lại được. Máy đang tắt tự xóa khi mở lại. Dự án, thư mục, mã nguồn và tài khoản AI vẫn giữ nguyên. Phiên Codex hay Claude mở từ trước vẫn còn trong ứng dụng của nó, nhưng Hub không ghi nhận phiên đó nữa, nên hãy mở phiên mới.
+- **Dùng lại từ đầu:** bấm **Xóa sạch**. Mọi ghi nhớ, tài liệu, gợi ý, bản tóm tắt và cuộc trò chuyện mất khỏi VPS và khỏi Hub trên mọi máy của bạn, không lấy lại được. Máy đang tắt tự xóa khi mở lại. Dự án, thư mục, mã nguồn và tài khoản AI vẫn giữ nguyên. Phiên Codex hay Claude mở từ trước vẫn còn trong ứng dụng của nó, nhưng Hub không ghi nhận phiên đó nữa, nên hãy mở phiên mới.
 
 ## Bảo mật
 Mở **Cài đặt**, rồi mở **Bảo mật**. Thấy nơi đăng nhập lạ thì bấm **Đổi** để đổi mật khẩu ngay, mọi nơi sẽ bị đăng xuất.

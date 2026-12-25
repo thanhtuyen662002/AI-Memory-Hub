@@ -31,6 +31,7 @@ const allowed = new Set([
   "note",
   "progress",
   "digest",
+  "doc",
 ]);
 const tag = "e5-int8-v1";
 const topics = [
@@ -313,6 +314,8 @@ export class Semantic {
         .sort(
           (a, b) =>
             Number(b.type === "note") - Number(a.type === "note") ||
+            // A document can take an hour. Everything else comes first.
+            Number(a.type === "doc") - Number(b.type === "doc") ||
             b.at - a.at,
         );
       let work = [];
@@ -347,8 +350,11 @@ export class Semantic {
         }
         work = [];
       };
+      const { rev } = this.log.events;
       for (const e of pending) {
         if (this.state !== "ready") break;
+        // What was said meanwhile does not wait until the documents are through.
+        if (e.type === "doc" && this.log.events.rev !== rev) break;
         const chunks = pieces(e.text),
           vecs = new Array(chunks.length);
         for (const { part, body } of get.all(e.id)) {
