@@ -5,12 +5,12 @@ import { connect, createServer as listen } from "node:net";
 import { request } from "node:https";
 import { Resolver } from "node:dns/promises";
 import { lookup } from "node:dns";
-import { spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import { once } from "node:events";
 import { hostname } from "node:os";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { prepare } from "./first.mjs";
@@ -22,6 +22,7 @@ import { createWebServer } from "./web.mjs";
 import { checkRoot, lastRoot, suggestRoot } from "./root.mjs";
 import { choosePath } from "./picker.mjs";
 import { dress } from "./look.mjs";
+import { askMove, describe, dropOld, homeOf, memoryOf, missing, move, placeOf, retire, settled } from "./place.mjs";
 import { awake, release, Update, updateBusy } from "./update.mjs";
 import {
   dropSession,
@@ -38,7 +39,9 @@ import {
 // An update asks first whether all of its parts are there.
 if (process.argv.includes("--check")) process.exit(0);
 const host = "memory.finora.io.vn";
-const home = join(process.env.LOCALAPPDATA, "AI-Memory-Hub", "finora");
+const base = join(process.env.LOCALAPPDATA, "AI-Memory-Hub", "finora");
+// The folder the owner chose, known once this is the only Hub.
+let home = homeOf(base);
 const background = process.argv.includes("--background");
 const hidden = process.argv.includes("--hidden");
 // Connected before, and not any more: opened by itself to say so.
@@ -50,6 +53,13 @@ try {
   resume = JSON.parse(process.env.FINORA_RESUME);
 } catch {}
 delete process.env.FINORA_RESUME;
+// Without a page there is only a box of Windows.
+function complain(text) {
+  const code = Buffer.from(text).toString("base64");
+  spawn(join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-Command",
+    "Add-Type -AssemblyName System.Windows.Forms;[void][Windows.Forms.MessageBox]::Show([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + code + "')),'Hub Windows')"],
+  { detached: true, windowsHide: true, stdio: "ignore" }).unref();
+}
 function openPage(url) {
   spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
     detached: true,
@@ -174,7 +184,8 @@ const wake = () =>
     c.on("close", () => ok(shown));
   });
 async function start(s) {
-  const dir = join(home, s.id);
+  const dir = memoryOf(home, s.id, s.email);
+  if (home !== base) prepare(home);
   prepare(dir);
   let closed = false,
     granted = !!resume.granted,
@@ -234,9 +245,10 @@ async function start(s) {
   hub.token = resume.token || secret();
   hub.clientToken = secret();
   hub.member = s.id;
+  const meaning = join(home, home === base ? "meaning" : "Tìm theo ý nghĩa");
   // One engine and one model for every account on this PC.
-  hub.semantic = new Semantic(hub.log, join(home, "meaning", "model-e5-v1"), undefined, {
-    dir: join(home, "meaning", engine.name),
+  hub.semantic = new Semantic(hub.log, join(meaning, "model-e5-v1"), undefined, {
+    dir: join(meaning, engine.name),
     load: async () => {
       const r = await post({ op: "windowsSearch" }, s, 900000, 20000);
       if (!r.ok || r.headers.get("content-type") !== "application/octet-stream") throw Error("No engine");
@@ -288,6 +300,34 @@ async function start(s) {
     },
   });
   hub.connector.update = update;
+  hub.connector.desk.settle(settled(base));
+  hub.connector.desk.storage.place = {
+    describe: () => describe(base, root),
+    dropOld: async () => {
+      const { old } = describe(base, root);
+      if (old.some((x) => x.toLowerCase() === normalize(root).toLowerCase())) throw Error("Hub đang chạy từ bản cũ. Tắt Hub, mở lại từ biểu tượng rồi xóa.");
+      // Its entry in the list of programs goes first, while its files are there.
+      // It asks this Hub over the pipe, so this one has to stay able to answer.
+      for (const x of old) if (existsSync(join(x, "agent", "install.mjs"))) await new Promise((ok) => {
+        try {
+          execFile(process.execPath, [join(x, "agent", "install.mjs"), "out"], { windowsHide: true, timeout: 60000 }, () => ok());
+        } catch {
+          ok();
+        }
+      });
+      dropOld(base);
+    },
+    move: (folder, more) => {
+      if (closed || !s.keep || updateBusy(hub) || !update.give()) throw Error("Hub đang bận. Đợi một lát rồi chuyển.");
+      const { to, need } = askMove(base, folder, { ...more, root, people: { [s.id]: s.email }, packed: !!release(root) });
+      // The answer reaches the page first. The new Hub waits for this one to end.
+      setTimeout(() => {
+        next(root, { port: server.address().port, token: hub.token, sid, granted });
+        quit();
+      }, 300);
+      return { to, need };
+    },
+  };
   const gate = {
     email: s.email,
     checked: true,
@@ -541,11 +581,41 @@ async function finish(code) {
   } catch {} // Sync still works now. Only the next start asks again.
   await start({ ...s, folder });
 }
+// Opens the Hub of a folder in place of this one.
+function next(folder, resume) {
+  const own = join(folder, "node", "node.exe");
+  const child = spawn(existsSync(own) ? own : process.execPath, [join(folder, "agent", "finora.mjs"), "--background"], {
+    cwd: folder, detached: true, windowsHide: true, stdio: "ignore", env: { ...process.env, FINORA_RESUME: JSON.stringify(resume) },
+  });
+  child.on("error", () => {});
+  child.unref();
+}
 // A worker that is closing still owns the pipe for a moment.
 for (let i = 0; !(await claim()); i++) {
   if (await wake()) process.exit(0);
   if (i > 20) throw Error("Finora is still closing.");
   await delay(150);
+}
+// Nothing is open yet, so this is the moment to move.
+const moved = move(base, undefined, prepare), place = placeOf(base);
+home = homeOf(base);
+if (missing(base)) {
+  // Better no Hub than one that starts from nothing while the drive is away.
+  complain(missing(base));
+  process.exit(1);
+}
+retire(base);
+if (place.program && place.program !== root && release(root) && existsSync(join(place.program, "agent", "finora.mjs"))) {
+  // The program has moved too. Its icons and its entry follow.
+  if (moved) try {
+    execFileSync(process.execPath, [join(place.program, "agent", "install.mjs"), "in"], { windowsHide: true, stdio: "ignore", timeout: 60000 });
+  } catch {}
+  if (moved || !(release(root).at > (release(place.program)?.at || 0))) {
+    next(place.program, resume);
+    if (hidden) process.disconnect?.();
+    await delay(300);
+    process.exit(0);
+  }
 }
 // Right after signing in Windows can be too slow for the first try. When it
 // stays unreadable, for example after a password reset, connect again.

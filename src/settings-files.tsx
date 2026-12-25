@@ -1,4 +1,5 @@
 // The projects, where their work runs, and the files the AIs on the VPS work with.
+import { Edited } from "./origin";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   ChevronRight,
@@ -57,6 +58,7 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
               <SqlSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
             </div>
           )}
+          {!hosted && <Edited key={room.project + "/edited"} room={room} />}
           {(!old || !!data.files.length) && <Stored key={room.project} data={data} room={room} vps={vps} go={go} old={old} />}
         </>
       )}

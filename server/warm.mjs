@@ -3,7 +3,7 @@ import { LIFE } from "./codex-live.mjs";
 
 const STAY = 600000, MOST = 3;
 // What a session signed in with. After another login it has to start again.
-const login = (p) => digest(JSON.stringify([p.id, p.state, p.method, p.version, p.token, p.key]));
+export const login = (p) => digest(JSON.stringify([p.id, p.state, p.method, p.version, p.token, p.key]));
 
 // After an answer the lead's session stays open for a while. The next message
 // of the same conversation then starts at once, and the AI still knows what it

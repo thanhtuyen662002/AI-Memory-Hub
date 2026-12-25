@@ -370,6 +370,22 @@ async function gemini({ key }, job, prompt, model, draw) {
   if (cut && !job.whole) throw wrong("lost", "AI dừng giữa chừng.");
   return { text: clean(text), usage, reported, ...(cut && { cut }), [RAW]: text };
 }
+// The name of the session a program works in, and how much of its room is used.
+export function follow(id, e, session, tell) {
+  const name = id === "claudecode" ? e.session_id : e.conversation_id || e.result?.conversation_id;
+  if (!session.id && typeof name === "string" && /^[\w-]{8,64}$/.test(name) && !(e.type === "result" && e.is_error) && e.result?.status !== "ERROR") tell?.((session.id = name));
+  if (id === "claudecode") {
+    const u = e.type === "assistant" && !e.parent_tool_use_id && e.message?.usage;
+    if (u) session.used = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
+    const room = Math.max(0, ...Object.values(e.modelUsage || {}).map((m) => m.contextWindow || 0));
+    if (room && session.used) session.full = session.used / room;
+  } else {
+    // Antigravity only gives the sum of all its calls. The last one is larger than the middle.
+    if (e.step_update?.state === "DONE" && e.step_update.step_type !== "user_input") session.calls++;
+    const u = e.event === "result" && e.result?.usage;
+    if (u) session.full = (1.5 * ((u.input_tokens || 0) + (u.cache_read_tokens || 0))) / Math.max(1, session.calls) / 1e6;
+  }
+}
 // `job.whole`: a room shows all of the text and keeps what was written when time
 // runs out. A draft needs a complete reply, so there half an answer is an error.
 export async function perform(opts, job, prompt, launch = box) {
@@ -402,6 +418,7 @@ export async function perform(opts, job, prompt, launch = box) {
             ...(opts.hubTools ? restrictedWriter(id) : ["--permission-mode",mode]),
             "--max-turns",
             "20",
+            ...(opts.resume ? ["--resume", opts.resume.id] : []),
             "--setting-sources",
             "user",
             "--disallowedTools",
@@ -419,6 +436,7 @@ export async function perform(opts, job, prompt, launch = box) {
               ...agyPlan,
               "--print-timeout",
               opts.budget?.mode==="long"?"480m":"8m",
+              ...(opts.resume ? ["--conversation", opts.resume.id] : []),
             ]
           : opts.force ? endArgs : testArgs;
   let text = "",
@@ -427,6 +445,7 @@ export async function perform(opts, job, prompt, launch = box) {
     usage,
     done = false,
     problem = "";
+  const session = { calls: 0 };
   const paint = painter(() => { job.partial = job.whole ? shown(partial) : clean(partial).slice(-3000); });
   const draw = (t) => {
     if (t) job.wrote ||= Date.now();
@@ -448,6 +467,7 @@ export async function perform(opts, job, prompt, launch = box) {
           : prompt,
     onLine: (e) => {
       reported = reportedModel(id, e) || reported;
+      if (opts.keep) follow(id, e, session, opts.onSession);
       const v = parseEvent(id, e);
       if (v.step) {
         job.step = clean(v.step).slice(0, 110);
@@ -485,5 +505,5 @@ export async function perform(opts, job, prompt, launch = box) {
       : silent ? empty() : failure(problem, { token }) || warned || wrong("lost", "AI dừng giữa chừng.");
     if (!job.whole || !said || !["lost", "busy"].includes(error.kind)) throw error;
   }
-  return { text: clean(said), usage, reported, ...(!whole && { cut: true }), [RAW]: said };
+  return { text: clean(said), usage, reported, ...(session.id && { session }), ...(!whole && { cut: true }), [RAW]: said };
 }

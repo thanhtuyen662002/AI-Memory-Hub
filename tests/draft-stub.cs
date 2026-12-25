@@ -9,7 +9,7 @@ using System.Web.Script.Serialization;
 class Stub {
     static JavaScriptSerializer json=new JavaScriptSerializer();
     static int call;
-    static bool writer, started, init, initialized, asked;
+    static bool writer, able, started, init, initialized, asked;
     static string mode, folder;
     static void Check(bool ok, string why) { if(!ok) throw new Exception(why); }
     static void Fields(Dictionary<string,object> data,string expected){
@@ -64,12 +64,17 @@ class Stub {
             dynamic p=m["params"];object result=new {};
             if(method=="initialize"){
                 Check(!init,method);init=true;
-                writer=p.ContainsKey("capabilities");
-                Fields(p,writer?"capabilities clientInfo":"clientInfo");
+                able=p.ContainsKey("capabilities");
+                Fields(p,able?"capabilities clientInfo":"clientInfo");
                 Fields(p["clientInfo"],"name version");
-                if(writer){Fields(p["capabilities"],"experimentalApi");Check(p["capabilities"]["experimentalApi"],method);}
-            } else if(method=="thread/start"){
+                if(able){Fields(p["capabilities"],"experimentalApi");Check(p["capabilities"]["experimentalApi"],method);}
+            } else if(method=="thread/delete"){
+                Fields(p,"threadId");Check(initialized&&!started,method);
+            } else if(method=="thread/start" || method=="thread/resume"){
                 Check(initialized&&!started,method);started=true;
+                writer=p.ContainsKey("isolatedDynamicTools");
+                bool again=method=="thread/resume";
+                Check(!writer || (able && !again),"writer starts anew");
                 if(writer){
                     Fields(p,"baseInstructions developerInstructions dynamicTools environments ephemeral isolatedDynamicTools");
                     Check(p["isolatedDynamicTools"] && p["ephemeral"] && p["environments"].Length==0,"isolation");
@@ -82,7 +87,10 @@ class Stub {
                     }
                     Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"extension")) || File.Exists(Path.Combine(folder,"git-trial"))?" hub_extension":"")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
                 } else {
-                    Fields(p,"approvalPolicy config cwd ephemeral sandbox");
+                    Fields(p,again?"approvalPolicy config cwd developerInstructions excludeTurns sandbox threadId":able?"approvalPolicy config cwd developerInstructions dynamicTools ephemeral sandbox":"approvalPolicy config cwd ephemeral sandbox");
+                    Check(p["sandbox"]=="read-only" && p["approvalPolicy"]=="never","reader rights");
+                    if(able && !again) foreach(dynamic space in p["dynamicTools"]) Check(space["name"]=="hub","reader tools");
+                    if(again) Check(p["threadId"]=="t","same thread");
                     if(File.Exists(Path.Combine(folder,"web-default")))
                       Check(!p["config"].ContainsKey("web_search"),"web stays as it was");
                     else if(File.Exists(Path.Combine(folder,"extension")))

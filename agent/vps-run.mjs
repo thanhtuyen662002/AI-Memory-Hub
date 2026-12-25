@@ -50,7 +50,7 @@ export class Run {
     return this.hub.log.add(this.task, { project: this.project, run: this.run, ...data }, { id: this.row(part), ...opt });
   }
   finish(fields) {
-    this.add("end", { type: "finish", took: Date.now() - this.since, ...(this.pc && { pc: this.pc }), ...fields });
+    this.add("end", { type: "finish", took: Date.now() - this.since, ...(this.pc && { pc: this.pc, ...this.hub.connector.desk?.trace?.(this) }), ...fields });
   }
   tell(stage) {
     this.stage = this.step = stage;

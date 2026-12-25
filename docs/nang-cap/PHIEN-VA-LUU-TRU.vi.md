@@ -1,6 +1,6 @@
 # Phiên làm việc, bộ nhớ và dọn dẹp: đánh giá và kế hoạch
 
-Ngày 25/12/2026. Đây là bản nghiên cứu. Chặng 1 đã làm xong sau đó, các chặng còn lại chưa bắt đầu. Số liệu đo trên một máy đang dùng, chỉ đo dung lượng và số tệp, không đọc nội dung. Phần "đọc trong mã" là hành vi của bản đang phát hành. Chưa thử với AI thật.
+Ngày 25/12/2026, cập nhật 26/12/2026. Cả 5 chặng đã làm xong, xem mục 8 về những chỗ làm khác bản nghiên cứu. Các mục 1 và 2 tả tình trạng trước khi làm. Số liệu đo trên một máy đang dùng, chỉ đo dung lượng và số tệp, không đọc nội dung. Phần "đọc trong mã" là hành vi của bản đang phát hành. Chặng 2 đã thử với Codex và Antigravity thật. Claude chỉ thử bằng chương trình giả.
 
 ## 1. Kết luận
 
@@ -121,6 +121,14 @@ Mỗi lượt có một dòng nối đủ: cuộc trò chuyện, máy, tài kho�
 | 5. VPS và truy vết | Gộp dấu xóa, dòng truy vết cho từng lượt | Máy vắng lâu quay lại không làm sống lại dữ liệu đã xóa |
 
 Chặng 2 cần chủ dự án cho phép gửi vài tin thử với AI thật, vì cách nối lại phiên chỉ xác nhận chắc chắn được bằng chương trình thật.
+
+## 8. Đã làm khác với bản nghiên cứu
+
+- **Xong một bước thì mở phiên mới** chỉ áp dụng khi phiên đã dùng từ một phần tư sức chứa. Phiên còn ngắn thì dùng tiếp, vì mở mới lúc đó chỉ tốn thêm hạn mức.
+- **Thư mục trong `Dự án`** mang mã, không mang tên dự án, vì tệp ở đó được mã hóa và tên dự án cũng là điều riêng tư. Thư mục của từng thành viên và từng nhóm dữ liệu thì có tên đọc được.
+- **Dấu xóa** cũ hơn 30 ngày được VPS gộp lại còn 16 byte mỗi cuộc trò chuyện. Máy vắng lâu nhận tất cả một lần khi quay lại, nên không phải tải lại cả bộ nhớ.
+- **Dòng truy vết** nằm trong sổ của máy đã làm. Máy khác thấy ghi nhớ đến từ máy nào, muốn xem lượt gốc thì mở Hub trên máy đó.
+- Lượt làm trước bản này không có mã phiên, commit và thư mục trong phần truy vết.
 
 ## Nguồn
 

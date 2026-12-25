@@ -66,7 +66,7 @@ export class BrowserLogin {
     const x = this.current = { scope, sid, item, until: Date.now() + lifetime };
     try {
       await this.check();
-      x.work = mkdtempSync(join(scope.root, "auth-"));
+      x.work = mkdtempSync(join(scope.temp, "auth-"));
       const work = join(x.work, "empty");
       mkdirSync(work, { mode: 0o700 });
       const opts = engine.options(scope, item, work);

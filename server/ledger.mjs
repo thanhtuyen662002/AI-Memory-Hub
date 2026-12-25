@@ -8,6 +8,9 @@ import {
 } from "node:fs";
 const uuid = /^[a-f0-9-]{36}$/;
 const leaseMs = 900000;
+// The id of a conversation in 16 bytes instead of 36 letters.
+export const packed = (id) => (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) ? Buffer.from(id.replaceAll("-", ""), "hex") : null);
+export const unpacked = (b) => Buffer.from(b).toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 function check(x) {
   if (
     !x ||
@@ -33,7 +36,40 @@ export class Ledger {
   CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE, task TEXT, device TEXT,kind TEXT, base INTEGER, blob TEXT);
   CREATE INDEX IF NOT EXISTS events_task ON events(task,kind);
   CREATE TABLE IF NOT EXISTS claims(task TEXT PRIMARY KEY, device TEXT, ticket TEXT, expires INTEGER);
-  CREATE TABLE IF NOT EXISTS erased(task TEXT PRIMARY KEY);`);
+  CREATE TABLE IF NOT EXISTS erased(task TEXT PRIMARY KEY);
+  CREATE TABLE IF NOT EXISTS ended(task BLOB PRIMARY KEY) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS marks(day INTEGER PRIMARY KEY, seq INTEGER);`);
+  }
+  // Every machine hears of a conversation that was deleted. After a month its end
+  // is no event any more, only 16 bytes that keep it from coming back. A machine
+  // that was away for longer is given all of them at once (`rooms.mjs`).
+  merge(now = Date.now(), days = 30) {
+    const { db } = this, today = Math.floor(now / 86400000), get = (q, ...a) => db.prepare(q).get(...a)?.n || 0;
+    const head = get("SELECT MAX(seq) n FROM events");
+    db.prepare("INSERT OR IGNORE INTO marks VALUES(?,?)").run(today, head);
+    const until = get("SELECT MAX(seq) n FROM marks WHERE day>0 AND day<=?", today - days);
+    // The newest event stays, so the end of the list never moves back.
+    const rows = db.prepare("SELECT seq,task FROM events WHERE kind='delete' AND seq<=? AND seq<? ORDER BY seq").all(until, head).filter((x) => packed(x.task));
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const put = db.prepare("INSERT OR IGNORE INTO ended VALUES(?)"), known = db.prepare("DELETE FROM erased WHERE task=?"), sent = db.prepare("DELETE FROM events WHERE seq=?");
+      for (const { seq, task } of rows) (put.run(packed(task)), known.run(task), sent.run(seq));
+      if (rows.length) db.prepare("INSERT INTO marks VALUES(0,?) ON CONFLICT(day) DO UPDATE SET seq=excluded.seq").run(rows.at(-1).seq);
+      // The mark that counts now stays: the VPS may have been silent for weeks.
+      db.prepare("DELETE FROM marks WHERE day>0 AND seq<?").run(until);
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+    return rows.length;
+  }
+  // Up to here the ends are merged. Whoever read less needs `ended`.
+  get floor() {
+    return this.db.prepare("SELECT seq FROM marks WHERE day=0").get()?.seq || 0;
+  }
+  get ended() {
+    return this.db.prepare("SELECT task FROM ended").all().map((x) => unpacked(x.task));
   }
   // No machine has to fetch them any more.
   drop(ids) {
@@ -55,7 +91,7 @@ export class Ledger {
       prior.blob === x.blob
     )
       return { seq: prior.seq };
-    if (get("SELECT 1 FROM erased WHERE task=?", x.task))
+    if (get("SELECT 1 FROM erased WHERE task=?", x.task) || (packed(x.task) && get("SELECT 1 FROM ended WHERE task=?", packed(x.task))))
       return { deleted: true };
     if (prior)
       return prior.blob === x.blob && prior.task === x.task

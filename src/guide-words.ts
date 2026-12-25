@@ -123,6 +123,8 @@ export const topics: Topic[] = [
       "Bật **Luôn áp dụng** nếu mọi tin nhắn đều cần điều này.",
     ],
     tips: [
+      "Việc dài có **Thẻ việc** ở đầu bảng **Ghi nhớ** trong Hub Windows: đã xong gì, còn gì. Việc dở trên máy khác thì chọn **Làm tiếp ở máy này** trong dấu ba chấm của việc đó.",
+      "Trong Hub Windows, chọn **Xem nguồn gốc** để biết ghi nhớ đến từ đâu. Bấm tên một tệp dưới kết quả để xem lượt nào đã sửa nó.",
       "Cách nhanh hơn: nhắn “Hãy nhớ giao hàng miễn phí từ 500 nghìn”.",
       "Giữ lại một câu trả lời: bấm hình dấu trang dưới câu đó.",
       "Dùng cho mọi dự án: mở dấu ba chấm của ghi nhớ, chọn **Dùng cho mọi dự án**.",
@@ -169,6 +171,7 @@ export const topics: Topic[] = [
       "Mục **Dung lượng** cho biết bộ nhớ, bản sao dự án và từng tài khoản AI chiếm bao nhiêu chỗ.",
       "Mỗi ngày Hub tự xóa phiên cũ quá 30 ngày và bản sao dự án không dùng quá 14 ngày. Muốn có chỗ ngay thì bấm **Dọn**.",
       "Bản nháp chưa lưu không bao giờ tự mất.",
+      "Muốn đưa cả Hub sang ổ khác thì bấm **Đổi chỗ** ở nhóm **Chỗ lưu**. Chương trình và dữ liệu nằm gọn trong một thư mục **Hub Windows**. Mất điện giữa chừng cũng không mất gì, vì bản cũ chỉ bị xóa khi bạn bấm **Xóa bản cũ**.",
       "Codex, Claude Code và Antigravity cài riêng trên Windows giữ dữ liệu của chúng. Hub chỉ cho bạn xem chúng chiếm bao nhiêu.",
     ],
   },

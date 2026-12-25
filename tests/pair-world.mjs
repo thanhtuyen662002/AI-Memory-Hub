@@ -29,7 +29,7 @@ export async function world(t, WindowsHub = Hub, memoryOnly = false) {
         } catch (e) {
           return Response.json({ error: e.message, kind: e.kind, stale: e.stale, account: e.account }, { status: 400 });
         }
-      }, undefined, undefined, undefined, { memoryOnly })));
+      }, undefined, undefined, undefined, { memoryOnly, clock: () => Date.now() + (net.later || 0) })));
   };
   boot();
   const ticket = token(), email = "owner@example.test", ip = "127.0.0.1";

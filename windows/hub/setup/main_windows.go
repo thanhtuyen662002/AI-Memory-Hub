@@ -4,6 +4,7 @@ package main
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -48,12 +49,24 @@ func main() {
 	}
 }
 
+// Where the owner moved the Hub to, or its first place. See agent/place.mjs.
+func place(base string) string {
+	var p struct{ Program string }
+	data, err := os.ReadFile(filepath.Join(base, "AI-Memory-Hub", "finora", "place.json"))
+	if err == nil && json.Unmarshal(data, &p) == nil && filepath.IsAbs(p.Program) {
+		if _, err := os.Stat(filepath.Dir(p.Program)); err == nil {
+			return p.Program
+		}
+	}
+	return filepath.Join(base, "Programs", win.Title)
+}
+
 func work(tell func(text string, share float64)) error {
 	base := os.Getenv("LOCALAPPDATA")
 	if !filepath.IsAbs(base) {
 		return errors.New("Không xác định được thư mục của tài khoản Windows này.")
 	}
-	dir := filepath.Join(base, "Programs", win.Title)
+	dir := place(base)
 	tell("Đang chép chương trình…", 0)
 	if err := install(dir, hub, node, open, func(s float64) { tell("", s) }); err != nil {
 		if errors.Is(err, syscall.Errno(112)) {

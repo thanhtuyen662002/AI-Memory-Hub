@@ -4,6 +4,7 @@ import { norm, piece, pieces, ask, find, typed, around, cutAt } from "./words.mj
 import { handles } from "../src/mentions.mjs";
 import { pending } from "./approval.mjs";
 import { documentFiles, documentPassages } from "./documents.mjs";
+import { cardIn, cardText, rootOf } from "./card.mjs";
 import { digestOf, digestRow, elsewhere, latest, noisy, spoken as human } from "./digest.mjs";
 export { norm };
 export const uuid = () => randomUUID();
@@ -93,9 +94,28 @@ const held = (log, chat) => listed(log.rows(chat));
 export const digestList = (log, project) =>
   once(log, "digests " + project, () =>
     digests(log).filter((e) => e.project === project).slice(0, 200)
-      .map((e) => ({ id: e.id, title: e.title, text: e.text, at: e.through || e.at, machine: e.machine, ...(held(log, e.chat) && { task: e.chat }) })));
+      .map((e) => ({ id: e.id, title: e.title, text: e.text, at: e.through || e.at, machine: e.machine, ...(held(log, e.chat) ? { task: e.chat } : e.card && { goes: true }) })));
 export const digestAt = (log, id) => digests(log).find((e) => e.id === id);
 export const digestTasks = (log, chat) => [...new Set(log.all.filter((e) => e.type === "digest" && e.chat === chat).map((e) => e.task))];
+// The card of a conversation: its own, or the newer one of a machine where the
+// same work went on.
+export function cardAt(log, task) {
+  const rows = log.rows(task), root = rootOf(rows, task), own = cardIn(rows);
+  const there = [...latest(log).values()].filter((e) => e.card && e.device !== log.device && (e.root || e.chat) === root && (e.through || e.at) > (own?.at || 0))
+    .sort((a, b) => b.through - a.through)[0];
+  return there ? { card: there.card, at: there.through, machine: there.machine } : own;
+}
+// A conversation of another machine goes on here, from its card.
+export function carry(log, project, id) {
+  const e = digestAt(log, id);
+  check(e?.project === project && e.card, "Bản tóm tắt này chưa có thẻ việc để làm tiếp.");
+  const task = uuid();
+  log.addAll([
+    [task, { project, type: "card", card: e.card, root: e.root || e.chat, machine: e.machine, source: "Hub" }],
+    [task, { project, type: "rename", auto: true, text: e.title }],
+  ]);
+  return task;
+}
 // Conversations of this machine that went on since the others heard of them.
 export function overdue(log, projects, busy, machine, now = Date.now()) {
   const known = latest(log), out = [];
@@ -116,7 +136,7 @@ export function overdue(log, projects, busy, machine, now = Date.now()) {
 }
 // What only other machines can tell in full, or tell better than the copy here.
 const away = (log, project, task, text, semantic, vector) =>
-  elsewhere(digests(log).filter((e) => e.project === project && e.chat !== task && e.device !== log.device &&
+  elsewhere(digests(log).filter((e) => e.project === project && e.chat !== task && (!task || (e.root || e.chat) !== rootOf(log.rows(task), task)) && e.device !== log.device &&
     !log.rows(e.chat).some((x) => spoken.has(x.type) && x.at >= (e.through || 0))), text, semantic && ((ids) => semantic.scores(vector, ids, 4)))
     .map((e) => ({ id: e.id, task: e.task, at: e.through || e.at, title: e.title, machine: e.machine, text: e.text }));
 const inLine = (e) => "[" + moment(e.at) + (e.machine ? ", " + e.machine : "") + "] “" + e.title + "”: " + e.text.replace(/\s+/g, " ");
@@ -689,6 +709,8 @@ export function roomContext(log, project, task, text, semantic, vector, until) {
   const add = (head, body) => body && parts.push("# " + head + "\n" + body);
   add("Quy tắc của chủ dự án\nChủ dự án đã đặt ra. Luôn làm theo, trừ khi tin nhắn mới nói khác.", list(rules));
   const known = "Ghi nhớ liên quan", old = "Trích từ các cuộc trò chuyện khác của dự án";
+  const held_ = task && cardAt(log, task);
+  if (held_) add("Thẻ việc của cuộc trò chuyện này\nLàm tiếp từ đây." + (held_.machine ? " Máy " + held_.machine + " vừa cập nhật." : ""), plainHeads(cardText(held_.card)));
   const extra = [
     ...inDocuments(log, project, docs),
     near.length && [known, list(near.map((n) => ({ text: short(n.text, 1000, 500) })))],

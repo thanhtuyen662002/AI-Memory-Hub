@@ -312,6 +312,54 @@ try {
   await wide.click();
   await settings.getByText(/Đang bỏ qua phiên do chương trình khác/).waitFor();
   console.log("PASS · the owner sees what takes room on the PC and tidies it, and chooses what is recorded");
+
+  // The task card of a long piece of work, and the way on from another machine.
+  const { hub } = pc, long = crypto.randomUUID(), ask = crypto.randomUUID(), run = ask;
+  const card = { goal: "Làm trang đặt món cho quán", decided: ["Giá tính theo nghìn đồng"], done: ["Vẽ khung trang", "Thêm bảng giá"], left: ["Nút đặt món", "Trang cảm ơn"], files: ["menu.mjs"], check: "Chạy node --test", checked: "2 bài đạt" };
+  hub.log.addAll([
+    [long, { project, type: "user", source: "Bạn", alias: "Bạn", text: "Làm trang đặt món", title: "Trang đặt món" }, { id: ask }],
+    [long, { project, run, type: "answer", source: "codex", alias: "Mây", reported: "gpt-6", text: "Đã thêm bảng giá.", conclusion: true, card }],
+    [long, { project, run, type: "test", source: "test", alias: "Kiểm thử", ok: true, text: "2 bài đạt" }],
+    [long, { project, run, type: "finish", state: "done", pc: "MÁY-BÀN", saved: ["menu.mjs", "trang/đặt-món.html"], text: "Đã lưu 2 tệp, kiểm thử đạt.", trace: { folder: "D:\\Quán Mây", commit: "4f2a".repeat(10), sessions: [{ agent: "codex", id: crypto.randomUUID() }] } }],
+    [crypto.randomUUID(), { project, type: "digest", chat: crypto.randomUUID(), through: 1, machine: "LAPTOP", source: "Hub", title: "Sổ khách quen", text: "Còn lại: nhập số điện thoại.", card: { goal: "Sổ khách quen", done: ["Tạo bảng"], left: ["Nhập số điện thoại"] } }],
+  ]);
+  await p.evaluate((id) => (location.hash = "#work/" + id), long);
+  await settings.waitFor({ state: "detached" });
+  await p.getByText("Đã lưu 2 tệp", { exact: true }).waitFor();
+  await p.getByRole("button", { name: "Xem lịch sử của trang/đặt-món.html" }).click();
+  const origin = p.getByRole("dialog", { name: "Lịch sử của tệp" });
+  await origin.getByText("Kiểm thử đạt").waitFor();
+  await origin.getByText("Chi tiết của lượt").click();
+  await origin.getByText("D:\\Quán Mây").waitFor();
+  await origin.getByText(/Mây \(gpt-6\)/).waitFor();
+  await tidy(p, "desk-origin");
+  await p.keyboard.press("Escape");
+  await origin.waitFor({ state: "detached" });
+  const shelf = p.getByRole("complementary").last();
+  if (!(await p.getByText(/^Thẻ việc · xong 2, còn 2/).first().isVisible().catch(() => false))) await p.getByRole("button", { name: /^(?:Mở )?[Gg]hi nhớ/ }).first().click();
+  await p.getByText(/^Thẻ việc · xong 2, còn 2/).first().click();
+  await p.getByText("Nút đặt món").waitFor();
+  await tidy(p, "desk-card");
+  // As on the real website, which only keeps the memory.
+  hub.memoryOnly = true;
+  hub.ping();
+  await p.getByText(/^Việc đã làm trên máy khác/).click();
+  await button("Tùy chọn · Sổ khách quen").click();
+  await p.getByRole("menuitem", { name: "Làm tiếp ở máy này" }).click();
+  await p.waitForFunction((id) => location.hash.startsWith("#work/") && !location.hash.includes(id), long);
+  await p.getByText(/^Thẻ việc · xong 1, còn 1/).first().waitFor();
+  await p.getByText(/^Việc này làm tiếp từ LAPTOP/).waitFor();
+  assert.equal(await p.getByText("Cách làm", { exact: true }).count(), 0);
+  await tidy(p, "desk-carried");
+  // All files AIs changed, from the settings back to the conversation.
+  await p.evaluate(() => (location.hash = "#settings/files"));
+  await settings.getByRole("list", { name: "Tệp AI đã sửa" }).getByRole("button", { name: /trang\/đặt-món\.html/ }).click();
+  await tidy(p, "desk-edited");
+  await p.getByRole("dialog", { name: "Lịch sử của tệp" }).getByRole("button", { name: "Mở cuộc trò chuyện" }).click();
+  await p.waitForFunction((id) => location.hash === "#work/" + id, long);
+  await p.getByText("Đã thêm bảng giá.").first().waitFor();
+  assert.deepEqual(issues, []);
+  console.log("PASS · the task card, going on with work of another machine, and where a file came from");
 } catch (e) {
   console.log(e.stack, issues);
   for (const [name, p] of Object.entries(pages)) {

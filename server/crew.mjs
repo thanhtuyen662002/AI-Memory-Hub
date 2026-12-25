@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { spentSubscription } from "../agent/words.mjs";
+import { cardOf } from "../agent/card.mjs";
 import { clean } from "../agent/log.mjs";
 import { suggested } from "../agent/models.mjs";
 import { brief, quote, short } from "./brief.mjs";
@@ -7,6 +8,7 @@ import { guard } from "./files.mjs";
 import { comesLater } from "./order.mjs";
 import { list, splitReply } from "./reply.mjs";
 import { empty, RAW } from "./sandbox.mjs";
+import { Heard } from "./talks.mjs";
 
 const USER = "user", HUB = "hub";
 export const MAX_TURNS = 16;
@@ -33,11 +35,20 @@ const refusal = (model) => "Tài khoản này không dùng được model " + mo
 // The user asked for something that holds from now on, not only for this answer.
 const rule = /từ giờ|từ nay|từ lần sau|lần sau|mọi lần|lần nào cũng|quy tắc|mặc định|không bao giờ|đừng bao giờ|luôn luôn|luôn (?!đi|nhé|nha|cho|giúp|được|không)\p{L}|\balways\b|\bnever\b/iu;
 
+// It took part in most of its own conversation. Only turns it does not know are
+// worth reading again, for example the answer of somebody else.
+const TALK = "# Cuộc trò chuyện này", said = /^\[\d\d\/\d\d \d\d:\d\d\] [^:\n]{1,80}: /;
+function unheard(text, told) {
+  const [head, ...turns] = text.split(/\n+(?=\[\d\d\/\d\d \d\d:\d\d\] )/);
+  if (!turns.length) return text;
+  const fresh = turns.filter((t) => t.split("\n").some((line) => line.trim() && !told.has(line) && !told.has(line.replace(said, ""))));
+  return fresh.length ? head + "\n" + fresh.join("\n") : "";
+}
 // What an open session has not been told yet. A long text that changed only
 // brings its new lines, under its first line.
 function news(points, told) {
   if (!told.size) return points;
-  return points.filter((p) => !told.has(p)).map((p) => {
+  return points.filter((p) => !told.has(p)).map((p) => (p.startsWith(TALK) ? unheard(p, told) : p)).filter(Boolean).map((p) => {
     if (p.length < 3000) return p;
     const [head, ...lines] = p.split("\n"), fresh = lines.filter((line) => !told.has(line));
     return fresh.length && [head + " (chỉ phần mới)", ...fresh].join("\n");
@@ -278,6 +289,7 @@ export class Crew {
       ...(this.keep.length && { remember: this.keep }),
       ...(this.title && { title: this.title }),
       ...(this.brief && { brief: this.brief }),
+      ...(this.task && { card: this.task }),
       missed: missed.map((a) => a.tag),
       // The lead was told about its helpers, and whoever took over a lead does all of it.
       failed: this.actors.filter((a) => a.failed && a.role !== "helper" && !a.replaced).map((a) => a.failed),
@@ -438,13 +450,9 @@ export class Crew {
       await this.readySeat();
     }
     if (actor.session?.closed) actor.session = null;
-    const s = (actor.session ||= this.open(actor)), told = (s.told ||= new Set());
+    const s = (actor.session ||= this.open(actor)), told = (s.told ||= new Heard());
     const points = s.persistent && actor.briefed === s ? [] : brief(this, actor, limits);
-    // What no longer holds is told again when it comes back.
-    if (points.length) {
-      for (const p of told.last || []) if (!points.includes(p)) told.delete(p);
-      told.last = points;
-    }
+    if (points.length) told.settle(points);
     const fresh = news(points, told);
     const past = told.size || !fresh.length ? [] : actor.history;
     if (fresh.length) text = [
@@ -774,7 +782,7 @@ export class Crew {
     }
   }
   // What the lead wants to keep, and its name for the conversation.
-  collect({ remember, title, brief }) {
+  collect({ remember, title, brief, card }) {
     for (const v of remember) {
       const text = plain(typeof v === "string" ? v : v?.text, 400);
       if (text && this.keep.length < 2 && !this.keep.some((k) => k.text === text))
@@ -782,6 +790,8 @@ export class Crew {
     }
     this.title = plain(title, 60) || this.title;
     this.brief = plain(brief, 900) || this.brief;
+    const add = cardOf(card);
+    if (add) this.task = { ...this.task, ...add, done: [...(this.task?.done || []), ...(add.done || [])] };
   }
   helper(parent, v) {
     const name = plain(v?.name, 60).replaceAll("@", ""), text = words(v?.task);

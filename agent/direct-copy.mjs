@@ -18,7 +18,8 @@ try{
     }else{
       const mark=scope.load("direct-"+id);
       guard(phase==="after" && mark?.running && mark.root===digest(folder),"Mốc hoàn tác không còn khớp.");
-      parentPort.postMessage({count:finishDirect(scope,id,folder,mark.files)});
+      const count=finishDirect(scope,id,folder,mark.files);
+      parentPort.postMessage({count,paths:(scope.load("direct-"+id)?.files || []).map(f=>f.path).slice(0,200)});
     }
   }
 }catch(e){parentPort.postMessage({error:e.code?"Không tạo được mốc tệp. Hãy kiểm tra dung lượng và quyền truy cập.":e.message});}

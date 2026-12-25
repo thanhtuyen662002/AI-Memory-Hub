@@ -23,6 +23,8 @@ import { locate } from "./runner.mjs";
 import { identity } from "./identity.mjs";
 
 const key = (project) => "work-" + digest(project);
+// The one other thing Antigravity may be asked: to delete talks by their names.
+const forgets = ([a, b, c, ...ids]) => a === "conversations" && b === "clean" && c === "--yes" && ids.length > 0 && ids.every((id) => /^[0-9a-f-]{36}$/.test(id));
 export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn thư mục trong Cài đặt → Thư mục & máy rồi thử lại.";
 const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài khoản Google. Cập nhật Antigravity trong Công cụ AI trên máy rồi thử lại, hoặc đăng nhập tài khoản này ở máy khác.";
 
@@ -30,7 +32,13 @@ import {Workload,Duration,workOptions,workAction,assertReserve,remaining} from "
 import {roomPictures} from "./attachments.mjs";
 import {configure,extensions} from "./extensions.mjs";
 import {Database} from "./database.mjs";
-import {Storage} from "./storage.mjs";
+import {Storage, erase} from "./storage.mjs";
+import { KEPT, Talks } from "../server/talks.mjs";
+import { readerTools } from "./reader-tools.mjs";
+import { notesOf } from "./memory.mjs";
+import { AccountFolders, placesOf } from "./place.mjs";
+import { commitOf } from "./trace.mjs";
+import { windowTalk } from "./window-talk.mjs";
 
 export class Desk extends Engine {
   alerts=new Map();
@@ -196,7 +204,7 @@ export class Desk extends Engine {
       const valid = [["auth","login","--claudeai"], ["auth","status","--json"], ["auth","logout"]];
       guard(opts.operation === "login" && !opts.key && valid.some(args => JSON.stringify(args) === JSON.stringify(opts.params)),
         "Không nhận ra thao tác Claude Code.");
-    } else if (service && !["app-server","usage","login"].includes(opts.params?.[0])) throw Error("Không nhận ra thao tác.");
+    } else if (service && !["app-server","usage","login"].includes(opts.params?.[0]) && !(opts.id==="antigravity" && forgets(opts.params))) throw Error("Không nhận ra thao tác.");
     requireRight({ ai:opts.id, action: service ? "account"
       : opts.draft !== undefined || opts.write ? "command"
       : opts.operation === "test" ? "deskTest" : "read",
@@ -231,13 +239,71 @@ export class Desk extends Engine {
     for (const [k, j] of this.jobs) if (j.status !== "running") this.jobs.delete(k);
     this.seen.clear();
   }
+  // The sessions of the AIs of this account.
+  folders = new Map();
+  talks() {
+    return this.actor && this.localDraft ? this.scope(this.actor).talks : undefined;
+  }
+  // Where a turn worked, for the row that ends it.
+  trace({ project, task, since }) {
+    try {
+      const folder = this.hub.connector.binding(project), commit = commitOf(folder);
+      const sessions = (this.talks()?.rows || []).filter((x) => x.task === task && x.at >= since).map(({ agent, id }) => ({ agent, id }));
+      return { trace: { folder, ...(commit && { commit }), ...(sessions.length && { sessions }) } };
+    } catch {} // The turn ends all the same.
+  }
+  // Takes away the sessions nobody goes on with, with the programs' own means and
+  // then by hand. Not while an AI works.
+  async erase() {
+    const talks = this.talks();
+    if (!talks || this.busy || this.erasing || this.hub.suspended || this.closed) return;
+    // Nobody works, so a loose one is from a run that broke off.
+    talks.end((x) => x.loose || Date.now() - x.at > KEPT);
+    const { gone } = talks;
+    if (!gone.length) return;
+    this.erasing = true;
+    try {
+      const s = this.scope(this.actor), profiles = s.load("profiles", []);
+      for (const [account, rows] of Map.groupBy(gone, (x) => x.account)) {
+        const p = profiles.find((x) => x.id === account), ids = rows.map((x) => x.id), home = p && this.homeOf(s, p);
+        if (p && existsSync(home)) {
+          await this.unlist(this.options(s, p, this.dir), ids).catch(() => {});
+          if (this.closed) return;
+          erase(home, ids);
+        }
+        talks.erased(rows);
+      }
+    } finally {
+      this.erasing = false;
+    }
+  }
+  async unlist(opts, ids) {
+    if (opts.id === "antigravity")
+      for (let i = 0; i < ids.length; i += 100)
+        await execute(this.launch({ ...opts, operation: "limits", params: ["conversations", "clean", "--yes", ...ids.slice(i, i + 100)], timeout: 30000 }));
+    if (opts.id !== "codex") return;
+    const child = this.launch({ ...opts, operation: "limits", params: ["app-server"], timeout: 30000 });
+    const send = (x) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...x }) + "\n");
+    let left = ids.length;
+    const over = execute(child, { interactive: true, onLine: (e) => {
+      if (e.id === 0) {
+        send({ method: "initialized" });
+        ids.forEach((threadId, i) => send({ id: i + 1, method: "thread/delete", params: { threadId } }));
+      } else if (e.id > 0 && !--left) child.stdin.end();
+    } });
+    send({ id: 0, method: "initialize", params: { clientInfo: { name: "memory_hub", version: "2.0.0" } } });
+    await over;
+  }
   // The files as they were read last, by project.
   seen = new Map();
   constructor(hub) {
-    const dir = join(hub.dir, "ai");
-    mkdirSync(dir, { recursive: true });
+    const { ai: dir, accounts, temp, apart } = placesOf(hub.dir);
+    for (const x of [dir, accounts, temp]) mkdirSync(x, { recursive: true });
     super(dir, createHmac("sha256", hub.log.key).update("desk/v1").digest("hex"), (opts, job, prompt) => perform(opts, job, prompt, this.launch));
     this.hub = hub;
+    this.temp = temp;
+    this.folderNames = apart ? new AccountFolders(accounts) : null;
+    this.homes = accounts;
     this.signedAs = new Map();
     this.tokenLogin = new TokenLogin((_, token) => this.accepts(token));
     this.sweep();
@@ -245,6 +311,7 @@ export class Desk extends Engine {
       for (const [k, j] of this.jobs)
         if (j.status !== "running" && Date.now() - (j.ended || j.at) > 900000) this.jobs.delete(k);
       void this.storage.sweep().catch(() => {});
+      void this.erase().catch(() => {});
     }, 60000);
     this.timer.unref();
   }
@@ -258,13 +325,25 @@ export class Desk extends Engine {
   folder() {
     return this.dir;
   }
+  // With a name that says whose it is, once the owner chose a place for the Hub.
+  homeOf(s, p) {
+    return this.folderNames ? this.folderNames.of(p) : super.homeOf(s, p);
+  }
+  // Before anybody works: folders under the names the accounts have now. What a
+  // session knows of its folder is wrong after that, so it does not go on.
+  settle(moved) {
+    const talks = this.talks();
+    if (!talks) return;
+    const s = this.scope(this.actor), renamed = this.folderNames ? s.load("profiles", []).filter((p) => this.folderNames.rename(p)).map((p) => p.id) : [];
+    talks.end((x) => moved || renamed.includes(x.account));
+  }
   sweep() {
-    for (const name of readdirSync(this.dir)) if (/^(?:session|auth|check)-/.test(name)) discard(join(this.dir, name));
+    for (const name of readdirSync(this.temp)) if (/^(?:session|auth|check)-/.test(name)) discard(join(this.temp, name));
   }
   // Files are read from the folder and written into it. Everything else is
   // sealed, as on the VPS.
   scope(actor) {
-    const s = super.scope(actor), { load, save } = s;
+    const s = Object.assign(super.scope(actor), { temp: this.temp }), { load, save } = s;
     s.load = (id, fallback) => {
       if (id.startsWith("work-")) {
         const { files } = this.read(id);
@@ -285,6 +364,14 @@ export class Desk extends Engine {
       return project && this.actor===actor && this.hub.log && this.hub.connector.here(project)?documentFiles(this.hub.log,project):[];
     };
     if(this.localDraft){
+      s.talks=new Talks(s,this.folders);
+      s.reader=readerTools;
+      // What an AI may have been told and must not go on with once it is gone.
+      s.standing=id=>{
+        const {project}=this.place(id),{log}=this.hub;
+        if(!project || this.actor!==actor || !log)return [];
+        return [...notesOf(log,project).map(n=>["note",n.id,n.tag,n.text].join(" ")),...s.documents(id).map(d=>"document "+d.file)];
+      };
       s.disk=async(id,plan,job)=>{
         const {folder}=this.place(id);
         guard(folder,noFolder);
@@ -450,7 +537,7 @@ export class Desk extends Engine {
   // The page of ChatGPT opens in the browser of this PC and answers to Codex,
   // which keeps the sign-in in the home of this account.
   byBrowser(s, p) {
-    const work = mkdtempSync(join(s.root, "auth-")), child = this.launch({ ...this.options(s, p, work), operation:"login", params: ["app-server"], timeout: 600000 });
+    const work = mkdtempSync(join(s.temp, "auth-")), child = this.launch({ ...this.options(s, p, work), operation:"login", params: ["app-server"], timeout: 600000 });
     const session = { child, actor: s.actor, at: Date.now(), url: "", code: "" };
     this.logins.get(p.id)?.child.kill("SIGKILL");
     this.logins.set(p.id, session);
@@ -486,7 +573,7 @@ export class Desk extends Engine {
   }
   // Tries a token in an empty home, which is gone afterwards.
   async accepts(token) {
-    const home = mkdtempSync(join(this.dir, "check-"));
+    const home = mkdtempSync(join(this.temp, "check-"));
     try {
       return (await execute(this.launch({ id: "codex", home, work: home, operation:"login", params: ["login", "--with-access-token"], timeout: 23000 }), { input: token + "\n" })).code === 0;
     } finally {
@@ -512,7 +599,7 @@ export class Desk extends Engine {
     if (!["ready", "login"].includes(p.state)) return {};
     const mark = [p.state, p.version, p.checked].join(), known = this.signedAs.get(p.id);
     if (known?.mark === mark && Date.now() - known.at < 15000) return { who: known.who };
-    const who = identity(p, join(s.root, p.id));
+    const who = identity(p, this.homeOf(s, p));
     this.signedAs.set(p.id, { mark, who, at: Date.now() });
     return { who };
   }
@@ -523,7 +610,7 @@ export class Desk extends Engine {
   // Login output, including any URL, is never used as an account record.
   claudeAuth(s, p, logout = false) {
     guard(!this.closed && !this.logins.has(p.id) && this.logins.size < 12, "Đang chờ thao tác đăng nhập.");
-    const work = mkdtempSync(join(s.root,"auth-"));
+    const work = mkdtempSync(join(s.temp,"auth-"));
     const run = (params,timeout = 20000) => this.launch({...this.options(s,p,work), operation:"login", params, timeout});
     const session = { actor:s.actor, logout };
     try {
@@ -592,7 +679,7 @@ export class Desk extends Engine {
   // An Antigravity that does not know how to keep a sign-in apart is signed in
   // even in an empty home.
   async shared() {
-    const home = mkdtempSync(join(this.dir, "check-"));
+    const home = mkdtempSync(join(this.temp, "check-"));
     try {
       return await this.signedIn(undefined, undefined, { id: "antigravity", home, work: home, apart: true });
     } finally {
@@ -679,14 +766,18 @@ export class Desk extends Engine {
       const check=()=>guard(actor===this.actor && directAllowed(request,this),"Dự án hoặc phiên đăng nhập đã đổi.");
       guard(!this.accessStatus(project).recover,"Cần kiểm tra mốc dở trước khi mở phiên mới.");
       await this.directCopy(project,"before",job,Number.isSafeInteger(request.approvedBytes)?request.approvedBytes:0);
-      let count;
+      let count,paths=[];
+      const since=Date.now(),opts=this.options(s,p,folder);
       try{
         check();
         if(launch)await launch(p,folder);
-        else await openInteractive(this.options(s,p,folder),job);
+        else await openInteractive(opts,job);
       }finally{
         guard(this.hub.connector.binding(project)===folder && actor===this.actor,"Đã đổi thư mục hoặc tài khoản.");
-        ({count}=await this.directCopy(project,"after",job));
+        ({count,paths}=await this.directCopy(project,"after",job));
+        // The work is done and safe. That it is not written down does not undo it.
+        try{windowTalk(this.hub.log,{project,source:p.agent,alias:p.name,home:opts.home,since,paths,trace:{folder,...(commitOf(folder) && {commit:commitOf(folder)})}});}
+        catch{this.hub.issue="Chưa ghi được việc trong cửa sổ toàn quyền vào bộ nhớ.";}
       }
       return {count};
     }finally{delete this.direct;this.hub.ping();}

@@ -19,6 +19,8 @@ export type Step = {
 export type Row = {
   id: string;
   type: string;
+  // The machine that a carried conversation comes from.
+  machine?: string;
   at: number;
   source: string;
   text: string;
@@ -107,7 +109,9 @@ export type Note = {
   wait?: boolean;
 };
 // What was done in a conversation, for the machines that do not have it.
-export type Digest = { id: string; title: string; text: string; at: number; machine?: string; task?: string };
+export type Digest = { id: string; title: string; text: string; at: number; machine?: string; task?: string; goes?: boolean };
+// How far the work of a conversation is. `earlier`: finished steps no longer listed.
+export type Card = { goal?: string; decided?: string[]; done?: string[]; left?: string[]; files?: string[]; check?: string; checked?: string; earlier?: number };
 export type Account = {
   id: string;
   agent: string;
@@ -235,6 +239,7 @@ export type View = {
   // The VPS keeps what the account knows. Conversations and files stay on their machine.
   memoryOnly?: boolean;
   digests?: Digest[];
+  card?: { card: Card; at: number; machine?: string };
   documents?: Doc[];
 };
 export type Doc = {

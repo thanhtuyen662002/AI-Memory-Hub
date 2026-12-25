@@ -9,6 +9,7 @@ import { paste, projectMap, quote, short, sqlBrief } from "./brief.mjs";
 import { automaticLead, clock } from "../agent/words.mjs";
 import { Crew } from "./crew.mjs";
 import { discard, fill, guard, materialize, revision } from "./files.mjs";
+import { FULL, STEP, Heard, changes, leaves } from "./talks.mjs";
 import { assignedModels } from "./profile-routing.mjs";
 
 const refusal = (text, kind, account) => Object.assign(Error(text), { kind, ...(account && { account }) });
@@ -49,7 +50,7 @@ function read(context) {
   } catch {}
   const text = (x) => clean(typeof x === "string" ? x : ""), memory = v?.memory;
   return {
-    memory: text(Array.isArray(memory) ? headed(memory) : memory), history: text(v?.history), notes: text(v?.notes), draft: text(v?.draft),
+    memory: text(Array.isArray(memory) ? headed(memory) : memory), history: text(v?.history), notes: text(v?.notes), draft: text(v?.draft), fresh: v?.fresh === true,
     file: text(v?.file?.text) ? { name: text(v.file.name) || "không tên", text: text(v.file.text) } : undefined,
     earlier: (Array.isArray(v?.earlier) ? v.earlier : []).slice(0, 20).map((f) => ({ name: text(f?.name), text: text(f?.text) })).filter((f) => f.text),
   };
@@ -74,18 +75,22 @@ function beside({ history, notes, file, earlier }, files) {
   ].filter(Boolean) };
 }
 
-// Codex keeps one session for the whole room. `kept` comes from the last message.
+// Codex keeps one session for the whole room. `kept` comes from the last message:
+// open since then, or with the `id` of one that is on disk.
 function lasting(engine, s, p, opts, actor, run, kept) {
   let session = kept?.session, limits;
   const open = () => {
-    session ||= new CodexSession(opts, actor.seat, engine.launch);
+    session ||= new CodexSession(kept?.id ? { ...opts, resume: kept } : opts, actor.seat, engine.launch);
     session.seat = actor.seat;
     session.onLimits = (v) => { limits = v; };
   };
   // Signing in takes seconds, so do it now, but not for an account that has to wait anyway.
   if (session || !blocked(p)) open();
   const seat = {
-    persistent: true, warm: !!kept, told: kept?.told ?? new Set(),
+    persistent: true, tells: true, warm: !!kept, told: kept?.told ?? new Heard(), changed: kept?.changed,
+    get id() { return opts.keep ? session?.thread : undefined; },
+    get full() { return session?.full; },
+    get total() { return session?.total; },
     get session() { return session; },
     get closed() { return !!session?.closed; },
     ask: (text, tuning) => run(async () => {
@@ -109,24 +114,44 @@ function lasting(engine, s, p, opts, actor, run, kept) {
   };
   return seat;
 }
-// The other programs start again for each turn. `files` is for those that cannot open the folder.
-function single(engine, p, opts, actor, run, tune, files, few) {
+// The other programs start again for each turn. On a PC they go on with their
+// session then. `files` is for those that cannot open the folder.
+function single(engine, p, opts, actor, run, tune, files, few, kept) {
   const job = Object.assign(actor.seat, { steps: [], whole: true });
-  return {
-    ask: (text, tuning, again) => run(() => {
+  let pasted = !!kept && !kept.changed;
+  const seat = {
+    persistent: !!opts.keep, warm: !!kept, told: kept?.told, changed: kept?.changed, id: kept?.id, turns: kept?.turns || 0, closed: false,
+    ask: (text, tuning, again) => run(async () => {
       // Antigravity ends without a word when it tries to run a command, and it
       // likes to do that to open files. So it finds a few in its prompt at once.
       // The light model answers when it gets them all. A model that the
       // user chose stays, and the page names the one that works.
       const light = again && p.agent === "antigravity";
       if (light && !tune().model) tuning = actor.tuning = tune({ model: "gemini-4-hydrogen", effort: "medium" });
-      return engine.perform({ ...opts, models: { [p.agent]: tuning } }, job, light || p.agent === "gemini" || (p.agent === "antigravity" && few) ? text + "\n\n" + files() : text);
-    }),
+      const whole = light || p.agent === "gemini" || (p.agent === "antigravity" && few && !pasted);
+      try {
+        const result = await engine.perform({ ...opts, ...(seat.id && { resume: { id: seat.id } }), models: { [p.agent]: tuning } }, job, whole ? text + "\n\n" + files() : text);
+        if (opts.keep) {
+          pasted ||= whole;
+          seat.id = result.session?.id;
+          // Without a name nobody can go on with it, so the next turn hears all again.
+          if (!seat.id) seat.closed = true;
+          // Antigravity does not say how much room it has. So its sessions end after a number of turns.
+          seat.full = ++seat.turns >= 40 ? 1 : result.session?.full;
+        }
+        return result;
+      } catch (e) {
+        // Whatever went wrong, a new session has the better chance.
+        if (opts.keep) seat.closed = true;
+        throw e;
+      }
+    }, seat.warm),
     close: () => {
       job.abort?.abort();
       job.child?.kill?.("SIGKILL");
     },
   };
+  return seat;
 }
 
 import {internalTools} from "../agent/internal-tools.mjs";
@@ -155,6 +180,8 @@ export function toolSeat(seat,call,crew,actor,extensions){
       crew.note({kind:"note",from:crew.card(actor),text:name==="hub_sql"?"Chờ bạn duyệt SQL trong phòng trò chuyện.":"Dùng công cụ đã duyệt trên máy."});
       let data,ok=false;
       const at=new Date().toISOString();
+      // Rows of a database are not left in a session on disk.
+      if(name==="hub_sql")seat.rows=true;
       try{data=safeText(await tools.call(name,request[name]));ok=true;}
       catch(e){data=safeText(e.message);}
       if(name==="hub_extension"){
@@ -188,7 +215,8 @@ export async function runRoom(engine, s, a, j) {
   const docs=s.documents?.(project) || [], shelf=folder+"/tai-lieu";
   const size = [...papers, ...files].reduce((n, x) => n + x.text.length, 0), few = size > 0 && size <= 30000;
   // The rules and the team. An open session would go on with one that is gone.
-  const basis = [...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
+  const {talks}=s, standing=s.standing?.(project) || [];
+  const basis = [...standing, ...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
   const now = () => revision(s.load(project, [])), before = local?.version ?? now(), key = { actor: s.actor, project, task: j.task, basis };
   // Without memory the AI must not know the conversation, so nothing is reused.
   const localData=local?.attached;
@@ -196,8 +224,29 @@ export async function runRoom(engine, s, a, j) {
   if(s.disk)j.copyStop??=new AbortController();
   const extensions=s.extensions?.(project,j);
   if(extensions || withImage)engine.warm.end(e=>e.project===project);
+  if(context.fresh){
+    engine.warm.end(e=>e.project===project && e.task===j.task);
+    talks?.end(x=>x.task===j.task);
+  }
   let old = engine.warm.take({ ...key, revision: before, profile: memory ? seats.pool[0] : undefined }), stays = false;
-  const root = old?.root ?? mkdtempSync(join(s.root, "session-")), work = join(root, "work");
+  // One that was just ended must be gone before another program goes on with its session.
+  if(!old && talks)await j.ready?.();
+  const own=!old && talks?.folder(j.task,j.id);
+  if(own)mkdirSync(own);
+  const root = old?.root ?? (own || mkdtempSync(join(s.temp, "session-"))), work = join(root, "work");
+  const tree=talks && leaves([...files,...(local?.more || [])]), looked=new Set(), talking=new Map();
+  // An allowed tool that is gone is one more thing the AI must not go on with.
+  const footing=[...basis,...(extensions?.call?["tools "+extensions.brief]:[])], part=actor=>actor===crew.lead?"lead":"member";
+  // The session this person had in this conversation, once for each run.
+  const resumed=actor=>{
+    // Its program had to make room for somebody else's meanwhile.
+    const mine=talking.get(actor);
+    if(mine?.id)return {id:mine.id,told:mine.told,total:mine.total,turns:mine.turns};
+    if(!talks || !memory || actor.role==="helper" || looked.has(actor))return;
+    looked.add(actor);
+    const e=talks.find({project,task:j.task,profile:actor.profile,role:part(actor),basis:footing});
+    return e && {...e,changed:changes(e.tree,tree)};
+  };
   const sql=s.sql?.(project,j);
   const crew = new Crew({
     ...seats, limit:budget?.turns ?? limit, auto, memory, draft, localDraft:engine.localDraft, request: clean(a.prompt), stays: true,
@@ -211,6 +260,7 @@ export async function runRoom(engine, s, a, j) {
         : p.agent === "antigravity" && few ? "Nội dung tệp của dự án nằm ở cuối tin, không cần mở lại. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng."
         : "Đọc tệp liên quan trong thư mục hiện tại trước khi kết luận về dự án." + papers.map((x) => " " + x.use + ": " + x.path + ".").join("") +
           (docs.length ? " Tài liệu của dự án: thư mục " + shelf + ". Tìm bằng từ khóa rồi đọc quanh chỗ tìm thấy." : "") +
+          (s.reader && p.agent === "codex" ? " Dùng công cụ hub_list, hub_find và hub_read để xem tệp. Lệnh bị khóa ở đây." : "") +
           (p.agent === "antigravity" ? " Chỉ dùng công cụ xem và tìm tệp. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng." : ""),
       map,
     ],
@@ -223,7 +273,10 @@ export async function runRoom(engine, s, a, j) {
       engine.update(s, p.id, { refused: p.refused }, p.version ?? "");
     },
     open: (actor) => {
-      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget, ...(media && p.agent==="codex" && {media:actor===crew.lead && withImage?media:{...media,urls:[]}}), ...(s.extensions && {web:extensions?.web}) };
+      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget, ...(media && p.agent==="codex" && {media:actor===crew.lead && withImage?media:{...media,urls:[]}}), ...(s.extensions && {web:extensions?.web}),
+        ...(s.reader && p.agent==="codex" && {reader:s.reader(work)}),
+        // The room itself remembers what a helper said. Its session ends with the room.
+        ...(talks && p.agent!=="gemini" && !(p.agent==="codex" && actor.role==="helper") && {keep:true,onSession:id=>talks.opened({id,run:j.id,project,task:j.task,profile:p})}) };
       const run = async (fn, warm) => {
         guard(!j.cancelled, "Đã dừng.");
         const saved = s.load("profiles", []).find((x) => x.id === p.id);
@@ -238,14 +291,27 @@ export async function runRoom(engine, s, a, j) {
           throw e;
         }
       };
-      if (p.agent !== "codex" || !engine.live) return toolSeat(single(engine, p, opts, actor, run, (pick) => crew.tune(p, pick), () => {
+      const listed = seat => {
+        const {ask}=seat;
+        seat.ask=async(...a)=>{
+          try{const result=await ask(...a);talking.set(actor,seat);return result;}
+          catch(e){
+            talking.delete(actor);
+            if(seat.warm && e.kind!=="quota")talks?.end(x=>x.id===seat.id || x.id===seat.from);
+            throw e;
+          }
+        };
+        return toolSeat(seat,sql,crew,actor,extensions);
+      };
+      if (p.agent !== "codex" || !engine.live) return listed(single(engine, p, opts, actor, run, (pick) => crew.tune(p, pick), () => {
         // The attached file comes first, unless the message holds all of it.
         const heard = [...crew.said, ...actor.heard, papers.find((x) => x.text === file?.text)?.path].join("\n");
         return paste([...papers.filter((x) => !heard.includes(quote(x.text))), ...files], heard);
-      }, few),sql,crew,actor,extensions);
-      const kept = actor === crew.lead ? old : undefined;
-      if (kept) old = undefined;
-      return toolSeat(lasting(engine, s, p, opts, actor, run, kept),sql,crew,actor,extensions);
+      }, few, opts.keep && resumed(actor)));
+      let kept = actor === crew.lead ? old : undefined;
+      if (kept) { old = undefined; looked.add(actor); }
+      else kept = opts.keep && resumed(actor);
+      return listed(Object.assign(lasting(engine, s, p, opts, actor, run, kept),{from:kept?.id}));
     },
   });
   crew.slots=j.slots;
@@ -270,9 +336,16 @@ export async function runRoom(engine, s, a, j) {
     for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
     Object.assign(j, { crew, events: crew.events, halt: () => {j.extensionStop?.abort();j.copyStop?.abort();s.stopSql?.(j.id);crew.stop();}, stage: "", step: "" });
     const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = local ? revision(files) : now();
-    stays = !withImage && !budget && !extensions && !sql && !!session && !session.closed && (local || after===before) && !j.rest;
+    const { card }=summary, step=!!card?.done?.length && card.left?.length!==0;
+    const over=seat=>seat.rows || seat.full>=FULL || (step && seat.full>=STEP);
+    stays = !withImage && !budget && !extensions && !sql && !!session && !session.closed && (local || after===before) && !j.rest && !(talks && over(session));
     if (stays) engine.warm.keep({ ...key, profile: crew.lead.profile, revision: before, session, told, root });
     else crew.shut(crew.lead);
+    for(const [actor,seat] of talks && !j.cancelled ? talking : []){
+      if(actor.role==="helper" || !seat.id)continue;
+      if(over(seat))talks.end(x=>x.id===seat.id);
+      else talks.keep({id:seat.id,project,task:j.task,profile:actor.profile,role:part(actor),basis:footing,told:seat.told,tree,total:seat.total,turns:seat.turns});
+    }
     return { ...summary, revision: after };
   } catch (e) {
     if (e.kind !== "quota") throw e;

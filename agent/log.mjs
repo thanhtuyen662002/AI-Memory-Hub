@@ -141,6 +141,9 @@ export class Log {
     INSERT OR IGNORE INTO meta VALUES('cursor',0);`);
     this.events = new Events();
     this.deleted = new Set();
+    if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='ended'").get())
+      for (const { task } of this.db.prepare("SELECT task FROM ended").iterate())
+        this.deleted.add(Buffer.from(task).toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"));
     this.since = 0;
     // Relay order of each event, and the latest time seen in each task.
     this.seqs = new Map();
@@ -174,6 +177,13 @@ export class Log {
       if (d.type !== "import" && d.at > (this.clock.get(x.task) || 0))
         this.clock.set(x.task, d.at);
     }
+  }
+  // Only on the VPS: ends every machine was told of, in 16 bytes each.
+  settle(tasks) {
+    this.db.exec("CREATE TABLE IF NOT EXISTS ended(task BLOB PRIMARY KEY) WITHOUT ROWID; BEGIN");
+    const put = this.db.prepare("INSERT OR IGNORE INTO ended VALUES(?)"), gone = this.db.prepare("DELETE FROM log WHERE task=?");
+    for (const task of tasks) if (this.deleted.has(task)) (put.run(Buffer.from(task.replaceAll("-", ""), "hex")), gone.run(task));
+    this.db.exec("COMMIT");
   }
   erase(task) {
     this.onErase?.(task);

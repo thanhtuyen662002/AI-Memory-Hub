@@ -1,4 +1,5 @@
 // The room: conversations on the left, the open one in the middle, memory on the right.
+import { Origin, type Asked } from "./origin";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -237,6 +238,7 @@ export function Room({ room, me, go, memory }: Props) {
     void room.send({ ...sent, task: task || crypto.randomUUID(), say }, deliver);
   }, []);
   const settings = useCallback((at: string) => now.current.go("#settings/" + at), []);
+  const [asked, from] = useState<Asked>();
   const acts = useMemo<Acts>(() => {
     const { act, call } = { act: (job: () => Promise<unknown>) => now.current.room.act(job), call: ((op, v) => now.current.room.call(op, v)) as State["call"] };
     return {
@@ -262,6 +264,7 @@ export function Room({ room, me, go, memory }: Props) {
       },
       accounts: () => settings("accounts"),
       changes: (e, undone) => compare({ e, undone }),
+      trace: (path) => from({ path }),
       saveDraft: async (e) => {
         if (await act(() => call("saveDraft", { id:e.id, confirmed:true }))) compare(undefined);
       },
@@ -633,6 +636,7 @@ export function Room({ room, me, go, memory }: Props) {
           {panes.right.open && <Divider side="right" pane={panes.right} close={() => flip("right", false)} />}
         </aside>
       )}
+      {asked && <Origin asked={asked} call={call} open={open} close={() => from(undefined)} />}
       {viewing && <FileView e={viewing} call={call} close={() => view(undefined)} />}
       {comparing && <Changes {...comparing} drop={acts.drop} call={call} close={() => compare(undefined)} />}
     </div>

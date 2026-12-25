@@ -153,6 +153,12 @@ export async function settings(hub, project, a) {
         if (a.confirm !== true) throw Error("Xác nhận phần cần dọn.");
         await store.clean(a.clean);
       }
+      if (a.move !== undefined || a.dropOld) {
+        if (a.confirm !== true) throw Error("Xác nhận chỗ lưu.");
+        if (a.dropOld) await store.place?.dropOld();
+        else return store.move(a.move);
+        if (store.data) store.data.at = 0;
+      }
       return store.state();
     }
     case "scan":

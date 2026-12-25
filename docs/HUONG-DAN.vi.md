@@ -48,6 +48,8 @@ Từ đó Hub tự chạy cùng Windows, muốn mở lại thì bấm biểu tư
 - **Chưa có chương trình AI trên máy:** mở **Cài đặt**, **Công cụ AI trên máy** rồi bấm **Cài**.
 - **Nhiều tài khoản Antigravity:** tài khoản đầu tiên dùng luôn tài khoản Google đang đăng nhập trong Antigravity trên máy. Từ tài khoản thứ hai, bấm **Kết nối tài khoản** rồi chọn đúng tài khoản trên trang Google.
 - **Sang máy khác:** AI ở đó đã biết ghi nhớ và bản tóm tắt của việc trước. Muốn đọc đủ từng câu thì mở lại máy đã trò chuyện.
+- **Thẻ việc** trong bảng **Ghi nhớ** cho biết việc dài đã xong gì, còn gì. Việc làm dở trên máy khác thì mở **Việc đã làm trên máy khác**, bấm dấu ba chấm rồi chọn **Làm tiếp ở máy này**.
+- **Tệp này do ai sửa?** Bấm tên tệp dưới kết quả, hoặc mở **Cài đặt**, **Dự án & tệp**, nhóm **Tệp AI đã sửa**. Hub cho biết lượt, tài khoản, model, kết quả kiểm thử, commit và thư mục. Với một ghi nhớ thì chọn **Xem nguồn gốc** trong dấu ba chấm. Đường dẫn và phiên chỉ nằm trên máy đó.
 - **Mất mạng:** vẫn mở được Hub và đọc lại cuộc trò chuyện. Ghi nhớ và bản tóm tắt tự gửi khi có mạng lại.
 - **Hoàn tác** một lần sửa tệp ở đúng máy đã chạy lượt đó. **Tắt máy giữa lượt** thì lượt đó dừng.
 - **Quyền của AI:** AI làm trên một bản sao của dự án, và Hub chỉ ghi tệp sau khi bạn duyệt. Chương trình AI vẫn chạy bằng tài khoản Windows của bạn, nên có thể đọc tệp khác trên máy.
@@ -72,6 +74,7 @@ Chi tiết nằm ở phần [Tài liệu](FINORA-WEB.vi.md#tài-liệu).
 - **Lưu hội thoại trên máy này** chép tin mới của Codex, Claude Code và Antigravity vào Hub. Cuộc trò chuyện mở trong thư mục dự án nào thì vào dự án đó. Phiên mở ngoài các thư mục dự án và phiên do chương trình khác tự gọi AI được bỏ qua, để bộ nhớ không đầy rác. Muốn lưu cả hai thì bấm **Chọn ứng dụng và nơi lưu**, rồi bật **Lưu cả phiên tự động và phiên ngoài dự án**. Ứng dụng Antigravity có cửa sổ riêng không cho biết thư mục, nên cuộc trò chuyện ở đó vào dự án bạn chọn. Tin nói trong lúc công tắc tắt không được chép, kể cả khi bật lại.
 - **Tìm bộ nhớ theo ý nghĩa** giúp AI trong Hub tìm được điều đã ghi, cả khi bạn hỏi bằng từ khác. Hub tự tải khoảng 145 MB, một lần cho mỗi máy, rồi chạy ngay trên máy đó. Lúc tìm, nó dùng khoảng 600 MB RAM và tự trả lại sau 3 phút không dùng. Máy yếu thì tắt công tắc này: Hub xóa phần đã tải, bộ nhớ vẫn còn đủ.
 - **Dung lượng:** mở **Cài đặt**, rồi mở **Dung lượng** để xem Hub và từng tài khoản AI chiếm bao nhiêu chỗ. Mỗi ngày Hub tự xóa phiên cũ của AI quá 30 ngày và bản sao dự án không dùng quá 14 ngày. Bấm **Dọn** để xóa ngay. Bản nháp chưa lưu không tự mất. Codex, Claude Code và Antigravity cài riêng trên Windows chỉ được đo, Hub không dọn.
+- **Đổi chỗ lưu Hub:** trong **Dung lượng**, nhóm **Chỗ lưu**, bấm **Đổi chỗ** rồi chọn ổ hoặc thư mục. Hub chép chương trình và dữ liệu vào một thư mục **Hub Windows** ở đó, so lại từng tệp rồi mới chuyển sang dùng. Mất điện giữa chừng thì Hub vẫn dùng bản cũ. Bản cũ chỉ bị xóa khi bạn bấm **Xóa bản cũ**.
 - **Đưa cuộc trò chuyện cũ** từ ChatGPT, Claude hoặc Gemini vào ở **Cài đặt**, mục **Nhập hội thoại**.
 - **Đổi thư mục dự án:** bấm dấu ba chấm cạnh thư mục, rồi chọn **Đổi thư mục** hoặc **Không dùng thư mục này**.
 - **Thôi dùng máy này:** bấm **Ngắt kết nối máy này**, rồi bấm **Ngắt kết nối**. Tệp vẫn nằm trong thư mục.

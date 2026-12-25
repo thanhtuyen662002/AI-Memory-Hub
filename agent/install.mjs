@@ -61,7 +61,7 @@ async function leave() {
     reg("delete", entry, "/f");
   } catch {} // Not there any more.
   // The files of the package. The uninstaller takes its own program and Node.js.
-  for (const name of ["agent", "dist", "docs", "extension", "node_modules", "ops", "server", "src", "windows", "Finora-Windows.cmd", "package.json", "package-lock.json"])
+  for (const name of ["agent", "dist", "docs", "extension", "node_modules", "ops", "server", "src", "windows", "Finora-Windows.cmd", "package.json", "package-lock.json", ".hub-place"])
     rmSync(join(folder, name), { recursive: true, force: true, maxRetries: 5 });
 }
 if (!existsSync(join(folder, program))) throw Error("Not an installed Hub");

@@ -209,7 +209,7 @@ function prepare(folder,d,current,confirmed){
   }));
 }
 async function retest(desk,s,id,current,d,seat){
-  const folder=mkdtempSync(join(s.root,"session-"));
+  const folder=mkdtempSync(join(s.temp || s.root,"session-"));
   try{
     const paths=new Set(d.plan.testInputs);
     const files=new Map(current.files.filter(f=>paths.has(f.path)||inRegion(f.path,d.plan.paths)).map(f=>[f.path,f.text]));

@@ -1,3 +1,4 @@
+import { traced } from "./trace.mjs";
 import {accessProblem} from "./permissions.mjs";
 import { join, resolve, basename, dirname, extname, sep } from "node:path";
 import {
@@ -42,6 +43,8 @@ import {
   digestAt,
   digestList,
   digestTasks,
+  cardAt,
+  carry,
   overdue,
   learn,
   change,
@@ -112,7 +115,7 @@ const machine = ({ id, name, at, live = Date.now() - at < 35000, projects = [], 
   at: at - (at % 60000),
 });
 // About the whole project, whatever conversation is open.
-const wide = new Set("view digest doc destination lowerRights note search project models hybrid settings semantic sync backup preview discard import".split(" "));
+const wide = new Set("view digest carry trace doc destination lowerRights note search project models hybrid settings semantic sync backup preview discard import".split(" "));
 // Nothing of this begins while Hub Windows changes places with a newer one.
 const begins = new Set("run say doc grant resume saveDraft undo installModel".split(" "));
 function overlaps(a, b) {
@@ -138,6 +141,7 @@ export class Hub {
     }, hostedKey);
     this.log.onErase=task=>{
       try {eraseAttachments(this.log,task);} catch {this.issue="Chưa dọn xong tệp đã xóa.";}
+      if(task)this.connector?.desk?.talks?.()?.end(x=>x.task===task);
     };
     if (this.log.deleted.size) this.log.onErase();
     this.hosted = !!hostedKey&&!companion;
@@ -483,6 +487,7 @@ export class Hub {
       device: this.log.device.slice(0, 8),
       companion: this.companion || undefined,
       ...(this.memoryOnly && { memoryOnly: true, digests: digestList(this.log, project) }),
+      ...(task && { card: cardAt(this.log, task) }),
       documents: documentList(this.log, project),
       alerts:this.connector.desk?.notices?.(),
       target,
@@ -1268,6 +1273,12 @@ export class Hub {
         log.addAll(without(e, digestTasks(log, e.chat)));
         break;
       }
+      case "trace":
+        check(!cli && !peer && !this.hosted, "Chỉ xem được trên máy chạy AI.");
+        return traced(log, project, a);
+      case "carry":
+        check(!cli && !peer && !this.hosted, "Chỉ làm tiếp được trên máy chạy AI.");
+        return { task: carry(log, project, a.id) };
       case "rename":
         check(task, "Chọn công việc.");
         add({ type: "rename", text: field(a.text, 100) });

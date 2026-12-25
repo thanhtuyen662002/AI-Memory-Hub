@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { Worker } from "node:worker_threads";
 import { digest, guard } from "../server/files.mjs";
 import { drafts } from "../server/saves.mjs";
+import { accountName, placesOf } from "./place.mjs";
 
 const day = 86400000;
 // What the programs of the Hub's own accounts write about their talks, and how
@@ -17,9 +18,12 @@ const talks = [
   [".gemini/antigravity-cli/brain", 1], [".gemini/antigravity-cli/conversations", 1], [".gemini/antigravity-cli/implicit", 1],
 ];
 // Results of runs, drafts, the ways back and all they need.
-const work = /^(?:(?:runs?|drafts|saves|asset|direct)-.+|history)\.enc(?:\.next)?$/;
+const work = /^(?:(?:runs?|drafts|saves|asset|direct|talk)-.+|history|talks)\.enc(?:\.next)?$/;
 // A copy of a project with its list, and what is known about its files.
 const copy = /^copy-[0-9a-f]+(?:\.json.*)?$/, index = /^index-[0-9a-f]+\.db(?:-(?:wal|shm|journal))?$/, gone = /^gone-/;
+
+// Lists of talks with their first words. The programs make new ones.
+const lists = [[".codex", /^(?:state|logs|memories|goals|queue)_\d+\.sqlite/], [".gemini/antigravity-cli", /^(?:conversation_summaries\.db|cli\.log|log$|presence$)/]];
 
 const entries = (dir) => {
   try {
@@ -62,15 +66,23 @@ function pieces(home) {
   return list;
 }
 
+// What the programs could not take away themselves. The files carry the name of the talk.
+export function erase(home, ids) {
+  for (const path of pieces(home)) if (ids.some((id) => basename(path).includes(id))) rmSync(path, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+}
+
 // The owner starts anew: all that somebody said or an AI wrote.
 export function forget(dir) {
-  const ai = join(dir, "ai"), drop = (path) => rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  for (const home of homes(ai)) for (const [path] of talks) drop(join(home, path));
+  const { ai, accounts } = placesOf(dir), drop = (path) => rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  for (const home of homes(accounts)) {
+    for (const [path] of talks) drop(join(home, path));
+    for (const [path, name] of lists) for (const e of entries(join(home, path))) if (name.test(e.name)) drop(join(home, path, e.name));
+  }
   for (const { name } of entries(ai)) if (work.test(name) || copy.test(name) || index.test(name) || gone.test(name)) drop(join(ai, name));
 }
 
 // In a thread of its own: the folders of the AI programs can hold 100 000 files.
-export function measure({ accounts, ai, projects, memory, meaning, programs }, part) {
+export function measure({ accounts, ai, projects, memory, meaning, programs, old = [] }, part) {
   const of = (path) => weigh(path).size, sum = (list) => list.reduce((n, path) => n + of(path), 0), names = entries(ai).map((e) => e.name);
   const mine = {
     accounts: accounts.map(({ name, agent, path }) => ({ name, agent, size: of(path), talks: sum(pieces(path)) })),
@@ -79,6 +91,7 @@ export function measure({ accounts, ai, projects, memory, meaning, programs }, p
     work: sum(names.filter((n) => work.test(n)).map((n) => join(ai, n))),
     memory: sum(memory),
     meaning: meaning ? of(meaning) : 0,
+    old: sum(old),
   };
   const known = projects.map((p) => p.id), stray = names.filter((n) => (copy.test(n) || index.test(n)) && !known.some((id) => n.includes("-" + id)));
   if (stray.length) mine.copies.push({ name: "", size: sum(stray.map((n) => join(ai, n))) });
@@ -105,15 +118,16 @@ export class Storage {
   }
   state() {
     if (!this.worker && !(Date.now() - (this.data?.at || 0) < 600000)) this.look();
-    return { ...this.data, busy: !!this.worker, working: this.desk.busy };
+    return { ...this.data, busy: !!this.worker, working: this.desk.busy || !!this.desk.hub.runs.size, ...(this.place && { place: this.place.describe() }) };
   }
   look() {
     const { desk } = this, { hub } = desk, home = hub.inbox.home;
-    const accounts = desk.actor ? desk.scope(desk.actor).load("profiles", []).map((p) => ({ name: p.name, agent: p.agent, path: join(this.ai, p.id) })).filter((p) => existsSync(p.path)) : [];
+    const accounts = desk.actor ? desk.scope(desk.actor).load("profiles", []).map((p) => ({ name: p.name, agent: p.agent, path: desk.homeOf(desk.scope(desk.actor), p) })).filter((p) => existsSync(p.path)) : [];
     const files = ["work.db", "work.db-wal", "work.db-shm", "attachments.db", "backups"].map((n) => join(hub.log.dir, n));
     const { folder, parts } = hub.semantic || {}, meaning = parts && folder ? dirname(folder) : "";
     const worker = (this.worker = new Worker(new URL("./storage-job.mjs", import.meta.url), { workerData: {
-      accounts, ai: this.ai, projects: this.projects().map(({ name, id }) => ({ name, id })), memory: files, meaning: basename(meaning) === "meaning" ? meaning : "",
+      accounts, ai: this.ai, projects: this.projects().map(({ name, id }) => ({ name, id })), memory: files, meaning: ["meaning", "Tìm theo ý nghĩa"].includes(basename(meaning)) ? meaning : "",
+      old: this.place?.describe().old || [],
       programs: [["codex", ".codex"], ["claudecode", ".claude"], ["antigravity", ".gemini"]].map(([id, path]) => ({ id, path: join(home, path) })),
     } }));
     worker.unref();
@@ -123,13 +137,27 @@ export class Storage {
       if (this.worker === worker) delete this.worker;
     });
   }
+  // All of the Hub goes to another folder. It closes, moves and opens again.
+  move(folder) {
+    const { desk } = this, { hub } = desk, s = desk.scope(desk.actor);
+    guard(this.place, "Chỉ Hub Windows đã cài mới đổi được chỗ lưu.");
+    guard(!desk.busy && !hub.runs.size, "AI đang làm việc. Đợi xong rồi chuyển.");
+    const names = {};
+    for (const p of s.load("profiles", [])) {
+      const want = accountName(p), used = Object.values(names);
+      names[p.id] = want;
+      for (let n = 2; used.includes(names[p.id]); n++) names[p.id] = want + " (" + n + ")";
+    }
+    return this.place.move(folder, { names, taken: [hub.connector.root?.folder, ...Object.values(hub.bindings).map((b) => b.folder)] });
+  }
   // `what`: "talks" or "copies". Neither holds anything the Hub needs again.
   async clean(what) {
     const { desk } = this;
     guard(["talks", "copies"].includes(what), "Chọn phần cần dọn.");
     guard(!desk.busy && !desk.hub.runs.size, "AI đang làm việc. Đợi xong rồi dọn.");
     desk.warm.end(() => true);
-    await this.drop(what === "talks" ? homes(this.ai).flatMap(pieces) : this.idle(0));
+    if (what === "talks") desk.talks()?.end(() => true);
+    await this.drop(what === "talks" ? homes(desk.homes).flatMap(pieces) : this.idle(0));
     if (this.data) this.data.at = 0;
   }
   // The copies nobody needs now. A draft that was not saved still compares with its copy.
@@ -166,7 +194,7 @@ export class Storage {
     if (now - this.swept < day || desk.busy || desk.hub.runs.size || desk.hub.suspended || !desk.actor) return;
     this.swept = now;
     const left = entries(this.ai).filter((e) => gone.test(e.name)).map((e) => join(this.ai, e.name));
-    await this.drop([...left, ...homes(this.ai).flatMap(pieces).filter((p) => now - weigh(p).last > 30 * day), ...this.idle(14 * day)]);
+    await this.drop([...left, ...homes(desk.homes).flatMap(pieces).filter((p) => now - weigh(p).last > 30 * day), ...this.idle(14 * day)]);
   }
   close() {
     void this.worker?.terminate();

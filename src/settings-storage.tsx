@@ -1,13 +1,13 @@
 // Hub Windows: how much room the Hub and the AI programs take on this PC, and
 // what of it can go without losing anything.
-import { useCallback, useState } from "react";
-import { Bot, BrainCircuit, FileClock, Files, HardDrive, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Bot, BrainCircuit, FileClock, Files, FolderInput, FolderOpen, HardDrive, Trash2 } from "lucide-react";
 import { Mark, title } from "./marks";
 import type { Room } from "./room-state";
 import { Lost } from "./settings-accounts";
 import { Group, Line, Lines } from "./settings-parts";
 import { hub, usePolled } from "./this-pc";
-import { Button, Waiting, ask, toast } from "./ui";
+import { Button, Notice, Waiting, ask, toast } from "./ui";
 import { weight } from "./vps";
 
 type Size = { name: string; size: number };
@@ -18,6 +18,10 @@ type Disk = {
   work?: number;
   memory?: number;
   meaning?: number;
+  // The copy that stayed behind after the Hub moved.
+  old?: number;
+  // Only an installed Hub can move itself.
+  place?: { folder: string; chosen: boolean; issue: string; old: string[] };
   programs?: { id: string; size: number }[];
   at?: number;
   issue?: string;
@@ -29,7 +33,7 @@ type What = "talks" | "copies";
 const words: Record<What, { title: string; text: string; done: string }> = {
   talks: {
     title: "Xóa phiên cũ của các AI trong Hub?",
-    text: "Đây là bản ghi riêng của Codex, Claude Code và Antigravity trong Hub. Bộ nhớ và cuộc trò chuyện của Hub vẫn còn. Trong cửa sổ toàn quyền, bạn không mở lại được các phiên cũ. Không lấy lại được.",
+    text: "Đây là bản ghi riêng của Codex, Claude Code và Antigravity trong Hub. Bộ nhớ, thẻ việc và cuộc trò chuyện của Hub vẫn còn, nên tin nhắn tới mở phiên mới và làm tiếp từ đó. Trong cửa sổ toàn quyền, bạn không mở lại được các phiên cũ. Không lấy lại được.",
     done: "Đã xóa phiên cũ.",
   },
   copies: {
@@ -43,7 +47,11 @@ const sum = (list: { size: number }[] = []) => list.reduce((n, x) => n + x.size,
 export function LocalStorage({ room }: { room: Room }) {
   const call = useCallback((more = {}) => hub("settings", { project: room.project, action: "storage", ...more }), [room.project]);
   const { data: d, error, reload } = usePolled<Disk>(useCallback(() => call(), [call]), 2500);
-  const [busy, wait] = useState<What>();
+  const [busy, wait] = useState<What>(),
+    [away, moving] = useState(false);
+  // The page can stay open while the Hub moves.
+  const at = d?.place?.folder;
+  useEffect(() => moving(false), [at]);
   if (!d) return error ? <Lost error={error} /> : <Waiting lines={5} />;
   if (!d.accounts) return d.issue ? <Lost error={d.issue} /> : <Waiting lines={5} />;
   const talks = d.accounts.reduce((n, a) => n + a.talks, 0),
@@ -60,6 +68,37 @@ export function LocalStorage({ room }: { room: Room }) {
     }
     await reload();
     wait(undefined);
+  }
+  // All of it goes to a folder that the owner picks. The Hub closes for that.
+  async function move() {
+    try {
+      const { folder } = (await hub("hybrid", { project: room.project, action: "chooseFolder" })) as { folder?: string };
+      if (!folder) return;
+      const yes = await ask({
+        title: "Chuyển Hub sang " + folder + "?",
+        text: "Hub đóng lại, chép chương trình và toàn bộ dữ liệu vào thư mục “Hub Windows” trong đó, kiểm tra từng tệp rồi tự mở lại. Việc này mất khoảng một phút. Mã nguồn của bạn không đổi chỗ. Bản cũ được giữ đến khi bạn bấm xóa.",
+        action: "Chuyển",
+      });
+      if (!yes) return;
+      moving(true);
+      await call({ move: folder, confirm: true });
+      toast("Đang chuyển. Trang này tự mở lại khi xong.");
+    } catch (e) {
+      moving(false);
+      toast((e as Error).message, "bad");
+    }
+  }
+  async function dropOld() {
+    if (!(await ask({ title: "Xóa bản cũ?", text: "Hub đang chạy ở " + d!.place!.folder + ". Bản cũ ở " + d!.place!.old.join(" và ") + " sẽ bị xóa hẳn, không lấy lại được.", action: "Xóa bản cũ", danger: true }))) return;
+    moving(true);
+    try {
+      await call({ dropOld: true, confirm: true });
+      toast("Đã xóa bản cũ.");
+    } catch (e) {
+      toast((e as Error).message, "bad");
+    }
+    await reload();
+    moving(false);
   }
   const bin = (what: What, size: number, label: string) =>
     size > 0 && (
@@ -88,11 +127,34 @@ export function LocalStorage({ room }: { room: Room }) {
           >
             {bin("copies", copies, "Dọn bản sao dự án")}
           </Line>
-          <Line icon={<Bot />} title={"Phiên cũ của AI · " + weight(talks)} hint="Bản ghi riêng của từng AI. Hub không cần đến để làm tiếp">
+          <Line icon={<Bot />} title={"Phiên cũ của AI · " + weight(talks)} hint="Bản ghi riêng của từng AI, để tin nhắn sau nối tiếp. Dọn thì AI làm tiếp từ thẻ việc">
             {bin("talks", talks, "Dọn phiên cũ của AI")}
           </Line>
         </Lines>
       </Group>
+      {d.place && (
+        <Group title="Chỗ lưu" hint="Chương trình, tài khoản AI, bộ nhớ và tệp tạm nằm chung một thư mục.">
+          <Lines label="Chỗ lưu của Hub">
+            <Line icon={<FolderOpen />} title={d.place.folder} hint={d.place.chosen ? "Chỗ bạn đã chọn" : "Chỗ mặc định trên ổ C"}>
+              <Button size="s" icon={<FolderInput />} busy={away} disabled={away || d.working || !!d.place.old.length} onClick={() => void move()}>
+                Đổi chỗ
+              </Button>
+            </Line>
+            {!!d.place.old.length && (
+              <Line icon={<Trash2 />} title={"Bản cũ" + (d.old ? " · " + weight(d.old) : "")} hint={"Còn ở " + d.place.old.join(" và ") + ". Dùng thử chỗ mới rồi hãy xóa"}>
+                <Button size="s" disabled={away || d.working} onClick={() => void dropOld()}>
+                  Xóa bản cũ
+                </Button>
+              </Line>
+            )}
+          </Lines>
+          {d.place.issue && (
+            <Notice tone="warn" quiet>
+              {d.place.issue}
+            </Notice>
+          )}
+        </Group>
+      )}
       {d.accounts.length > 0 && (
         <Group title="Tài khoản AI trong Hub" hint="Mỗi tài khoản có một thư mục riêng, gồm đăng nhập, tiện ích và phiên cũ.">
           <Lines label="Tài khoản AI trong Hub">

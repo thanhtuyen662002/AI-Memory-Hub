@@ -55,6 +55,8 @@ export type Acts = {
   resume: (e: Row) => void;
   replan: (e: Row) => void;
   drop: (e: Row) => void;
+  // Which turns changed this file.
+  trace: (path: string) => void;
 };
 // The file the owner sent along.
 const given = (f: Row) => !!f.text?.startsWith("Tệp đầu vào");
@@ -407,7 +409,7 @@ const decisions: Record<string, string> = {
 };
 function Work({ x, live, accounts, hit }: { x: Exchange; live: boolean; accounts: Account[]; hit?: Hit }) {
   // Its own place once the work is done.
-  const list = live ? x.work : x.work.filter((e) => e.type !== "user");
+  const list = x.work.filter((e) => e.type !== "card" && (live || e.type !== "user"));
   if (!list.length) return null;
   const inside = list.some((e) => e.id === hit?.id) ? hit : undefined;
   const people = new Set(x.work.filter((e) => e.type === "answer").map((e) => e.helper?.tag || e.alias || e.source));
@@ -496,9 +498,9 @@ function Outcome({ x, last, none, accounts, acts }: Omit<Shared, "notes"> & { x:
           {!x.undone && text.trim() && <p>{more[0]?.toUpperCase() + more.slice(1)}</p>}
           <p className="paths">
             {saved.slice(0, 8).map((n) => (
-              <code key={n} dir="ltr">
-                {n}
-              </code>
+              <button type="button" key={n} aria-label={"Xem lịch sử của " + n} onClick={() => acts.trace(n)}>
+                <code dir="ltr">{n}</code>
+              </button>
             ))}
             {saved.length > 8 && <span>và {saved.length - 8} tệp khác</span>}
           </p>
@@ -616,6 +618,11 @@ export const Turn = memo(function Turn({
         </Said>
       )}
       {!live && x.work.filter((e) => e.type === "user").map((e) => <Said key={e.id} e={e} accounts={accounts} />)}
+      {x.work.filter((e) => e.type === "card").map((e) => (
+        <p className="carried" key={e.id}>
+          Việc này làm tiếp từ {e.machine || "máy khác"}. AI đã biết phần nào xong, phần nào còn. Nhắn “Làm tiếp đi” để bắt đầu.
+        </p>
+      ))}
       <Work {...{ x, live, accounts, hit }} />
       {x.answers.map((e) => (
         <Answer key={e.id} {...{ e, accounts, acts, notes }} took={took} />

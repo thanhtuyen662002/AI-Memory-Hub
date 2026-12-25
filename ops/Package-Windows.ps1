@@ -24,7 +24,7 @@ try {
     }
     # The AIs work here as they do on the VPS. Its accounts and its database stay there.
     foreach ($name in 'schema','files','engine','sandbox','arm','brief','browser-login','codex-live','codex-token','crew','draft',
-        'order','profile-routing','reply','room','saves','team-build','warm') { $files += "server/$name.mjs" }
+        'order','profile-routing','reply','room','saves','talks','team-build','warm') { $files += "server/$name.mjs" }
     foreach ($folder in 'agent','extension','dist','node_modules/ssh2/lib','node_modules/asn1/lib') {
         $files += @(Get-ChildItem -LiteralPath $folder -Recurse -File | Where-Object {
             $_.Extension -in '.js','.mjs','.html','.svg','.png','.woff2','.css' -or $_.Name -eq 'manifest.json'

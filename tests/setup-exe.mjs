@@ -22,8 +22,9 @@ const bytes = readFileSync(exe);
 assert.equal(bytes.readUInt16LE(bytes.readUInt32LE(60) + 24 + 68), 2, "a program with a window, not a console");
 // A link holds the long name of a folder, and the one of this account can be short.
 process.env.TEMP = process.env.TMP = realpathSync.native(tmpdir());
-const w = await windows(),
-  dir = w.dir, home = join(dir, "AI-Memory-Hub", "finora"), hub = join(dir, "Programs", "Hub Windows"), program = join(hub, "Hub Windows.exe"),
+const w = await windows();
+let hub = join(w.dir, "Programs", "Hub Windows");
+const dir = w.dir, home = join(dir, "AI-Memory-Hub", "finora"), program = join(hub, "Hub Windows.exe"),
   desktop = join(dir, "Màn hình chính"), menu = join(dir, "Microsoft/Windows/Start Menu/Programs"),
   env = { ...w.env, HUB_DESKTOP: desktop, Path: system, PATH: undefined };
 delete env.PATH;
@@ -144,6 +145,19 @@ try {
   assert.deepEqual([await running(), readdirSync(hub), existsSync(w.atSignIn)], [[], ["của tôi.txt"], false]);
   assert.deepEqual(readFileSync(w.session), before);
   console.log("PASS · waits for an AI at work, then goes; sign-in and own files stay");
+
+  // 6. The owner moved the Hub before. The installer follows, and C stays empty.
+  const chosen = join(dir, "Ổ khác", "Hub Windows", "Chương trình");
+  mkdirSync(join(chosen, ".."), { recursive: true });
+  writeFileSync(join(home, "place.json"), JSON.stringify({ program: chosen }));
+  hub = chosen;
+  assert.equal(await start(exe, "--quiet"), 0);
+  await until("the Hub in the chosen folder", async () => (await running()).length === 1);
+  assert.deepEqual(readdirSync(join(dir, "Programs", "Hub Windows")), ["của tôi.txt"]);
+  assert.ok(leads(join(menu, "Hub Windows.lnk"), join(chosen, "Hub Windows.exe")));
+  assert.equal(await start(join(chosen, "Hub Windows.exe"), "--uninstall", "--quiet"), 0);
+  await until("the program gone", () => !existsSync(chosen));
+  console.log("PASS · installs where the owner moved the Hub to");
 } finally {
   for (const p of await running().catch(() => [])) try { process.kill(p); } catch {}
   await delay(300);

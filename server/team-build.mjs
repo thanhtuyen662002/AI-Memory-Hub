@@ -146,7 +146,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   // messages were answered, whether a test from before was broken when they last
   // ran, what the reviewers objected to last and what the writer said to that.
   let { open = [], heard = 0, red = open.some((p) => p.kind === "test"), raised = open.filter((p) => p.kind === "review"), fixed = "" } = old || {};
-  const root = mkdtempSync(join(s.root, "session-")), work = join(root, "work"), untouched = join(root, "base");
+  const root = mkdtempSync(join(s.temp, "session-")), work = join(root, "work"), untouched = join(root, "base");
   let box, lastCommand;
   const failedCommands=new Set(), verifyCommands=new Map();
   if(a.teamBuild.box){

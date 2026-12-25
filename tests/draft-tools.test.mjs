@@ -173,7 +173,7 @@ async function draftFailure(t,kind,spare=false) {
   const plan=editPlan(request,{...ctx,files,accounts});
   plan.parts[0].tuning={model:"gpt-6-luna",effort:"medium"};
   const seen=[], refused=[],j={project:"work-test",id:"foo",steps:[]};
-  const s={root,load:key=>key===j.project?files:[],save:()=>{}};
+  const s={root,temp:root,load:key=>key===j.project?files:[],save:()=>{}};
   const out=await buildTeam(s,{teamBuild:{plan,request:"edit"}},j,{
     hidden:[],accounts:()=>accounts,pause:0,refused:(_,m)=>refused.push(m),
     start:(p,member,dir,tools)=>({

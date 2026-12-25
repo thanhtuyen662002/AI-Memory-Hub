@@ -1507,6 +1507,28 @@ ul.paths code {
   padding: 0;
   list-style: none;
 }
+.taskCard {
+  font-size: 13.5px;
+}
+.taskCard .foldBody {
+  overflow-wrap: anywhere;
+}
+.taskCard .foldBody {
+  display: grid;
+  gap: 10px;
+}
+.taskCard h4 {
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--muted);
+}
+.taskCard ul {
+  display: grid;
+  gap: 3px;
+  padding-left: 17px;
+  list-style: disc;
+}
 .noteFold .foldBody > .faint {
   margin: 4px 0 10px;
 }
@@ -1688,4 +1710,99 @@ ul.paths code {
   font-size: .86em;
   line-height: 1.55;
   overflow-wrap: anywhere;
+}
+/* Which turn a file or a note came from. */
+.paths button {
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.paths button:hover code {
+  background: var(--line);
+}
+.origin {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.origin > ul,
+.editedFiles {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.origin li {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+}
+.origin li > p {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.originHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+.origin dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 14px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.origin dt {
+  color: var(--muted);
+}
+.origin dd {
+  display: grid;
+  margin: 0;
+}
+.editedFiles button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.editedFiles button:hover {
+  background: var(--hover);
+}
+.editedFiles svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--faint);
+}
+.editedFiles span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.editedFiles small {
+  color: var(--muted);
+}
+.originMore {
+  width: 100%;
+}
+.carried {
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  color: var(--muted);
 }

@@ -661,7 +661,7 @@ test("a heading in an old answer or a memory is no rule for a helper", (t) => {
   // An app that starts for each question knows its model from here. An open session says it itself.
   const told = (more) => /Bạn đang chạy model ([^.]+)\./.exec(brief(room, { ...helper, ...more }, { together: 3, account: 2, helpers: 6 }).join("\n"))?.[1];
   assert.equal(told({ tuning: { model: "opus", effort: "high" } }), "opus, mức suy luận (thinking) high");
-  assert.deepEqual([told({ tuning: {} }), told({ tuning: { model: "opus" }, session: { persistent: true } })], [undefined, undefined]);
+  assert.deepEqual([told({ tuning: {} }), told({ tuning: { model: "opus" }, session: { persistent: true, tells: true } })], [undefined, undefined]);
 });
 
 test("search finds what stands there, while it is typed and without accents, the best first", async (t) => {

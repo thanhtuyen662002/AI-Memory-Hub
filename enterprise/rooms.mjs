@@ -103,7 +103,7 @@ export function engineCall(key) {
     });
 }
 // `newest`: when the release of Hub Windows was packed that this website hands out.
-export function rooms(dir, key, db, execute, model, updating = () => false, newest, { memoryOnly = false } = {}) {
+export function rooms(dir, key, db, execute, model, updating = () => false, newest, { memoryOnly = false, clock = Date.now } = {}) {
   let draining = false,
     closing = false;
   const unsent = "Hub đang cập nhật. Yêu cầu chưa được gửi. Vui lòng thử lại sau ít giây.";
@@ -468,6 +468,13 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       },
     };
   }
+  // Once a day, and when the room opens.
+  function merge(r) {
+    const today = Math.floor(clock() / 86400000);
+    if (r.merged === today) return;
+    r.merged = today;
+    if (r.ledger.merge(clock())) r.hub.log.settle(r.ledger.ended);
+  }
   async function device(email, a) {
     if (closing) throw silent();
     guard(user(email));
@@ -509,7 +516,17 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
           );
           guard(!memoryOnly || shareable(content, entry.kind), onlyMemory);
         }
-        const output = r.ledger.sync(data);
+        merge(r);
+        const output = r.ledger.sync(data), { floor } = r.ledger;
+        // It was away when these ends were merged. So it gets all of them once,
+        // as the rows it knows, before it reads on behind them.
+        if (data.cursor < floor && output.items.at(-1)?.seq >= floor) {
+          const { log } = r.hub;
+          output.items.unshift(...r.ledger.ended.map((task) => {
+            const x = { task, id: stable("ended/" + task), kind: "delete", base: 0, device: log.device };
+            return { seq: floor, ...x, blob: seal(log.key, x, { at: 0, project: "Cá nhân", type: "erased" }) };
+          }));
+        }
         if(r.grants.size){
           const now=Date.now();
           for(const [id,g] of r.grants)if(g.until<=now || pending(r.hub.log.rows(g.task))?.id!==id)r.grants.delete(id);

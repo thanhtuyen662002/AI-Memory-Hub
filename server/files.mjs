@@ -232,12 +232,21 @@ export const revision = (files) =>
   );
 // A work folder that is done with. Windows keeps it for a moment after the
 // program in it has ended. What stays goes when the service starts again.
+const waiting = new Map();
 export function discard(folder, tries = 20) {
+  clearTimeout(waiting.get(folder));
+  waiting.delete(folder);
   try {
     rmSync(folder, { recursive: true, force: true });
   } catch {
-    if (tries) setTimeout(discard, 250, folder, tries - 1).unref();
+    if (tries) waiting.set(folder, setTimeout(discard, 250, folder, tries - 1).unref());
   }
+}
+// Takes the name of a folder that was done with, for a new one. False while a
+// program still holds the old one.
+export function claim(folder) {
+  discard(folder, 0);
+  return !existsSync(folder);
 }
 // Fills a new folder that nobody else writes to, so one look at each directory
 // is enough. Returns what stays out.

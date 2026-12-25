@@ -120,7 +120,7 @@ export function lastRoot(home) {
     newest = 0;
   for (const name of existsSync(home) ? readdirSync(home) : [])
     try {
-      const file = join(home, name, "connector.json"),
+      const apart = join(home, name, "Bộ nhớ", "connector.json"), file = existsSync(apart) ? apart : join(home, name, "connector.json"),
         at = statSync(file).mtimeMs,
         cfg = JSON.parse(readFileSync(file, "utf8")),
         last = cfg.root || cfg.lastRoot;

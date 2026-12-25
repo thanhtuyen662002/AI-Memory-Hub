@@ -166,7 +166,11 @@ export class Engine {
       renameSync(file + ".next", file);
       this.warm.stored(actor, id, data);
     };
-    return { actor, root, load, save };
+    return { actor, root, temp: root, load, save };
+  }
+  // What an AI account keeps for itself: its sign-in and its sessions.
+  homeOf(s, p) {
+    return join(s.root, p.id);
   }
   options(s, p, work) {
     return {
@@ -175,7 +179,7 @@ export class Engine {
       key: p.key,
       accessToken: p.method === "token" ? p.token : undefined,
       bin: this.bin,
-      home: join(s.root, p.id),
+      home: this.homeOf(s, p),
       work,
     };
   }
@@ -206,7 +210,7 @@ export class Engine {
   }
   login(s, p) {
     guard(this.logins.size < 12, "Đang có nhiều lượt đăng nhập. Thử lại sau ít phút.");
-    const work = mkdtempSync(join(s.root, "auth-"));
+    const work = mkdtempSync(join(s.temp, "auth-"));
     const params =
       p.agent === "codex"
         ? ["login", p.method === "api" ? "--with-api-key" : "--device-auth"]
@@ -302,7 +306,8 @@ export class Engine {
   // others start once for each.
   seat(s, j, p, member, work, hubTools) {
     const opts = { ...this.options(s, p, work), project:j.project, budget:j.budget,
-      ...(s.extensions && {web:false}), ...(hubTools && {hubTools}) };
+      ...(s.extensions && {web:false}), ...(hubTools && {hubTools}),
+      ...(!hubTools && p.agent==="codex" && s.reader && {reader:s.reader(work)}) };
     const desk = {
       steps: [],
       get step() { return member.step; },
@@ -341,7 +346,7 @@ export class Engine {
     };
   }
   async step(s, a, j) {
-    const root = mkdtempSync(join(s.root, "session-"));
+    const root = mkdtempSync(join(s.temp, "session-"));
     const work = join(root, "work");
     mkdirSync(work);
     try {
@@ -462,6 +467,7 @@ export class Engine {
         if(j.summary)j.summary={...j.summary,error:"lost",text:j.interruption};
       }
       j.ended = Date.now();
+      s.talks?.done(j.id);
       try {
         this.record(s, j, this.view(j));
       } catch {
@@ -839,7 +845,7 @@ export class Engine {
           "profiles",
           retainTags(profiles).filter((x) => x.id !== p.id),
         );
-        discard(join(s.root, p.id));
+        discard(this.homeOf(s, p));
         for (const mappings of Object.values(routes))
           for (const [id, r] of Object.entries(mappings)) {
             if (r.primary === p.id) delete mappings[id];
@@ -857,7 +863,7 @@ export class Engine {
         // Claude Code does not supply quota figures. An empty refresh must
         // never undo a quota error from an actual turn.
         if (p.method === "subscription") return { limits:[] };
-        const work = mkdtempSync(join(s.root, "check-"));
+        const work = mkdtempSync(join(s.temp, "check-"));
         try {
           const limits = await this.withTokenStatus(s,p,()=>cloudLimits(this.options(s, p, work), this.launch));
           this.update(s, p.id, {

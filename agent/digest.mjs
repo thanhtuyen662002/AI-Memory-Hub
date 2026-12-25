@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { clean } from "./log.mjs";
 import { ask, find } from "./words.mjs";
+import { cardGist, cardIn, rootOf } from "./card.mjs";
 
 // The only rows that leave a machine. An end of a conversation (`delete`) has
 // no words in it and reaches every place that still has a copy.
@@ -47,11 +48,15 @@ export function replaced(log) {
 export function digestOf(rows, { talk, title, mine }) {
   const asked = talk.findLast((e) => mine(e) && spoken(e.text)), reply = talk.findLast((e) => !mine(e)), end = rows.findLast((e) => e.type === "finish");
   if (!asked && !reply) return;
+  // With a card the others can go on with the work, not only read of it.
+  const { card } = cardIn(rows) || {}, root = rootOf(rows);
   const own = rows.findLast((e) => e.brief), saved = [...new Set(rows.flatMap((e) => (Array.isArray(e.saved) ? e.saved : [])))];
-  const text = own && own.at >= (reply?.at ?? 0)
+  const text = card ? cardGist(card) : own && own.at >= (reply?.at ?? 0)
     ? flat(own.brief, 900)
     : [asked && "Yêu cầu gần nhất: " + flat(spoken(asked.text), 300), reply && "Kết quả: " + flat(reply.text, 600)].filter(Boolean).join("\n");
   return {
+    ...(card && { card }),
+    ...(root && { root }),
     title: flat(spoken(title) || spoken(asked?.text) || "Cuộc trò chuyện", 90),
     text: clean([
       text,

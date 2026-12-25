@@ -3,9 +3,10 @@
 // conversation as it happens. Nobody changes a file here. An answer may come
 // with a plan for that, which then waits for the owner.
 import { attachmentReader } from "./attachments.mjs";
+import { nextCard } from "./card.mjs";
 import { clean, stable } from "./log.mjs";
 import { automaticLead, clock } from "./words.mjs";
-import { notesOf, roomContext, suggest } from "./memory.mjs";
+import { cardAt, notesOf, roomContext, suggest } from "./memory.mjs";
 import { decision, earlier, inWords, pending, planRow } from "./approval.mjs";
 import { Run, check, paid, place, ready, settled, trouble } from "./vps-run.mjs";
 
@@ -82,6 +83,16 @@ export async function message(hub, { project, task, id, text, members, agreed, f
   return { task: known().task, id };
 }
 
+// Counts from the last edit that went well, or the last time an AI began anew.
+export function stuck(rows) {
+  const builds = new Set(rows.filter((e) => e.type === "start" && e.write).map((e) => e.run));
+  let bad = 0;
+  for (const e of rows) {
+    if (e.type === "start" && !e.write && bad > 1) bad = 0;
+    if (e.type === "finish" && builds.has(e.run) && e.state !== "cancelled") bad = ["failed", "unverified"].includes(e.state) ? bad + 1 : e.saved || e.ready ? 0 : bad;
+  }
+  return bad > 1;
+}
 export class Room extends Run {
   kind = "room";
   constructor(hub, ask) {
@@ -102,6 +113,8 @@ export class Room extends Run {
       ? { ...roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text)), earlier: earlier(rows,[ask.id],60000,await attachmentReader(hub,rows.filter(e=>e.id!==ask.id))) }
       : { used: [] };
     this.used = used;
+    // Two edits went wrong one after the other: somebody with fresh eyes looks at it.
+    const fresh = stuck(rows);
     const { models, auto } = this.tuning();
     return {
       agent: lead.agent, profileId: lead.id, prompt: ask.text, task, base: info.revision, write: false, models,
@@ -112,7 +125,7 @@ export class Room extends Run {
         limit: members.length > 2 ? 16 : members.length > 1 ? 12 : 10,
         auto,
         plans: now ? 2 : false,
-        context: JSON.stringify({ ...known, file:file && {name:file.name,text:file.text}, ...(old && { draft: inWords(old) }) }),
+        context: JSON.stringify({ ...known, file:file && {name:file.name,text:file.text}, ...(old && { draft: inWords(old) }), ...(fresh && { fresh }) }),
       },
     };
   }
@@ -187,7 +200,8 @@ export class Room extends Run {
     for (const [i, note] of (result.remember || []).slice(0, 2).entries())
       hub.remember({ project, task, ref: run, text: note.text, always: note.always === true, shared: false, by: by.alias, id: this.row("note" + i) });
     const kept = notesOf(log, project).filter((n) => n.origin === run).map(({ id, text }) => ({ id, text }));
-    const last = { conclusion: true, ...(typeof result.brief === "string" && result.brief && { brief: clean(result.brief).slice(0, 900) }), ...(kept.length > 0 && { remembered: kept }) };
+    const card = result.card && nextCard(cardAt(log, task)?.card, result.card);
+    const last = { conclusion: true, ...(card && { card }), ...(typeof result.brief === "string" && result.brief && { brief: clean(result.brief).slice(0, 900) }), ...(kept.length > 0 && { remembered: kept }) };
     if (held?.text === text) this.flush(last);
     else {
       if (held && !text.includes(held.text)) this.flush();
@@ -195,7 +209,7 @@ export class Room extends Run {
       this.add("text", { type: "answer", ...by, text, mentionLabels: ask.mentionLabels, ...last });
     }
     const asked = log.rows(task).filter((e) => e.type === "user" && !e.live);
-    if (result.title && asked.length === 1) this.add("title", { type: "rename", auto: true, text: clean(result.title).slice(0, 100) });
+    if (result.title && asked.length === 1 && !log.rows(task).some((e) => e.type === "rename")) this.add("title", { type: "rename", auto: true, text: clean(result.title).slice(0, 100) });
     if (edit) {
       const { profiles = [] } = await hub.connector.ai("info", { project, rosterOnly: true }).catch(() => ({}));
       const names = [...edit.parts, ...edit.reviewers]

@@ -2,13 +2,15 @@
 import { useMemo, useState } from "react";
 import { Bookmark, Ellipsis, MessagesSquare, Plus } from "lucide-react";
 import { Prose } from "./feed";
-import { finds, relative, type Digest, type Note } from "./hub";
+import { finds, relative, type Card, type Digest, type Note } from "./hub";
+import { Origin, type Asked } from "./origin";
 import type { Jot, Room } from "./room-state";
 import { Area, Badge, Button, Empty, Fold, Menu, Notice, SearchBox, Switch, ask, toast } from "./ui";
 
 export function Memory({ room, open, forget }: { room: Room; open?: (task: string, row?: string) => void; forget: (id: string) => void }) {
   const [query, search] = useState("");
-  const { jots, jotDown } = room;
+  const { jots, jotDown } = room,
+    [asked, trace] = useState<Asked>();
   const notes = room.data?.notes || [];
   const { kept, waiting } = useMemo(() => {
     return {
@@ -46,6 +48,7 @@ export function Memory({ room, open, forget }: { room: Room; open?: (task: strin
     elsewhere = open ? (room.data?.digests || []).filter((d) => !d.task) : [];
   return (
     <div className="memory">
+      {!!open && !!room.data?.card && <Progress key={room.key} {...room.data.card} />}
       {(total > 8 || query) && <SearchBox label="Tìm trong ghi nhớ" value={query} onChange={search} />}
       <div id="note-">
         {fresh ? (
@@ -118,6 +121,7 @@ export function Memory({ room, open, forget }: { room: Room; open?: (task: strin
                     { label: "Luôn áp dụng", checked: n.always, run: () => void change(n.id, { always: !n.always }) },
                     { label: "Dùng cho mọi dự án", checked: n.shared, run: () => void change(n.id, { shared: !n.shared }) },
                     !!open && !!n.task && n.project === room.project && { label: "Mở cuộc trò chuyện gốc", run: () => open(n.task!) },
+                    !!open && { label: "Xem nguồn gốc", run: () => trace({ note: n.id }) },
                     { label: "Bỏ ghi nhớ", danger: true, apart: true, run: () => forget(n.id) },
                   ]}
                 >
@@ -137,9 +141,10 @@ export function Memory({ room, open, forget }: { room: Room; open?: (task: strin
       </ul>
       {!!elsewhere.length && (
         <Fold title={"Việc đã làm trên máy khác · " + elsewhere.length} className="noteFold">
-          <Digests room={room} list={elsewhere} />
+          <Digests room={room} list={elsewhere} open={open} />
         </Fold>
       )}
+      {asked && open && <Origin asked={asked} call={room.call} open={open} close={() => trace(undefined)} />}
       {!!dropped.length && (
         <Fold title={"Đã bỏ · " + dropped.length} className="noteFold">
           <ul className="notes">
@@ -200,6 +205,34 @@ function Alike({ room, notes }: { room: Room; notes: Note[] }) {
   );
 }
 
+// The task card: where a new session or another machine goes on.
+function Progress({ card, at, machine }: { card: Card; at: number; machine?: string }) {
+  const done = card.done || [], left = card.left || [], count = done.length + (card.earlier || 0);
+  const part = (title: string, list: string[] = []) =>
+    !!list.length && (
+      <section>
+        <h4>{title}</h4>
+        <ul>
+          {list.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ul>
+      </section>
+    );
+  return (
+    <Fold title={["Thẻ việc", "xong " + count + (left.length ? ", còn " + left.length : "")].join(" · ")} className="noteFold taskCard">
+      {card.goal && <p>{card.goal}</p>}
+      {part("Còn lại", left)}
+      {part("Đã xong", [...(card.earlier ? [card.earlier + " việc trước đó"] : []), ...done].reverse())}
+      {part("Đã chốt", card.decided)}
+      {part("Tệp liên quan", card.files)}
+      {card.check && part("Cách kiểm tra", [card.check])}
+      {card.checked && part("Kiểm tra gần nhất", [card.checked])}
+      <small className="faint">{[machine, relative(at)].filter(Boolean).join(" · ")}</small>
+    </Fold>
+  );
+}
+
 // What was done in the conversations, told in a few lines.
 export function Digests({ room, list, open }: { room: Room; list: Digest[]; open?: (task: string) => void }) {
   const [query, search] = useState(""),
@@ -213,6 +246,11 @@ export function Digests({ room, list, open }: { room: Room; list: Digest[]; open
       danger: true,
     });
     if (yes && (await room.act(() => room.call("digest", { id: d.id })))) toast("Đã xóa bản tóm tắt.");
+  }
+  // A new conversation that starts from the card of the other machine.
+  async function carry(d: Digest) {
+    let task = "";
+    if (await room.act(async () => void ({ task } = (await room.call("carry", { id: d.id })) as { task: string }))) open?.(task);
   }
   if (!list.length)
     return (
@@ -237,6 +275,7 @@ export function Digests({ room, list, open }: { room: Room; list: Digest[]; open
                 label={"Tùy chọn · " + d.title}
                 items={[
                   !!open && !!d.task && { label: "Mở cuộc trò chuyện", run: () => open(d.task!) },
+                  !!open && !!d.goes && { label: "Làm tiếp ở máy này", run: () => void carry(d) },
                   { label: "Xóa bản tóm tắt", danger: true, run: () => void drop(d) },
                 ]}
               >
