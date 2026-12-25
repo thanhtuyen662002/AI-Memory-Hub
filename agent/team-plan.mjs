@@ -40,7 +40,7 @@ export function scopeIssue(path, files, withheld, taken, regions = false, disk =
   if (path.endsWith("/") || files.some((f) => f.path.toLowerCase().startsWith(path.toLowerCase() + "/")))
     return "là thư mục, hãy ghi từng tệp";
   if (/^(?:\/|[a-z]:)|(?:^|\/)\.\.(?:\/|$)/i.test(path)) return "nằm ngoài thư mục dự án";
-  const hidden = withheld.find((w) => same(w.path, path));
+  const hidden = withheld.find((w) => same(w.path, path) || path.toLowerCase().startsWith(w.path.toLowerCase() + "/"));
   if (hidden) return "có trong dự án nhưng AI không được xem (" + lower(hidden.why) + ")";
   const why = pathIssue(path,!!disk);
   if (why) return lower(why);

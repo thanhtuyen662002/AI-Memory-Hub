@@ -1,27 +1,41 @@
 // Local working copy. The project, the cache and the disposable test folder
 // are separate. Credentials and the original legacy bytes never enter a prompt.
 import {closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync,
-  readSync, rmdirSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync} from "node:fs";
+  readSync, readdirSync, rmSync, realpathSync, renameSync, unlinkSync, writeFileSync} from "node:fs";
 import {dirname, join, relative, resolve, sep} from "node:path";
 import {randomUUID} from "node:crypto";
 import {digest, guard, location, pathIssue, textIssue} from "../server/files.mjs";
 import {clean, secretsIn} from "./secrets.mjs";
+import {filled} from "./catalog-rules.mjs";
 
 export const bigProject = 10e9;
-const excluded = /^(?:Library|Temp|DerivedDataCache|Intermediate|\.vs|\.git|\.hub)$/i;
+const excluded = /^(?:DerivedDataCache|\.vs|\.git|\.hub)$/i;
 export const diskIssue = path => pathIssue(path,true) ||
   (path.split("/").some(name=>excluded.test(name)) || /[\p{Cc}\p{Cf}]/u.test(path) || clean(path)!==path ||
     /\.(?:pfx|pem|p12|key|keystore|kdbx|jks|sqlite3?|mdf|ldf|bak)$/i.test(path) ? "Không đưa vào bản nháp" : "");
 const validRoot = root => guard(lstatSync(root).isDirectory() && realpathSync(root)===resolve(root),"Cần cấp lại thư mục gốc.");
-const stamp = s => [s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(":");
+// Held by a program that is running: a log, an open database, a document.
+export const inUse = e => ["EBUSY","EPERM","EACCES"].includes(e?.code);
+// More text than an AI could ever read, a dump of a database for example. It
+// goes along for the tests, as a picture does.
+const tooMuch = 20e6;
+export const stamp = s => [s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(":");
 export function inventory(root) {
   validRoot(root);
   const entries=[],withheld=[],folders=[],names=new Set();
   let bytes=0;
   function visit(base) {
-    for(const item of readdirSync(join(root,base),{withFileTypes:true})){
+    let items;
+    try{items=readdirSync(join(root,base),{withFileTypes:true});}
+    catch(e){
+      if(!base || !inUse(e))throw e;
+      withheld.push({path:base,why:"Máy không cho mở thư mục này"});
+      return;
+    }
+    const engine=filled(items.map(x=>x.name));
+    for(const item of items){
       const path=base ? base+"/"+item.name : item.name;
-      if(excluded.test(item.name) || diskIssue(path))continue;
+      if(excluded.test(item.name) || (item.isDirectory() && engine?.test(item.name)) || diskIssue(path))continue;
       const name=path.normalize("NFC").toLowerCase();
       guard(!names.has(name),"Hai tên tệp trùng nhau trên Windows.");
       names.add(name);
@@ -59,6 +73,28 @@ function bytesOf({encoding,bom},text){
   const data=Buffer.from((bom?"\ufeff":"")+text,encoding==="utf-8"?"utf8":"utf16le");
   return encoding==="utf-16be" ? data.swap16() : data;
 }
+// Passwords in the settings of a .NET program: the name in one attribute, the
+// value in another or in the element below.
+const telling=/pass(?:w(?:or)?d|phrase)?(?![a-z])|pwd|secret|token(?![a-z])|credential|m[ậa]t_?kh[ẩa]u|key$/i;
+const rules=/length|format|strength|require|attempt|window|reset|retriev|expir|timeout|publickeytoken|url$|path$|label|hint|title|message/i;
+function settings(text){
+  const found=[];
+  const add=(name,value,at)=>{
+    if(!value.trim() || /^(?:true|false|\d{1,3})$/i.test(value) || !telling.test(name) || rules.test(name) ||
+      (/key$/i.test(name) && !/(?:pass|secret|token)/i.test(name) && !(value.length>=8 && /\d/.test(value))))return;
+    found.push([at,at+value.length]);
+  };
+  for(const m of text.matchAll(/<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>([^<]*)(?:<value>([^<]*)<)?/g)){
+    const attributes=[...m[2].matchAll(/([\w:.-]+)\s*=\s*(["'])(.*?)\2/gs)].map(a=>({name:a[1],value:a[3],at:m.index+1+m[1].length+a.index+a[0].length-1-a[3].length}));
+    const named=attributes.find(a=>/^(?:key|name|id)$/i.test(a.name))?.value;
+    for(const a of attributes)add(a.name.toLowerCase()==="value" && named?named:a.name,a.value,a.at);
+    if(m[3])continue;
+    const below=m.index+m[0].length;
+    if(m[4])add(m[1],m[4],m.index+m[0].indexOf(">"+m[4],1+m[1].length+m[2].length)+1);
+    if(m[5] && named)add(named,m[5],below-1-m[5].length);
+  }
+  return found;
+}
 export function decodeFile(data,path) {
   let encoding="utf-8",raw;
   const start=data.subarray(0,3).toString("hex");
@@ -66,12 +102,16 @@ export function decodeFile(data,path) {
   else if(start.startsWith("feff"))encoding="utf-16be";
   else if(data.includes(0))return {binary:true};
   const bom=encoding!=="utf-8" || start==="efbbbf";
+  if(data.length>tooMuch)return {binary:true};
   try {raw=new TextDecoder(encoding,{fatal:true}).decode(data);}
   catch{
     guard(!bom,"Không đọc được bảng mã có BOM.");
     const vi=new TextDecoder("windows-1258").decode(data);
     encoding=/[aăâeêioôơuưy][\u0300\u0301\u0303\u0309\u0323]|[đơư]/iu.test(vi)?"windows-1258":"windows-1252";
     raw=new TextDecoder(encoding).decode(data);
+    // Letter and tone as one sign, the way an AI writes them, if the bytes stay the same.
+    const one=raw.normalize("NFC");
+    try{if(encoding==="windows-1258" && singleByte(one,encoding).equals(data))raw=one;}catch{ /* As it was. */ }
   }
   const file={encoding,bom,secrets:[],eol:raw.includes("\r\n")?"\r\n":raw.includes("\n")?"\n":""};
   guard(!raw.includes("\ufffd") && bytesOf(file,raw).equals(data),"Không thể giữ nguyên bảng mã.");
@@ -82,6 +122,7 @@ export function decodeFile(data,path) {
       const value=m[1]??m[2]??m[3],a=m.index+m[0].lastIndexOf(value);
       ranges.push([a,a+value.length]);
     }
+    if(/\.(?:config|xml)$/i.test(path))ranges.push(...settings(raw));
     const merged=[];
     for(const [a,b] of ranges.sort((x,y)=>x[0]-y[0])){
       const prev=merged.at(-1);
@@ -101,7 +142,7 @@ export function decodeFile(data,path) {
 }
 export function encodeFile(file,next,confirmed=false) {
   guard(!file.binary,"Tệp nhị phân.");
-  if(file.eol && !/\r\n.*(?<!\r)\n|(?<!\r)\n.*\r\n/s.test(file.text))next=next.replace(/\r?\n/g,file.eol);
+  if(file.eol && !(file.text.includes("\r\n") && /(?<!\r)\n/.test(file.text)))next=next.replace(/\r?\n/g,file.eol);
   const line=(s,marker)=>s.split(/\r?\n/).find(x=>x.includes(marker));
   for(const {marker} of file.secrets){
     guard(next.split(marker).length===2,"Phải giữ nguyên từng giá trị đã che.");
@@ -113,6 +154,7 @@ export function encodeFile(file,next,confirmed=false) {
 
 function binarySource(src,size){
   if(!size)return false;
+  if(size>tooMuch)return true;
   const buf=Buffer.alloc(Math.min(4096,size)),fd=openSync(src,"r");
   try{readSync(fd,buf,0,buf.length,0);}finally{closeSync(fd);}
   return buf.includes(0) && ![0xfffe,0xfeff].includes(buf.length>=2?buf.readUInt16BE():0);
@@ -140,18 +182,25 @@ export function refreshCopy(root,cache,{threshold=bigProject,approvedBytes=0}={}
   const copiedStamps=new Map(cached.entries.map(f=>[f.path,f.stamp]));
   for(const {path} of cached.entries)if(!wanted.has(path))unlinkSync(location(cache,path,false,true));
   for(const path of cached.folders.reverse())if(!dirs.has(path))
-    rmdirSync(dirname(location(cache,path+"/x",false,true)));
+    rmSync(dirname(location(cache,path+"/x",false,true)),{recursive:true,force:true});
+  // Left behind when a copy was stopped in the middle of a file.
+  for(const dir of ["",...cached.folders])if(existsSync(join(cache,dir)))for(const name of readdirSync(join(cache,dir)))
+    if(/^\.copy-[a-f\d-]{36}$/.test(name))unlinkSync(join(cache,dir,name));
   const next=new Map(),entries=[];
   let copied=0;
   for(const item of info.entries){
-    const {path,size}=item,old=last.get(path);
+    const {path}=item,old=last.get(path);
     if(old?.path===path && old.stamp===item.stamp && old.saved && old.saved===copiedStamps.get(path)){
       entries.push(old);next.set(path,old);continue;
     }
     const src=location(root,path,false,true),dest=location(cache,path,true,true);
+    // One file that nobody may read now, or that never stands still, stays out
+    // by name. It must not keep the whole project from being worked on.
+    const out=why=>info.withheld.push({path,why});
+    for(let again=false;;again=true){
     const tmp=join(dirname(dest),".copy-"+randomUUID());
     try{
-      if(binarySource(src,size)) {
+      if(binarySource(src,item.size)) {
         copyFileSync(src,tmp,1);
         item.binary=true;
       } else {
@@ -159,8 +208,8 @@ export function refreshCopy(root,cache,{threshold=bigProject,approvedBytes=0}={}
         try {doc=decodeFile(readFileSync(src),path);}
         catch(e){
           if(e.code)throw e;
-          info.withheld.push({path,why:e.message});
-          continue;
+          out(e.message);
+          break;
         }
         if(doc.binary){copyFileSync(src,tmp,1);item.binary=true;}
         else{
@@ -170,11 +219,24 @@ export function refreshCopy(root,cache,{threshold=bigProject,approvedBytes=0}={}
           item.hash=digest(doc.text);
         }
       }
-      guard(stamp(lstatSync(src))===item.stamp,"Tệp vừa đổi, hãy tạo lại bản sao.");
+      const now=lstatSync(src);
+      if(stamp(now)!==item.stamp){
+        if(again || !now.isFile() || now.nlink!==1){out("Tệp đang được ghi liên tục");break;}
+        for(const k of ["binary","encoding","masked","hash"])delete item[k];
+        Object.assign(item,{size:now.size,stamp:stamp(now)});
+        continue;
+      }
       renameSync(tmp,dest);
       item.saved=stamp(lstatSync(dest));
       entries.push(item);next.set(path,item);copied++;
+      break;
+    }catch(e){
+      if(e.code==="ENOENT" && !existsSync(src))break;
+      if(!inUse(e) || (e.path!==src && e.syscall!=="read"))throw e;
+      out("Đang được chương trình khác mở");
+      break;
     }finally{if(existsSync(tmp))unlinkSync(tmp);}
+    }
   }
   for(const path of copiedStamps.keys())if(wanted.has(path) && !next.has(path)){
     const dest=location(cache,path,false,true);
@@ -209,8 +271,8 @@ export function view(root,cache,copy) {
         text=doc.text;masked=!!doc.secrets.length;encoding=doc.encoding;
       }
     }catch(e){
-      if(copy || e.code)throw e;
-      withheld.push({path,why:e.message});continue;
+      if(copy || (e.code && !inUse(e)))throw e;
+      withheld.push({path,why:e.code?"Đang được chương trình khác mở":e.message});continue;
     }
     if(masked || encoding!=="utf-8" || pathIssue(path) || size>400000)local.push(path);
     files.push({path,text});

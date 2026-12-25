@@ -28,7 +28,7 @@ const device = /^(?:aux|prn|con|nul|(?:lpt|com)[0-9])(?:\.|$)/i;
 const vault =
   /^\.?(?:id_(?:rsa|dsa|ecdsa|ed25519)|auth|key|credentials?|secrets?|passwords?|access|tokens?|service[-_]?account)(?:[-_.]|$)/i;
 const code =
-  /\.(?:[cm]?[jt]sx?|css|scss|sass|less|html?|vue|svelte|astro|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|rb|swift|lua|r)$/i;
+  /\.(?:[cm]?[jt]sx?|css|scss|sass|less|html?|vue|svelte|astro|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|rb|swift|lua|r|vb|aspx|ascx|master|cshtml|vbhtml|razor|xaml|pas|gd|resx)$/i;
 const readable =
   /(\.(tsx?|jsx?|mjs|cjs|css|scss|sass|less|html?|mdx?|txt|json|vue|svelte|py|go|rs|php|java|cs|cpp|c|h|hpp|kt|dart|sql|graphql|rb|sh|ps1|toml|ya?ml|xml|swift|lua|r|gradle|ino|prisma|astro|lock|svg|sln|csproj)|(?:^|\/)(?:go\.(?:mod|sum)|Dockerfile(?:\.[^/]+)?|Makefile))$/i;
 
@@ -254,6 +254,15 @@ export function materialize(root, files, local = false) {
     checked.add(dir);
   }
   return withheld;
+}
+// The same for a large project on this PC, without holding up the Hub.
+export async function fill(root, files, local = false) {
+  if (local !== true) return materialize(root, files, local);
+  for (let i = 0; i < files.length; i += 100) {
+    materialize(root, files.slice(i, i + 100), true);
+    await new Promise(setImmediate);
+  }
+  return [];
 }
 export function applyFiles(root, files, expected, backup) {
   checkFiles(files);

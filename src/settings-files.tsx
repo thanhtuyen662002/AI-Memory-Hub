@@ -516,7 +516,15 @@ function ProjectAccess({data,room}:{data:Vps;room:Room}){
         const {proof}=await derive(password,auth.salt,auth.email);
         Object.assign(params,{proof,code});
       }
-      const result=await account(undo?"undoDirect":"projectAccess",params);
+      const send=(more={})=>account(undo?"undoDirect":"projectAccess",{...params,...more});
+      let result;
+      try{result=await send();}
+      catch(e){
+        // Files the owner changed since stay. The others can still go back.
+        if(!undo || recovering || !/^Tệp đã đổi sau khi AI làm/.test(said(e)))throw e;
+        if(!(await ask({title:"Hoàn tác các tệp còn lại?",text:said(e)+" Hub giữ nguyên các tệp này và khôi phục những tệp còn lại.",action:"Hoàn tác phần còn lại",danger:true})))return;
+        result=await send({rest:true});
+      }
       show(recovering?"Đã so lại "+result.count+" tệp. Chưa hoàn tác.":undo?"Đã hoàn tác "+result.count+" tệp.":level==="full"?"Đã kết thúc. Có "+result.count+" tệp thay đổi trong mốc.":"Đã lưu lựa chọn trên máy này.");
     }catch(e){show(said(e));}finally{wait(false);}
   }
@@ -527,7 +535,7 @@ function ProjectAccess({data,room}:{data:Vps;room:Room}){
       <Notice tone="warn">AI có thể đọc và sửa mọi thứ trên máy này, kể cả ngoài dự án.</Notice>
       <p>Chỉ mở một phiên trong thư mục thật. Giao việc ở cửa sổ AI và đóng cửa sổ đó khi xong. Đồng bộ sẽ chờ.</p>
       <p>Hub chỉ chặn được thao tác qua công cụ của Hub. Với công cụ riêng của AI, hãy tự kiểm tra trước khi cho sửa dữ liệu thật, gửi, đăng, mua, thanh toán, đẩy Git hoặc xóa ngoài dự án.</p>
-      <p>Mốc hoàn tác mới thay mốc trực tiếp cũ, chỉ gồm tệp thuộc bản sao dự án. Thư mục, Git, dữ liệu bên ngoài và tệp loại trừ không được khôi phục.</p>
+      <p>Mốc hoàn tác mới thay mốc trực tiếp cũ, chỉ gồm tệp thuộc bản sao dự án. Hub không khôi phục Git, cơ sở dữ liệu, dữ liệu ngoài dự án, tệp ẩn như .env, tệp khóa và thư mục tạo tự động như bin, obj, build.</p>
       <p style={{overflowWrap:"anywhere"}}>{folder}</p>
       {ready.length ? <>
         <Select label="Tài khoản mở cửa sổ AI" value={profile} onChange={pick} options={[{value:"",label:"Chọn tài khoản"},...ready.map(p=>({value:p.id,label:p.name}))]} />

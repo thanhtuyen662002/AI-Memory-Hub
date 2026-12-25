@@ -49,7 +49,7 @@ test("R277 · read-only disables live tools, per-project web and further opt-in"
   const job={},before=s.extensions(id,job);
   assert.ok(before.web);
   await d.selectAccess({...params,level:"read"});
-  assert.equal(s.extensions(id,job),undefined);
+  assert.deepEqual(s.extensions(id,job),{web:false,brief:""});
   await assert.rejects(before.call({path:card.path}));
   await assert.rejects(ext({action:"web",on:true}));
   assert.equal((await ext({action:"web",on:false})).web,false);

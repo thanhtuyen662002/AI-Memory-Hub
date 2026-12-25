@@ -61,11 +61,15 @@ test("K7 · MCP exposes just one approved file, no shell, secrets or workspace",
 });
 test("K7 · web opt-in needs verification, can only be disabled without it",async()=>{
   const {view,ctx}=setup();
+  // Untouched, nothing is said about the web and every AI does as before.
+  assert.equal(extensions(ctx),undefined);
+  assert.equal((await view({action:"status"})).web,undefined);
   await assert.rejects(view({action:"web",on:true},async()=>false));
   await view({action:"web",on:true});
   assert.equal(extensions(ctx).web,true);
   await view({action:"web",on:false},async()=>false);
-  assert.equal(extensions(ctx),undefined);
+  assert.equal(extensions(ctx).web,false);
+  assert.equal(extensions(ctx).call,undefined);
 });
 test("K7 · real stdio via Docker",{skip:process.env.HUB_TEST_MCP!=="yes"},async()=>{
   const text=String.raw`import {createInterface} from "node:readline";
@@ -94,7 +98,7 @@ test("R246 · nonpersistent room follows fenced skill, list, call, no raw tool l
   const loop=toolSeat({ask:async()=>askFor(skill)},null,crew,{},ex);
   await assert.rejects(loop.ask("loop"),/công cụ/);
 });
-import {writeFileSync} from "node:fs";
+import {rmSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 test("R247 R248 · large project, real Desk, web choice, isolated writer, activity and revocation",{skip:process.platform!=="win32"},async t=>{
   const {fixture}=await import("./draft-fixture.mjs"),{project,until}=await import("./run-world.mjs");
@@ -105,13 +109,17 @@ test("R247 R248 · large project, real Desk, web choice, isolated writer, activi
   const conf=input=>desk.extensions({project,folder,device:hub.log.device,...input},async()=>true);
   const card=await conf({action:"inspect",path:" .\\tips\\SKILL.md "});
   await conf({action:"enable",card});
-  await conf({action:"web",on:true});
-  writeFileSync(join(cli,"extension"),"on");
   async function ask(text){
     const {task}=await hub.dispatch({op:"run",project,text,id:crypto.randomUUID(),members:[profile.id],target:"cloud"});
     await until(()=>!hub.runs.size,"room",500);
     return {rows:hub.log.rows(task),task};
   }
+  writeFileSync(join(cli,"web-default"),"on");
+  const usual=await ask("ExtensionTrial");
+  assert.ok(usual.rows.some(x=>x.type==="answer"),diag(usual.task));
+  rmSync(join(cli,"web-default"));
+  await conf({action:"web",on:true});
+  writeFileSync(join(cli,"extension"),"on");
   const reply=await ask("ExtensionTrial");
   assert.ok(reply.rows.some(x=>x.type==="test" && x.text.includes(skill)),diag(reply.task));
   const {rows,task}=await ask("price");

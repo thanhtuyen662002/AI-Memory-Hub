@@ -74,6 +74,17 @@ export function deskBox(opts, start = spawn, find = locate) {
   return child;
 }
 
+// The window with full rights works like a terminal of the owner: Git, NuGet,
+// Unity and the rest find their usual settings. Only the sign-in is the one of
+// the chosen account. Antigravity keeps that in its home, so it keeps its own.
+export function nativeEnv(opts,from=process.env){
+  const own=deskEnv(opts,from);
+  if(!["codex","claudecode"].includes(opts.id))return own;
+  const env=Object.fromEntries(Object.entries(from).filter(([k])=>
+    !/^(?:HUB_|CODEX|CLAUDE|ANTHROPIC_|OPENAI_|GEMINI_|GOOGLE_|AGY_|NODE_OPTIONS$|NODE_PATH$|CI$|TERM$|NO_COLOR$)/i.test(k)));
+  for(const k of ["CODEX_HOME","CLAUDE_CONFIG_DIR"])if(own[k])env[k]=own[k];
+  return env;
+}
 // An interactive console exclusively for the owner. No shell fragment,
 // executable name, extra arguments or prompt can come from a plan or a page.
 export function openInteractive(opts,job){
@@ -83,7 +94,7 @@ export function openInteractive(opts,job){
   const exe=locate(id);
   const notice="Chờ người dùng giao việc. Luôn hỏi trước khi sửa hoặc xóa dữ liệu thật, gửi, đăng, mua, thanh toán, git push hoặc xóa ngoài dự án. Chủ máy tự nhập mật khẩu, mã xác minh và xác nhận quản trị.";
   const args=switches[id]+(id==="claudecode"?' --append-system-prompt "'+notice+'"':"");
-  const env={...deskEnv(opts),HUB_PROGRAM:exe,HUB_NATIVE_ARGS:args,HUB_WORK:work};
+  const env={...nativeEnv(opts),HUB_PROGRAM:exe,HUB_NATIVE_ARGS:args,HUB_WORK:work};
   for(const dir of [env.TEMP,env.APPDATA,env.LOCALAPPDATA,env.CODEX_HOME,env.CLAUDE_CONFIG_DIR])
     if(dir)mkdirSync(dir,{recursive:true});
   delete env.CI;

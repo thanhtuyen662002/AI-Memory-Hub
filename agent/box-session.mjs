@@ -1,6 +1,6 @@
 import {mkdtempSync} from "node:fs";
 import {join} from "node:path";
-import {guard,discard,materialize,digest} from "../server/files.mjs";
+import {guard,discard,fill,digest} from "../server/files.mjs";
 import {clean} from "./secrets.mjs";
 import {renderActions} from "./disk-ops.mjs";
 import {acquire,installCommand,commandCard} from "./box-packages.mjs";
@@ -28,7 +28,7 @@ export function commandSession(ticket,files,root){
     }
     const dir=mkdtempSync(join(root,"command-"));
     try{
-      materialize(dir,current,true);
+      await fill(dir,current,true);
       renderActions(dir,actions);
       const cache=caches.get(family);
       const product=args[0]==="hub-export" && media;

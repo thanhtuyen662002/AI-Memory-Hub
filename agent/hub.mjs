@@ -676,7 +676,7 @@ export class Hub {
     // A PC can approve a VPS plan without a local Desk session.
     // A request from a paired device executes here even if this PC selected the VPS.
     if(desk && (desk.direct || ((peer || this.connector.here(project)) && ["grant","resume","saveDraft","undo","run"].includes(a.op)))){
-      const why=accessProblem(desk.level?.(project) ?? "draft",a,!!desk.direct);
+      const why=accessProblem(desk.level?.(project) ?? "draft",a,desk.directAt?.(project) ?? !!desk.direct);
       check(!why,why);
     }
     switch (a.op) {
@@ -1106,7 +1106,7 @@ export class Hub {
         break;
       case "saveDraft":
         check(!cli && !peer && a.confirmed===true,"Bấm Lưu trên Hub Windows.");
-        await saveDraft(this,project,task,a.id,a.masked===true);
+        await saveDraft(this,project,task,a.id,a.masked===true,a.anyway===true);
         break;
       case "dropDraft":
         await dropDraft(this, project, task, a.id);
@@ -1590,7 +1590,7 @@ export class Hub {
       // Recheck the actual local steps after mentions and delegation have resolved.
       const localDesk=this.connector.desk;
       if(localDesk){
-        const why=accessProblem(localDesk.level?.(project) ?? "draft",{op:"run",write,flow},!!localDesk.direct);
+        const why=accessProblem(localDesk.level?.(project) ?? "draft",{op:"run",write,flow},localDesk.directAt?.(project) ?? !!localDesk.direct);
         check(!why,why);
       }
       if (

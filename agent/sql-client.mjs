@@ -2,7 +2,7 @@
 // the command line, shell source, environment or diagnostic messages.
 import {spawn} from "node:child_process";
 import {join} from "node:path";
-const program=String.raw`
+export const program=String.raw`
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 try {
@@ -13,7 +13,11 @@ try {
  $b['Initial Catalog']=$cfg.database
  $b['Pooling']=$false
  $b['Connect Timeout']=8
- $b['Encrypt']=!$cfg.server.StartsWith('(localdb)\')
+ # What stays on this PC needs no certificate, and a usual installation has none
+ # that anybody signed. For another machine the owner says so.
+ $here=($cfg.server -split '[\\,]')[0] -in @('.','localhost','127.0.0.1','(localdb)',$env:COMPUTERNAME)
+ $b['Encrypt']=!$here
+ $b['TrustServerCertificate']=!$here -and $cfg.trust -eq $true
  $b['Integrated Security']=$cfg.auth -eq 'windows'
  if($cfg.auth -eq 'sql'){ $b['User ID']=$cfg.user; $b['Password']=$cfg.password }
  $c=New-Object System.Data.SqlClient.SqlConnection $b.ConnectionString

@@ -937,6 +937,7 @@ export class Engine {
         free();
         return undo(s, project, a.save);
       case "dropDraft":
+        s.dropDisk?.(project, a.draft);
         return dropDraft(s, project, a.draft);
       case "checkPlan":
         try {

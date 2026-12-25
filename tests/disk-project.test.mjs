@@ -34,11 +34,26 @@ test("K2 · only a masked config reaches the copy, edits to the same line requir
   assert.throws(()=>encodeFile(file,change+change,true),/giá trị/);
 });
 
+test("an ERP keeps its folders called Library, Temp and Intermediate, an engine does not",t=>{
+  const home=mkdtempSync(join(tmpdir(),"hub-names-"));
+  t.after(()=>rmSync(home,{recursive:true,force:true,maxRetries:5}));
+  const put=(...path)=>{mkdirSync(join(home,...path.slice(0,-1)),{recursive:true});writeFileSync(join(home,...path),"x");};
+  const seen=dir=>inventory(join(home,dir)).entries.map(e=>e.path).sort();
+  put("erp","Library","Stock.vb");put("erp","Temp","Note.vb");put("erp","Grid","Intermediate","Row.vb");put("erp","Forms","ChangePassword.vb");put("erp","Password.vb");
+  assert.deepEqual(seen("erp"),["Forms/ChangePassword.vb","Grid/Intermediate/Row.vb","Library/Stock.vb","Password.vb","Temp/Note.vb"]);
+  put("unity","Assets","Library","Code.cs");put("unity","ProjectSettings","a.asset");put("unity","Library","cache.dat");put("unity","Temp","x.txt");
+  assert.deepEqual(seen("unity"),["Assets/Library/Code.cs","ProjectSettings/a.asset"]);
+  put("unreal","Game.uproject");put("unreal","Intermediate","a.txt");put("unreal","Saved","b.txt");put("unreal","Source","Saved","c.cpp");
+  assert.deepEqual(seen("unreal"),["Game.uproject","Source/Saved/c.cpp"]);
+});
+
 test("K2 · disk copy is incremental, isolated, counts binary bytes and skips generated or linked files", t=>{
   const home=mkdtempSync(join(tmpdir(),"hub-k2-"));
   t.after(()=>rmSync(home,{recursive:true,force:true,maxRetries:5}));
   const root=join(home,"root"),cache=join(home,"copy");
   mkdirSync(root);
+  // Unity fills Library and Temp by itself, beside its own two folders.
+  for(const d of ["Assets","ProjectSettings"])mkdirSync(join(root,d));
   for(const d of ["Library","Temp","bin","obj","node_modules","DerivedDataCache",".vs",".hub"]){
     mkdirSync(join(root,d));writeFileSync(join(root,d,"bad.js"),"ignored");
   }

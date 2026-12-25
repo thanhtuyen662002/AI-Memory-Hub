@@ -25,7 +25,11 @@ export function saveEdit(s, project, id, next, expected) {
 }
 // The source of truth is the sealed, reviewed draft, never the page or AI output.
 // Keep verification and replacement synchronous. A second click sees the receipt.
-export function saveReviewed(s, project, id) {
+// `anyway`: the owner read what the reviewers object to and saves it all the
+// same. Never past a failed test, a missing part or a file outside the plan.
+export const savable = (d, anyway) => !!d && (d.ready ? !d.open.length
+  : anyway===true && d.savable===true && d.open.every(p=>p.kind==="review"));
+export function saveReviewed(s, project, id, anyway) {
   const done=saves(s,project).find(x=>x.id===id);
   if (done) {
     const current=s.load(project,[]);
@@ -33,7 +37,7 @@ export function saveReviewed(s, project, id) {
     return done.files.map(f=>f.path);
   }
   const d=drafts(s,project).find(x=>x.id===id);
-  guard(d?.ready && d.plan.hubTools && d.files.length && !d.open.length,"Không còn bản nháp đã soát để lưu.");
+  guard(savable(d,anyway) && d.plan.hubTools && d.files.length,"Không còn bản nháp đã soát để lưu.");
   guard(d.files.length<=500,"Quá 500 tệp thay đổi. Không thể lưu.");
   const current=s.load(project,[]);
   guard(revision(current)===d.base,"Tệp gốc đã đổi. Chưa lưu, hãy lập lại kế hoạch.");

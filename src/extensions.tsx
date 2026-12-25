@@ -6,7 +6,7 @@ import {Button,Fold,Input,Secret} from "./ui";
 import {said} from "./vps";
 
 type Card={path:string;hash:string;text:string;command:string};
-type Settings={git?:boolean;result?:string;items:{path:string;valid:boolean}[];web:boolean};
+type Settings={git?:boolean;result?:string;items:{path:string;valid:boolean}[];web?:boolean};
 export function ExtensionSettings({project,folder,device,locked}:{project:string;folder:string;device:string;locked:boolean}){
   const [config,set]=useState<Settings>(),[msg,show]=useState(""),[path,choose]=useState("");
   const [card,preview]=useState<Card>(),[busy,wait]=useState(false);
@@ -42,7 +42,7 @@ export function ExtensionSettings({project,folder,device,locked}:{project:string
       <p>Chỉ hỗ trợ dự án Git thông thường có lịch sử chưa nén thành gói. Tệp gốc cần giống bản trong Git, kể cả dấu xuống dòng. Nếu không thể commit, tệp đã lưu vẫn giữ nguyên.</p>
       {config.result && <p style={{overflowWrap:"anywhere"}}>{config.result}</p>}
       <p>Trong phòng, Codex và Claude Code có thể tìm web bằng công cụ của hãng. Câu tìm có thể chứa dữ liệu dự án. Antigravity chưa hỗ trợ công tắc này và vẫn có thể tìm web riêng.</p>
-      <p>Tìm web · {config.web?"Đang bật":"Đang tắt"}</p>
+      <p>Tìm web · {config.web===undefined?"Theo mặc định của từng AI. Codex tìm được, Claude Code thì không":config.web?"Đang bật":"Đang tắt"}</p>
       {config.items.map(item=><div key={item.path} style={{overflowWrap:"anywhere"}}>
         <p>{item.path} · {item.valid?"Đã duyệt":"Tệp đã đổi hoặc thiếu, cần duyệt lại"}</p>
         <Button disabled={busy} onClick={()=>void change("disable",item.path)}>Tắt {item.path}</Button>
@@ -58,7 +58,8 @@ export function ExtensionSettings({project,folder,device,locked}:{project:string
       <Secret label="Mã xác minh nếu có" autoComplete="one-time-code" value={code} onChange={enter} maxLength={6}/>
       {card && <Button disabled={busy || locked || !password} onClick={()=>void change("enable")}>Duyệt và bật tệp này</Button>}
       <Button disabled={busy || (!config.git && (locked || !password))} onClick={()=>void change("git","",!config.git)}>{config.git?"Tắt Git":"Bật Git và commit khi Lưu"}</Button>
-      <Button disabled={busy || (!config.web && (locked || !password))} onClick={()=>void change("web","",!config.web)}>{config.web?"Tắt tìm web":"Bật tìm web"}</Button>
+      {config.web!==true && <Button disabled={busy || locked || !password} onClick={()=>void change("web","",true)}>Bật tìm web</Button>}
+      {config.web!==false && <Button disabled={busy} onClick={()=>void change("web","",false)}>Tắt tìm web</Button>}
     </Fold>}
     {msg && <p role="status">{msg}</p>}
   </Group>;

@@ -1,11 +1,11 @@
 import {useEffect,useState} from "react";
 import {account} from "./this-pc";
-import {Button, Fold, Input, Notice, Secret, Select, ask} from "./ui";
+import {Button, Check, Fold, Input, Notice, Secret, Select, ask} from "./ui";
 import {Group} from "./settings-parts";
 import {said} from "./vps";
 
 type Place={project:string;device:string;folder:string};
-type Info={database:string;server:string;mask:string;label:string;auth:string;writable?:boolean;
+type Info={database:string;server:string;mask:string;label:string;auth:string;trust?:boolean;writable?:boolean;
   pending?:{id:string;query:string;statement:string;write:boolean;expected?:number;until:number}};
 const send=(where:Place,action:string,values={})=>account("database",{...where,action,...values}) as Promise<Info>;
 const choices=(names:string[])=>names.map(value=>({label:value,value}));
@@ -13,20 +13,20 @@ const warning="Khi bạn duyệt, Hub gửi kết quả cho hãng AI. Mỗi lầ
 export function SqlSettings(where:Place){
   const [state,set]=useState<Info>(),[error,fail]=useState(""),[busy,wait]=useState(false);
   const [server,host]=useState(""),[database,base]=useState(""),[auth,mode]=useState("windows");
-  const [user,name]=useState(""),[password,secret]=useState(""),[label,mark]=useState("Thật"),[mask,hide]=useState("");
+  const [user,name]=useState(""),[password,secret]=useState(""),[label,mark]=useState("Thật"),[mask,hide]=useState(""),[trust,accept]=useState(false);
   useEffect(()=>{let live=true;send(where,"status").then(v=>{if(live){fail("");set(v);}},e=>{if(live)fail(said(e));});return ()=>{live=false;};},[where.project,where.folder,where.device]);
   async function change(save:boolean){
     if(!await ask({title:save?"Dùng kết nối cho "+where.project+"?":"Gỡ kết nối SQL?",
       text:save?server+" · "+database+" · "+label+". "+warning:"Xóa thông tin đăng nhập đã lưu trên máy này.",action:save?"Lưu kết nối":"Gỡ"}))return;
     wait(true);fail("");
     try{
-      const result=await send(where,save?"save":"remove",{confirmed:true,...(save && {connection:{server,database,auth,user,password,label,mask}})});
+      const result=await send(where,save?"save":"remove",{confirmed:true,...(save && {connection:{server,database,auth,user,password,label,mask,trust}})});
       set(result);
     }catch(e){fail(said(e));}finally{wait(false);secret("");}
   }
   return <Group title="SQL Server" hint="Một kết nối riêng trên máy này. Hub luôn hỏi trước mỗi truy vấn ở mức Bản nháp.">
     {state?.database && <>
-      <p style={{overflowWrap:"anywhere"}}>{state.label} · {state.server} · {state.database} · {state.auth==="windows"?"Windows":"SQL"}</p>
+      <p style={{overflowWrap:"anywhere"}}>{state.label} · {state.server} · {state.database} · {state.auth==="windows"?"Windows":"SQL"}{state.trust?" · tin chứng chỉ tự ký":""}</p>
       <p>Cột che thêm · {state.mask || "Chưa chọn"}</p>
       <Notice tone="warn">{state.writable?"Tài khoản có quyền ghi.":"Chưa xác minh được quyền chỉ đọc."} Hãy dùng tài khoản riêng chỉ có quyền đọc.</Notice>
       <Button disabled={busy} onClick={()=>void change(false)}>Gỡ kết nối</Button>
@@ -42,6 +42,7 @@ export function SqlSettings(where:Place){
         <Secret label="Mật khẩu SQL" autoComplete="new-password" value={password} onChange={secret} maxLength={256}/>
       </>}
       <Input label="Cột cần che, cách nhau bằng dấu phẩy" value={mask} onChange={hide} maxLength={500}/>
+      <Check label="Tin chứng chỉ tự ký. Chỉ chọn khi máy chủ ở trong mạng của bạn" checked={trust} onChange={accept}/>
       <Button disabled={busy || !database || !server || (auth==="sql" && (!user || !password))} onClick={()=>void change(true)}>Lưu kết nối SQL</Button>
     </Fold>
     <Fold title="Tạo tài khoản chỉ đọc">

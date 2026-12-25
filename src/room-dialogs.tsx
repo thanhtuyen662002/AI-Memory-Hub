@@ -127,7 +127,7 @@ export function Changes({ e, undone, call, close, drop }: { e: Row; undone?: boo
     setSaving(true);
     fail("");
     try {
-      await call("saveDraft", { id:e.id, confirmed:true, masked:v?.files.some(f=>f.masked) });
+      await call("saveDraft", { id:e.id, confirmed:true, ...(e.savable && {anyway:true}), masked:v?.files.some(f=>f.masked) });
       close();
     } catch (x) {
       fail(problem(x));
@@ -158,9 +158,12 @@ export function Changes({ e, undone, call, close, drop }: { e: Row; undone?: boo
       )}
       {v && v.files.length>500 && <Notice tone="warn">Hơn 500 tệp sẽ thay đổi. Hãy kiểm tra trước khi lưu.</Notice>}
       {e.draft && v?.files.some(f=>f.masked) && <Notice tone="warn">Có dòng chứa mật khẩu đã che. Bấm Lưu tại đây để xác nhận thay đổi. Hub giữ nguyên giá trị thật.</Notice>}
-      {!!v?.files.length && e.ready && e.draft && (
+      {!!v?.files.length && e.savable && e.draft && (
+        <Notice tone="warn">AI phản biện chưa đồng ý hoặc chưa trả lời. Phần kiểm thử không còn lỗi. Hãy xem kỹ thay đổi, bạn vẫn có thể lưu và hoàn tác sau.</Notice>
+      )}
+      {!!v?.files.length && (e.ready || e.savable) && e.draft && (
         <div className="outcomeActs">
-          <Button kind="primary" disabled={saving} onClick={save}>{saving ? "Đang lưu…" : "Lưu"}</Button>
+          <Button kind="primary" disabled={saving} onClick={save}>{saving ? "Đang lưu…" : e.savable ? "Vẫn lưu" : "Lưu"}</Button>
           <Button disabled={saving} onClick={()=>{close();drop(e);}}>Bỏ</Button>
           <span className="faint">{v.files.length} tệp thay đổi · Có thể hoàn tác sau khi lưu</span>
         </div>

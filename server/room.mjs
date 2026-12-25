@@ -8,7 +8,7 @@ import { CodexSession } from "./codex-live.mjs";
 import { paste, projectMap, quote, short, sqlBrief } from "./brief.mjs";
 import { automaticLead, clock } from "../agent/words.mjs";
 import { Crew } from "./crew.mjs";
-import { discard, guard, materialize, revision } from "./files.mjs";
+import { discard, fill, guard, revision } from "./files.mjs";
 import { assignedModels } from "./profile-routing.mjs";
 
 const refusal = (text, kind, account) => Object.assign(Error(text), { kind, ...(account && { account }) });
@@ -219,7 +219,7 @@ export async function runRoom(engine, s, a, j) {
       engine.update(s, p.id, { refused: p.refused }, p.version ?? "");
     },
     open: (actor) => {
-      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget, ...(media && p.agent==="codex" && {media:actor===crew.lead && withImage?media:{...media,urls:[]}}), ...(s.extensions && {web:!!extensions?.web}) };
+      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget, ...(media && p.agent==="codex" && {media:actor===crew.lead && withImage?media:{...media,urls:[]}}), ...(s.extensions && {web:extensions?.web}) };
       const run = async (fn, warm) => {
         guard(!j.cancelled, "Đã dừng.");
         const saved = s.load("profiles", []).find((x) => x.id === p.id);
@@ -255,7 +255,7 @@ export async function runRoom(engine, s, a, j) {
   try {
     if (!old) {
       mkdirSync(work);
-      materialize(work, local?.more?.length ? [...files,...local.more] : files,!!local?.more?.length);
+      await fill(work, local?.more?.length ? [...files,...local.more] : files,!!local?.more?.length);
     }
     rmSync(join(work, folder), { recursive: true, force: true });
     if (papers.length) mkdirSync(join(work, folder));

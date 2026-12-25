@@ -6,7 +6,7 @@ import { seal, open } from "./log.mjs";
 import { clean } from "./secrets.mjs";
 import { formats } from "./document.mjs";
 import { decodeFile } from "./disk-project.mjs";
-import { localIssue } from "./catalog-rules.mjs";
+import { filled,localIssue } from "./catalog-rules.mjs";
 
 const stamp = s=>[s.dev,s.ino,s.ctimeNs,s.mtimeNs,s.size,s.nlink,s.mode].join("/");
 const stat = p=>lstatSync(p,{bigint:true});
@@ -71,10 +71,11 @@ function refresh(root,dbFile,key,use) {
         leave(dir,why(e));
         continue;
       }
+      const engine=filled(children.map(e=>e.name));
       for(const e of children) {
-        if (++walked>100000) throw Error("Quá 100.000 mục. Chọn một thư mục nhỏ hơn.");
+        if (++walked>1000000) throw Error("Quá 1.000.000 mục. Chọn một thư mục nhỏ hơn.");
         const path=dir ? dir+"/"+e.name : e.name, label=path+(e.isDirectory()?"/":"");
-        const problem=e.isSymbolicLink()?unsafe:localIssue(path,e.isDirectory());
+        const problem=e.isSymbolicLink()?unsafe:e.isDirectory() && engine?.test(e.name)?"Thư mục tạo tự động":localIssue(path,e.isDirectory());
         if (clean(path)!==path || textIssue(path)) { leave("[đã ẩn]","Tên có thể chứa khóa"); continue; }
         if (problem) { leave(label,problem); continue; }
         const folded=path.normalize("NFC").toUpperCase();

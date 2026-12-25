@@ -91,7 +91,7 @@ export class Build extends Run {
       }, { kind: "checkpoint", base: log.rows(task).filter((e) => e.kind === "checkpoint").length });
     const kept = {
       ref: plan.id, turns: result?.turns, people: result?.people,
-      ...(result?.ready && { ready:true }),
+      ...(result?.ready ? { ready:true } : result?.savable && { savable:true }),
       draft: result ? result.draft : await this.left(),
       ...(result?.problems?.length > 0 && { missing: result.problems }),
       // Files the approved plan does not have. Only a new plan can add them.
@@ -184,12 +184,12 @@ export async function resume(hub, task, id) {
   place(hub, task,plan.project);
   await start(new Build(hub, plan, from));
 }
-export async function saveDraft(hub,project,task,id,confirmed) {
+export async function saveDraft(hub,project,task,id,confirmed,anyway) {
   const {log}=hub, row=stable("stored/"+id);
   if (log.events.has(row)) return;
   const end=ended(hub,task,id,"draft","Không có bản nháp để lưu.");
-  check(end.project===project && end.ready && newest(log,task,end) && !hub.runs.has(task) && hub.connector.desk, taken);
-  const saved=await hub.connector.desk.saveDraft(project,end.draft,confirmed), rows=log.rows(task), plan=log.events.get(end.ref);
+  check(end.project===project && (end.ready || (anyway && end.savable)) && newest(log,task,end) && !hub.runs.has(task) && hub.connector.desk, taken);
+  const saved=await hub.connector.desk.saveDraft(project,end.draft,confirmed,anyway), rows=log.rows(task), plan=log.events.get(end.ref);
   if(log.events.has(row))return;
   const text="Đã lưu "+saved.length+" tệp.";
   log.addAll([

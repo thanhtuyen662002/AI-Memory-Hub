@@ -83,7 +83,9 @@ class Stub {
                     Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"extension")) || File.Exists(Path.Combine(folder,"git-trial"))?" hub_extension":"")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
                 } else {
                     Fields(p,"approvalPolicy config cwd ephemeral sandbox");
-                    if(File.Exists(Path.Combine(folder,"extension")))
+                    if(File.Exists(Path.Combine(folder,"web-default")))
+                      Check(!p["config"].ContainsKey("web_search"),"web stays as it was");
+                    else if(File.Exists(Path.Combine(folder,"extension")))
                       Check(p["config"]["web_search"]==(File.ReadAllText(Path.Combine(folder,"extension"))=="on"?"live":"disabled"),"web");
                 }
                 result=new {thread=new {id="t"},model="fake",isolatedDynamicTools=writer && mode!="old"};
@@ -153,6 +155,10 @@ class Stub {
                         Tool("hub_create",new {path="scene/code/bonus.gd",text="var bonus=0"});
                         Tool("hub_binary",new {path="scene/map.asset",base64="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="});
                     }
+                    if(File.Exists(Path.Combine(folder,"refuse")) && Tool("hub_read",new {path,offset=0}).Contains("30")){
+                        Tool("hub_test",new {});
+                        answer="Kept rule.";
+                    }else{
                     Check(Tool("hub_read",new {path,offset=0}).Contains("25"),"original");
                     Tool("hub_replace",new {path,before="25",after="31"});
                     if(File.Exists(Path.Combine(folder,"docker")))Check(Tool("hub_run",new {family="node",command="[\"npm\",\"test\"]"}).Contains("expected-thirty"),"docker red");
@@ -165,9 +171,11 @@ class Stub {
                     if(File.Exists(Path.Combine(folder,"last-red")))Tool("hub_run",new {family="node",command="[\"node\",\"-e\",\"process.exit(1)\"]"});
                     if(File.Exists(Path.Combine(folder,"last-red")))Tool("hub_run",new {family="node",command="[\"node\",\"flood.mjs\"]"},false);
                     answer="Changed rule.";
+                    }
                 }else if(text.Contains("TEAM_REVIEW")){
                     Check(text.Contains(path) && File.ReadAllText(path).Contains("30"),"diff");
-                    answer=json.Serialize(new {ok=true,note="Reviewed",issues=new object[0]});
+                    answer=File.Exists(Path.Combine(folder,"refuse"))?json.Serialize(new {ok=false,note="Rename it",issues=new[]{new {path,problem="Name is unclear",fix="Rename",blocking=true}}})
+                      :json.Serialize(new {ok=true,note="Reviewed",issues=new object[0]});
                 }else if(text.Contains("saved-question")){
                     Check((text.Contains("Đã lưu 1 tệp") || text.Contains("Đã lưu 1")) && text.Contains(path),"saved context");
                     Check(File.ReadAllText(path).Contains("30"),"saved value");

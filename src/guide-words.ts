@@ -48,6 +48,7 @@ export const topics: Topic[] = [
     tips: [
       "Khi AI chạy trong Hub Windows: xong việc thì tệp gốc vẫn chưa đổi. Bấm **Xem thay đổi**, rồi chọn **Lưu** hoặc **Bỏ**.",
       "Kết quả chưa đạt: dự án chưa đổi gì. Chọn **Làm tiếp**, **Xem bản nháp** hoặc **Bỏ**.",
+      "Kiểm thử đã đạt nhưng AI soát vẫn chưa đồng ý: bấm **Xem và lưu**, đọc kỹ, rồi chọn **Vẫn lưu** nếu bạn thấy ổn.",
       "Hoàn tác được 5 lần lưu gần nhất của mỗi dự án.",
       "Trên Hub Windows, Codex và Claude Code có thể sửa bản nháp. Trên máy chủ, Codex viết và các AI khác có thể soát lại.",
     ],

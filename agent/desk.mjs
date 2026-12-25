@@ -17,7 +17,7 @@ import { deskBox,openInteractive } from "./desk-box.mjs";
 import {commandSession} from "./box-session.mjs";
 import {commandCard} from "./box-packages.mjs";
 import {available} from "./isolated-run.mjs";
-import { diskSave, diskUndo,restoreDirect } from "./disk-changes.mjs";
+import { diskSave, diskUndo,diskDrop,restoreDirect } from "./disk-changes.mjs";
 import { locate } from "./runner.mjs";
 
 const key = (project) => "work-" + digest(project);
@@ -77,14 +77,14 @@ export class Desk extends Engine {
     const enabling=input.action==="enable" || (["git","web"].includes(input.action) && input.on===true);
     const allowed=()=>!enabling || extensionAllowed(this.level(input.project));
     guard(allowed(),"Chọn Bản nháp trước khi bật công cụ.");
-    const active=()=>this.actor===actor && directAllowed({...input,level:"draft"},this) && !this.direct && allowed();
+    const active=()=>this.actor===actor && directAllowed({...input,level:"draft"},this) && this.directAt(input.project)!=="here" && allowed();
     guard(active(),"Chọn đúng dự án trên máy.");
     this.names.set(id,input.project);
     return configure({id,s:this.scope(actor),folder:input.folder,active},input,verify)
       .then(data=>{this.warm.end(e=>e.project===id);return data;});
   }
   workload(input){
-    guard(directAllowed({...input,level:"draft"},this) && !this.direct,"Hãy chọn đúng dự án trên máy.");
+    guard(directAllowed({...input,level:"draft"},this) && this.directAt(input.project)!=="here","Hãy chọn đúng dự án trên máy.");
     return workAction(this,input,key(input.project));
   }
   workState(project){
@@ -137,7 +137,7 @@ export class Desk extends Engine {
         j.step="Đang chuẩn bị";
         guard(!j.cancelled && !this.closed && !this.hub.suspended && this.actor===j.actor &&
           folder===this.place(id).folder && this.hub.connector.here(project),"Nơi chạy đã đổi.");
-        guard(!accessProblem(this.level(project),{...a,op:"start"},!!this.direct),"Quyền của dự án đã đổi.");
+        guard(!accessProblem(this.level(project),{...a,op:"start"},this.directAt(project)),"Quyền của dự án đã đổi.");
         j.started=Date.now();
         if(cfg.mode==="long")this.warm.end(e=>e.project===id);
         if(cfg.mode!=="normal")j.budget=new Duration(cfg.mode);
@@ -175,7 +175,7 @@ export class Desk extends Engine {
   database=new Database(id=>this.level(this.names.get(id)),()=>this.hub.ping());
   sql(input){
     const {project,action}=input;
-    guard(directAllowed({...input,level:"draft"},this) && !this.direct,"Hãy mở lại dự án trên máy đã chọn.");
+    guard(directAllowed({...input,level:"draft"},this) && this.directAt(input.project)!=="here","Hãy mở lại dự án trên máy đã chọn.");
     const id=key(project),s=this.scope(this.actor),db=this.database;
     this.names.set(id,project);
     if(action==="save" || action==="remove"){
@@ -293,7 +293,8 @@ export class Desk extends Engine {
         if(!folder)return;
         const active=()=>extensionAllowed(this.level(project)) && !job.cancelled && !this.closed && !this.hub.suspended && this.actor===actor &&
           this.hub.connector.here(project) && this.place(id).folder===folder;
-        if(!active())return;
+        // Read only is the owner's own choice, and it closes the web as well.
+        if(!active())return {web:false,brief:""};
         job.extensionStop??=new AbortController();
         return extensions({s,id,folder,active,signal:job.extensionStop.signal,save:(data,signal)=>{
           const media=s.pictures(id,job);
@@ -317,6 +318,7 @@ export class Desk extends Engine {
         return commandSession(ticket,files,root);
       };
       s.undoDisk=(id,save,list)=>diskUndo(this,s,id,save,list);
+      s.dropDisk=(id,job)=>diskDrop(this,s,id,job);
     }
     return s;
   }
@@ -590,6 +592,16 @@ export class Desk extends Engine {
     return this.jobs.get(this.actor + id)?.project === k || !!this.past(s, k, id) ||
       s.load("saves" + k.slice(4), []).some((x) => x.id === id) || drafts(s, k).some((x) => x.id === id);
   }
+  // Where the window with full rights is open, seen from this project. The same
+  // folder, or one inside the other, under a second name counts as the same.
+  directAt(project){
+    if(!this.direct)return false;
+    if(typeof project!=="string")return "here";
+    project=project.trim();
+    const real=x=>(x||"").replaceAll("/","\\").replace(/\\+$/,"").toLowerCase()+"\\";
+    const mine=real(this.hub.connector.binding(project)),open=real(this.direct.folder);
+    return project===this.direct.project || (mine!=="\\" && (mine.startsWith(open) || open.startsWith(mine))) ? "here" : "other";
+  }
   level(project){
     if(!this.actor || typeof project!=="string")return "read";
     project=project.trim();
@@ -639,7 +651,7 @@ export class Desk extends Engine {
     const job=this.direct={project,folder};
     this.hub.ping();
     try{
-      const check=()=>guard(actor===this.actor && directAllowed(request,this) && !this.hub.runs.size,"Dự án hoặc phiên đăng nhập đã đổi.");
+      const check=()=>guard(actor===this.actor && directAllowed(request,this),"Dự án hoặc phiên đăng nhập đã đổi.");
       guard(!this.accessStatus(project).recover,"Cần kiểm tra mốc dở trước khi mở phiên mới.");
       await this.directCopy(project,"before",job,Number.isSafeInteger(request.approvedBytes)?request.approvedBytes:0);
       let count;
@@ -658,7 +670,7 @@ export class Desk extends Engine {
     const {project,folder}=request,id=key(project);
     guard(directAllowed({...request,level:"draft"},this) && !this.busy && !this.hub.runs.size,"Không thể hoàn tác lúc này.");
     this.names.set(id,project);
-    const count=restoreDirect(this,this.scope(this.actor),id,folder);
+    const count=restoreDirect(this,this.scope(this.actor),id,folder,request.rest);
     this.hub.ping();
     return {count};
   }
@@ -669,8 +681,8 @@ export class Desk extends Engine {
     this.tickets.set(job,{actor:this.actor,id:key(project),folder:this.hub.connector.binding(project),card:digest(JSON.stringify(card)),download,until:Date.now()+300000});
   }
   pendingSaves=new Map();
-  saveDraft(project,id,confirmed) {
-    guard(!this.direct && this.level(project)!=="read","Chỉ đọc hoặc dự án đang bận.");
+  saveDraft(project,id,confirmed,anyway) {
+    guard(this.directAt(project)!=="here" && this.level(project)!=="read","Chỉ đọc hoặc dự án đang bận.");
     guard(!this.closed && this.actor && ![...this.jobs.values()].some(j=>j.project===key(project) && j.status==="running"),
       "Dự án đang bận.");
     this.names.set(key(project),project);
@@ -683,17 +695,17 @@ export class Desk extends Engine {
         return pending.promise;
       }
       const seat={steps:[]};
-      const promise=diskSave(this,s,k,id,d,confirmed,seat).finally(()=>this.pendingSaves.delete(k));
+      const promise=diskSave(this,s,k,id,d,confirmed,seat,anyway).finally(()=>this.pendingSaves.delete(k));
       this.pendingSaves.set(k,{actor:this.actor,id,promise,seat});
       return promise;
     }
-    return saveReviewed(s,k,id);
+    return saveReviewed(s,k,id,anyway);
   }
   async ask(op, args) {
     guard(!this.closed, "Hub đang đóng.");
     if(typeof args.project==="string")args={...args,project:args.project.trim()};
     if(op==="start" || op==="undo"){
-      const level=this.level(args.project || "Cá nhân"), why=accessProblem(level,{...args,op},!!this.direct);
+      const level=this.level(args.project || "Cá nhân"), why=accessProblem(level,{...args,op},this.directAt(args.project || "Cá nhân"));
       guard(!why,why);
       if(level==="read" && args.crew)args={...args,crew:{...args.crew,plans:0}};
     }

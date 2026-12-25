@@ -72,6 +72,8 @@ export type Row = {
   save?: string;
   draft?: string;
   ready?: boolean;
+  // Tests passed, only the reviewers object.
+  savable?: boolean;
   error?: string;
   account?: string;
   // Not saved yet. Only this page has it.

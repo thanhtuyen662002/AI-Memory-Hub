@@ -219,3 +219,14 @@ test("R31 · SQLite overflow page damage after index traversal repairs the snaps
 
 import { projectMap } from "../server/brief.mjs";
 test("R35 · no contradiction when only local files exist",()=>assert.equal(projectMap([],[],true),""));
+
+test("the catalogue finds the code an ERP keeps in Library, and leaves out what Unity makes",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"engine-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:4}));
+  const put=(...path)=>{mkdirSync(join(dir,...path.slice(0,-1)),{recursive:true});writeFileSync(join(dir,...path),"x");};
+  const seen=name=>catalog(join(dir,name),join(dir,name+".db"),randomBytes(32),c=>c.files.map(f=>f.path).sort());
+  put("erp","Library","Stock.vb");put("erp","Temp","Password.vb");
+  assert.deepEqual(seen("erp"),["Library/Stock.vb","Temp/Password.vb"]);
+  put("unity","Assets","Library","Code.cs");put("unity","ProjectSettings","a.json");put("unity","Library","cache.json");
+  assert.deepEqual(seen("unity"),["Assets/Library/Code.cs","ProjectSettings/a.json"]);
+});

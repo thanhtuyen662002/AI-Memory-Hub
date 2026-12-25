@@ -15,6 +15,23 @@ test("K5 · a single exact proposal, no control statement or guessed row count",
   assert.throws(()=>sqlConfig({...config,server:"x;Trusted_Connection=true"}));
   assert.throws(()=>sqlConfig({...config,label:""}));
 });
+// Reads the connection string the program makes. Nothing is opened.
+test("only what stays on this PC goes without a checked certificate, unless the owner says so",{skip:process.platform!=="win32"},async()=>{
+  const {program}=await import("../agent/sql-client.mjs"),{execFile}=await import("node:child_process"),{join}=await import("node:path");
+  const script=program.slice(0,program.indexOf(" $c=New-Object"))+" [Console]::WriteLine($b.ConnectionString)\n}catch{exit 1}";
+  const connectionOf=cfg=>new Promise((done,fail)=>{
+    const p=execFile(join(process.env.SystemRoot,"System32/WindowsPowerShell/v1.0/powershell.exe"),
+      ["-NoProfile","-NonInteractive","-EncodedCommand",Buffer.from(script,"utf16le").toString("base64")],{windowsHide:true},(e,out)=>e?fail(e):done(out));
+    p.stdin.end(Buffer.from(JSON.stringify({config:cfg})).toString("base64")+"\n");
+  });
+  const plain=async(server,more)=>{
+    const text=await connectionOf(sqlConfig({...config,server,...more}));
+    return [/Encrypt=True/i.test(text),/TrustServerCertificate=True/i.test(text)];
+  };
+  const [here,name,far,trusted]=await Promise.all([plain(".\\DEMO"),plain("localhost,1433"),plain("erp.example.test\\DEMO"),plain("erp.example.test",{trust:true})]);
+  assert.deepEqual([here,name,far,trusted],[[false,false],[false,false],[true,false],[true,true]]);
+  assert.equal(sqlConfig({...config,trust:"yes"}).trust,undefined);
+});
 test("K5 · mask, deadline, result size, data only",()=>{
   const data=sqlResult(Array.from({length:400},()=>({Phone:"555",Memo:"đ".repeat(4000)})),sqlConfig(config));
   assert.ok(data.rows.length>0 && data.rows.length<=200 && Buffer.byteLength(JSON.stringify(data))<=100000);

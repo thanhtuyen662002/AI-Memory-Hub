@@ -31,7 +31,7 @@ export function sqlConfig(a){
   guard(auth==="windows" || (typeof user==="string" && user && typeof password==="string" && password),"Cần tài khoản và mật khẩu SQL.");
   const mask=String(a.mask || "").split(",").map(x=>x.trim()).filter(Boolean);
   guard(mask.length<=50 && mask.every(x=>/^[\p{L}\p{M}0-9_ -]{1,128}$/u.test(x)),"Kiểm tra tên cột cần che.");
-  return {server,database,label,auth,mask,folder:a.folder,...(auth==="sql" && {user,password})};
+  return {server,database,label,auth,mask,folder:a.folder,...(a.trust===true && {trust:true}),...(auth==="sql" && {user,password})};
 }
 export function sqlRequest({query,expected},config){
   guard(typeof query==="string" && query.length<=2000 && !/[\p{C}]/u.test(query) && safeText(query)===query,"Câu SQL không phù hợp.");
@@ -70,9 +70,9 @@ export class Database{
   status(s,id){
     const c=s.load(storage(id),null);
     if(!c)return {};
-    const {server,database,auth,label,mask}=c;
+    const {server,database,auth,label,mask,trust}=c;
     const item=[...this.queue.values()].find(x=>x.id===id && !x.running && x.revision===c.revision);
-    return {server,database,auth,label,mask:mask.join(", "),pending:item?.card,writable:this.permissions?.get(c.revision)};
+    return {server,database,auth,label,...(trust && {trust}),mask:mask.join(", "),pending:item?.card,writable:this.permissions?.get(c.revision)};
   }
   permissions=new Map();
   answer(id,ticket,allow){

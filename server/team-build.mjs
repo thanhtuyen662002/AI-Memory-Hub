@@ -10,7 +10,7 @@ import { choices } from "../agent/models.mjs";
 import { stalePaths, isNote, runsAsTest, testPath, tidy } from "../agent/team-plan.mjs";
 import { paste, projectMap } from "./brief.mjs";
 import { applyEdits, changedPaths, diffAll, judge, readReplies, sources, syntaxErrors } from "./draft.mjs";
-import { discard, guard, location, materialize, revision, visible } from "./files.mjs";
+import { discard, fill, guard, location, revision, visible } from "./files.mjs";
 import { assignedModels } from "./profile-routing.mjs";
 import { RAW } from "./sandbox.mjs";
 import { drafts, dropDraft, keepDraft, saveEdit } from "./saves.mjs";
@@ -133,7 +133,9 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   const testingFiles = files => manual ? files.filter(f => allowedFile(f.path,plan) ||
     plan.testInputs?.includes(f.path)) : files;
   const old = from && drafts(s, j.project).find((d) => d.id === from);
-  if (manual && from) guard(old?.plan.hubTools && (old.queued || old.base===base) &&
+  if (manual && from) // On this PC each file of the draft is compared with the one it came from.
+  // Another file, a log for example, may have changed since.
+  guard(old?.plan.hubTools && (old.queued || disk || old.base===base) &&
     JSON.stringify(old.plan.paths)===JSON.stringify(plan.paths) &&
     JSON.stringify(old.plan.testInputs)===JSON.stringify(plan.testInputs),"Bản gốc hoặc vùng được duyệt đã đổi. Hãy lập lại kế hoạch.");
   const extra=disk ? diskActions(disk,plan,original,old?.files) : undefined;
@@ -188,7 +190,8 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     if (manual) {
       const baseTest=dir===untouched,files=testingFiles(baseTest ? original : snapshot);
       dir=mkdtempSync(join(root,"test-"));
-      materialize(dir,files,!!disk);
+      await fill(dir,files,!!disk);
+      active();
       if(!baseTest)renderActions(dir,actions);
     }
     tests.add(seat);
@@ -717,10 +720,14 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     revision: base, paths: changedFiles(), turns: room.used, people: people.size, ...(j.report && { report: j.report }), ...more,
   });
   // The draft survives a stop, an error and a restart of the service.
+  // Only the reviewers are left to convince: what lies here has passed its tests.
+  // The owner may read their objections and still save it.
+  const agreed = (open) => manual && !overflow && !!checked && !checked.problems.length &&
+    !changedPaths(checked.files, staged).length && open.every((p) => p.kind === "review");
   const keep = (open, running) => {
     const paths = changedPaths(original, staged), draft = paths.length + actions.length > 0;
     if (draft) keepDraft(s, j.project, {
-      id: j.id, ...(manual && {ready,base,overflow}), plan, request, analysis, wrote: [...wrote], open, red, raised, fixed, notes: room.notes, heard, problems: open.map((p) => p.text.slice(0, 1000)).slice(0, 20),
+      id: j.id, ...(manual && {ready,base,overflow,savable:agreed(open)}), plan, request, analysis, wrote: [...wrote], open, red, raised, fixed, notes: room.notes, heard, problems: open.map((p) => p.text.slice(0, 1000)).slice(0, 20),
       files: paths.map((path) => ({ path, ...(disk && {stamp:disk.metadata.get(path)?.stamp,masked:disk.metadata.get(path)?.masked}), before: original.find((f) => f.path === path)?.text ?? null, after: staged.find((f) => f.path === path).text })).concat(actions),
     }, from, running);
     else dropDraft(s, j.project, j.id);
@@ -730,7 +737,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     const missed = room.notes.slice(heard).map((n) => flat(n.text, 200)), kept = keep(open);
     return result({
       // After a stop that left nothing there is nothing to go on with.
-      applied: false, error, ...kept, problems: j.cancelled && !kept ? [] : open.map((p) => p.text.slice(0, 1000)).slice(0, 20), ...more,
+      applied: false, error, ...kept, ...(kept.draft === j.id && agreed(open) && { savable: true }), problems: j.cancelled && !kept ? [] : open.map((p) => p.text.slice(0, 1000)).slice(0, 20), ...more,
       text: sentences(text, ["test", "lost"].includes(error) && shut().length && "Nếu bài kiểm thử cũ không còn đúng với yêu cầu, nhắn “Lập lại kế hoạch”",
         swapped, kept && "Bản nháp được giữ lại.", missed.length && "Chưa xử lý lời nhắn: " + missed.join(" · ")),
     });
@@ -778,7 +785,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     const compare = !plan.untested && testingFiles(original).some((f) => runsAsTest(f.path));
     for (const dir of compare ? [work, untouched] : [work]) {
       mkdirSync(dir);
-      materialize(dir, dir === work ? original : testingFiles(original),!!disk);
+      await fill(dir, dir === work ? original : testingFiles(original),!!disk);
     }
     // If this one cannot run, the draft has to pass every test.
     if (compare) baseline = run(untouched).catch(() => ({}));

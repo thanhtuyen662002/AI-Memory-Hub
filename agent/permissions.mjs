@@ -139,8 +139,12 @@ export function directAllowed(request,host){
 }
 
 export function accessProblem(level,a,busy){
-  if(busy && (["grant","resume","saveDraft","run","undo","start","project","bind","destinationChange"].includes(a.op) ||
-      (a.op==="hybrid" && a.action!=="state")))return "Đang làm trong thư mục thật. Hãy đóng cửa sổ AI trước.";
+  // `busy`: a window with full rights is open, for this project or for "other".
+  // Another project goes on. Only folders and the sign-ins in use have to stay.
+  if(busy && (["project","bind","destinationChange"].includes(a.op) ||
+      (a.op==="hybrid" && ["account","drop","claudeLogout","codexToken"].includes(a.action)) ||
+      (busy!=="other" && (["grant","resume","saveDraft","run","undo","start"].includes(a.op) ||
+        (a.op==="hybrid" && !["state","limits"].includes(a.action))))))return "Đang làm trong thư mục thật. Hãy đóng cửa sổ AI trước.";
   if(level!=="draft" && (["grant","resume","saveDraft","undo"].includes(a.op) ||
     (["run","start"].includes(a.op) && (a.write || a.teamBuild || a.agent==="test" ||
        (Array.isArray(a.flow) && a.flow.includes("test")) ||

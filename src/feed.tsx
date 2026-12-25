@@ -559,7 +559,7 @@ function Outcome({ x, last, none, accounts, acts }: Omit<Shared, "notes"> & { x:
               </Button>
             )}
             <Button size="s" icon={<FileDiff />} onClick={() => acts.changes(e)}>
-              Xem bản nháp
+              {e.savable ? "Xem và lưu" : "Xem bản nháp"}
             </Button>
             <Button size="s" aria-label="Bỏ bản nháp" onClick={() => acts.drop(e)}>
               Bỏ
