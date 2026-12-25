@@ -92,3 +92,14 @@ test("R270 · check all product PDF data before grouping pages by id",async()=>{
     await assert.rejects(convert("test.pdf",Buffer.from(pdf,"latin1"),undefined,true),/khóa/);
   }
 });
+
+test("R272 · unsupported stream syntax, combined filters and decode parameters fail closed",async()=>{
+  const pdf=(options,gap)=>{
+    const stream=deflateSync(Buffer.from("sample")).toString("latin1");
+    return convert("sample.pdf",Buffer.from("%PDF-1.4\n1 0 obj << /Type /Page >> endobj\n8 2 obj << "+options+" >>stream"+gap+stream+"\nendstream\nendobj\n%%EOF","latin1"),undefined,true);
+  };
+  await assert.rejects(pdf("/Filter /FlateDecode"," \r"));
+  await assert.rejects(pdf("/Filter /FlateDecode","\t\n"));
+  await assert.rejects(pdf("/Filter /FlateDecode /Filter /FlateDecode","\n"));
+  await assert.rejects(pdf("/Filter /FlateDecode /DecodeParms << /Predictor 1 >>","\n"));
+});

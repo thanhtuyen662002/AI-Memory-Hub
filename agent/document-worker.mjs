@@ -188,20 +188,20 @@ function pdf() {
       if(!body)continue;
       streams++;
       const dict=obj.slice(0,body.index).replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
+      // Delivery supports plain text streams only. Accept no embedded
+      // image codec, predictor, indirect filter or nested stream dictionary.
+      check(/^\s*<<\s*(?:(?:\/Length\s+\d+|\/Filter\s*(?:\/FlateDecode|\[\s*\/FlateDecode\s*\]))\s*)*$/.test(dict) &&
+        (dict.match(/\/Filter\b/g)||[]).length<=1 && (dict.match(/\/Length\b/g)||[]).length<=1,unsupportedPdf);
       if(!/\/Filter\b/.test(dict))continue;
       const data=Buffer.from(body[1],"latin1");
-      if(/\/Subtype\s*\/Image\b/.test(dict) && /\/Filter\s*\/DCTDecode\b/.test(dict)){
-        check(data[0]===255 && data[1]===216 && data.at(-2)===255 && data.at(-1)===217);
-        continue;
-      }
-      check(/\/Filter\s*(?:\/FlateDecode\b|\[\s*\/FlateDecode\s*\])/.test(dict),unsupportedPdf);
       let decoded;
       try{decoded=inflateSync(data,{maxOutputLength:8000000});}
       catch(e){throw Error(e.code==="ERR_BUFFER_TOO_LARGE"?huge:broken);}
       check((inspected+=decoded.length)<=32000000,huge);
       checkPrivate(decoded.toString("latin1"));
     }
-    check(streams===(raw.match(/\bstream\r?\n/g)||[]).length,unsupportedPdf);
+    check(streams===(raw.match(/\bstream\b/g)||[]).length &&
+      streams===(raw.match(/\bendstream\b/g)||[]).length,unsupportedPdf);
   }
   check(!/\/(?:JavaScript|JS|Launch|EmbeddedFiles?|OpenAction|RichMedia|AA|XFA|Filespec|EF|FileAttachment|SubmitForm|GoToR|GoToE)\b/.test(names),macro);
   // The simple reader cannot map glyph ids or unpack compressed object tables.
