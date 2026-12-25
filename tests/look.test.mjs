@@ -1,6 +1,7 @@
 // The small pages of a PC look like the Hub itself, in light and in dark.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dark, dress, light } from "../agent/look.mjs";
 
@@ -24,6 +25,14 @@ test("the page after the sign-in with ChatGPT has them too", () => {
     assert.deepEqual(Object.keys(mine), ["--bg", "--card", "--line", "--text", "--muted"]);
     for (const [name, value] of Object.entries(mine)) assert.equal(value, theirs[name === "--card" ? "--surface" : name], name);
   }
+});
+test("the small pages and the icons carry the logo of the Hub", () => {
+  const shapes = (text) => [...text.matchAll(/ d="([^"]+)"| offset="1" stop-color="([^"]+)"/g)].map((m) => m[1] || m[2]);
+  const logo = shapes(read("public/hub.svg"));
+  assert.ok(logo.length > 3);
+  assert.deepEqual(shapes(dress("<html><main>")), logo);
+  // node ops/icon.mjs draws these again. The mark says from which logo.
+  assert.equal(read("windows/hub.ico.txt").trim(), createHash("sha256").update(read("public/hub.svg")).digest("hex"));
 });
 test("they only use values that exist, and follow the choice made in the Hub", () => {
   const known = { ...values(light), "--h": "" };

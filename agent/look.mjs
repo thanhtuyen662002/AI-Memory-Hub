@@ -150,8 +150,9 @@ button:disabled, input:disabled { opacity: 0.5; cursor: default; }
   input { font-size: 16px; }
 }
 `;
+// The same drawing as public/hub.svg. A test compares them.
 const brand = `
-    <p class="brand"><svg width="24" height="24" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#5946dc"/><path d="M7 25.5 20 33l13-7.5M7 19.5 20 27l13-7.5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path fill="#fff" d="M6 13.5 20 6l14 7.5L20 21z"/></svg>Memory Hub</p>`;
+    <p class="brand"><svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="h4-tile" gradientUnits="userSpaceOnUse" x1="14" y1="2" x2="51" y2="64"><stop stop-color="#6545e9"/><stop offset="1" stop-color="#301385"/></linearGradient><linearGradient id="h4-ice" gradientUnits="userSpaceOnUse" x1="10" y1="30" x2="37" y2="13"><stop stop-color="#29b8e8"/><stop offset="1" stop-color="#97fff1"/></linearGradient><linearGradient id="h4-iris" gradientUnits="userSpaceOnUse" x1="10" y1="30" x2="37" y2="13"><stop stop-color="#9760ff"/><stop offset="1" stop-color="#f5bdff"/></linearGradient><linearGradient id="h4-pearl" gradientUnits="userSpaceOnUse" x1="10" y1="30" x2="37" y2="13"><stop stop-color="#aba8ff"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#h4-tile)"/><path fill="url(#h4-ice)" d="M10 30C10 18 19 8.5 31 8.5C37 8.5 41 12.5 41 18C41 24 36 28 30 27Q18 24 10 30Z"/><path transform="rotate(120 32 32)" fill="url(#h4-iris)" d="M10 30C10 18 19 8.5 31 8.5C37 8.5 41 12.5 41 18C41 24 36 28 30 27Q18 24 10 30Z"/><path transform="rotate(240 32 32)" fill="url(#h4-pearl)" d="M10 30C10 18 19 8.5 31 8.5C37 8.5 41 12.5 41 18C41 24 36 28 30 27Q18 24 10 30Z"/></svg>Memory Hub</p>`;
 // Without a choice made in the Hub the page follows the device.
 export function dress(html, cookie = "") {
   const theme = cookie.match(/(?:^|; )hub-theme=(light|dark)/)?.[1];

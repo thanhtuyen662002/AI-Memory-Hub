@@ -2,6 +2,7 @@
 // page that stays when the Windows program has closed.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeftRight, Combine, Download, ExternalLink, FileKey2, Laptop as Computer, UserRound, UserRoundPlus } from "lucide-react";
+import logo from "../public/hub.svg?inline";
 import { download, token, type Me } from "./hub";
 import { forgetDrafts } from "./room-state";
 import { Group, Line, Lines } from "./settings-parts";
@@ -178,14 +179,8 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
     <main className="gate">
       <div className="gateCard">
         <p className="gateBrand">
-          {/* Drawn here, because a program that has closed cannot send a picture. */}
-          <svg viewBox="0 0 40 40" aria-hidden="true">
-            <rect width="40" height="40" rx="12" fill="var(--accent)" />
-            <g fill="none" stroke="var(--on-accent)" strokeWidth="2.5" strokeLinejoin="round">
-              <path d="M7 25.5 20 33l13-7.5M7 19.5 20 27l13-7.5" />
-              <path d="M6 13.5 20 6l14 7.5L20 21z" fill="var(--on-accent)" stroke="none" />
-            </g>
-          </svg>
+          {/* Part of this script, because a program that has closed cannot send a picture. */}
+          <img src={logo} alt="" />
           Memory Hub
         </p>
         <h1>{title}</h1>

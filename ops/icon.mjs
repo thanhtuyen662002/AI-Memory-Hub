@@ -1,5 +1,6 @@
 // Draws public/hub.svg into the icons that cannot be an SVG: the Windows programs
 // and the extension. Run it once after the logo has changed: node ops/icon.mjs
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
@@ -30,3 +31,5 @@ sizes.forEach((size, i) => {
   at += images[i].length;
 });
 writeFileSync("windows/hub.ico", Buffer.concat([head, ...images]));
+// Tells a test from which logo they were drawn.
+writeFileSync("windows/hub.ico.txt", createHash("sha256").update(svg.replaceAll("\r\n", "\n")).digest("hex") + "\n");

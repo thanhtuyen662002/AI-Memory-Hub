@@ -292,7 +292,7 @@ b:has(> .machineName) {
   color: var(--text);
   font-weight: 620;
 }
-.gateBrand svg {
+.gateBrand img {
   width: 24px;
   height: 24px;
 }
