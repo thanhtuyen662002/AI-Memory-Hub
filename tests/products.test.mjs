@@ -77,3 +77,18 @@ test("R268 · reject embedded and active Office parts even when the extension is
     await assert.rejects(convert("trial.docx",bytes,undefined,true),/mã thực thi/);
   }
 });
+
+test("R270 · check all product PDF data before grouping pages by id",async()=>{
+  const marker='% password="demo_23456789"';
+  const bytes=deflateSync(Buffer.from(marker)).toString("latin1");
+  const parts=[
+    "% sample stream\n"+marker,
+    "5 0 obj << >>#73tream\n"+marker+"\nendstream\nendobj",
+    "5 0 obj << /Subtype /Image >>stream\n"+marker+"\nendstream\nendobj",
+    ...["5 0","5 2"].map(id=>id+" obj << /Filter /FlateDecode >>stream\n"+bytes+"\nendstream\nendobj\n5 0 obj << >> endobj")
+  ];
+  for(const part of parts){
+    const pdf="%PDF-1.4\n"+part+"\n1 0 obj << /Type /Page /Contents 2 0 R >> endobj\n2 0 obj << >>stream\nBT (Trial) Tj ET\nendstream\nendobj\n%%EOF";
+    await assert.rejects(convert("test.pdf",Buffer.from(pdf,"latin1"),undefined,true),/khóa/);
+  }
+});
