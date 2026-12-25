@@ -13,7 +13,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Connector } from "./hybrid.mjs";
 import { replaceFile } from "./member.mjs";
 import { readState } from "./mirror.mjs";
-import { shareable, without } from "./digest.mjs";
+import { replaced, shareable, without } from "./digest.mjs";
 import { Inbox, webSources } from "./ingest.mjs";
 import { wipe, wipeDue } from "./wipe.mjs";
 import { knowledge, branchPath } from "./tree.mjs";
@@ -33,7 +33,10 @@ import {
   listed,
   allNotes,
   noteList,
+  alike,
+  apart,
   dropped,
+  unite,
   remember,
   digestAt,
   digestList,
@@ -221,6 +224,7 @@ export class Hub {
         return reply;
       });
       this.merger?.delivered();
+      this.tidy();
       this.last = Date.now();
       this.online = true;
       this.issue = "";
@@ -259,6 +263,17 @@ export class Hub {
       this.issue = "Chưa xóa xong dữ liệu cũ trên máy này. Hub sẽ tự thử lại.";
     }).finally(() => (this.wiping = null));
     await this.wiping;
+  }
+  // Of each conversation only the newest digest is kept, here and on the VPS.
+  // `ledger`: where the VPS keeps what other machines still have to fetch.
+  tidy() {
+    if (!this.memoryOnly || this.log.events.rev === this.tidied) return;
+    const old = replaced(this.log);
+    if (old.length) {
+      this.ledger?.drop(old);
+      this.log.drop(old);
+    }
+    this.tidied = this.log.events.rev;
   }
   // The other machines hear in a few lines what was done here.
   digest() {
@@ -395,7 +410,8 @@ export class Hub {
   }
   // What a text means, for E5. A slow model must not keep anybody waiting.
   async meaning(text) {
-    return this.semantic ? within(this.semantic.query(text), 400) : null;
+    // One that sleeps needs a second to be back.
+    return this.semantic ? within(this.semantic.query(text), this.semantic.asleep ? 4000 : 400) : null;
   }
   saveBindings() {
     replaceFile(this.dir, "bindings.json", JSON.stringify(this.bindings));
@@ -450,6 +466,7 @@ export class Hub {
       projects: this.projects(),
       hidden: this.hidden(),
       dropped: dropped(this.log, project),
+      alike: alike(this.log, project),
       // An older VPS sends no state, and only those that are ready.
       accounts: target !== "cloud" || (this.memoryOnly && this.hosted) ? [] : this.recent("accounts " + (here ? "here " : "") + project, () =>
         this.connector.ai("info", { project, rosterOnly: true }).then((v) => (v.profiles || []).map((p) => ({ state: "ready", ...p })))),
@@ -598,6 +615,13 @@ export class Hub {
     const text = a.text === undefined ? undefined : field(a.text, 6000);
     if (Array.isArray(a.ids)) {
       settle(log, a.ids, a.use === true);
+      return { ok: true };
+    }
+    // Several say the same: one of them counts, or each its own.
+    if (Array.isArray(a.apart) || a.keep) {
+      const list = a.keep ? a.drop : a.apart;
+      check(Array.isArray(list) && list.length <= 6, "Chọn điều cần giữ và điều cần bỏ.");
+      a.keep ? unite(log, project, a.keep, list) : apart(log, project, list);
       return { ok: true };
     }
     if (a.id) {

@@ -168,6 +168,18 @@ export class Log {
     this.deleted.add(task);
     for (const id of [...(this.events.tasks.get(task)?.keys() || [])]) this.events.delete(id);
   }
+  // Rows that newer ones have replaced. Unlike an end of a conversation nobody
+  // has to hear of it: every machine finds the same rows by itself.
+  drop(ids) {
+    const gone = this.db.prepare("DELETE FROM log WHERE id=?");
+    this.db.exec("BEGIN");
+    for (const id of ids) gone.run(id);
+    this.db.exec("COMMIT");
+    for (const id of ids) {
+      this.events.delete(id);
+      this.seqs.delete(id);
+    }
+  }
   // What `rule` does not let go stays on this machine for good. Its number is 0:
   // it never waits to be sent, and no other machine has an order for it.
   keep(rule) {

@@ -108,6 +108,15 @@ export type SyncData = {
     root?: RootState;
     // The AI programs that are opened directly here read the shared memory.
     share?: { on: boolean; folders: number; programs: string[]; issue: string };
+    // The search by meaning. `downloaded`: bytes so far.
+    meaning?: {
+      state: "off" | "missing" | "downloading" | "loading" | "ready" | "error";
+      indexed: number;
+      total: number;
+      working: boolean;
+      downloaded?: number;
+      issue?: string;
+    };
     // The release of Hub Windows. Without one it does not update itself.
     update?: { at: number; issue: string } | null;
   };

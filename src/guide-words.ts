@@ -125,6 +125,8 @@ export const topics: Topic[] = [
       "Cách nhanh hơn: nhắn “Hãy nhớ giao hàng miễn phí từ 500 nghìn”.",
       "Giữ lại một câu trả lời: bấm hình dấu trang dưới câu đó.",
       "Dùng cho mọi dự án: mở dấu ba chấm của ghi nhớ, chọn **Dùng cho mọi dự án**.",
+      "Hub thấy các điều giống hoặc ngược nhau thì gom vào **Có thể trùng hoặc trái nhau**. Bấm **Chỉ giữ điều này** ở điều đúng. Điều còn lại nằm trong phần Đã bỏ, vẫn lấy lại được.",
+      "AI hiểu cả khi bạn hỏi bằng từ khác: giữ **Tìm bộ nhớ theo ý nghĩa** bật trong trang chính của Hub Windows. Mỗi máy tải khoảng 145 MB một lần.",
     ],
   },
   {
@@ -135,7 +137,10 @@ export const topics: Topic[] = [
       "Mở AI trong thư mục của dự án. AI đọc được ghi nhớ và bản tóm tắt của dự án đó.",
       "Bật **Lưu hội thoại trên máy này** để những gì bạn nói với các AI đó cũng vào Hub.",
     ],
-    tips: ["Đưa cuộc trò chuyện cũ từ ChatGPT, Claude hoặc Gemini vào ở mục **Nhập hội thoại** trong Hub Windows."],
+    tips: [
+      "AI đó tự tìm được trong toàn bộ ghi nhớ và việc đã làm của dự án, không chỉ phần mới nhất.",
+      "Đưa cuộc trò chuyện cũ từ ChatGPT, Claude hoặc Gemini vào ở mục **Nhập hội thoại** trong Hub Windows.",
+    ],
   },
   {
     id: "storage",

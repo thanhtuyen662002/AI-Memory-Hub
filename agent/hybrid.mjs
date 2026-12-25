@@ -151,6 +151,7 @@ export class Connector {
       mirror: this.mirror.describe(p),
       root: this.root?.describe(),
       share: this.share?.describe(),
+      meaning: this.hub.semantic?.parts && this.hub.semantic.status(),
       update: this.update?.describe(),
     };
   }
@@ -874,6 +875,13 @@ export class Connector {
     if (action === "share") {
       guard(this.share, "Chỉ Hub Windows đưa được bộ nhớ chung cho AI trên máy.");
       this.share.set(a.on);
+      return this.describe(project);
+    }
+    if (action === "meaning") {
+      guard(this.hub.semantic?.parts && typeof a.on === "boolean", "Chỉ Hub Windows có bộ tìm theo ý nghĩa.");
+      this.cfg.noMeaning = !a.on || undefined;
+      this.save();
+      this.hub.semantic.turn(a.on);
       return this.describe(project);
     }
     if (typeof action === "string" && action.startsWith("root")) {

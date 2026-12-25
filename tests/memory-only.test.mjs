@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Hub } from "../agent/hub.mjs";
 import { share } from "../enterprise/space.mjs";
-import { overdue, sharedPages, threads } from "../agent/memory.mjs";
+import { alike, notesOf, overdue, sharedPages, threads } from "../agent/memory.mjs";
 import { shareable, digestOf, latest } from "../agent/digest.mjs";
 import { said, mine } from "../agent/memory.mjs";
 import { world } from "./pair-world.mjs";
@@ -389,8 +389,42 @@ test("a Codex talk is named after the request, not after the rules Codex puts be
   };
   right();
   // For an hour a release named it after the second thing Codex puts there.
-  log.add(uuid(), { project, type: "digest", chat: task, through: at, title: place.replace(/\s+/g, " ").slice(0, 60) + "…", text: "Yêu cầu gần nhất: Vẽ lại logo" });
+  log.add(latest(log).get(task).task, { project, type: "digest", chat: task, through: at, title: place.replace(/\s+/g, " ").slice(0, 60) + "…", text: "Yêu cầu gần nhất: Vẽ lại logo" });
   right();
+});
+
+test("of a conversation that goes on only the newest digest is kept, on every machine and on the VPS", async (t) => {
+  const w = await world(t, Hub, true), pc = w.machine("pc"), chat = uuid(), other = uuid(), task = uuid();
+  const say = (m, n, task = uuid(), of = chat) => m.hub.log.add(task, { project, type: "digest", chat: of, through: n, machine: "PC", title: "Lần " + n, text: "Kết quả: " + n });
+  const held = (log) => log.all.filter((e) => e.type === "digest" && e.chat === chat).map((e) => e.title);
+  await op(pc, "project");
+  say(pc, 1, uuid(), other);
+  for (let n = 1; n < 6; n++) {
+    say(pc, n, task);
+    await pc.hub.sync();
+  }
+  // The VPS gives a machine that comes later the newest one alone.
+  const { ledger, hub: room } = w.room();
+  assert.equal(ledger.db.prepare("SELECT count(*) n FROM events WHERE task=?").get(task).n, 1);
+  const laptop = w.machine("laptop");
+  await laptop.hub.sync();
+  assert.deepEqual([held(laptop.hub.log), held(room.log)], [["Lần 5"], ["Lần 5"]]);
+  // One that was written while the laptop was off, and is older, changes nothing.
+  say(laptop, 3);
+  await laptop.hub.sync();
+  await pc.hub.sync();
+  for (const { log } of [pc.hub, laptop.hub, room]) {
+    assert.deepEqual(held(log), ["Lần 5"]);
+    assert.equal(log.db.prepare("SELECT count(*) n FROM log").get().n, log.all.length);
+    assert.equal(log.pending, 0);
+    assert.equal(latest(log).get(other).title, "Lần 1");
+  }
+  assert.equal(ledger.db.prepare("SELECT count(*) n FROM events").get().n, room.log.all.length);
+  // Taken away by the owner it is gone everywhere, and stays so.
+  await op(laptop, "digest", { id: latest(laptop.hub.log).get(chat).id });
+  await laptop.hub.sync();
+  await pc.hub.sync();
+  for (const { log } of [pc.hub, laptop.hub, room]) assert.deepEqual([held(log).length, latest(log).get(chat).text], [1, ""]);
 });
 
 test("what is told of a conversation", () => {
@@ -405,4 +439,54 @@ test("what is told of a conversation", () => {
   assert(!d.text.includes("const a"));
   assert.match(d.text, /^Yêu cầu gần nhất: Sửa giá\nKết quả: Đây: \(mã\) Xong\.[^]*Tệp đã sửa: menu\.mjs\nLượt cuối chưa xong\.$/);
   assert(d.text.length < 1200);
+});
+
+test("notes that say the same are shown together, and the owner decides once", async (t) => {
+  const w = await world(t, Hub, true), pc = w.machine("pc"), { log } = pc.hub;
+  await op(pc, "project");
+  const note = async (text, more) => (await op(pc, "note", { text, ...more })).id;
+  const groups = (from = log) => alike(from, project).map((g) => g.map((id) => notesOf(from, project).find((n) => n.id === id).text));
+  const early = await note("Luôn trả lời bằng tiếng Việt, ngắn gọn.", { always: true });
+  const late = await note("Trả lời bằng tiếng Việt thật ngắn gọn", { shared: true });
+  await note("Không dùng màu đỏ cho nút bấm chính");
+  await note("Dùng màu đỏ cho nút bấm chính");
+  await note("Giá trà đào size M là 30.000");
+  await note("Giá trà đào size L là 35.000");
+  await note("Quán mở cửa lúc bảy giờ sáng");
+  // The newest of each group comes first. Two sizes are two things.
+  assert.deepEqual(groups(), [
+    ["Dùng màu đỏ cho nút bấm chính", "Không dùng màu đỏ cho nút bấm chính"],
+    ["Trả lời bằng tiếng Việt thật ngắn gọn", "Luôn trả lời bằng tiếng Việt, ngắn gọn."],
+  ]);
+  // What was true for one of them stays true for the one that is kept.
+  await op(pc, "note", { keep: late, drop: [early] });
+  const kept = notesOf(log, project).find((n) => n.id === late);
+  assert.deepEqual([kept.tag, kept.shared, notesOf(log, project).some((n) => n.id === early)], ["Quy tắc", true, false]);
+  assert.equal((await op(pc, "view")).dropped[0].id, early, "it can come back");
+  // Said to be two things, they are not shown again, on any machine.
+  await op(pc, "note", { apart: (await op(pc, "view")).alike[0] });
+  assert.deepEqual(groups(), []);
+  await pc.hub.sync();
+  const room = w.room().hub;
+  await room.sync();
+  assert.deepEqual([alike(room.log, project), notesOf(room.log, project).length], [[], 6]);
+  // Until one of them says something else.
+  const red = notesOf(log, project).find((n) => n.text.startsWith("Dùng màu đỏ"));
+  await op(pc, "note", { id: red.id, text: "Dùng màu đỏ đậm cho nút bấm chính" });
+  assert.equal(groups().length, 1);
+  await assert.rejects(op(pc, "note", { keep: late, drop: [late] }), /Chọn/);
+  await assert.rejects(op(pc, "note", { apart: [late, uuid()] }), /Không tìm thấy/);
+});
+
+test("many notes are compared in a moment", async (t) => {
+  const w = await world(t, Hub, true), { log } = w.machine("pc").hub, words = Array.from({ length: 400 }, (_, i) => "từ" + i);
+  log.addAll(Array.from({ length: 5000 }, (_, i) => [uuid(), { project, type: "note", status: "accepted", tag: "Bài học", source: "Bạn",
+    text: Array.from({ length: 25 }, (_, j) => words[(i * 7919 + j * j * 31 + (i >> 3) * j) % 400]).join(" ") }]));
+  const at = performance.now();
+  alike(log, project);
+  assert(performance.now() - at < 4000);
+  const again = performance.now();
+  log.add(uuid(), { project, type: "user", text: "Chào" });
+  alike(log, project);
+  assert(performance.now() - again < 400, "nothing is compared twice");
 });

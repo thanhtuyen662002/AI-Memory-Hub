@@ -249,6 +249,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
     };
     const hub = new Hub(folder, call, derive("log/" + id), false, memoryOnly);
     hub.member = id;
+    hub.ledger = ledger;
     if (shared) hub.semantic = new Semantic(hub.log, model, shared.encode);
     const r = { id, hub, ledger, email, grants:new Map(), last: Date.now(), busy: 0 };
     hub.log.fileRoom = () => forFiles(r, unlimited(email));

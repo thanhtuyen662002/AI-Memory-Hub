@@ -25,6 +25,7 @@ const archive = execFileSync(
     "public/Finora-Windows.json",
     "public/Finora-Codex.exe",
     "public/Cai-Hub-Windows.exe",
+    "public/Hub-Tim-Y.zip",
     "public/app.css",
     "public/app.js",
     "public/theme.js",

@@ -3,8 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { sharedPages } from "../agent/memory.mjs";
 import { dressed } from "../agent/share.mjs";
 import { scan } from "../server/files.mjs";
 import { start, world } from "./pair-world.mjs";
@@ -79,6 +81,23 @@ test("a talk in the project folder on the PC is read by the AIs opened on the la
   assert.equal(text(join(laptop.home, ".claude/CLAUDE.md")), rules);
   assert.ok(!existsSync(join(laptop.home, ".codex/AGENTS.md")));
   assert.deepEqual(laptop.hub.connector.cfg.share, { on: false, places: [], files: {} });
+});
+
+test("an AI that is opened directly can look up everything the project knows", async (t) => {
+  const { pc } = await pair(t), { log } = pc.hub, note = (text, more) => [randomUUID(), { project, type: "note", status: "accepted", tag: "Bài học", source: "Bạn", text, ...more }];
+  log.addAll(Array.from({ length: 1500 }, (_, i) => note("Điều số " + i + ": " + "chi tiết về món ăn trong quán ".repeat(4))));
+  log.addAll(Array.from({ length: 60 }, (_, i) => [randomUUID(), { project, type: "digest", chat: randomUUID(), through: i + 1, machine: "Laptop", title: "Việc " + i, text: "Đã làm xong\n\nphần " + i }]));
+  const pages = sharedPages(log, project), lines = (s) => s.split("\n").filter((l) => l.startsWith("- ["));
+  // One line each, so whoever looks for a word gets the whole of it.
+  assert.equal(lines(pages.notes).length, 1500);
+  assert.equal(lines(pages.done).length, 60);
+  assert.match(pages.notes, /Điều số 0: /);
+  assert.match(lines(pages.done).at(-1), /Laptop\] “Việc 0”: Đã làm xong phần 0$/);
+  // The first page stays short and says where the rest is.
+  assert(pages.main.length < 20000, String(pages.main.length));
+  assert.match(pages.main, /\.hub\/notes\.md`: toàn bộ 1500 ghi nhớ/);
+  assert.match(pages.main, /\.hub\/done\.md`: tóm tắt của 60 việc/);
+  assert.equal(sharedPages(log, "Trống").done, "");
 });
 
 test("a talk stays in the project it began in, and one that was under way stays where it was", async (t) => {

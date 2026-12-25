@@ -1469,6 +1469,24 @@ ul.paths code {
   justify-content: flex-start;
   margin-bottom: 8px;
 }
+.alike > ul {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.noteFold .foldBody > .faint {
+  margin: 4px 0 10px;
+}
+/* Its words start where the words above it do. */
+.alike > .btn {
+  margin-left: -11px;
+}
+.alike > ul > li + li {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
 .noteFold .foldBody {
   padding-left: 0;
 }

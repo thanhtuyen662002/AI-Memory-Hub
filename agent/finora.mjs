@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { prepare } from "./first.mjs";
 import { Hub } from "./hub.mjs";
+import { engine } from "./model.mjs";
 import { Semantic } from "./semantic.mjs";
 import { probe } from "./probe.mjs";
 import { createWebServer } from "./web.mjs";
@@ -233,7 +234,16 @@ async function start(s) {
   hub.token = resume.token || secret();
   hub.clientToken = secret();
   hub.member = s.id;
-  hub.semantic = new Semantic(hub.log);
+  // One engine and one model for every account on this PC.
+  hub.semantic = new Semantic(hub.log, join(home, "meaning", "model-e5-v1"), undefined, {
+    dir: join(home, "meaning", engine.name),
+    load: async () => {
+      const r = await post({ op: "windowsSearch" }, s, 900000, 20000);
+      if (!r.ok || r.headers.get("content-type") !== "application/octet-stream") throw Error("No engine");
+      return Buffer.from(await r.arrayBuffer());
+    },
+  });
+  if (hub.connector.cfg.noMeaning) hub.semantic.turn(false);
   // A kept device works on its own. Otherwise it waits for its page to open.
   hub.canReceive = () => (granted || !!s.keep) && !closed && !hub.updating;
   handOver = () => {

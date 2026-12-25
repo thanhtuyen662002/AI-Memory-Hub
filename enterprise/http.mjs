@@ -148,6 +148,14 @@ export function web(portal, root, origin) {
           res.writeHead(200, { "Content-Type": a.op === "windowsRelease" ? "application/json" : "application/octet-stream", "Content-Length": bytes.length });
           return res.end(bytes);
         }
+        // What the search by meaning runs on. It takes only the files it knows.
+        if (native && a?.op === "windowsSearch") {
+          portal.deviceSession(ctx);
+          const file = root + "/Hub-Tim-Y.zip";
+          if (!existsSync(file)) return reply(200, {});
+          res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": statSync(file).size });
+          return void pipeline(createReadStream(file), res, () => {});
+        }
         if (native) return reply(200, await portal.device(a, ctx));
         const file = downloads.get(a?.op);
         if (file && !large) {

@@ -152,8 +152,9 @@ export class Share {
     if (!existsSync(talks)) mkdirSync(talks);
     guard(lstatSync(talks).isDirectory(), "Thư mục " + talks + " là liên kết nên Hub không ghi vào.");
     for (const { name, text } of pages.talks) put(join(talks, name), text);
-    if (pages.notes) put(join(at, "notes.md"), pages.notes);
-    else drop(join(at, "notes.md"));
+    for (const name of ["notes", "done"])
+      if (pages[name]) put(join(at, name + ".md"), pages[name]);
+      else drop(join(at, name + ".md"));
     put(join(at, "MEMORY.md"), pages.main);
     const kept = new Set(pages.talks.map((t) => t.name));
     for (const name of readdirSync(talks)) if (/^\d{4}-\d\d-\d\d-[0-9a-f]{8}\.md$/.test(name) && !kept.has(name)) drop(join(talks, name));
@@ -169,7 +170,7 @@ export class Share {
       for (const name of readdirSync(talks)) if (/^\d{4}-\d\d-\d\d-[0-9a-f]{8}\.md(?:\.tmp)?$/.test(name)) drop(join(talks, name));
       if (!readdirSync(talks).length) rmdirSync(talks);
     }
-    for (const name of ["MEMORY.md", "notes.md", "MEMORY.md.tmp", "notes.md.tmp", ".gitignore.tmp"]) drop(join(at, name));
+    for (const name of ["MEMORY.md", "notes.md", "done.md", "MEMORY.md.tmp", "notes.md.tmp", "done.md.tmp", ".gitignore.tmp"]) drop(join(at, name));
     if (readdirSync(at).every((n) => n === ".gitignore" && read(join(at, n)).startsWith(ours))) {
       drop(join(at, ".gitignore"));
       rmdirSync(at);

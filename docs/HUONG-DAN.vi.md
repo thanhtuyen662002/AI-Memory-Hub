@@ -58,10 +58,12 @@ Từ đó Hub tự chạy cùng Windows, muốn mở lại thì bấm biểu tư
 3. Bật thêm **Lưu hội thoại trên máy này** để những gì bạn nói với AI đó cũng vào Hub.
 
 - Hub đặt một thư mục ẩn `.hub` trong từng dự án, và thêm một đoạn ngắn vào tệp hướng dẫn chung của từng AI. Tắt công tắc hoặc ngắt kết nối thì Hub gỡ sạch cả hai.
+- AI đó cũng tìm được trong toàn bộ bộ nhớ của dự án: mọi ghi nhớ nằm ở `.hub/notes.md`, mọi việc đã làm nằm ở `.hub/done.md`.
 - Nội dung trong `.hub` là chữ thường, ai dùng được máy đều đọc được. Thư mục này không lên VPS và không vào git.
 
 ### Các lựa chọn khác trên máy
 - **Lưu hội thoại trên máy này** chép tin mới của Codex, Claude Code và Antigravity vào Hub. Cuộc trò chuyện của Codex và Claude Code mở trong thư mục dự án nào thì vào dự án đó. Còn lại, gồm cả Antigravity, vào dự án bạn chọn. Bấm **Chọn ứng dụng và nơi lưu** để đổi. Tin nói trong lúc công tắc tắt không được chép, kể cả khi bật lại.
+- **Tìm bộ nhớ theo ý nghĩa** giúp AI trong Hub tìm được điều đã ghi, cả khi bạn hỏi bằng từ khác. Hub tự tải khoảng 145 MB, một lần cho mỗi máy, rồi chạy ngay trên máy đó. Lúc tìm, nó dùng khoảng 500 MB RAM và tự trả lại sau 3 phút không dùng. Máy yếu thì tắt công tắc này: Hub xóa phần đã tải, bộ nhớ vẫn còn đủ.
 - **Đưa cuộc trò chuyện cũ** từ ChatGPT, Claude hoặc Gemini vào ở **Cài đặt**, mục **Nhập hội thoại**.
 - **Đổi thư mục dự án:** bấm dấu ba chấm cạnh thư mục, rồi chọn **Đổi thư mục** hoặc **Không dùng thư mục này**.
 - **Thôi dùng máy này:** bấm **Ngắt kết nối máy này**, rồi bấm **Ngắt kết nối**. Tệp vẫn nằm trong thư mục.

@@ -4,7 +4,7 @@ import { Bookmark, Ellipsis, MessagesSquare, Plus } from "lucide-react";
 import { Prose } from "./feed";
 import { finds, relative, type Digest, type Note } from "./hub";
 import type { Jot, Room } from "./room-state";
-import { Area, Badge, Button, Empty, Fold, Menu, SearchBox, Switch, ask, toast } from "./ui";
+import { Area, Badge, Button, Empty, Fold, Menu, Notice, SearchBox, Switch, ask, toast } from "./ui";
 
 export function Memory({ room, open, forget }: { room: Room; open?: (task: string, row?: string) => void; forget: (id: string) => void }) {
   const [query, search] = useState("");
@@ -19,7 +19,9 @@ export function Memory({ room, open, forget }: { room: Room; open?: (task: strin
     };
   }, [notes, query]);
   const total = notes.length - waiting.length,
-    dropped = (room.data?.dropped || []).filter((n) => finds(n.text, query));
+    dropped = (room.data?.dropped || []).filter((n) => finds(n.text, query)),
+    // Each question carries all of them.
+    rules = notes.reduce((n, v) => n + (v.always && !v.wait ? v.text.length : 0), 0);
   const change = (id: string, values: Record<string, unknown>) => room.act(() => room.call("note", { id, ...values }));
   const settle = (list: Note[], use: boolean) => room.act(() => room.call("note", { ids: list.map((n) => n.id), use }));
   // The keyboard goes on where the form was opened.
@@ -88,6 +90,12 @@ export function Memory({ room, open, forget }: { room: Room; open?: (task: strin
           </ul>
         </Fold>
       )}
+      <Alike room={room} notes={notes} />
+      {rules > 8000 && (
+        <Notice tone="warn" quiet>
+          Các điều “Luôn áp dụng” đã dài {Math.round(rules / 1000)} nghìn chữ cái và được gửi kèm mọi câu hỏi. Tắt “Luôn áp dụng” ở điều chỉ cần cho vài việc: AI vẫn tự tìm khi liên quan.
+        </Notice>
+      )}
       {!kept.length && !fresh && (
         <Empty icon={<Bookmark />} title={query ? "Không có ghi nhớ phù hợp" : "Chưa có ghi nhớ"}>
           {!query && <p>{open ? "Bấm dấu trang dưới một câu trả lời để giữ lại, hoặc nhắn “Hãy nhớ…”." : "Viết điều mọi AI cần biết về dự án này."}</p>}
@@ -150,6 +158,45 @@ export function Memory({ room, open, forget }: { room: Room; open?: (task: strin
         </Fold>
       )}
     </div>
+  );
+}
+
+// Notes that say the same twice, or contradict each other. Nothing is merged
+// without the owner, and what is taken out can come back.
+function Alike({ room, notes }: { room: Room; notes: Note[] }) {
+  const groups = (room.data?.alike || []).map((g) => g.flatMap((id) => notes.find((n) => n.id === id) || [])).filter((g) => g.length > 1);
+  if (!groups.length) return null;
+  const keep = async (n: Note, g: Note[]) => {
+    if (await room.act(() => room.call("note", { keep: n.id, drop: g.filter((o) => o !== n).map((o) => o.id) })))
+      toast("Đã giữ một điều. Điều còn lại nằm trong phần Đã bỏ.");
+  };
+  return (
+    <Fold title={"Có thể trùng hoặc trái nhau · " + groups.length} className="noteFold">
+      <p className="faint">Chọn điều đúng để giữ. AI sẽ không phải đọc hai lần hay phân vân giữa hai điều.</p>
+      <ul className="notes" aria-label="Có thể trùng hoặc trái nhau">
+        {groups.map((g) => (
+          <li className="note alike" key={g.map((n) => n.id).join()}>
+            <ul>
+              {g.map((n) => (
+                <li key={n.id}>
+                  <Text text={n.text} />
+                  <div className="noteFoot">
+                    <Button size="s" disabled={room.busy} onClick={() => void keep(n, g)}>
+                      Chỉ giữ điều này
+                    </Button>
+                    {n.always && <Badge tone="info">Luôn áp dụng</Badge>}
+                    <small>{relative(n.at)}</small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <Button size="s" kind="quiet" disabled={room.busy} onClick={() => void room.act(() => room.call("note", { apart: g.map((n) => n.id) }))}>
+              {g.length > 2 ? "Giữ tất cả, đây là các điều khác nhau" : "Giữ cả hai, đây là hai điều khác nhau"}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Fold>
   );
 }
 

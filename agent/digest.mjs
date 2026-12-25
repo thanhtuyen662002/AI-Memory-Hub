@@ -31,9 +31,16 @@ export function latest(log) {
   for (const e of log.all) {
     if (e.type !== "digest" || typeof e.chat !== "string") continue;
     const old = found.get(e.chat);
-    if (!old || (e.through || 0) > (old.through || 0) || (e.through === old.through && e.at >= old.at)) found.set(e.chat, e);
+    // Every machine has to choose the same one, whatever order they came in.
+    if (!old || ((e.through || 0) - (old.through || 0) || e.at - old.at || (e.id > old.id ? 1 : -1)) > 0) found.set(e.chat, e);
   }
   return found;
+}
+// Those that a newer one has replaced. Nothing reads them any more, and a
+// conversation that goes on for weeks would leave hundreds behind.
+export function replaced(log) {
+  const now = latest(log);
+  return log.all.filter((e) => e.type === "digest" && now.has(e.chat) && now.get(e.chat) !== e).map((e) => e.id);
 }
 // `rows`: what was said in it. The lead of a room writes its own (`brief`).
 export function digestOf(rows, { talk, title, mine }) {
@@ -60,8 +67,10 @@ export const without = (e, tasks) => [
   digestRow(null, e.chat, e.project, e.through, undefined, { text: "" }),
 ];
 // What an AI is told of other machines: the last few, and what fits the question.
-export function elsewhere(list, text) {
-  const near = find(list.map((d) => ({ ...d, text: d.title + ". " + d.text })), ask(text, "", true))
-    .filter((v) => (v.hits > 1 && v.held >= 0.15) || v.held >= 0.3).slice(0, 4).map((v) => v.row.id);
+// `scores`: those that mean the same in other words.
+export function elsewhere(list, text, scores = () => new Map()) {
+  const close = scores(list.map((d) => d.id));
+  const near = find(list.map((d) => ({ ...d, text: d.title + ". " + d.text })), ask(text, "", true), close)
+    .filter((v) => (v.hits > 1 && v.held >= 0.15) || v.held >= 0.3 || close.has(v.row.id)).slice(0, 4).map((v) => v.row.id);
   return list.filter((d, i) => i < 3 || near.includes(d.id));
 }

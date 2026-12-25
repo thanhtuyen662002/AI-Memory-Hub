@@ -35,6 +35,13 @@ export class Ledger {
   CREATE TABLE IF NOT EXISTS claims(task TEXT PRIMARY KEY, device TEXT, ticket TEXT, expires INTEGER);
   CREATE TABLE IF NOT EXISTS erased(task TEXT PRIMARY KEY);`);
   }
+  // No machine has to fetch them any more.
+  drop(ids) {
+    const gone = this.db.prepare("DELETE FROM events WHERE id=?");
+    this.db.exec("BEGIN IMMEDIATE");
+    for (const id of ids) gone.run(id);
+    this.db.exec("COMMIT");
+  }
   // `hosted`: from the web Hub itself. It may end what a machine that went
   // silent still holds, because it brings the result of that run.
   push(x, hosted) {

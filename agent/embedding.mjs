@@ -1,11 +1,14 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { Tokenizer } from "@huggingface/tokenizers";
-import * as ort from "onnxruntime-node";
 import { modelFiles } from "./model.mjs";
-export async function encoder(folder) {
+// `engine`: where Hub Windows keeps the two packages, which are not part of it.
+export async function encoder(folder, engine) {
+  const own = engine && createRequire(join(engine, "engine.js"));
+  const { Tokenizer } = own ? own("@huggingface/tokenizers") : await import("@huggingface/tokenizers");
+  const ort = own ? own("onnxruntime-node") : await import("onnxruntime-node");
   const file = (name) => {
     const raw = readFileSync(join(folder, name));
     if (createHash("sha256").update(raw).digest("hex") !== modelFiles[name])
@@ -23,6 +26,8 @@ export async function encoder(folder) {
       interOpNumThreads: 1,
       executionMode: "sequential",
       executionProviders: ["cpu"],
+      // Faster by nothing here, and it would keep what the longest text took.
+      enableCpuMemArena: false,
     },
   );
   return async (texts) => {
@@ -58,14 +63,23 @@ export async function encoder(folder) {
     });
   };
 }
-if (parentPort) {
-  const encode = await encoder(workerData);
-  parentPort.postMessage({ ready: true });
-  parentPort.on("message", async ({ id, texts }) => {
-    try {
-      parentPort.postMessage({ id, vectors: await encode(texts) });
-    } catch {
-      parentPort.postMessage({ id, error: true });
-    }
+// On the VPS a thread, in Hub Windows a program that ends with the Hub.
+const alone = !parentPort && process.argv[2] === "--serve" && process.send;
+if (parentPort || alone) {
+  const say = alone ? (v) => process.connected && process.send(v) : (v) => parentPort.postMessage(v);
+  if (alone) process.on("disconnect", () => process.exit());
+  const encode = await (alone ? encoder(process.argv[3], process.argv[4]) : encoder(workerData)).catch((e) => {
+    if (!alone) throw e;
+    say({ failed: e.code || "E5" });
   });
+  if (encode) {
+    (alone ? process : parentPort).on("message", async ({ id, texts }) => {
+      try {
+        say({ id, vectors: await encode(texts) });
+      } catch {
+        say({ id, error: true });
+      }
+    });
+    say({ ready: true });
+  }
 }

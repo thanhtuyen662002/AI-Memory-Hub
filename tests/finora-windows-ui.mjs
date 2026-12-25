@@ -62,6 +62,8 @@ async function pc(name, initial = zip) {
   // A folder of its own, so that a part can publish a package there.
   const site = join(base, "site");
   cpSync((process.env.HUB_OUT || ".local/enterprise") + "/public", site, { recursive: true });
+  // Without it the search by meaning would go on to fetch its model from the real source.
+  rmSync(join(site, "Hub-Tim-Y.zip"), { force: true });
   const server = web(portal, site, origin);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -321,7 +323,15 @@ async function stay(initial) {
   assert.equal(devices.length, 1);
   assert.ok(devices[0].until > Date.now());
   assert.ok(!existsSync(join(w.dir, "AI-Memory-Hub", "vault.key")));
+  await p.getByText(/^AI tìm được điều đã ghi.*145 MB|^Chưa tải được/).waitFor();
   await tidy(p, "windows-home");
+  // Off and on again. What the owner chose is still so after a start.
+  const meaning = p.getByRole("switch", { name: "Tìm bộ nhớ theo ý nghĩa" }).or(p.getByRole("checkbox", { name: "Tìm bộ nhớ theo ý nghĩa" }));
+  await meaning.click();
+  await p.getByRole("status").getByText(/^Đã tắt và xóa bộ tìm kiếm/).first().waitFor();
+  await p.getByText("Cần tải khoảng 145 MB, một lần cho máy này.").waitFor();
+  await meaning.click();
+  await p.getByRole("status").getByText("Hub đang chuẩn bị bộ tìm kiếm.").first().waitFor();
 
   // Ended from the website: closed here, no session left, and the owner is told.
   // It still starts with Windows, to say it again to somebody who was away.

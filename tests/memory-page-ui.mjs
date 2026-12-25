@@ -91,8 +91,31 @@ async function owner(act) {
   await p.getByRole("radio", { name: "Việc đã làm" }).click();
   await done.waitFor();
   await check(p, "memory-done");
+  await p.getByRole("radio", { name: "Ghi nhớ" }).click();
   await p.setViewportSize({ width: 1440, height: 900 });
   console.log("PASS · digests: read, more, search, removed, on a phone");
+
+  // Two that say the same, and two that contradict each other.
+  const jot = (text, more) => pc.dispatch({ op: "note", project: "Cá nhân", text, ...more });
+  await jot("Luôn trả lời bằng tiếng Việt, ngắn gọn.", { always: true });
+  await jot("Trả lời bằng tiếng Việt thật ngắn gọn");
+  await jot("Không dùng màu đỏ cho nút bấm chính");
+  await jot("Dùng màu đỏ cho nút bấm chính");
+  await pc.sync();
+  const twins = main(p).getByRole("button", { name: /^Có thể trùng hoặc trái nhau/ }), pairs = main(p).getByRole("list", { name: "Có thể trùng hoặc trái nhau" });
+  await twins.filter({ hasText: "2" }).waitFor({ timeout: 25000 });
+  await twins.click();
+  await check(p, "memory-alike");
+  await pairs.getByRole("button", { name: "Giữ cả hai, đây là hai điều khác nhau" }).first().click();
+  await twins.filter({ hasText: "1" }).waitFor();
+  await pairs.getByRole("button", { name: "Chỉ giữ điều này" }).first().click();
+  await toast(p, "Đã giữ một điều. Điều còn lại nằm trong phần Đã bỏ.");
+  await twins.waitFor({ state: "detached" });
+  await main(p).getByRole("button", { name: /^Đã bỏ/ }).waitFor();
+  await pc.sync();
+  const told = (await pc.dispatch({ op: "view", project: "Cá nhân" })).notes.filter((n) => n.status === "accepted" && /tiếng Việt|màu đỏ/.test(n.text));
+  assert.deepEqual([told.length, told.filter((n) => n.tag === "Quy tắc").map((n) => n.text)], [3, ["Trả lời bằng tiếng Việt thật ngắn gọn"]], "one of the two stays, still for every message");
+  console.log("PASS · notes that say the same: kept apart, and one kept");
 
   await p.locator(".projectPick").first().click();
   await p.getByRole("option", { name: new RegExp(tea) }).or(p.getByRole("menuitemradio", { name: new RegExp(tea) })).or(p.getByRole("dialog").getByRole("button", { name: new RegExp(tea) })).first().click();

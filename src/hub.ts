@@ -210,6 +210,8 @@ export type View = {
   notes: Note[];
   // Taken out by the owner, newest first. Each one can come back.
   dropped?: (Note & { removed: number })[];
+  // Notes that may say the same or the opposite, the newest of each group first.
+  alike?: string[][];
   rows: Row[];
   projects: string[];
   hidden?: string[];

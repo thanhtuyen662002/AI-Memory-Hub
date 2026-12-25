@@ -24,6 +24,7 @@ Ghi nhớ là điều mọi AI trong dự án cần biết, ví dụ quy định
 1. Chọn dự án ở đầu trang, rồi bấm **Thêm ghi nhớ**.
 2. Viết điều cần nhớ, rồi bấm **Lưu**. Bật **Luôn áp dụng** nếu mọi tin nhắn đều cần điều này.
 - **Sửa hoặc bỏ:** bấm dấu ba chấm để **Sửa**, **Dùng cho mọi dự án** hoặc **Bỏ ghi nhớ**. Lỡ bỏ thì bấm **Hoàn tác**, hoặc mở mục "Đã bỏ" rồi bấm **Dùng lại**.
+- **Có thể trùng hoặc trái nhau** gom các ghi nhớ nói cùng một điều hoặc ngược nhau. Bấm **Chỉ giữ điều này** ở điều đúng, hoặc báo đây là các điều khác nhau để Hub không hỏi lại. Điều không giữ nằm trong phần **Đã bỏ**.
 - Ghi nhớ tới các máy đang mở sau vài giây.
 
 ## Việc đã làm

@@ -263,7 +263,7 @@ export function useRoom() {
       if (!id && from.endsWith("/")) carry(from, to);
       setProject(name);
       pick(id);
-      setData((d) => (d ? { ...d, tasks: [], notes: [], dropped: [], rows: [], running: null, approval: null, loading: true } : d));
+      setData((d) => (d ? { ...d, tasks: [], notes: [], dropped: [], alike: [], rows: [], running: null, approval: null, loading: true } : d));
     },
     [pick, carry],
   );

@@ -9,10 +9,13 @@ try {
   & .\ops\Package-Windows.ps1 -Release .local\windows-release.json
   & .\ops\Build-Codex.ps1
   & .\ops\Build-Setup.ps1
+  node ops/pack-search.mjs
+  if ($LASTEXITCODE -ne 0) { throw 'Search package failed' }
   npm.cmd run build:web
   if ($LASTEXITCODE -ne 0) { throw 'Web build failed' }
   Copy-Item -LiteralPath .local\AI-Memory-Hub-Windows.zip -Destination .local\enterprise\public\Finora-Windows.zip
   Copy-Item -LiteralPath .local\Cai-Hub-Windows.exe -Destination .local\enterprise\public\Cai-Hub-Windows.exe
+  Copy-Item -LiteralPath .local\Hub-Tim-Y.zip -Destination .local\enterprise\public\Hub-Tim-Y.zip
   node ops/web/release.mjs sign $Folder
   if ($LASTEXITCODE -ne 0) { throw 'Release signature failed' }
   $seed = ''

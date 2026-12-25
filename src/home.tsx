@@ -66,6 +66,7 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
         {data && root && (
           <ul className="lines" aria-label="Trên máy này">
             <Share sync={sync} />
+            <Meaning sync={sync} />
             <Talks pc={pc} go={go} memoryOnly={memoryOnly} />
             {!memoryOnly && <Work sync={sync} pc={pc} go={go} />}
           </ul>
@@ -119,6 +120,40 @@ function Share({ sync }: { sync: Sync }) {
               (share.programs.length
                 ? "Mở " + names + " trong thư mục dự án nào thì AI đọc bộ nhớ của dự án đó."
                 : "Máy này chưa có Codex, Claude Code hoặc Antigravity.")
+        }
+      />
+    </li>
+  );
+}
+// The search by meaning runs on this PC alone, so each one needs it once.
+function Meaning({ sync }: { sync: Sync }) {
+  const { data, busy, act, call } = sync,
+    m = data!.local.meaning;
+  if (!m) return null;
+  const good = "AI tìm được điều đã ghi, cả khi bạn hỏi bằng từ khác. ";
+  return (
+    <li className="line">
+      <Switch
+        checked={m.state !== "off"}
+        disabled={!!busy}
+        onChange={(on) =>
+          void act("meaning", () => call("meaning", { on }), on ? "Hub đang chuẩn bị bộ tìm kiếm." : "Đã tắt và xóa bộ tìm kiếm khỏi máy này. Bộ nhớ vẫn còn đủ.")
+        }
+        label="Tìm bộ nhớ theo ý nghĩa"
+        hint={
+          m.state === "off"
+            ? good + "Cần tải khoảng 145 MB, một lần cho máy này."
+            : m.state === "missing"
+              ? good + "Hub sắp tự tải khoảng 145 MB, một lần cho máy này."
+              : m.state === "downloading"
+                ? "Đang tải " + Math.min(145, Math.round((m.downloaded || 0) / 1e6)) + " / 145 MB. Bạn cứ làm việc bình thường."
+                : m.state === "loading"
+                  ? "Đang chuẩn bị bộ tìm kiếm."
+                  : m.state === "error"
+                    ? (m.issue || "Bộ tìm kiếm chưa chạy được.") + " Hub sẽ tự thử lại. Trong lúc đó AI vẫn tìm theo từ."
+                    : m.working && m.indexed < m.total
+                      ? "Đang đọc bộ nhớ: " + m.indexed + " / " + m.total + "."
+                      : good + "Chạy ngay trên máy này, không gửi gì đi đâu."
         }
       />
     </li>
