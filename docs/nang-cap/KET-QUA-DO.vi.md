@@ -233,3 +233,18 @@ Trên `6c8c641`, bốn bài R276–279 trong `tests/package-boundaries.test.mjs`
 - Mô phỏng hết năm phút trước và sau khi hàng chờ nhận việc. Từ chối vé hết hạn trước khi nhận. Vé còn hạn lúc nhận chỉ dùng được một lần cho chính việc đó. Không phải phép đo chờ năm phút thật.
 - Bật kỹ năng và tìm web trên dự án giả, hạ mức xuống Chỉ đọc. Không cấp công cụ cho lượt mới, gọi lại công cụ cũ và bật thêm đều bị từ chối. Tắt được quyền đã lưu. Kiểm tra cấu hình gửi cho người phản biện Codex trên Windows trước khi mở tiến trình. Hiệu lực trên Codex thật vẫn chờ đăng nhập.
 - Gửi qua Hub, giữ một bản sao khác chưa xong, bấm Dừng khi việc đang chờ. Việc kết thúc trước khi nhả bản sao kia. Đối chiếu điều kiện hoãn cập nhật với phiên trực tiếp, đang lưu, đăng nhập, nhận tệp và cài công cụ. Bài này kiểm tra hàm quyết định, chưa mô phỏng đủ từng loại bận khi mở gói từ Explorer. Xem [86-K1-K9](soat/86-K1-K9.md).
+
+## Phiên 5 · Thử riêng Codex thật sau bàn giao · 25/12/2026 11:01 · Codex
+
+Mã ứng dụng `913d88c`, nhánh `nang-cap-tiep` tại `e0e02aa`. Chủ máy tự đăng nhập trong nhà tạm. Chạy Hub với cổng và dữ liệu bịa trong tiến trình thử, qua Desk và app-server của Codex. Không dùng VPS, tài khoản Claude hay dự án thật. Không mở Toàn quyền. Tự động hóa các thao tác của người dùng trên dự án thử qua Hub, không thử bấm giao diện. Nhà tạm đã xóa. Tổng 16/20 lượt gửi, 25 lần gọi công cụ động, không tính công cụ thành lượt hỏi.
+
+| Lượt | Phép đo | Kết quả |
+| --- | --- | --- |
+| 1–11 | K4 · Cửa hàng bịa có mã và bài Node trong src/. Tính tổng theo số lượng, xử lý ghi chú thiếu. Một tài khoản Codex lập kế hoạch, viết và soát. | Đã nhận kế hoạch Bản nháp đúng vùng, duyệt, gọi công cụ. Ba kết quả kiểm thử lần lượt hỏng, đạt, đạt. Khi kết thúc không có cờ ready, mã và bài thử gốc giữ nguyên. Chưa đạt tới Lưu, hỏi tiếp và Hoàn tác với Codex thật. |
+| 12 | K8 · Đính kèm một PNG có hai hình khác màu | Nhận đúng hình, màu và vị trí trái phải. Không thấy dữ liệu PNG dạng base64 trong các dòng hội thoại. Chưa thử sinh ảnh thật. |
+| 13–14 | K7 · Đọc kỹ năng một tệp đã duyệt | Có sự kiện gọi công cụ thành công và trả đúng mã kho bịa. Khi hạ xuống Chỉ đọc, Desk không cấp công cụ. |
+| 15–16 | K7 · Cùng yêu cầu tìm trang công khai IANA khi tắt rồi bật quyền | Tắt có 0 sự kiện web nhưng trả lời không chứa dấu hiệu từ chối mong đợi. Bật có 1 sự kiện web và đúng tên miền. Đã tắt lại và kiểm tra cấu hình. Chưa đủ bằng chứng khẳng định mọi kiểu tìm kiếm đều bị chặn khi tắt. |
+
+**Đối chứng K4.** Trên cùng mẫu và đường gọi Hub, thay bằng chương trình Codex giả sửa đúng hai biểu thức và cho phản biện đồng ý. Bài thử hỏng rồi đạt, có cờ ready, chỉ lưu tệp mã, tin nhắn sau tính đúng giá trị và Hoàn tác khôi phục nguyên bản. Không dùng thêm lượt thật. Theo `server/team-build.mjs`, bài thử đạt vẫn cần bước phản biện và kiểm tra bản nháp trước khi cấp cờ. Bộ đo thật chỉ giữ số lượt, kết quả bài thử và cờ cho Lưu. Thiếu mã lý do dừng nên chưa xác định được nguyên nhân. Lần thử tiếp theo cần ghi thêm trạng thái kết thúc, loại lỗi, số vấn đề, kết quả phản biện và số lượt còn lại, không ghi hội thoại hoặc thông tin đăng nhập.
+
+**Chờ thử thật** phần còn lại của K4 và các trường hợp ngoài bảng. Claude để sau theo quyết định mới của chủ dự án.

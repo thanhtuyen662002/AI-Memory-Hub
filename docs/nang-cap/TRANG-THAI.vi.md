@@ -627,3 +627,7 @@ Khi nghiệm thu xin chú ý Toàn quyền là một cửa sổ gốc, chỉ ch�
 **Trạng thái máy và phát hành.** Docker Desktop đã dừng, đã gỡ ảnh thử và bộ đệm gói. Kiểm duyệt tự động chặn xóa ba thư mục tạm K3 gồm bản thử gắn thư mục có liên kết Linux, thư mục mồi và cấu hình Docker trống. Không tự cài lớp cách ly, không đổi Windows. Chưa đẩy mã, ký hay triển khai. Giữ bản đang phát hành `c9f2323` trong lúc nghiệm thu.
 
 R284–285 trong [86](soat/86-K1-K9.md) cũng để sau. Nếu máy đột ngột bận đúng lúc chuyển giao, cần kiểm tra thời gian tự thử cập nhật lại. Cần thêm bài bấm công tắc ở mức Chỉ đọc và mở gói qua đường ống thật khi đang bận.
+
+### Bổ sung sau bàn giao · 25/12/2026 11:01 · Codex
+
+Chủ dự án đã đăng nhập Codex trong nhà tạm, để Claude sau. [Kết quả đo](KET-QUA-DO.vi.md) cập nhật trạng thái Chờ thử thật ở trên. Dùng 16/20 lượt với Codex, đã xóa nhà tạm. K7 đọc đúng kỹ năng, tìm web có 0 sự kiện khi tắt và 1 khi bật, chưa xác nhận chắc chắn mọi đường tắt. K8 nhận đúng ảnh. **K4 chưa đạt trọn luồng với Codex thật.** Kế hoạch hợp lệ và kiểm thử hỏng rồi đạt hai lần, nhưng Hub chưa cho Lưu. Hai tệp gốc nguyên vẹn. Đối chứng cùng mẫu bằng chương trình giả qua Lưu, hỏi tiếp và Hoàn tác đạt. Chưa xác định nguyên nhân dừng lượt thật. Khi nghiệm thu cần phân biệt kết quả này với bộ 48 lệnh dùng AI giả. Giữ nguyên người nghiệm thu và mã ứng dụng.
