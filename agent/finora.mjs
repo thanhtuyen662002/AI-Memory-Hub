@@ -21,7 +21,7 @@ import { createWebServer } from "./web.mjs";
 import { checkRoot, lastRoot, suggestRoot } from "./root.mjs";
 import { choosePath } from "./picker.mjs";
 import { dress } from "./look.mjs";
-import { awake, release, Update } from "./update.mjs";
+import { awake, release, Update, updateBusy } from "./update.mjs";
 import {
   dropSession,
   listInStart,
@@ -238,7 +238,7 @@ async function start(s) {
   // A kept device works on its own. Otherwise it waits for its page to open.
   hub.canReceive = () => (granted || !!s.keep) && !closed && !hub.updating;
   handOver = () => {
-    if (!s.keep || closed || hub.runs.size || !update.give()) return false;
+    if (!s.keep || closed || updateBusy(hub) || !update.give()) return false;
     quit();
     return true;
   };
@@ -255,7 +255,7 @@ async function start(s) {
       if (!r.ok) throw Error("No package");
       return Buffer.from(await r.arrayBuffer());
     },
-    busy: () => !!(hub.runs.size || hub.installing || hub.connector.desk.busy || hub.inbox.running.size),
+    busy: () => updateBusy(hub),
     hold: (on) => (hub.updating = on),
     start: (watch) => {
       const child = spawn(process.execPath, [watch, root], {

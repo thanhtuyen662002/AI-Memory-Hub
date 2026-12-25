@@ -7,7 +7,7 @@ import {said} from "./vps";
 
 type Card={path:string;hash:string;text:string;command:string};
 type Settings={git?:boolean;result?:string;items:{path:string;valid:boolean}[];web:boolean};
-export function ExtensionSettings({project,folder,device}:{project:string;folder:string;device:string}){
+export function ExtensionSettings({project,folder,device,locked}:{project:string;folder:string;device:string;locked:boolean}){
   const [config,set]=useState<Settings>(),[msg,show]=useState(""),[path,choose]=useState("");
   const [card,preview]=useState<Card>(),[busy,wait]=useState(false);
   const [password,type]=useState(""),[code,enter]=useState("");
@@ -36,6 +36,7 @@ export function ExtensionSettings({project,folder,device}:{project:string;folder
     finally{wait(false);}
   }
   return <Group title="Kỹ năng và công cụ" hint={"Chỉ áp dụng cho "+project+" trên máy này."}>
+    {locked && <p>Công cụ đã duyệt và quyền tìm web của Hub tạm ngừng. Chọn Bản nháp để dùng hoặc bật thêm.</p>}
     {config && <Fold title="Quản lý quyền công cụ">
       <p>Git · {config.git?"Đang bật":"Đang tắt"}. Khi bật, AI được xem nhánh, mã commit gần đây và danh sách tệp đã đổi. Mỗi lần Lưu bản nháp văn bản sẽ tạo một nhánh hub/ riêng. Không chuyển nhánh, gộp hay đẩy. Hoàn tác tệp vẫn giữ nhánh.</p>
       <p>Chỉ hỗ trợ dự án Git thông thường có lịch sử chưa nén thành gói. Tệp gốc cần giống bản trong Git, kể cả dấu xuống dòng. Nếu không thể commit, tệp đã lưu vẫn giữ nguyên.</p>
@@ -55,9 +56,9 @@ export function ExtensionSettings({project,folder,device}:{project:string;folder
       </div>}
       <Secret label="Mật khẩu Hub để bật" autoComplete="current-password" value={password} onChange={type} maxLength={256}/>
       <Secret label="Mã xác minh nếu có" autoComplete="one-time-code" value={code} onChange={enter} maxLength={6}/>
-      {card && <Button disabled={busy || !password} onClick={()=>void change("enable")}>Duyệt và bật tệp này</Button>}
-      <Button disabled={busy || (!config.git && !password)} onClick={()=>void change("git","",!config.git)}>{config.git?"Tắt Git":"Bật Git và commit khi Lưu"}</Button>
-      <Button disabled={busy || (!config.web && !password)} onClick={()=>void change("web","",!config.web)}>{config.web?"Tắt tìm web":"Bật tìm web"}</Button>
+      {card && <Button disabled={busy || locked || !password} onClick={()=>void change("enable")}>Duyệt và bật tệp này</Button>}
+      <Button disabled={busy || (!config.git && (locked || !password))} onClick={()=>void change("git","",!config.git)}>{config.git?"Tắt Git":"Bật Git và commit khi Lưu"}</Button>
+      <Button disabled={busy || (!config.web && (locked || !password))} onClick={()=>void change("web","",!config.web)}>{config.web?"Tắt tìm web":"Bật tìm web"}</Button>
     </Fold>}
     {msg && <p role="status">{msg}</p>}
   </Group>;

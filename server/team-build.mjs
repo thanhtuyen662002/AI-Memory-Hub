@@ -150,7 +150,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
   if(a.teamBuild.box){
     try{
       guard(disk && s.box && !from,"Chưa duyệt chạy lệnh trong bản nháp.");
-      box=s.box(j.project,j.id,original,root);
+      box=s.box(j.project,j,original,root);
     }catch(e){discard(root);throw e;}
   }
   const room = (j.crew = new Room(plan, old?.notes));
@@ -216,6 +216,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     }
   };
   j.halt = () => {
+    j.copyStop?.abort();
     j.extensionStop?.abort();
     s.stopSql?.(j.id);
     box?.stop();

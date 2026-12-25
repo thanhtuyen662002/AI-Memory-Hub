@@ -11,6 +11,10 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 
+export function updateBusy(hub){
+  return !!(hub.runs.size || hub.installing || hub.connector.desk.busy || hub.inbox.running.size);
+}
+
 const run = promisify(execFile);
 const card = join("agent", "release.json"), largest = 30000000, hour = 3600000;
 // The words that are signed. `at`: when it was packed. An older one is no update.

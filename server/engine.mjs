@@ -301,7 +301,8 @@ export class Engine {
   // One AI at work on a draft. Codex stays open between two questions, the
   // others start once for each.
   seat(s, j, p, member, work, hubTools) {
-    const opts = { ...this.options(s, p, work), project:j.project, budget:j.budget, ...(hubTools && {hubTools}) };
+    const opts = { ...this.options(s, p, work), project:j.project, budget:j.budget,
+      ...(s.extensions && {web:false}), ...(hubTools && {hubTools}) };
     const desk = {
       steps: [],
       get step() { return member.step; },

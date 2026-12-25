@@ -2,6 +2,7 @@
 // No client-provided flag, including a signed one, can enable commands.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+export const extensionAllowed=level=>level==="draft";
 export const levels = ["read", "draft", "auto"];
 export const extras = ["network", "web", "browser", "computer"];
 export const locked = "Máy chưa chứng minh được lệnh của AI chỉ đọc trong bản nháp. Hub đang khóa chạy lệnh.";

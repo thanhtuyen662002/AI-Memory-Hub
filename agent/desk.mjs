@@ -11,7 +11,7 @@ import { digest, discard, guard, scan } from "../server/files.mjs";
 import { signIns } from "../server/profile-routing.mjs";
 import { drafts, saveReviewed, keepDraft, dropDraft } from "../server/saves.mjs";
 import { execute, perform } from "../server/sandbox.mjs";
-import { requireRight,localAccess,directAllowed,accessProblem } from "./permissions.mjs";
+import { requireRight,localAccess,directAllowed,accessProblem,extensionAllowed } from "./permissions.mjs";
 import { Worker } from "node:worker_threads";
 import { deskBox,openInteractive } from "./desk-box.mjs";
 import {commandSession} from "./box-session.mjs";
@@ -72,9 +72,12 @@ export class Desk extends Engine {
   queue=new Workload();
   processes=new Set();
   get queued(){return this.localDraft;}
-  extensions(input,verify){
+  async extensions(input,verify){
     const actor=this.actor,id=key(input.project);
-    const active=()=>this.actor===actor && directAllowed({...input,level:"draft"},this) && !this.direct;
+    const enabling=input.action==="enable" || (["git","web"].includes(input.action) && input.on===true);
+    const allowed=()=>!enabling || extensionAllowed(this.level(input.project));
+    guard(allowed(),"Chọn Bản nháp trước khi bật công cụ.");
+    const active=()=>this.actor===actor && directAllowed({...input,level:"draft"},this) && !this.direct && allowed();
     guard(active(),"Chọn đúng dự án trên máy.");
     this.names.set(id,input.project);
     return configure({id,s:this.scope(actor),folder:input.folder,active},input,verify)
@@ -96,6 +99,8 @@ export class Desk extends Engine {
   async job(s,a,j){
     if(!this.localDraft)return super.job(s,a,j);
     const id=j.project,project=this.names.get(id),folder=this.place(id).folder;
+    const approval=this.tickets.get(j.id);
+    this.tickets.delete(j.id);
     const cfg=workOptions(s,id),q=this.queue,plan=a.teamBuild?.plan;
     q.slots=cfg.slots;
     const profiles=this.accounts(s,id).filter(p=>p.enabled && p.state==="ready");
@@ -114,6 +119,13 @@ export class Desk extends Engine {
       this.record(s,j,this.view(j));
     };
     try{
+      // Expiry limits intake. A grant then belongs to this job object, even in a long queue.
+      if(a.teamBuild?.box){
+        guard(approval && approval.until>Date.now() && approval.actor===j.actor && j.actor===this.actor &&
+          approval.id===id && approval.folder===folder && folder && !j.cancelled && this.level(project)==="draft",
+          "Chưa duyệt chạy lệnh cho việc này.");
+        this.boxGrants.set(j,approval);
+      }
       if(cfg.mode==="long" && plan?.hubTools && !a.teamBuild.draft){
         keepDraft(s,id,{id:j.id,plan,request:a.teamBuild.request,files:[],queued:true,ready:false,
           open:plan.parts.map((_,seat)=>({kind:"lost",seat,text:"Làm tiếp từ hàng chờ."})),problems:[]},undefined,true);
@@ -158,7 +170,7 @@ export class Desk extends Engine {
       });
       if(!go)fail(Error("Đã dừng chờ."));
     }catch(e){fail(e);}
-    finally{this.hub.ping();}
+    finally{this.boxGrants.delete(j);this.hub.ping();}
   }
   database=new Database(id=>this.level(this.names.get(id)),()=>this.hub.ping());
   sql(input){
@@ -279,7 +291,7 @@ export class Desk extends Engine {
       s.extensions=(id,job)=>{
         const {folder,project}=this.place(id);
         if(!folder)return;
-        const active=()=>!job.cancelled && !this.closed && !this.hub.suspended && this.actor===actor &&
+        const active=()=>extensionAllowed(this.level(project)) && !job.cancelled && !this.closed && !this.hub.suspended && this.actor===actor &&
           this.hub.connector.here(project) && this.place(id).folder===folder;
         if(!active())return;
         job.extensionStop??=new AbortController();
@@ -297,9 +309,11 @@ export class Desk extends Engine {
       };
       s.stopSql=job=>this.database.stop(job);
       s.box=(id,job,files,root)=>{
-        const ticket=this.tickets.get(job);
-        this.tickets.delete(job);
-        guard(ticket && actor===this.actor && ticket.actor===actor && ticket.id===id && ticket.until>Date.now(),"Chưa duyệt chạy lệnh cho việc này.");
+        const ticket=this.boxGrants.get(job),{folder,project}=this.place(id);
+        this.boxGrants.delete(job);
+        guard(ticket && actor===this.actor && ticket.actor===actor && ticket.id===id && ticket.folder===folder &&
+          !job.cancelled && !this.closed && !this.hub.suspended && this.hub.connector.here(project) &&
+          this.level(project)==="draft","Chưa duyệt chạy lệnh cho việc này.");
         return commandSession(ticket,files,root);
       };
       s.undoDisk=(id,save,list)=>diskUndo(this,s,id,save,list);
@@ -319,9 +333,17 @@ export class Desk extends Engine {
   }
   copies = new Map();
   async readCopy(id,root,cache,approvedBytes,job){
-    const actor=this.actor;
-    while(this.copies.has(id))await this.copies.get(id).done.catch(()=>{});
-    const active=()=>guard(!job.cancelled && !this.closed && this.actor===actor && root===this.place(id).folder,"Dự án đã đổi hoặc đã dừng.");
+    const actor=this.actor,signal=(job.copyStop??=new AbortController()).signal;
+    const active=()=>guard(!signal.aborted && !job.cancelled && !this.closed && this.actor===actor &&
+      root===this.place(id).folder,"Dự án đã đổi hoặc đã dừng.");
+    while(this.copies.has(id)){
+      active();
+      const stop=Promise.withResolvers();
+      const abort=()=>stop.reject(Error("Đã dừng chờ tạo bản sao."));
+      signal.addEventListener("abort",abort,{once:true});
+      try{await Promise.race([this.copies.get(id).done.catch(()=>{}),stop.promise]);}
+      finally{signal.removeEventListener("abort",abort);}
+    }
     active();
     const worker=new Worker(new URL("./disk-job.mjs",import.meta.url),{workerData:{root,cache,approvedBytes}});
     const done=new Promise((resolve,reject)=>{
@@ -329,10 +351,11 @@ export class Desk extends Engine {
       worker.once("error",()=>reject(Error("Không tạo được bản sao trên máy.")));
       worker.once("exit",()=>reject(Error("Đã dừng tạo bản sao.")));
     });
-    job.halt=()=>void worker.terminate();
+    const abort=()=>void worker.terminate();
+    signal.addEventListener("abort",abort,{once:true});
     this.copies.set(id,{worker,done});
     try{const value=await done;active();return value;}
-    finally{this.copies.delete(id);delete job.halt;}
+    finally{this.copies.delete(id);signal.removeEventListener("abort",abort);}
   }
   scans = new Map();
   async catalog(id,known,question,job={},offset=0) {
@@ -603,6 +626,7 @@ export class Desk extends Engine {
     const s=this.scope(actor);
     if(level!=="full"){
       s.save("access-"+id,level);
+      this.warm.end(e=>e.project===id);
       this.hub.ping();
       return {level};
     }
@@ -639,9 +663,10 @@ export class Desk extends Engine {
     return {count};
   }
   tickets=new Map();
+  boxGrants=new WeakMap();
   allowBox(project,job,card,download){
     guard(this.actor && card?.families?.length && !this.closed,"Không có thẻ lệnh trên máy.");
-    this.tickets.set(job,{actor:this.actor,id:key(project),card:digest(JSON.stringify(card)),download,until:Date.now()+300000});
+    this.tickets.set(job,{actor:this.actor,id:key(project),folder:this.hub.connector.binding(project),card:digest(JSON.stringify(card)),download,until:Date.now()+300000});
   }
   pendingSaves=new Map();
   saveDraft(project,id,confirmed) {
@@ -685,6 +710,7 @@ export class Desk extends Engine {
   }
   halt(j){
     j.extensionStop?.abort();
+    j.copyStop?.abort();
     super.halt(j);
   }
   close() {

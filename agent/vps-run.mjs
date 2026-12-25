@@ -97,6 +97,7 @@ export class Run {
       if (this.ticket)
         hub.log.add(task, { project, type: "unlease" }, { kind: "release", id: this.ticket.slice(0, 24) + randomUUID().slice(24) });
     } finally {
+      if(this.box)hub.connector.desk?.tickets?.delete(run);
       hub.runs.delete(task);
       hub.ping();
       this.know(false);

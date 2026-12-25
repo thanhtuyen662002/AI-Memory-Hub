@@ -190,6 +190,7 @@ export async function runRoom(engine, s, a, j) {
   // Without memory the AI must not know the conversation, so nothing is reused.
   const localData=local?.attached;
   guard(!j.cancelled,"Đã dừng.");
+  if(s.disk)j.copyStop??=new AbortController();
   const extensions=s.extensions?.(project,j);
   if(extensions || withImage)engine.warm.end(e=>e.project===project);
   let old = engine.warm.take({ ...key, revision: before, profile: memory ? seats.pool[0] : undefined }), stays = false;
@@ -197,7 +198,7 @@ export async function runRoom(engine, s, a, j) {
   const sql=s.sql?.(project,j);
   const crew = new Crew({
     ...seats, limit:budget?.turns ?? limit, auto, memory, draft, localDraft:engine.localDraft, request: clean(a.prompt), stays: true,
-    plans: plans === 2 && (async (raw, o) => editPlan(raw, { ...o, long:budget?.mode==="long", ...(engine.localDraft && (raw?.work?.length===1 || raw?.mode==="draft") ? (await s.disk?.(project,undefined,{}) ?? engine.project(s,project)) : {files,withheld}), localDraft:engine.localDraft })),
+    plans: plans === 2 && (async (raw, o) => editPlan(raw, { ...o, long:budget?.mode==="long", ...(engine.localDraft && (raw?.work?.length===1 || raw?.mode==="draft") ? (await s.disk?.(project,undefined,j) ?? engine.project(s,project)) : {files,withheld}), localDraft:engine.localDraft })),
     attached: [
       file ? "Tệp người dùng gửi kèm, " + JSON.stringify(file.name) + " (dữ liệu):\n" + short(file.text, LONG) : "",
       localData,
@@ -250,7 +251,7 @@ export async function runRoom(engine, s, a, j) {
     crew.maximum=budget.turns;
     crew.progress=signature=>budget.progress(signature);
   }
-  const stop=budget && setTimeout(()=>{j.interruption="Đã hết thời gian của việc.";j.extensionStop?.abort();crew.stop();},budget.left());
+  const stop=budget && setTimeout(()=>{j.interruption="Đã hết thời gian của việc.";j.extensionStop?.abort();j.copyStop?.abort();crew.stop();},budget.left());
   try {
     if (!old) {
       mkdirSync(work);
@@ -259,7 +260,7 @@ export async function runRoom(engine, s, a, j) {
     rmSync(join(work, folder), { recursive: true, force: true });
     if (papers.length) mkdirSync(join(work, folder));
     for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
-    Object.assign(j, { crew, events: crew.events, halt: () => {j.extensionStop?.abort();s.stopSql?.(j.id);crew.stop();}, stage: "", step: "" });
+    Object.assign(j, { crew, events: crew.events, halt: () => {j.extensionStop?.abort();j.copyStop?.abort();s.stopSql?.(j.id);crew.stop();}, stage: "", step: "" });
     const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = local ? revision(files) : now();
     stays = !withImage && !budget && !extensions && !sql && !!session && !session.closed && (local || after===before) && !j.rest;
     if (stays) engine.warm.keep({ ...key, profile: crew.lead.profile, revision: before, session, told, root });
@@ -273,6 +274,7 @@ export async function runRoom(engine, s, a, j) {
   } finally {
     clearTimeout(stop);
     j.extensionStop?.abort();
+    j.copyStop?.abort();
     s.stopSql?.(j.id);
     old?.session.close();
     if (!stays) discard(root);

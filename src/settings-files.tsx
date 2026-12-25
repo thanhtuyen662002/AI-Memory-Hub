@@ -51,7 +51,7 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
               <ProjectAccess data={data} room={room} />
               <WorkSettings project={room.project} folder={room.data.folder} data={data}/>
               <Pictures call={room.call} folder={room.data.folder} device={data.local.device}/>
-              <ExtensionSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
+              <ExtensionSettings locked={room.data.projectAccess.level!=="draft"} project={room.project} folder={room.data.folder} device={data.local.device}/>
               <SqlSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
             </div>
           )}
