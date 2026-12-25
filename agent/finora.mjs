@@ -322,7 +322,7 @@ async function start(s) {
             build: update.own?.at,
           });
         }
-        if(["projectChallenge","projectAccess","undoDirect","database","workload"].includes(op) && gate.valid(req)){
+        if(["projectChallenge","projectAccess","undoDirect","database","workload","extensions"].includes(op) && gate.valid(req)){
           const desk=hub.connector.desk;
           if(hub.suspended || hub.updating || !desk.live)return send(403,{});
           try{
@@ -345,7 +345,8 @@ async function start(s) {
               finally{delete desk.direct;hub.ping();}
             }
             if(op==="undoDirect")return input.confirmed===true?send(200,desk.undoDirect(input)):send(403,{});
-            return send(200,await desk.selectAccess(input,async()=>{
+            const method=op==="extensions"?"extensions":"selectAccess";
+            return send(200,await desk[method](input,async()=>{
               const r=await post({op:"confirmProject",proof:input.proof,code:input.code},s);
               const data=await r.json();
               if(!r.ok)throw Error(data.error || "Chưa xác nhận được tài khoản.");

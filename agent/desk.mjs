@@ -25,6 +25,7 @@ export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn t
 const oneGoogle = "Bản Antigravity trên máy chỉ giữ được một tài khoản Google. Cập nhật Antigravity trong Công cụ AI trên máy rồi thử lại, hoặc đăng nhập tài khoản này ở máy khác.";
 
 import {Workload,Duration,workOptions,workAction,assertReserve,remaining} from "./workload.mjs";
+import {configure,extensions} from "./extensions.mjs";
 import {Database} from "./database.mjs";
 
 export class Desk extends Engine {
@@ -70,6 +71,14 @@ export class Desk extends Engine {
   queue=new Workload();
   processes=new Set();
   get queued(){return this.localDraft;}
+  extensions(input,verify){
+    const actor=this.actor,id=key(input.project);
+    const active=()=>this.actor===actor && directAllowed({...input,level:"draft"},this) && !this.direct;
+    guard(active(),"Chọn đúng dự án trên máy.");
+    this.names.set(id,input.project);
+    return configure({id,s:this.scope(actor),folder:input.folder,files:()=>this.read(id).files,active},input,verify)
+      .then(data=>{this.warm.end(e=>e.project===id);return data;});
+  }
   workload(input){
     guard(directAllowed({...input,level:"draft"},this) && !this.direct,"Hãy chọn đúng dự án trên máy.");
     return workAction(this,input,key(input.project));
@@ -256,6 +265,15 @@ export class Desk extends Engine {
         return result;
       };
       s.long=id=>workOptions(s,id).mode==="long";
+      s.extensions=(id,job)=>{
+        const {folder,project}=this.place(id);
+        if(!folder)return;
+        const active=()=>!job.cancelled && !this.closed && !this.hub.suspended && this.actor===actor &&
+          this.hub.connector.here(project) && this.place(id).folder===folder;
+        if(!active())return;
+        job.extensionStop??=new AbortController();
+        return extensions({s,id,folder,active,files:()=>this.read(id).files,signal:job.extensionStop.signal});
+      };
       s.sql=(id,job)=>{
         const {folder,project}=this.place(id);
         if(!folder)return;
@@ -649,6 +667,10 @@ export class Desk extends Engine {
   // A result that comes while the Hub closes is not one. The next start says so.
   record(...args) {
     if (!this.closed) super.record(...args);
+  }
+  halt(j){
+    j.extensionStop?.abort();
+    super.halt(j);
   }
   close() {
     if (this.closed) return;

@@ -154,7 +154,7 @@ export class CodexSession {
     } : {
       cwd: this.cwd, sandbox: this.mode, approvalPolicy: "never", ephemeral: true,
       // The Hub calls helpers itself, so each one is visible and counted.
-      config: { agents: { enabled: false }, features: { multi_agent: false, multi_agent_v2: false, goals: false } },
+      config: { ...(typeof this.opts.web==="boolean" && {web_search:this.opts.web?"live":"disabled"}), agents: { enabled: false }, features: { multi_agent: false, multi_agent_v2: false, goals: false } },
     });
     if (this.tools && reply?.isolatedDynamicTools !== true)
       throw Object.assign(Error("Codex chưa xác nhận công cụ riêng."),{unsupported:true});

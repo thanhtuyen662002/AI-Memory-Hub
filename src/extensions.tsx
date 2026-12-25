@@ -1,0 +1,60 @@
+import {useEffect,useState} from "react";
+import {derive} from "../enterprise/crypto.mjs";
+import {account} from "./this-pc";
+import {Group} from "./settings-parts";
+import {Button,Fold,Input,Secret} from "./ui";
+import {said} from "./vps";
+
+type Card={path:string;hash:string;text:string;command:string};
+type Settings={items:{path:string;valid:boolean}[];web:boolean};
+export function ExtensionSettings({project,folder,device}:{project:string;folder:string;device:string}){
+  const [config,set]=useState<Settings>(),[msg,show]=useState(""),[path,choose]=useState("");
+  const [card,preview]=useState<Card>(),[busy,wait]=useState(false);
+  const [password,type]=useState(""),[code,enter]=useState("");
+  useEffect(()=>{
+    let here=true;
+    void account("extensions",{project,folder,device,action:"status"}).then(x=>{if(here && Array.isArray(x.items))set(x);},e=>{if(here)show(said(e));});
+    return ()=>{here=false;};
+  },[project,folder,device]);
+  async function change(action:string,file=path,on=false){
+    wait(true);
+    show("");
+    try{
+      const input={project,folder,device,action,path:file,on,card:card && {path:card.path,hash:card.hash}};
+      if(action==="enable" || on){
+        type("");enter("");
+        const auth=await account("projectChallenge",{});
+        if(auth.device!==device)throw Error("Máy đã đổi.");
+        if(auth.otp && !/^\d{6}$/.test(code))throw Error("Cần mã xác minh.");
+        const {proof}=await derive(password,auth.salt,auth.email);
+        Object.assign(input,{proof,code});
+      }
+      const result=await account("extensions",input);
+      if(action==="inspect")preview(result);
+      else {preview(undefined);set(result);show("Đã lưu cho lượt tiếp theo trên máy này.");}
+    }catch(e){show(said(e));}
+    finally{wait(false);}
+  }
+  return <Group title="Kỹ năng và công cụ" hint={"Chỉ áp dụng cho "+project+" trên máy này."}>
+    {config && <Fold title="Quản lý quyền công cụ">
+      <p>Trong phòng, Codex và Claude Code có thể tìm web bằng công cụ của hãng. Câu tìm có thể chứa dữ liệu dự án. Antigravity chưa hỗ trợ công tắc này và vẫn có thể tìm web riêng.</p>
+      <p>Tìm web · {config.web?"Đang bật":"Đang tắt"}</p>
+      {config.items.map(item=><div key={item.path} style={{overflowWrap:"anywhere"}}>
+        <p>{item.path} · {item.valid?"Đã duyệt":"Tệp đã đổi hoặc thiếu, cần duyệt lại"}</p>
+        <Button disabled={busy} onClick={()=>void change("disable",item.path)}>Tắt {item.path}</Button>
+      </div>)}
+      <p>Chọn một tệp trong dự án, tối đa 32.000 ký tự. MCP stdio cần Docker Desktop và ảnh Node của Hub. Không cấp khóa, mạng hay thư mục thật. Kỹ năng chỉ đọc tệp SKILL.md.</p>
+      <Input label="Đường dẫn trong dự án" value={path} onChange={v=>{choose(v);preview(undefined);}} placeholder="tips/SKILL.md hoặc tools/demo.mjs" />
+      <Button disabled={busy || !path} onClick={()=>void change("inspect")}>Kiểm tra tệp</Button>
+      {card && <div style={{overflowWrap:"anywhere"}}>
+        <p>{card.path} · {card.command} · Không tên miền</p>
+        <pre style={{whiteSpace:"pre-wrap",maxHeight:240,overflow:"auto"}}>{card.text}</pre>
+      </div>}
+      <Secret label="Mật khẩu Hub để bật" autoComplete="current-password" value={password} onChange={type} maxLength={256}/>
+      <Secret label="Mã xác minh nếu có" autoComplete="one-time-code" value={code} onChange={enter} maxLength={6}/>
+      {card && <Button disabled={busy || !password} onClick={()=>void change("enable")}>Duyệt và bật tệp này</Button>}
+      <Button disabled={busy || (!config.web && !password)} onClick={()=>void change("web","",!config.web)}>{config.web?"Tắt tìm web":"Bật tìm web"}</Button>
+    </Fold>}
+    {msg && <p role="status">{msg}</p>}
+  </Group>;
+}

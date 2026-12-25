@@ -506,6 +506,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     const scope=seat.branch?{...plan,paths:seat.paths}:plan;
     const sql=s.sql?.(j.project,j);
     const member=seat.member, tools=draftTools({
+      extensions:s.extensions?.(j.project,j),
       sql:sql && (async args=>{
         active();
         const at=new Date().toISOString();

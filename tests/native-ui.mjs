@@ -12,8 +12,9 @@ const { browser, end } = await edge(),
   cleanup = [];
 let server, p;
 try {
-  const { hub } = await fixture({ after: (f) => cleanup.push(f) });
+  const { hub,pc } = await fixture({ after: (f) => cleanup.push(f) });
 
+  pc.put(project+"/tips/SKILL.md","Use blue");
   hub.token = randomBytes(32).toString("hex");
   const gate = {
     checked: true,
@@ -23,6 +24,11 @@ try {
       let body="";
       for await(const chunk of req)body+=chunk;
       const input=JSON.parse(body);
+      if(input.op==="extensions"){
+        res.writeHead(200,{"Content-Type":"application/json"});
+        res.end(JSON.stringify(await hub.connector.desk.extensions(input,async()=>false)));
+        return;
+      }
       if(input.op==="database" || input.op==="workload"){
         res.writeHead(200,{"Content-Type":"application/json"});
         res.end(JSON.stringify(input.op==="database"?hub.connector.desk.sql(input):hub.connector.desk.workload(input)));
@@ -58,6 +64,15 @@ try {
   await tidy(p,"long-work");
   await btn("Giới hạn cho việc mới").click();
   console.log("PASS · K6 settings, notifications remain off");
+  await btn("Quản lý quyền công cụ").click();
+  await p.getByLabel("Đường dẫn trong dự án").fill("tips/SKILL.md");
+  await btn("Kiểm tra tệp").click();
+  await p.getByText("Use blue",{exact:true}).waitFor();
+  assert.ok(await btn("Duyệt và bật tệp này").isDisabled());
+  assert.ok(await btn("Bật tìm web").isDisabled());
+  await tidy(p,"tools");
+  await btn("Quản lý quyền công cụ").click();
+  console.log("PASS · K7 inspect a skill, opt-in requires password");
   await btn("Thêm kết nối SQL").click();
   await p.getByLabel("Máy chủ SQL").fill("(localdb)\\Dummy");
   await p.getByLabel("Cơ sở dữ liệu",{exact:true}).fill("tempdb");

@@ -383,6 +383,7 @@ export async function perform(opts, job, prompt, launch = box) {
           "exec",
           ...flags,
           "--json",
+          ...(typeof opts.web==="boolean"?["-c",opts.web?'web_search="live"':'web_search="disabled"']:[]),
           "--no-subagents",
           "--ephemeral",
           "--skip-git-repo-check",
@@ -404,7 +405,7 @@ export async function perform(opts, job, prompt, launch = box) {
             "--setting-sources",
             "user",
             "--disallowedTools",
-            "Bash,Write,Edit,Agent,WebFetch,WebSearch",
+            ...(opts.web===true && !opts.hubTools ? ["Bash,Write,Edit,Agent,WebFetch","--allowedTools","WebSearch"] : ["Bash,Write,Edit,Agent,WebFetch,WebSearch"]),
           ]
         : id === "antigravity"
           ? [
