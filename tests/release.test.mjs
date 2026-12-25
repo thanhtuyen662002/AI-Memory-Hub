@@ -97,7 +97,7 @@ test(
       from = join(dir, "from"),
       root = join(dir, "Hub của tôi");
     // Packed from a copy with a page of its own: the real one may be built right now.
-    for (const name of ["agent", "docs", "extension", "ops", "server", "src", "Finora-Windows.cmd", "Open-Hub.vbs", "package.json", "package-lock.json"]
+    for (const name of ["agent", "docs", "extension", "ops", "server", "src", "windows", "Finora-Windows.cmd", "Open-Hub.vbs", "package.json", "package-lock.json"]
       .concat(["asn1", "bcrypt-pbkdf", "safer-buffer", "ssh2", "tweetnacl", "yauzl", "pend"].map((n) => "node_modules/" + n)))
       cpSync(name, join(from, name), { recursive: true });
     mkdirSync(join(from, "dist"));
@@ -112,7 +112,7 @@ test(
       .filter((e) => e.isFile())
       .map((e) => join(e.parentPath, e.name).slice(root.length + 1).replaceAll("\\", "/"));
     assert.deepEqual(files.filter((f) => !f.includes("/")).sort(), ["Finora-Windows.cmd", "package-lock.json", "package.json"]);
-    for (const f of ["extension/icon.png", "extension/manifest.json", "ops/Open-Hub.vbs"]) assert(files.includes(f), f);
+    for (const f of ["extension/icon.png", "extension/manifest.json", "ops/Open-Hub.vbs", "windows/hub.ico"]) assert(files.includes(f), f);
     assert.deepEqual(files.filter((f) => /\.(?:key|pem|aimh|aimember|db|sqlite|log|env)$|(?:^|\/)(?:tests?|\.local|\.git)\//.test(f)), []);
     // Fails at the first import that does not lead to a file of the package. The
     // named ones are fetched by the Hub itself when somebody asks for them.

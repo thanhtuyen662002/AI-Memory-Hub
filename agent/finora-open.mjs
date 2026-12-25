@@ -23,7 +23,7 @@ const child = spawn(
   },
 );
 const failed = () =>
-  stop("Chưa mở được Hub Windows. Giải nén lại gói Windows rồi thử lại.");
+  stop("Chưa mở được Hub Windows. Tải lại Hub Windows từ trang web và cài lại rồi thử lại.");
 child.once("error", failed);
 child.once("exit", (code) => (code ? failed() : process.exit(0)));
 // A worker that failed also disconnects. Give its exit code time to arrive.

@@ -37,13 +37,18 @@ export const topics: Topic[] = [
     id: "install",
     title: "Thêm máy tính Windows",
     steps: [
-      "Cài Node.js 24 từ [nodejs.org](https://nodejs.org). Mỗi máy chỉ cài một lần, và chỉ cài trên máy của riêng bạn.",
       "Trên trang web, mở **Cài đặt**, vào **Máy của bạn** rồi bấm **Tải Hub Windows**. Đã có máy khác thì bấm **Thêm máy** trước.",
-      "Giải nén vào một thư mục cố định, ví dụ D:\\Hub, rồi mở Finora-Windows.cmd trong đó.",
+      "Mở tệp Cai-Hub-Windows.exe vừa tải. Hub tự cài trong khoảng nửa phút, tạo biểu tượng ở màn hình chính và menu Start rồi mở ra.",
       "Bấm **Chọn thư mục**, chọn một thư mục trống cho các dự án, rồi bấm **Kết nối máy này**.",
       "Trang web mở ra. Kiểm tra đúng tên máy, rồi bấm **Cho phép**.",
     ],
-    tips: ["Hub Windows tự cập nhật khi trang có bản mới. Ngày của bản đang dùng nằm cuối trang chính của Hub Windows."],
+    tips: [
+      "Nếu Windows báo “Windows đã bảo vệ PC của bạn”, bấm **Thông tin thêm** rồi **Vẫn chạy**. Báo như vậy vì tệp chưa mua chữ ký của Microsoft.",
+      "Mỗi máy chỉ cài một lần, và chỉ cài trên máy của riêng bạn. Không cần cài thêm Node.js.",
+      "Máy đã có Hub bản cũ thì mở tệp cài là được. Dữ liệu và đăng nhập giữ nguyên. Thư mục Hub cũ đã giải nén không còn dùng tới.",
+      "Hub Windows tự cập nhật khi trang có bản mới. Ngày của bản đang dùng nằm cuối trang chính của Hub Windows.",
+      "Muốn gỡ: mở Cài đặt của Windows, vào Ứng dụng, chọn Hub Windows rồi bấm Gỡ cài đặt. Dự án và cuộc trò chuyện vẫn còn trên máy.",
+    ],
   },
   {
     id: "folders",

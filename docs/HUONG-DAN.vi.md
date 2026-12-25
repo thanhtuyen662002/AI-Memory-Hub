@@ -17,17 +17,17 @@ AI chạy ngay trên PC hoặc laptop của bạn. Cuộc trò chuyện và mã 
 
 ### Cài trên một máy
 Mỗi máy chỉ làm một lần, và chỉ làm trên máy của riêng bạn.
-1. Cài Node.js 24 từ [nodejs.org](https://nodejs.org).
-2. Trên trang web, mở **Cài đặt**, mở **Máy của bạn** rồi bấm **Tải Hub Windows**. Đã có máy khác thì bấm **Thêm máy** trước.
-3. Giải nén vào một thư mục cố định, ví dụ `D:\Hub`. Đừng xóa hay dời thư mục này về sau.
-4. Mở `Finora-Windows.cmd` trong thư mục đó. Trang "Kết nối máy này" hiện ra trong trình duyệt.
-5. Bấm **Chọn thư mục** và chọn một thư mục trống cho các dự án, rồi bấm **Kết nối máy này**.
-6. Trang web mở ra, đăng nhập nếu được hỏi. Kiểm tra đúng tên máy, rồi bấm **Cho phép**.
+1. Trên trang web, mở **Cài đặt**, mở **Máy của bạn** rồi bấm **Tải Hub Windows**. Đã có máy khác thì bấm **Thêm máy** trước.
+2. Mở tệp `Cai-Hub-Windows.exe` vừa tải. Hub tự cài, tạo biểu tượng ở màn hình chính và menu Start, rồi mở trang "Kết nối máy này" trong trình duyệt.
+3. Bấm **Chọn thư mục** và chọn một thư mục trống cho các dự án, rồi bấm **Kết nối máy này**.
+4. Trang web mở ra, đăng nhập nếu được hỏi. Kiểm tra đúng tên máy, rồi bấm **Cho phép**.
 
-Từ đó Hub tự chạy cùng Windows, muốn mở lại thì tìm Hub Windows trong menu Start.
+Từ đó Hub tự chạy cùng Windows, muốn mở lại thì bấm biểu tượng Hub Windows ở màn hình chính hoặc trong menu Start.
 - **Thư mục đã có tệp:** bước này chỉ nhận thư mục trống. Dự án đã có mã nguồn thì chọn ở bước sau.
 - **Kết nối chưa xong:** quay lại trang Hub Windows và bấm **Kết nối máy này** lần nữa. Mỗi lượt cho phép chỉ có hiệu lực 2 phút.
-- **Windows không mở được tệp:** kiểm tra đã cài Node.js 24, rồi mở lại `Finora-Windows.cmd`.
+- **Windows báo "Windows đã bảo vệ PC của bạn":** bấm **Thông tin thêm** rồi **Vẫn chạy**. Báo như vậy vì tệp chưa mua chữ ký của Microsoft.
+- **Máy đã có Hub bản cũ:** mở tệp cài là được. Dữ liệu và đăng nhập giữ nguyên, thư mục Hub cũ đã giải nén không còn dùng tới.
+- **Gỡ cài đặt:** mở Cài đặt của Windows, vào Ứng dụng, chọn Hub Windows. Dự án, cuộc trò chuyện và đăng nhập vẫn còn trên máy.
 
 ### Chọn thư mục cho dự án
 1. Mở **Cài đặt**, rồi mở **Thư mục & máy**.
@@ -65,7 +65,7 @@ Từ đó Hub tự chạy cùng Windows, muốn mở lại thì tìm Hub Windows
 - **Đưa cuộc trò chuyện cũ** từ ChatGPT, Claude hoặc Gemini vào ở **Cài đặt**, mục **Nhập hội thoại**.
 - **Đổi thư mục dự án:** bấm dấu ba chấm cạnh thư mục, rồi chọn **Đổi thư mục** hoặc **Không dùng thư mục này**.
 - **Thôi dùng máy này:** bấm **Ngắt kết nối máy này**, rồi bấm **Ngắt kết nối**. Tệp vẫn nằm trong thư mục.
-- **Cập nhật:** Hub tự cập nhật khi trang có bản mới, lúc không có AI nào đang làm việc. Ngày của bản đang dùng nằm cuối trang Hub Windows. Hub báo chưa tự cập nhật được thì tải gói mới, giải nén ra thư mục khác rồi mở `Finora-Windows.cmd`, không cần cho phép lại.
+- **Cập nhật:** Hub tự cập nhật khi trang có bản mới, lúc không có AI nào đang làm việc. Ngày của bản đang dùng nằm cuối trang Hub Windows. Hub báo chưa tự cập nhật được thì tải lại tệp cài trên trang web rồi mở nó, không cần cho phép lại.
 
 ## Phần 3. Hub cá nhân trên Windows
 Đây là bản có trước trang web, có tài khoản và dữ liệu riêng, nối thẳng tới VPS của chủ. Người mới nên dùng phần 1 và phần 2.

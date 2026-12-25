@@ -20,7 +20,7 @@ const refusal = (status) =>
     : status > 501 && status < 505
       ? "Máy chủ đang khởi động lại. Hãy thử lại sau ít giây."
       : "Máy chủ chưa nhận yêu cầu này. Hãy tải lại trang rồi thử lại.";
-export const isDownload = (op) => op === "windowsPackage" || op === "codexInstaller";
+export const isDownload = (op) => op === "windowsInstaller" || op === "codexInstaller";
 async function send(op, args, sid, signal) {
   const stop = new AbortController(),
     timer = setTimeout(() => stop.abort(), op === "hub" ? 50000 : 25000);

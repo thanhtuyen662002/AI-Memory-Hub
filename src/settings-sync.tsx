@@ -343,7 +343,7 @@ export function AddMachine() {
     fail("");
     try {
       await downloadWindows();
-      toast("Đã tải Finora-Windows.zip.");
+      toast("Đã tải Cai-Hub-Windows.exe.");
     } catch (e) {
       fail(problem(e));
     }
@@ -353,10 +353,10 @@ export function AddMachine() {
     <>
       <ol className="steps">
         <li>
-          {windows ? "Tải Hub Windows về máy muốn thêm." : "Trên máy Windows muốn thêm, mở trang này và tải Hub Windows."}
+          {windows ? "Tải Hub Windows về máy muốn thêm, khoảng 45 MB." : "Trên máy Windows muốn thêm, mở trang này và tải Hub Windows."}
         </li>
         <li>
-          Giải nén rồi mở <b>Finora-Windows.cmd</b>.
+          Mở tệp <b>Cai-Hub-Windows.exe</b> vừa tải. Hub tự cài, tạo biểu tượng ở màn hình chính rồi mở ra.
         </li>
         <li>
           Chọn một thư mục trống cho các dự án, bấm <b>Kết nối máy này</b>, rồi bấm <b>Cho phép</b> khi trang này hỏi.
@@ -371,11 +371,8 @@ export function AddMachine() {
         </div>
       )}
       <p className="faint">
-        Mỗi máy chỉ làm một lần. Máy cần có Node.js 24, tải tại{" "}
-        <a href="https://nodejs.org/en/download" target="_blank" rel="noopener noreferrer">
-          nodejs.org
-        </a>
-        .
+        Mỗi máy chỉ làm một lần. Nếu Windows báo “Windows đã bảo vệ PC của bạn”, bấm <b>Thông tin thêm</b> rồi <b>Vẫn chạy</b>.
+        Máy đã có Hub thì cài đè được, dữ liệu và đăng nhập giữ nguyên.
       </p>
     </>
   );

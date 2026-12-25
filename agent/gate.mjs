@@ -79,7 +79,7 @@ export class Gate {
       req.headers.origin !== (this.hub.origin || "http://127.0.0.1:47830") ||
       req.headers["x-hub-session"] !== this.hub.token
     )
-      return send({ error: "Trang này đã cũ. Mở lại " + (this.hub.companion ? "Finora-Windows.cmd" : "Open-Hub.vbs") + " trên máy này." }, 403);
+      return send({ error: "Trang này đã cũ. Mở lại " + (this.hub.companion ? "Hub Windows" : "Open-Hub.vbs") + " trên máy này." }, 403);
     try {
       let raw = "";
       req.setEncoding("utf8");

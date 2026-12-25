@@ -27,6 +27,7 @@ import {
   listInStart,
   loadSession,
   openAtSignIn,
+  pipe,
   root,
   saveSession,
   stayClosed,
@@ -126,14 +127,10 @@ for (const dir of ["agent", "server", "src"])
     files.update(readFileSync(join(root, dir, name)));
 // A release may differ in its pages only.
 const me = root + "|" + files.digest("hex").slice(0, 16) + "|" + (release(root)?.at || "");
-const pipe =
-  "\\\\.\\pipe\\finora-" +
-  createHash("sha256")
-    .update(process.env.LOCALAPPDATA.toLowerCase())
-    .digest("hex")
-    .slice(0, 32);
 let current,
   handOver = () => false,
+  // Taken off this machine. A Hub that is not connected yet has nothing to finish.
+  leave = () => (setTimeout(() => process.exit(0), 100), true),
   again = () => {};
 const claim = () =>
   new Promise((ok) => {
@@ -146,12 +143,14 @@ const claim = () =>
         asked += t;
         if (asked.length > 2000) return c.destroy();
         if (!asked.endsWith("\n")) return;
-        let from, quiet;
+        let from, quiet, close;
         try {
-          ({ from, quiet } = JSON.parse(asked));
+          ({ from, quiet, close } = JSON.parse(asked));
         } catch {
           return c.destroy();
         }
+        // Only the Hub of that folder, and "1" while an AI is at work.
+        if (close) return c.end(close === root && !leave() ? "1" : "");
         if (from !== me && handOver()) return c.end();
         c.end(current ? "1" : "");
         if (current && !quiet) {
@@ -161,12 +160,12 @@ const claim = () =>
       });
     });
     only.once("error", () => ok(false));
-    only.listen(pipe, () => ok(only.unref()));
+    only.listen(pipe(), () => ok(only.unref()));
   });
 const wake = () =>
   new Promise((ok) => {
     let shown = false;
-    const c = connect(pipe, () =>
+    const c = connect(pipe(), () =>
       c.write(JSON.stringify({ from: me, quiet: background }) + "\n"),
     );
     c.on("data", () => (shown = true));
@@ -239,6 +238,14 @@ async function start(s) {
   hub.canReceive = () => (granted || !!s.keep) && !closed && !hub.updating;
   handOver = () => {
     if (!s.keep || closed || updateBusy(hub) || !update.give()) return false;
+    quit();
+    return true;
+  };
+  leave = () => {
+    if (closed) return true;
+    if (updateBusy(hub) || !update.give()) return false;
+    // What this machine will not keep up to date leaves the project folders.
+    hide();
     quit();
     return true;
   };
@@ -502,7 +509,7 @@ const page = createServer(async (req, res) => {
   } catch (e) {
     // What Windows says comes with a code and in English.
     reply(400, {
-      error: e.code ? "Chưa làm được trên máy này. Mở lại Finora-Windows.cmd rồi thử lại." : e.message,
+      error: e.code ? "Chưa làm được trên máy này. Mở lại Hub Windows rồi thử lại." : e.message,
     });
   }
 });

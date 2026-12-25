@@ -89,6 +89,10 @@ sleep 1
 for unit in finora-https finora-web finora-engine; do sudo -n systemctl is-active "$unit"; done
 test "$(curl --max-time 2 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47841/execute)" = 403
 trap - ERR
+# Only this release and the one before it need their installer, it is large.
+for file in "$root"/releases/*/public/Cai-Hub-Windows.exe; do
+ case "$file" in "$release"/*|"$old"/*) ;; *) sudo -n rm -f -- "$file" ;; esac
+done
 sudo -n firewall-cmd --zone=public --add-service=https
 sudo -n firewall-cmd --permanent --zone=public --add-service=https
 ss -ltn | grep -E ':(443|47840) '

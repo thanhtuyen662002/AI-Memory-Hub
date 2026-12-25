@@ -80,7 +80,7 @@ Phần này dành cho người quản lý VPS. Lệnh chạy từ thư mục mã
 - **Dịch vụ:** `finora-https` (Caddy) nhận TCP 443 và chuyển vào `finora-web` ở `127.0.0.1:47840`. `finora-engine` chạy AI và kiểm thử ở `127.0.0.1:47841`, có khóa riêng.
 - **Cổng:** không mở 478xx ra ngoài. Trên Oracle chỉ thêm TCP đích 443, stateful, nên đặt ở nhóm bảo mật gắn riêng với VNIC của VPS.
 - **Cloudflare và chứng chỉ:** bản ghi A `memory` phải để chế độ `DNS only`, bật proxy thì chứng chỉ không cấp và gia hạn được. Caddy tự gia hạn qua cổng 443 (TLS-ALPN-01), không cần cổng 80.
-- **Chuẩn bị:** cần Node.js 24 và PowerShell 7. Chạy `npm.cmd ci --ignore-scripts`, `npm.cmd test` và `npm.cmd run test:web`.
+- **Chuẩn bị:** cần Node.js 24 và PowerShell 7. Chạy `npm.cmd ci --ignore-scripts`, `npm.cmd test` và `npm.cmd run test:web`. Bộ cài `Cai-Hub-Windows.exe` lấy Node.js từ chính máy này, nên máy phải có đúng bản ghi trong `ops/Build-Setup.ps1`.
 - **Triển khai:** `pwsh -NoProfile -File ops\web\Deploy-Web.ps1 -Folder <thư mục có hai tệp đăng nhập VPS>`. Không dùng `ops/Deploy.ps1`, tệp đó của Hub cá nhân.
 - **Lần đầu:** thêm `-AdminEmail <email>` vào lệnh trên. Xong thì mở `ops/web/Kich-hoat-Finora.cmd` trên cùng tài khoản Windows để kích hoạt quản trị viên.
 - **Báo `FINORA_BUSY`:** đang có AI chạy và máy chủ chưa đổi gì. Đợi xong rồi chạy lại, không ép khởi động lại.

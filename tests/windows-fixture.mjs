@@ -35,7 +35,7 @@ export async function windows(root = new URL("../", import.meta.url)) {
   const shim = join(dir, "shim.mjs");
   writeFileSync(shim, `
     // Detached updater children must also exit if their fixture goes away.
-    import { existsSync } from "node:fs";
+    import { appendFileSync, existsSync } from "node:fs";
     setInterval(() => {
       if (!existsSync(new URL(import.meta.url))) process.exit(1);
     }, 200).unref();
@@ -47,7 +47,7 @@ export async function windows(root = new URL("../", import.meta.url)) {
     import { promisify } from "node:util";
     const fine = (program, args) => {
       const name = basename(String(program)).toLowerCase();
-      return ["whoami.exe", "icacls.exe", "tar.exe", "git", "git.exe"].includes(name) ||
+      return ["whoami.exe", "icacls.exe", "tar.exe", "git", "git.exe", "reg.exe"].includes(name) ||
         (name === "powershell.exe" && /ProtectedData|CreateShortcut/.test(args.at(-1))) ||
         (program === process.execPath && /[\\\\/]agent[\\\\/](?:finora|relay)\\.mjs$/.test(args[0]));
     };
@@ -60,7 +60,9 @@ export async function windows(root = new URL("../", import.meta.url)) {
       cp[name] = (program, args, ...rest) => {
         const ended = Array.isArray(args) && args.includes("--ended");
         if (program === "rundll32.exe" || ended) {
-          process.send?.(ended ? "ended" : args[1]);
+          if (process.connected) process.send(ended ? "ended" : args[1]);
+          // Whoever did not start this program itself reads it here.
+          appendFileSync(new URL("opened.txt", import.meta.url), (ended ? "ended" : args[1]) + "\\n");
           return { unref() {} };
         }
         check(name, program, args);
@@ -74,10 +76,11 @@ export async function windows(root = new URL("../", import.meta.url)) {
     };
     globalThis.fetch = () => { throw Error("unexpected network") };
     syncBuiltinESMExports();`);
+  const env = { ...process.env, LOCALAPPDATA: dir, APPDATA: dir, USERPROFILE: dir, NODE_OPTIONS: "--import=" + pathToFileURL(shim).href };
   const start = (from, file, args, stdio) => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("agent/" + file, from)), ...args], {
       windowsHide: true,
-      env: { ...process.env, LOCALAPPDATA: dir, APPDATA: dir, USERPROFILE: dir, NODE_OPTIONS: "--import=" + pathToFileURL(shim).href },
+      env,
       stdio,
     });
     children.add(child);
@@ -85,6 +88,7 @@ export async function windows(root = new URL("../", import.meta.url)) {
   };
   return {
     dir,
+    env,
     site,
     seen,
     // Another package can take its place.

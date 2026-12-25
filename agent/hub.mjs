@@ -657,7 +657,7 @@ export class Hub {
     if (path !== "/hub/action" || req.method !== "POST" || (!web && !cli))
       return give(
         res,
-        { error: "Mở " + (this.companion ? "Finora-Windows.cmd" : "Open-Hub.vbs") + " trên máy này để vào Hub." },
+        { error: "Mở " + (this.companion ? "Hub Windows" : "Open-Hub.vbs") + " trên máy này để vào Hub." },
         403,
       );
     try {

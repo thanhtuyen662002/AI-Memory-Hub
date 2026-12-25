@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
-import { readFileSync, existsSync } from "node:fs";
+import { createReadStream, readFileSync, existsSync, statSync } from "node:fs";
+import { pipeline } from "node:stream";
 import { isIP } from "node:net";
 import { createHash } from "node:crypto";
 import { brotliCompressSync, constants } from "node:zlib";
@@ -7,6 +8,7 @@ import { Fault } from "./service.mjs";
 const downloads = new Map([
   ["codexInstaller", "Finora-Codex.exe"],
   ["windowsPackage", "Finora-Windows.zip"],
+  ["windowsInstaller", "Cai-Hub-Windows.exe"],
 ]);
 const refused = "Trang này đã cũ hoặc sai địa chỉ. Hãy tải lại trang.";
 // The best level takes seconds, and a release must answer right after its start.
@@ -152,13 +154,13 @@ export function web(portal, root, origin) {
           portal.authenticated(ctx);
           if (!existsSync(root + "/" + file))
             return reply(503, { error: "Bản phát hành này chưa kèm " + file + "." });
-          const bytes = readFileSync(root + "/" + file);
           res.writeHead(200, {
             "Content-Type": "application/octet-stream",
-            "Content-Length": bytes.length,
+            "Content-Length": statSync(root + "/" + file).size,
             "Content-Disposition": "attachment; filename=" + file,
           });
-          return res.end(bytes);
+          // In pieces: the installer is large, and a slow line keeps it for minutes.
+          return void pipeline(createReadStream(root + "/" + file), res, () => {});
         }
         if (
           large &&

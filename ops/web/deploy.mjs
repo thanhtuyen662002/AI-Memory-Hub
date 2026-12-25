@@ -24,6 +24,7 @@ const archive = execFileSync(
     "public/Finora-Windows.zip",
     "public/Finora-Windows.json",
     "public/Finora-Codex.exe",
+    "public/Cai-Hub-Windows.exe",
     "public/app.css",
     "public/app.js",
     "public/theme.js",
@@ -39,7 +40,7 @@ const archive = execFileSync(
     "finora-engine.service",
     "finora-https.service",
   ],
-  { maxBuffer: 16 * 1024 * 1024 },
+  { maxBuffer: 128 * 1024 * 1024 },
 );
 const client = await connect(credentials(folder));
 try {
@@ -54,6 +55,8 @@ try {
         tmp +
         ' && tar -xzf - && sed -i "s/\\r$//" install.sh Caddyfile *.service',
       archive,
+      // Some 50 MB, also over a slow line.
+      900000,
     );
     if (seed) await client.run("umask 077; cat > " + tmp + "/initial", seed);
     const result = await client.run(

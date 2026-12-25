@@ -64,10 +64,10 @@
         headers: { "X-Link": sessionStorage.link || "" },
         body: JSON.stringify({ op, ...more }),
       }).catch(() => {
-        throw Error("Hub Windows đã đóng. Mở lại Finora-Windows.cmd.");
+        throw Error("Hub Windows đã đóng. Mở lại Hub Windows.");
       });
       const v = await r.json().catch(() => ({}));
-      if (!r.ok) throw Error(v.error || "Trang này đã cũ. Mở lại Finora-Windows.cmd.");
+      if (!r.ok) throw Error(v.error || "Trang này đã cũ. Mở lại Hub Windows.");
       return v;
     }
     async function act(text, job) {

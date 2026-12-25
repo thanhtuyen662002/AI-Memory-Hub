@@ -11,7 +11,7 @@ Phòng làm việc chung với nhiều AI: Codex, Antigravity, Claude Code và G
 | Cách | Mở bằng | Dữ liệu ở đâu |
 |---|---|---|
 | Trang web: xem và sửa bộ nhớ chung | [memory.finora.io.vn](https://memory.finora.io.vn) | VPS |
-| Hub Windows: trò chuyện với AI | `Finora-Windows.cmd`, sau đó là Hub Windows trong menu Start | Cuộc trò chuyện và mã nguồn trên máy, bộ nhớ chung trên VPS |
+| Hub Windows: trò chuyện với AI | `Cai-Hub-Windows.exe` tải từ trang web, sau đó là biểu tượng Hub Windows | Cuộc trò chuyện và mã nguồn trên máy, bộ nhớ chung trên VPS |
 | Hub cá nhân, có trước trang web | `Open-Hub.vbs` | Máy Windows, bản mã hóa trên VPS |
 
 ## Các phần của mã
@@ -23,7 +23,7 @@ Phòng làm việc chung với nhiều AI: Codex, Antigravity, Claude Code và G
 | `server/` | Engine chạy AI và kiểm thử, dữ liệu mã hóa, dịch vụ điều phối của Hub cá nhân |
 | `agent/` | Chương trình trên Windows: chạy AI, giữ cuộc trò chuyện, gửi bản tóm tắt |
 | `extension/` | Tiện ích trình duyệt để lưu cuộc trò chuyện, dùng với Hub cá nhân |
-| `windows/` | Tiện ích đăng nhập Codex `Finora-Codex.exe` |
+| `windows/` | Tiện ích đăng nhập Codex `Finora-Codex.exe`, bộ cài `Cai-Hub-Windows.exe` và biểu tượng của Hub |
 | `ops/` | Đóng gói, cài và cập nhật máy chủ |
 | `tests/` | Kiểm thử, chỉ dùng dữ liệu tự tạo |
 

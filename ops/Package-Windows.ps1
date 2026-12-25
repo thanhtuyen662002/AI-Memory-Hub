@@ -11,7 +11,7 @@ try {
     $files = @(
         'src/mentions.mjs',
         'ops/Install-Extension.ps1', 'ops/Read-Chat.ps1',
-        'Finora-Windows.cmd',
+        'Finora-Windows.cmd', 'windows/hub.ico',
         'package-lock.json', 'package.json', 'docs/HUONG-DAN.vi.md', 'docs/NGHIEM-THU.vi.md', 'docs/FINORA-WEB.vi.md',
         'node_modules/safer-buffer/safer.js', 'node_modules/bcrypt-pbkdf/index.js',
         'node_modules/yauzl/index.js','node_modules/yauzl/crc32.js','node_modules/yauzl/fd-slicer.js','node_modules/pend/index.js',

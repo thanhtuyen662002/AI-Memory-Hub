@@ -9,9 +9,9 @@ export const sha256 = async (data: BufferSource) => hex(new Uint8Array(await cry
 
 // The Hub for Windows, or the small program that helps to sign in to ChatGPT.
 export async function downloadWindows(helper = false) {
-  const file: Blob = await remote(helper ? "codexInstaller" : "windowsPackage");
+  const file: Blob = await remote(helper ? "codexInstaller" : "windowsInstaller");
   // The helper is not signed, so never save one that differs from this release.
   if (helper && (await sha256(await file.arrayBuffer())) !== helperHash)
     throw Error("Tệp không khớp bản phát hành. Hãy tải lại trang rồi thử lại.");
-  download(helper ? "Finora-Codex.exe" : "Finora-Windows.zip", file);
+  download(helper ? "Finora-Codex.exe" : "Cai-Hub-Windows.exe", file);
 }
