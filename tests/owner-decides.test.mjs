@@ -3,14 +3,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
-import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from "node:fs";
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {randomUUID} from "node:crypto";
 import {nativeEnv} from "../agent/desk-box.mjs";
 import {beginDirect,finishDirect} from "../agent/disk-changes.mjs";
-import {refreshCopy,view} from "../agent/disk-project.mjs";
+import {encodeFile,refreshCopy,view} from "../agent/disk-project.mjs";
 import {fixture} from "./draft-fixture.mjs";
+import {start} from "./pair-world.mjs";
 import {project,until} from "./run-world.mjs";
 
 const sample={path:"src/price.ts",old:"export const price = 25;",files:{}};
@@ -133,4 +134,49 @@ test("the window with full rights has the owner's Windows profile, and only the 
   assert.equal(codex.CODEX_HOME,join(home,".codex"));
   assert.equal(claude.CLAUDE_CONFIG_DIR,join(home,".claude"));
   assert.equal(nativeEnv({id:"antigravity",home},from).USERPROFILE,home);
+});
+test("an ERP from the task to the undo: old encoding, Library, passwords, a log that is being written, both machines",win,async t=>{
+  for(const path of ["Library/Stock.vb","Library/stock.ts"]){
+    const old="' Tính giá nhập kho\r\nPublic Const Gia = 25\r\n",legacy=path.endsWith(".vb");
+    const f=await fixture(t,{path,old,files:{"Temp/note.vb":"x","app.log":"start","Web.config":'<add key="DbPassword" value="Kho#8812x" />'}}),{hub,pc,cli,pair}=f;
+    const file={encoding:legacy?"windows-1258":"utf-8",bom:false,secrets:[],eol:"\r\n",text:old};
+    const bytes=text=>encodeFile(file,text);
+    pc.put(project+"/"+path,bytes(old));
+    const laptop=pair.machine("laptop");
+    await start(laptop);
+    await pc.go(2);await laptop.go(2);
+    const {task}=await hub.dispatch({op:"run",project,id:randomUUID(),members:[f.profile.id],target:"cloud",text:"Adjust the rule"});
+    const rows=()=>hub.log.rows(task),wait=()=>until(()=>!hub.runs.size,"room",100),act=(op,id,more)=>hub.dispatch({op,project,task,id,confirmed:true,...more});
+    // A file rests for two seconds before it goes to the other machine.
+    const both=async text=>{
+      for(let i=0;i<6;i++){
+        await pc.go(1);await laptop.go(1);
+        if(legacy || laptop.get(project+"/"+path)===text)return;
+        await new Promise(ok=>setTimeout(ok,1500));
+      }
+      assert.fail("the other machine did not get it");
+    };
+    await wait();
+    const plan=rows().findLast(x=>x.type==="plan");
+    assert.deepEqual(plan.approval.added ?? [],[],"a file that exists is not called new");
+    const writing=setInterval(()=>pc.put(project+"/app.log",String(Date.now())),150);
+    try{
+      await act("grant",plan.id);
+      await wait();
+      const end=rows().findLast(x=>x.type==="finish");
+      assert.ok(end.ready,f.diag(task));
+      const now=()=>readFileSync(pc.file(project+"/"+path));
+      assert.ok(now().equals(bytes(old)));
+      await act("saveDraft",end.id,{masked:true});
+      const next=old.replace("25","30");
+      assert.ok(now().equals(bytes(next)));
+      await both(next);
+      if(!legacy)assert.equal(await pair.cloud(path,project),next);
+      assert.ok(laptop.hub.log.rows(task).some(x=>x.save),"the other machine knows what was saved");
+      await act("undo",rows().findLast(x=>x.save).id);
+      assert.ok(now().equals(bytes(old)));
+      await both(old);
+      assert.ok(!JSON.stringify(rows()).includes("Kho#8812x"));
+    }finally{clearInterval(writing);}
+  }
 });

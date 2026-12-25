@@ -8,7 +8,7 @@ import { CodexSession } from "./codex-live.mjs";
 import { paste, projectMap, quote, short, sqlBrief } from "./brief.mjs";
 import { automaticLead, clock } from "../agent/words.mjs";
 import { Crew } from "./crew.mjs";
-import { discard, fill, guard, revision } from "./files.mjs";
+import { discard, fill, guard, materialize, revision } from "./files.mjs";
 import { assignedModels } from "./profile-routing.mjs";
 
 const refusal = (text, kind, account) => Object.assign(Error(text), { kind, ...(account && { account }) });
@@ -255,7 +255,9 @@ export async function runRoom(engine, s, a, j) {
   try {
     if (!old) {
       mkdirSync(work);
-      await fill(work, local?.more?.length ? [...files,...local.more] : files,!!local?.more?.length);
+      // On the VPS without a pause: a Hub may ask for the room right after the start.
+      if(local?.more?.length)await fill(work,[...files,...local.more],true);
+      else materialize(work, files);
     }
     rmSync(join(work, folder), { recursive: true, force: true });
     if (papers.length) mkdirSync(join(work, folder));
