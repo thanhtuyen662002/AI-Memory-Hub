@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {randomUUID} from "node:crypto";
 import {digest,guard,location,textIssue} from "../server/files.mjs";
 import {diskIssue} from "./disk-project.mjs";
-import {previewPage} from "./offline-page.mjs";
+import {checkPage,previewPage} from "./offline-page.mjs";
 import {runBox} from "./isolated-run.mjs";
 import {clean} from "./secrets.mjs";
 
@@ -73,6 +73,7 @@ function inspect(ctx,path){
   }
   guard(!textIssue(text,32000),"Tệp có thông tin cần giữ kín hoặc không đúng định dạng.");
   guard(text && text.length<=32000 && clean(text)===text && !/[\u202a-\u202e\u2066-\u2069]/.test(text),"Tệp không khả dụng, quá dài hoặc có dữ liệu cần giữ kín.");
+  if(path.endsWith(".html"))checkPage(text);
   return {path,hash:digest(text),text,command:skill?"Chỉ đọc SKILL.md, không chạy lệnh":path.endsWith(".html")?"Edge · hồ sơ trống · ảnh trang tĩnh, không mạng, không JavaScript":"node server.mjs · Docker /work · chỉ tệp này và bộ nối Hub",domains:[]};
 }
 function state(ctx){
@@ -131,9 +132,9 @@ export function extensions(ctx){
         let options;
         try{options=JSON.parse(input);}catch{}
         guard(options && typeof options==="object" && !Array.isArray(options),"Kiểm tra thông số trang.");
-        return previewPage(card.text,options,ctx.signal,async data=>{
+        return previewPage(card.text,options,ctx.signal,async (data,signal)=>{
           guard(active() && inspect(ctx,path).hash===item.hash,"Quyền xem trang đã đổi.");
-          await ctx.save(data);
+          await ctx.save(data,signal);
         });
       }
       const result=await invoke(card.text,tool,input,ctx.signal??new AbortController().signal,ctx.run);

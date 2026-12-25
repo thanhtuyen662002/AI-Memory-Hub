@@ -218,7 +218,7 @@ export async function runRoom(engine, s, a, j) {
       engine.update(s, p.id, { refused: p.refused }, p.version ?? "");
     },
     open: (actor) => {
-      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget, ...(media && p.agent==="codex" && {media}), ...(s.extensions && {web:!!extensions?.web}) };
+      const p = actor.profile, opts = { ...engine.options(s, p, work), project, budget, ...(media && p.agent==="codex" && {media:actor===crew.lead && withImage?media:{...media,urls:[]}}), ...(s.extensions && {web:!!extensions?.web}) };
       const run = async (fn, warm) => {
         guard(!j.cancelled, "Đã dừng.");
         const saved = s.load("profiles", []).find((x) => x.id === p.id);

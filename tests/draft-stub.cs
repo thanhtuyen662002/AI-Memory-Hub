@@ -113,6 +113,8 @@ class Stub {
                   Check(p["input"].Length==2 && p["input"][1]["type"]=="image","image input");
                   string url=p["input"][1]["url"];
                   Check(url.StartsWith("data:image/png;base64,iVBOR") && !text.Contains("iVBOR"),"png content");
+                  var marker=Path.Combine(folder,"vision-retry");
+                  if(text.Contains("R257") && !File.Exists(marker)){File.WriteAllText(marker,"retry");return;}
                   Send(new {method="item/completed",@params=new {threadId="t",turnId="u",item=new {type="imageGeneration",id="fake",status="completed",result=url.Split(',')[1]}}});
                   answer="Vision OK";
                 }else if(!writer && (text.Contains("ExtensionTrial") || text.Contains("[HubToolResult]"))){

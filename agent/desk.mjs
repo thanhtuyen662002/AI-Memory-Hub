@@ -268,7 +268,7 @@ export class Desk extends Engine {
       s.long=id=>workOptions(s,id).mode==="long";
       s.pictures=(id,job)=>{
         const {folder,project}=this.place(id),log=this.hub.log;
-        if(!folder || !log?.events?.has(job.id))return;
+        if(!project || !log?.events?.has(job.id))return;
         const active=()=>!job.cancelled && !this.closed && !this.hub.suspended && this.actor===actor && log===this.hub.log &&
           this.hub.connector.here(project) && this.place(id).folder===folder;
         let event=log.events.get(job.id);
@@ -283,10 +283,10 @@ export class Desk extends Engine {
           this.hub.connector.here(project) && this.place(id).folder===folder;
         if(!active())return;
         job.extensionStop??=new AbortController();
-        return extensions({s,id,folder,active,signal:job.extensionStop.signal,save:data=>{
+        return extensions({s,id,folder,active,signal:job.extensionStop.signal,save:(data,signal)=>{
           const media=s.pictures(id,job);
           guard(media,"Không có nơi lưu ảnh.");
-          return media.save(data);
+          return media.save(data,signal);
         }});
       };
       s.sql=(id,job)=>{

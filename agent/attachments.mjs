@@ -264,10 +264,10 @@ export function roomPictures(log,project,task,msg,active,input=true){
   const inputs=input?localPhotos(log,project,task,msg).filter(x=>!x.generated):[];
   return {
     urls:inputs.map(f=>"data:image/png;base64,"+png(log,f)),
-    async save(data){
+    async save(data,signal){
       guard(typeof data==="string" && data.length<=8000000,"Ảnh quá lớn hoặc hãng chỉ trả tham chiếu.");
-      const bytes=await visual("image.png",Buffer.from(data,"base64"),({bytes})=>bytes);
-      guard(active() && !log.deleted?.has(task) && log.events.get(msg)?.task===task,"Đã dừng.");
+      const bytes=await visual("image.png",Buffer.from(data,"base64"),({bytes})=>bytes,signal);
+      guard(!signal?.aborted && active() && !log.deleted?.has(task) && log.events.get(msg)?.task===task,"Đã dừng.");
       const f={id:randomUUID(),name:"Hub-"+randomUUID().slice(0,8)+".png",hash:digest(bytes),size:bytes.length,project};
       store(log,db=>{
         upload(log,f,db);

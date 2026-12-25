@@ -6,14 +6,15 @@ import {digest} from "../server/files.mjs";
 import {fixture} from "./draft-fixture.mjs";
 import {project,until} from "./run-world.mjs";
 
-test("K8 · PNG stays local from upload to Codex, reply thumbnail, removal and conversation deletion",{skip:process.platform!=="win32"},async t=>{
+for(const mode of ["normal","R256","R257"])test("K8 · PNG stays local from upload to Codex, reply thumbnail, removal and conversation deletion "+mode,{skip:process.platform!=="win32"},async t=>{
   const {hub,profile,diag}=await fixture(t,{path:"src/demo.ts",old:"v=25",files:{}});
   const ref=randomUUID(),id=randomUUID();
   const image=PNG.sync.write(new PNG({width:3,height:4}));
   const put=(action,more)=>hub.dispatch({op:"attachment",project,ref,action,...more});
   await put("begin",{name:"blue.png",size:image.length,hash:digest(image)});
   await put("part",{data:image.toString("base64"),hash:digest(image),n:0});
-  const request={op:"run",project,id,text:"VisionTrial",attachments:[ref],target:"cloud"};
+  if(mode==="R256")hub.connector.binding=()=>"";
+  const request={op:"run",project,id,text:"VisionTrial "+mode,attachments:[ref],target:"cloud"};
   await assert.rejects(hub.dispatch({...request,members:[]}),/Codex/);
   const {task}=await hub.dispatch({...request,members:[profile.id]});
   await until(()=>!hub.runs.size,"vision");

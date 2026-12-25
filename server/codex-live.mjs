@@ -190,8 +190,9 @@ export class CodexSession {
       const started = await this.call("turn/start", {
         threadId: this.thread, ...on, serviceTier: tier,
         // The thread remembers it, so only a change is told.
-        input: [{ type: "text", text: about && about !== this.about ? "[Hub]\n" + about + "\n\n" + text : text, text_elements: [] },...(this.media?.urls.splice(0).map(url=>({type:"image",url})) || [])],
+        input: [{ type: "text", text: about && about !== this.about ? "[Hub]\n" + about + "\n\n" + text : text, text_elements: [] },...(this.media && this.sentMedia!==this.media?this.media.urls.map(url=>({type:"image",url})):[])],
       });
+      this.sentMedia=this.media;
       this.about = about;
       turn.id ||= started?.turn?.id;
       await turn.promise;

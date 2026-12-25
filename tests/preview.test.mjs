@@ -38,3 +38,27 @@ test("K8 · signed-in HTML grant bound to exact file and project",async()=>{
   files[0].text="Changed";
   await assert.rejects(ex.call(request),/đổi/);
 });
+test("R254 · abort an open Edge while capturing and wait for exit",{skip:process.platform!=="win32"},async()=>{
+  const a=new AbortController();
+  let pid,captured=false;
+  const start=Date.now();
+  await assert.rejects(previewPage("Demo",{},a.signal,async(data,signal)=>{
+    captured=true;
+    a.abort();
+    assert.ok(signal.aborted);
+  },child=>pid=child.pid),/dừng/);
+  assert.ok(pid && captured && Date.now()-start<15000);
+  assert.throws(()=>process.kill(pid,0));
+});
+test("R255 · inspection rejects http-equiv and Edge has clean environment",async()=>{
+  const {configure}=await import("../agent/extensions.mjs");
+  const files=()=>[{path:"test.html",text:'<meta title=">" http-equiv="refresh" content="0">'}];
+  await assert.rejects(configure({s:{load:()=>null},files,active:()=>true},{action:"inspect",path:"test.html"}));
+  const {pageEnv}=await import("../agent/offline-page.mjs");
+  const env=pageEnv("temp",{SystemRoot:"root",HTTP_PROXY:"dummy",GEMINI_API_KEY:"dummy",USERPROFILE:"home"});
+  assert.equal(env.USERPROFILE,undefined);
+  assert.equal(env.LOCALAPPDATA,"temp");
+  assert.equal(env.HOME,"temp");
+  assert.equal(env.HTTP_PROXY,undefined);
+  assert.equal(env.GEMINI_API_KEY,undefined);
+});
