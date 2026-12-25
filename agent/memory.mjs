@@ -3,7 +3,7 @@ import { clean, stable, timeOf } from "./log.mjs";
 import { norm, piece, pieces, ask, find, typed, around, cutAt } from "./words.mjs";
 import { handles } from "../src/mentions.mjs";
 import { pending } from "./approval.mjs";
-import { digestOf, digestRow, elsewhere, latest } from "./digest.mjs";
+import { digestOf, digestRow, elsewhere, latest, noisy } from "./digest.mjs";
 export { norm };
 export const uuid = () => randomUUID();
 const check = (condition, msg) => {
@@ -112,14 +112,14 @@ export function overdue(log, projects, busy, machine, now = Date.now()) {
     for (const t of threads(log, project)) {
       if (out.length === 40) return out;
       const old = known.get(t.id);
-      if (t.at > now - 15000 || busy(t.id) || (old && (old.through || 0) >= t.at)) continue;
+      if (t.at > now - 15000 || busy(t.id) || (old && (old.through || 0) >= t.at && !(old.device === log.device && noisy(old)))) continue;
       const rows = log.rows(t.id), last = rows.findLast((e) => spoken.has(e.type));
       // One that went on elsewhere is told by that machine. An old one from the
       // website has no machine any more, so whoever has it tells it.
       const own = last?.device === log.device;
       if (!own && old) continue;
       const data = digestOf(rows, { talk: said(rows), title: t.title, mine });
-      if (data) out.push(digestRow(old, t.id, project, t.at, own ? machine : undefined, data));
+      if (data && !(noisy(data) && old && old.through >= t.at)) out.push(digestRow(old, t.id, project, t.at, own ? machine : undefined, data));
     }
   return out;
 }

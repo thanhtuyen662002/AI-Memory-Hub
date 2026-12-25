@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Hub } from "../agent/hub.mjs";
 import { share } from "../enterprise/space.mjs";
-import { sharedPages } from "../agent/memory.mjs";
+import { overdue, sharedPages } from "../agent/memory.mjs";
 import { shareable, digestOf, latest } from "../agent/digest.mjs";
 import { said, mine } from "../agent/memory.mjs";
 import { world } from "./pair-world.mjs";
@@ -272,6 +272,25 @@ test("the daily copy leaves the search index out and still opens", async (t) => 
   assert.equal(copy.prepare("SELECT count(*) n FROM sqlite_master WHERE name='e5'").get().n, 0);
   assert(copy.prepare("SELECT count(*) n FROM log").get().n > 0);
   copy.close();
+});
+
+test("what a program wrote in the name of the person is no request, and an older digest with it is written anew", async (t) => {
+  const w = await world(t, Hub, true), { log } = w.machine("pc").hub, task = uuid();
+  const note = "<task-notification> <task-id>abc</task-id> <output-file>C:\\x</output-file> </task-notification>";
+  log.add(task, { project, type: "user", text: "Đổi giá trà đào", title: note });
+  log.add(task, { project, type: "answer", source: "codex", text: "Đã đổi." });
+  log.add(task, { project, type: "user", text: "[SYSTEM NOTIFICATION - NOT USER INPUT]\n" + note });
+  log.add(task, { project, type: "user", text: note });
+  log.add(task, { project, type: "answer", source: "codex", text: "Việc nền đã xong." });
+  const later = Date.now() + 60000, at = Math.max(...log.rows(task).map((e) => e.at)), tell = () => overdue(log, [project], () => false, "PC", later);
+  log.add(uuid(), { project, type: "digest", chat: task, through: at, title: note.slice(0, 90), text: "Yêu cầu gần nhất: " + note });
+  const [row, ...more] = tell();
+  assert.equal(more.length, 0);
+  assert.equal(row[1].title, "Đổi giá trà đào");
+  assert.equal(row[1].text, "Yêu cầu gần nhất: Đổi giá trà đào\nKết quả: Việc nền đã xong.");
+  log.addAll([row]);
+  assert.equal(latest(log).get(task).title, "Đổi giá trà đào");
+  assert.deepEqual(tell(), [], "it is written once");
 });
 
 test("what is told of a conversation", () => {
