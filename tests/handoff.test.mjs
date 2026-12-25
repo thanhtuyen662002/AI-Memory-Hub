@@ -159,6 +159,9 @@ test(
         src.dispatch({ ...run, approved: false }),
         /Xác nhận/,
       );
+      // A real machine says every few seconds that it is on. On a busy computer
+      // the first round can take longer than that is believed.
+      await dst.connector.pulse(true);
       const sent = src.dispatch({ ...run });
       await until(() => [...queue.values()].some((x) => !x.result));
       await dst.connector.pulse();

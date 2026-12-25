@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Hub } from "../agent/hub.mjs";
 import { share } from "../enterprise/space.mjs";
-import { overdue, sharedPages } from "../agent/memory.mjs";
+import { overdue, sharedPages, threads } from "../agent/memory.mjs";
 import { shareable, digestOf, latest } from "../agent/digest.mjs";
 import { said, mine } from "../agent/memory.mjs";
 import { world } from "./pair-world.mjs";
@@ -369,6 +369,21 @@ test("what a program wrote in the name of the person is no request, and an older
   log.addAll([row]);
   assert.equal(latest(log).get(task).title, "Đổi giá trà đào");
   assert.deepEqual(tell(), [], "it is written once");
+});
+
+test("a Codex talk is named after the request, not after the rules Codex puts before it", async (t) => {
+  const w = await world(t, Hub, true), { log } = w.machine("pc").hub, task = uuid();
+  const rules = "# AGENTS.md instructions\n\n<INSTRUCTIONS>\n<!-- AI Memory Hub: bắt đầu. -->\n## Bộ nhớ chung của dự án\nĐọc tệp đó.\n</INSTRUCTIONS>";
+  for (const [role, text] of [["user", rules], ["user", "Vẽ lại logo"], ["assistant", "Đã vẽ 6 mẫu."]])
+    log.add(task, { project, type: "import", source: "codex", role, title: text.slice(0, 110), text });
+  assert.equal(threads(log, project).find((x) => x.id === task).title, "Vẽ lại logo");
+  // The digest that was written with the wrong name is replaced, once.
+  const at = Math.max(...log.rows(task).map((e) => e.at)), tell = () => overdue(log, [project], () => false, "PC", Date.now() + 60000);
+  log.add(uuid(), { project, type: "digest", chat: task, through: at, title: rules.replace(/\s+/g, " ").slice(0, 90) + "…", text: "Yêu cầu gần nhất: Vẽ lại logo\nKết quả: Đã vẽ 6 mẫu." });
+  const [row, ...more] = tell();
+  assert.deepEqual([more.length, row[1].title, row[1].text], [0, "Vẽ lại logo", "Yêu cầu gần nhất: Vẽ lại logo\nKết quả: Đã vẽ 6 mẫu."]);
+  log.addAll([row]);
+  assert.deepEqual(tell(), []);
 });
 
 test("what is told of a conversation", () => {

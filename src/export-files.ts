@@ -63,7 +63,7 @@ function conversation(x: Any, i: number, name: string): Chat[] {
 }
 
 // What the command line programs write down while they work.
-const wrapped = /^(?:<(?:environment_context|system-reminder|permissions instructions|app-context|skills_instructions|turn_aborted|subagent_notification|local-command-|command-name|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|system_instruction|user_instructions)\b|# AGENTS\.md instructions for )/i;
+const wrapped = /^(?:<(?:environment_context|system-reminder|permissions instructions|app-context|skills_instructions|turn_aborted|subagent_notification|local-command-|command-name|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|system_instruction|user_instructions)\b|# AGENTS\.md instructions(?: for |\s*<INSTRUCTIONS>))/i;
 function transcript(lines: Any[]): Chat[] {
   const has = (...types: string[]) => lines.some((x) => types.includes(x?.type));
   const source = has("response_item", "session_meta") ? "codex" : has("USER_INPUT", "PLANNER_RESPONSE") ? "antigravity" : lines.some((x) => x?.sessionId) ? "claudecode" : "";

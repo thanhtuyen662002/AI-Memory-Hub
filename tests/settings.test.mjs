@@ -269,6 +269,8 @@ test("session files of the command line programs are read like on the PC", () =>
     codex: [
       { type: "session_meta", payload: { id: "abc" } },
       { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>x" }] } },
+      ...["# AGENTS.md instructions for D:\\Quán trà\n\n<INSTRUCTIONS>\nx\n</INSTRUCTIONS>", "# AGENTS.md instructions\n\n<INSTRUCTIONS>\nx\n</INSTRUCTIONS>"]
+        .map((text) => ({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } })),
       { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "Chạy thử" }] } },
       { type: "response_item", payload: { type: "function_call", name: "shell" } },
       { type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Xong" }] } },
@@ -283,6 +285,7 @@ test("session files of the command line programs are read like on the PC", () =>
     const [chat, ...others] = from(lines.map((x) => JSON.stringify(x)).join("\n"), "session.jsonl");
     const expected = lines.map((x, i) => extract(x, source, i)).filter(Boolean);
     assert.deepEqual([chat.source, others.length], [source, 0]);
+    assert.equal(expected.length, 2, source);
     assert.deepEqual(chat.messages.map((m) => [m.message.role, m.message.content]), expected.map((m) => [m.role, m.text]));
     assert.equal(rows(pieces([chat]).parts[0].raw, source).length, expected.length);
   }

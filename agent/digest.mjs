@@ -16,12 +16,13 @@ const flat = (text, n) => {
   return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, "") + "…" : s;
 };
 // Programs write into a conversation in the name of the person: that a task has
-// ended, what a command printed. Nobody asked for that.
+// ended, what a command printed, the rules of a folder. Nobody asked for that.
 const tags = "task-notification|system-reminder|command-name|command-message|command-args|local-command-[a-z]+|bash-[a-z]+|ide_[a-z_]+";
 const block = new RegExp("<(" + tags + ")>[^]*?(?:</\\1>|$)", "g"), machine = /^\s*(?:\[SYSTEM NOTIFICATION|Caveat: The messages below)/;
-const spoken = (text = "") => (machine.test(text) ? "" : text.replace(block, " ").trim());
+const rules = /^\s*# AGENTS\.md instructions[^<\n]*\s*<INSTRUCTIONS>[^]*?(?:<\/INSTRUCTIONS>|$)/;
+export const spoken = (text) => (!text || machine.test(text) ? "" : text.replace(rules, " ").replace(block, " ").trim());
 // Written before that was known.
-const noise = new RegExp("(?:^|: )\\s*(?:<(?:" + tags + ")>|\\[SYSTEM NOTIFICATION)", "m");
+const noise = new RegExp("(?:^|: )\\s*(?:<(?:" + tags + ")>|\\[SYSTEM NOTIFICATION|# AGENTS\\.md instructions[^<\\n]*<INSTRUCTIONS>)", "m");
 export const noisy = (e) => noise.test(e?.title || "") || noise.test(e?.text || "");
 // The newest digest of each conversation, the latest first. One without words
 // says that the owner took it away.

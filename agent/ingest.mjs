@@ -131,7 +131,7 @@ export function extract(x, source, index) {
     /^<(?:environment_context|system-reminder|permissions instructions|app-context|skills_instructions|turn_aborted|subagent_notification|local-command-|command-name|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|system_instruction|user_instructions)\b/i.test(
       text,
     ) ||
-    /^# AGENTS\.md instructions for /i.test(text)
+    /^# AGENTS\.md instructions(?: for |\s*<INSTRUCTIONS>)/i.test(text)
   )
     return;
   if (

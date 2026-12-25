@@ -3,7 +3,7 @@ import { clean, stable, timeOf } from "./log.mjs";
 import { norm, piece, pieces, ask, find, typed, around, cutAt } from "./words.mjs";
 import { handles } from "../src/mentions.mjs";
 import { pending } from "./approval.mjs";
-import { digestOf, digestRow, elsewhere, latest, noisy } from "./digest.mjs";
+import { digestOf, digestRow, elsewhere, latest, noisy, spoken as human } from "./digest.mjs";
 export { norm };
 export const uuid = () => randomUUID();
 const check = (condition, msg) => {
@@ -52,10 +52,10 @@ const called =
 const uncalled = (text) => text.replace(called, "") || text;
 // The owner's name for a conversation wins, then the one an AI gave it.
 export function titleOf(rows) {
-  const named = rows.filter((e) => e.type === "rename"), first = rows.find((e) => !aside.has(e.type) && (e.title || e.text));
+  const named = rows.filter((e) => e.type === "rename"), first = rows.find((e) => !aside.has(e.type) && (human(e.title) || human(e.text)));
   const name = named.findLast((e) => !e.auto) || named.at(-1);
   if (name) return name.text;
-  return first ? uncalled(first.title || first.text).replace(/\s+/g, " ").trim().slice(0, 90) : "Cuộc trò chuyện";
+  return first ? uncalled(human(first.title) || human(first.text)).replace(/\s+/g, " ").trim().slice(0, 90) : "Cuộc trò chuyện";
 }
 // The conversations of a project as the log knows them, the newest first. Who
 // works in them right now is not written there.
