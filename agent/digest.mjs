@@ -17,7 +17,7 @@ const flat = (text, n) => {
 };
 // Programs write into a conversation in the name of the person: that a task has
 // ended, what a command printed, the rules of a folder. Nobody asked for that.
-const tags = "task-notification|system-reminder|command-name|command-message|command-args|local-command-[a-z]+|bash-[a-z]+|ide_[a-z_]+";
+const tags = "environment_context|user_instructions|turn_aborted|subagent_notification|task-notification|system-reminder|command-name|command-message|command-args|local-command-[a-z]+|bash-[a-z]+|ide_[a-z_]+";
 const block = new RegExp("<(" + tags + ")>[^]*?(?:</\\1>|$)", "g"), machine = /^\s*(?:\[SYSTEM NOTIFICATION|Caveat: The messages below)/;
 const rules = /^\s*# AGENTS\.md instructions[^<\n]*\s*<INSTRUCTIONS>[^]*?(?:<\/INSTRUCTIONS>|$)/;
 export const spoken = (text) => (!text || machine.test(text) ? "" : text.replace(rules, " ").replace(block, " ").trim());
