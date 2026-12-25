@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import type {Call} from "./hub";
+import {download,bytesOf,type Call} from "./hub";
 import {Button,Input,Fold,ask} from "./ui";
 type Item={id:string;name:string;generated:boolean;size:number;task?:string;msg?:string};
 type Props={call:Call;msg?:string;folder?:string;device?:string};
@@ -33,10 +33,17 @@ export function Pictures({call,msg,folder,device}:Props){
 function Product({item,msg,call,remove,save,shelf}:{item:Item;msg:string;call:Call;remove:()=>void;save?:()=>void;shelf:boolean}){
   const [src,set]=useState(""),[big,toggle]=useState(false),[opened,open]=useState(!shelf);
   const image=/\.png$/i.test(item.name);
+  const read=()=>call("picture",{action:"open",msg,ref:item.id,...(item.task && {task:item.task})});
+  async function get(){
+    try{
+      const data=image && src.startsWith("data:")?src.split(",")[1]:(await read()).data;
+      download(item.name,bytesOf(data),image?"image/png":"application/octet-stream");
+    }catch{set("error");}
+  }
   useEffect(()=>{
-    if(!opened)return;
+    if(!image || !opened)return;
     let current=true;
-    void call("picture",{action:"open",msg,ref:item.id,...(item.task && {task:item.task})}).then(v=>{
+    void read().then(v=>{
       if(current && v.data)set("data:"+(image?"image/png":"application/octet-stream")+";base64,"+v.data);
     },()=>{if(current)set("error");});
     return ()=>{current=false;};
@@ -47,7 +54,8 @@ function Product({item,msg,call,remove,save,shelf}:{item:Item;msg:string;call:Ca
     </button>}
     <figcaption>{!image?"Tệp AI tạo":item.generated||shelf?"Ảnh AI tạo hoặc chụp":"Ảnh đã gửi"} · {item.name} · {Math.ceil(item.size/1000)} KB · Chỉ trên máy này</figcaption>
     {!image && <p>Hãy kiểm tra tệp trước khi mở. Không bật nội dung chủ động.</p>}
-    {!opened?<Button onClick={()=>open(true)}>Xem sản phẩm</Button>:src==="error"?"Không đọc được tệp.":src && <a download={item.name} href={src}>Tải {image?"ảnh":"tệp"} về</a>}
+    {image && !opened?<Button onClick={()=>open(true)}>Xem sản phẩm</Button>:<Button onClick={()=>void get()}>Tải {image?"ảnh":"tệp"} về</Button>}
+    {src==="error" && <span role="alert">Không đọc được tệp.</span>}
     {(item.generated||shelf) && <>
       {save && <Button onClick={save}>Lưu vào dự án</Button>}
       <Button onClick={remove}>Bỏ {image?"ảnh":"tệp"}</Button>

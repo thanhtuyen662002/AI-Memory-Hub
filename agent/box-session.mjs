@@ -34,10 +34,10 @@ export function commandSession(ticket,files,root){
       const product=args[0]==="hub-export" && media;
       if(product)guard(args.length>=3 && /^[\p{L}\d_-][\p{L}\d _-]{0,75}\.(?:docx|xlsx|pptx|pdf|zip)$/iu.test(args[1]),"Kiểm tra tên sản phẩm.");
       const commandArgs=installCommand(dir,files,family,cache,product?
-        ["/bin/sh","-ec",'file=$1; shift; "$@" >/dev/null 2>&1; test -f "$file"; test ! -L "$file"; base64 -w0 -- "$file"',"export",...args.slice(1)]:args);
-      const result=await runBox(dir,family,commandArgs,product?{signal,raw:true,limit:8000000}:{signal});
+        ["/bin/sh","-ec",'file=$1; shift; "$@" >/dev/null; test -f "$file"; test ! -L "$file"; base64 -w0 -- "$file"',"export",...args.slice(1)]:args,!!product);
+      const result=await runBox(dir,family,commandArgs,product?{signal,raw:true,stdoutOnly:true,limit:9000000}:{signal});
       if(product){
-        guard(result.ok,"Không tạo được sản phẩm trong vùng chạy.");
+        guard(result.ok,"Không tạo được sản phẩm trong vùng chạy. "+(result.problem||""));
         result.text="Đã tạo "+await media.product(args[1],result.text,signal);
       }
       return {...result,label:clean(args.join(" ")).slice(0,400)};

@@ -69,3 +69,13 @@ test("K9 · enabling commits requires verification and the same project, history
   await set(false,false);
   assert.equal(extensions(ctx),undefined);
 });
+test("R264 · preserve lockfiles, routes, @, + and decomposed names in unrelated Git tree entries",t=>{
+  const {root,git,put,changes}=repo(t);
+  for(const p of ["yarn.lock","[id].tsx","(group)","@test+me","Giá.txt","Kế toán.md".normalize("NFD")]){
+    put(p,"trial");git("add","--",p);
+  }
+  git("commit","-qm","Project files");
+  const {branch}=saveBranch(root,changes);
+  assert.equal(git("diff","--name-only","HEAD",branch),"src/x.js");
+  git("fsck","--strict");
+});

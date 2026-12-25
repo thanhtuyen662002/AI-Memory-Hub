@@ -103,6 +103,7 @@ export async function configure(ctx,{action,path,card,on},verify){
   if(action==="git" && typeof on==="boolean"){
     if(on)gitInfo(ctx.folder);
     config.git=on;
+    if(!on)delete config.result;
   }else if(action==="enable"){
     const item=inspect(ctx,card.path);
     guard(item.hash===card.hash,"Nội dung đã đổi, hãy duyệt lại.");
@@ -129,7 +130,7 @@ export function extensions(ctx){
     },call:items.length || git?async({path,tool,input})=>{
       if(path==="Git"){
         guard(git && ctx.active() && state(ctx).config.git===true && tool==="history","Chưa cấp quyền Git.");
-        try{return gitInfo(ctx.folder);}catch{throw Error("Không đọc được kho Git dạng này.");}
+        try{return gitInfo(ctx.folder);}catch{throw Error("Không đọc được dự án Git dạng này.");}
       }
       const item=items.find(x=>x.path===path);
       const active=()=>ctx.active() && item && state(ctx).config.items.some(x=>x.token===item.token);
@@ -160,7 +161,7 @@ export function afterSave(ctx,files){
     const {branch,oid}=saveBranch(ctx.folder,files);
     config.result="Nhánh mới "+branch+" · "+oid.slice(0,12);
   }catch{
-    config.result="Đã lưu tệp nhưng không tạo nhánh. Kiểm tra thay đổi riêng, tệp nhạy cảm, tệp nhị phân hoặc định dạng kho Git.";
+    config.result="Đã lưu tệp nhưng không tạo nhánh. Kiểm tra thay đổi riêng, tệp nhạy cảm, tệp nhị phân hoặc định dạng Git.";
   }
   ctx.s.save(key,config);
 }

@@ -110,7 +110,7 @@ export async function acquire(folder,files,family,signal){
   }
   return {folder,items};
 }
-export function installCommand(root,files,family,cache,args){
+export function installCommand(root,files,family,cache,args,product=false){
   if(!cache?.items.length)return args;
   const dir=join(root,".approved-packages");
   mkdirSync(dir);
@@ -126,5 +126,5 @@ export function installCommand(root,files,family,cache,args){
   }else{
     install="export RestoreSources=/work/.approved-packages RestoreLockedMode=true NuGetAudit=false; dotnet restore --locked-mode --source /work/.approved-packages -p:NuGetAudit=false";
   }
-  return ["/bin/sh","-ec",install+'; exec "$@"',"hub",...args];
+  return ["/bin/sh","-ec",(product?"{ "+install+"; } >&2":install)+'; exec "$@"',"hub",...args];
 }

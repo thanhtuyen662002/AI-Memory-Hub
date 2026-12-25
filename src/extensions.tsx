@@ -38,7 +38,7 @@ export function ExtensionSettings({project,folder,device}:{project:string;folder
   return <Group title="Kỹ năng và công cụ" hint={"Chỉ áp dụng cho "+project+" trên máy này."}>
     {config && <Fold title="Quản lý quyền công cụ">
       <p>Git · {config.git?"Đang bật":"Đang tắt"}. Khi bật, AI được xem nhánh, mã commit gần đây và danh sách tệp đã đổi. Mỗi lần Lưu bản nháp văn bản sẽ tạo một nhánh hub/ riêng. Không chuyển nhánh, gộp hay đẩy. Hoàn tác tệp vẫn giữ nhánh.</p>
-      <p>Chỉ hỗ trợ kho Git thông thường với đối tượng rời. Nếu không thể commit, tệp đã lưu vẫn giữ nguyên.</p>
+      <p>Chỉ hỗ trợ dự án Git thông thường có lịch sử chưa nén thành gói. Tệp gốc cần giống bản trong Git, kể cả dấu xuống dòng. Nếu không thể commit, tệp đã lưu vẫn giữ nguyên.</p>
       {config.result && <p style={{overflowWrap:"anywhere"}}>{config.result}</p>}
       <p>Trong phòng, Codex và Claude Code có thể tìm web bằng công cụ của hãng. Câu tìm có thể chứa dữ liệu dự án. Antigravity chưa hỗ trợ công tắc này và vẫn có thể tìm web riêng.</p>
       <p>Tìm web · {config.web?"Đang bật":"Đang tắt"}</p>

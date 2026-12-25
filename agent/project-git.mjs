@@ -7,9 +7,11 @@ import {createHash,randomUUID} from "node:crypto";
 import {guard,textIssue} from "../server/files.mjs";
 import {diskIssue,decodeFile} from "./disk-project.mjs";
 import {clean} from "./secrets.mjs";
-const unsupported="Cần kho Git thông thường, đối tượng rời, không đang gộp, không worktree, LFS hay submodule.";
+const unsupported="Cần dự án Git thông thường chưa đóng gói lịch sử, không đang gộp, không worktree, LFS hay submodule.";
 const changed="Có thay đổi riêng, tệp nhạy cảm hoặc tệp chưa hỗ trợ. Không tạo nhánh.";
 const safeName=name=>/^[\p{L}\d_. -]{1,180}$/u.test(name) && !/^(\.{1,2}|\.git|git~\d+|nul|prn|con|aux|com\d|lpt\d)(\.|$)|[. ]$|\.lock$/i.test(name);
+// Tree names are data, never used to construct a filesystem path here.
+const treeName=name=>name.length>0 && name.length<=255 && !/[\p{Cc}\p{Cf}\/\\:*?"<>|\ufffd]|[. ]$|^(\.{1,2}|\.git|git~\d+|nul|prn|con|aux|com\d|lpt\d)(\.|$)/iu.test(name);
 function store(folder){
   const root=join(folder,".git");
   guard(lstatSync(folder).isDirectory() && resolve(folder)===realpathSync(folder),unsupported);
@@ -82,7 +84,7 @@ function store(folder){
       const p=buf.indexOf(0,i),s=buf.indexOf(32,i);
       guard(++entries<=50000 && s>i && p>s && p+21<=buf.length,unsupported);
       const mode=buf.toString("ascii",i,s),name=buf.toString("utf8",s+1,p),fold=name.toLowerCase();
-      guard(["40000","100644","100755"].includes(mode) && !seen.has(fold) && safeName(name) && !/^\.git(modules|attributes)$/i.test(name),unsupported);
+      guard(["40000","100644","100755"].includes(mode) && !seen.has(fold) && treeName(name) && !/^\.git(modules|attributes)$/i.test(name),unsupported);
       seen.add(fold);
       rows.set(name,{name,mode,oid:buf.toString("hex",p+1,p+21)});
       i=p+21;
@@ -105,7 +107,7 @@ export function saveBranch(folder,changes){
     guard(!f.action && !diskIssue(f.path) && typeof f.to==="string" && !f.masked &&
       (f.fromBytes===null || typeof f.fromBytes==="string") && ++count<=500,changed);
     const names=f.path.split("/");
-    guard(names.every(n=>safeName(n) && !/^\.git/i.test(n)),changed);
+    guard(names.every(n=>treeName(n) && !/^\.git/i.test(n)),changed);
     const leaf=names.pop();
     let rows=root;
     for(const name of names){

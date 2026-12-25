@@ -63,3 +63,23 @@ test("K9 · Python delivers an encrypted local ZIP via a fake writer and the act
   await assert.rejects(hub.dispatch(action));
   assert.equal((await hub.dispatch({...action,confirmed:true})).path,"report.zip");
 });
+
+test("R262 · exported ZIP bytes survive pip output and stderr diagnostics",async t=>{
+  const {commandSession}=await import("../agent/box-session.mjs");
+  const {commandCard}=await import("../agent/box-packages.mjs");
+  const {digest}=await import("../server/files.mjs");
+  const {tmpdir}=await import("node:os");
+  const {mkdtempSync,rmSync}=await import("node:fs");
+  const root=mkdtempSync(join(tmpdir(),"zip-cache-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true,maxRetries:4}));
+  const files=[{path:"requirements.txt",text:"packaging==24.2\n"},{path:"trial.py",text:'import zipfile,packaging,sys\nprint("trial",file=sys.stderr)\nwith zipfile.ZipFile("test.zip","w") as z:z.writestr("ok.txt",packaging.__version__)'}];
+  const card=commandCard(files);
+  assert.equal(card.families[0].packages.length,1);
+  const box=commandSession({download:true,card:digest(JSON.stringify(card))},files,root);
+  let valid=false;
+  try{
+    const out=await box.run({family:"python",command:JSON.stringify(["hub-export","test.zip","python","trial.py"])},files,[],
+      {product:(name,text)=>{const b=Buffer.from(text,"base64");valid=b.toString("base64")===text && b.toString("ascii",0,2)==="PK" && b.includes("24.2");return name;}});
+    assert.ok(out.ok && valid);
+  }finally{await box.close();}
+});

@@ -113,6 +113,7 @@ async function office() {
       check(!/<!DOCTYPE|<!ENTITY|vbaProject/i.test(text),macro);
       if(workerData.product){
         check(!textIssue(text,12000000));
+        if(ext!==".zip")check(!/&#|<w:fldSimple|\b(?:RTD|FILTERXML|IMPORTXML|DDE|CALL|EXEC)\s*\(/i.test(text),macro);
         check(!/TargetMode\s*=\s*["\x27]External|DDEAUTO|WEBSERVICE\s*\(|HYPERLINK\s*\(|<w:instrText\b|<externalLink\b|<oleObject\b/i.test(text),macro);
       }
       xml.set(p,text);
@@ -171,6 +172,7 @@ function pdf() {
   check(raw.startsWith("%PDF-") && /%%EOF\s*$/.test(raw));
   const names=raw.replace(/#([\da-f]{2})/gi,(_,n)=>String.fromCharCode(parseInt(n,16)));
   check(!/\/Encrypt\b/.test(names),locked);
+  if(workerData.product)check(!/\/(?:URI|Annot|Annots|Action)\b/.test(names) && !textIssue(names,8000000),macro);
   check(!/\/(?:JavaScript|JS|Launch|EmbeddedFiles?|OpenAction|RichMedia|AA|XFA|Filespec|EF|FileAttachment|SubmitForm|GoToR|GoToE)\b/.test(names),macro);
   // The simple reader cannot map glyph ids or unpack compressed object tables.
   // Reject the format before showing partial or misleading text.

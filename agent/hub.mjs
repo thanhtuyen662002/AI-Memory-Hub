@@ -688,7 +688,7 @@ export class Hub {
         check(!cli && !peer && !this.suspended && this.connector.here(project) && desk?.live,"Ảnh chỉ có trên máy chạy AI.");
         if(a.action==="save"){
           const folder=this.connector.binding(project);
-          check(this.member && !desk.direct && !this.runs.size && !this.updating && desk.level(project)==="draft" &&
+          check(this.member && !desk.direct && !desk.busy && !this.runs.size && !this.updating && desk.level(project)==="draft" &&
             folder && a.folder===folder && a.confirmed===true && a.device===this.log.device,"Hãy xác nhận lưu tại thư mục dự án trên máy này.");
           return picture(log,project,task,a,folder);
         }

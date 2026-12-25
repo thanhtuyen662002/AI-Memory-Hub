@@ -43,11 +43,11 @@ export async function available(){
   catch{return false;}
   finally{d.close();}
 }
-export async function runBox(root,family,args,{signal,timeout=120000,limit=120000,raw=false,onChunk}={}){
+export async function runBox(root,family,args,{signal,timeout=120000,limit=120000,raw=false,stdoutOnly=false,onChunk}={}){
   guard(!signal?.aborted,"Đã dừng.");
   guard(lstatSync(root).isDirectory() && realpathSync(root)===resolve(root),"Cần bản sao riêng.");
   const name="hub-draft-"+randomUUID(),cmd=dockerArgs(name,root,family,args),d=docker();
-  let child,timer,reason="",ended,removing,output="",size=0;
+  let child,timer,reason="",ended,removing,output="",diagnostic="",size=0;
   // Kill the container, not merely the local Docker client. Retry until
   // the client has exited so cancellation also covers container startup.
   const stop=why=>{
@@ -71,6 +71,7 @@ export async function runBox(root,family,args,{signal,timeout=120000,limit=12000
       for(const stream of [child.stdout,child.stderr])stream.setEncoding("utf8").on("data",chunk=>{
         size+=Buffer.byteLength(chunk);
         if(size>limit)return stop("Kết quả quá dài, đã dừng.");
+        if(stdoutOnly && stream===child.stderr){diagnostic=(diagnostic+chunk).slice(-2000);return;}
         output+=chunk;
         onChunk?.(chunk);
       });
@@ -85,7 +86,7 @@ export async function runBox(root,family,args,{signal,timeout=120000,limit=12000
       throw Error(reason);
     }
     guard(result!==125 && result!==null,"Chưa mở được vùng chạy. Kiểm tra Docker Desktop và ảnh đã duyệt.");
-    return {exit:result,ok:result===0,text:raw?output:clean(output).slice(-24000)};
+    return {exit:result,ok:result===0,...(stdoutOnly && result!==0 && {problem:clean(diagnostic)}),text:raw?output:clean(output).slice(-24000)};
   }finally{
     clearTimeout(timer);
     signal?.removeEventListener("abort",abort);
