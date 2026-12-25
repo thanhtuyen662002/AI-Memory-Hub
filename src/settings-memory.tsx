@@ -185,6 +185,26 @@ export function StorageSection({ room }: { room: Room }) {
     await reload();
     wait(false);
   }
+  async function anew() {
+    const yes = await ask({
+      title: "Xóa sạch và dùng lại từ đầu?",
+      text:
+        "Mọi ghi nhớ, gợi ý, bản tóm tắt và cuộc trò chuyện từ trước đến giờ bị xóa khỏi VPS và khỏi Hub trên mọi máy của bạn. Không lấy lại được. " +
+        "Máy đang tắt sẽ tự xóa khi mở lại. Dự án, thư mục, mã nguồn và tài khoản AI đã đăng nhập vẫn giữ nguyên.",
+      action: "Xóa sạch",
+      danger: true,
+    });
+    if (!yes) return;
+    wait(true);
+    try {
+      await room.call("wipe", { confirm: true });
+      toast("Đã xóa sạch trên VPS. Các máy đang mở sẽ xóa trong ít phút.");
+    } catch (e) {
+      toast(said(e), "bad");
+    }
+    await reload();
+    wait(false);
+  }
   return (
     <>
       <Group title="Dung lượng của bạn" hint="VPS chỉ giữ ghi nhớ và bản tóm tắt. Cuộc trò chuyện và mã nguồn nằm trên máy của bạn.">
@@ -219,6 +239,13 @@ export function StorageSection({ room }: { room: Room }) {
             </Line>
           )}
         </Lines>
+      </Group>
+      <Group title="Dùng lại từ đầu" hint="Xóa toàn bộ bộ nhớ và cuộc trò chuyện, trên VPS và trên mọi máy của bạn. Mã nguồn và tài khoản AI vẫn giữ nguyên.">
+        <div>
+          <Button size="s" icon={<Trash2 />} busy={busy} onClick={() => void anew()}>
+            Xóa sạch
+          </Button>
+        </div>
       </Group>
     </>
   );

@@ -153,6 +153,29 @@ async function owner(act) {
     await p.getByRole("heading").first().waitFor();
     assert.equal(await label(p, "Tin nhắn").count(), 0, at);
   }
+
+  // Starting anew: the first answer is no, then everything goes, also on the PC.
+  const left = (hub) => hub.log.all.filter((e) => e.type !== "project" && e.kind !== "delete").length, ends = dialog(p, "Xóa sạch và dùng lại từ đầu?");
+  assert(left(room) > 0 && left(pc) > 0);
+  await p.goto(site.url + "/#settings/storage");
+  await p.reload();
+  await button(p, "Xóa sạch").click();
+  await ends.getByText(/Dự án, thư mục, mã nguồn và tài khoản AI/).waitFor();
+  await check(p, "s-anew");
+  await p.keyboard.press("Escape");
+  await ends.waitFor({ state: "detached" });
+  assert(left(room) > 0);
+  await button(p, "Xóa sạch").click();
+  await ends.getByRole("button", { name: "Xóa sạch" }).click();
+  await toast(p, "Đã xóa sạch trên VPS. Các máy đang mở sẽ xóa trong ít phút.");
+  assert.equal(left(room), 0);
+  for (let i = 0; i < 3; i++) await pc.sync();
+  assert.equal(left(pc), 0);
+  await p.goto(site.url + "/");
+  await p.reload();
+  await p.getByText("Chưa có ghi nhớ").waitFor();
+  await check(p, "empty-again");
+  console.log("PASS · starting anew empties the VPS and the PC");
   return p;
 }
 async function others(act, p) {

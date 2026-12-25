@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID as uuid } from "node:crypto";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Hub } from "../agent/hub.mjs";
@@ -44,6 +44,8 @@ async function talk(m, vps, text, answer, more, to = {}) {
   await until(() => !m.hub.runs.size, "the end of the run");
   return a;
 }
+// The search by meaning that a room has from before (`semantic.mjs`).
+const indexed = (hub) => hub.log.db.exec("CREATE TABLE IF NOT EXISTS e5 (id TEXT, part INTEGER, body TEXT, PRIMARY KEY(id,part)); CREATE TRIGGER IF NOT EXISTS e5_purge AFTER DELETE ON log BEGIN DELETE FROM e5 WHERE id=old.id; END; INSERT INTO e5 SELECT id,0,'x' FROM log;");
 const everything = (hub) => JSON.stringify(hub.log.all);
 
 test("a conversation stays on its machine and the others get its digest", async (t) => {
@@ -202,6 +204,7 @@ test("old conversations leave the VPS only when a machine that is on has them al
   room.log.add(task, { project, type: "user", text: secret, title: "Chuyện trên web" });
   room.log.add(task, { project, type: "note", text: "Ghi nhớ trong đó", status: "accepted" });
   await room.sync();
+  indexed(room);
   await room.log.snapshot(true);
   assert.deepEqual((await w.web({ op: "infra" })).storage.talks, 1);
   await assert.rejects(w.web({ op: "clear", confirm: true }), /Chưa có máy nào/);
@@ -215,12 +218,87 @@ test("old conversations leave the VPS only when a machine that is on has them al
   assert(!everything(room).includes(secret));
   assert.match(everything(room), /Ghi nhớ trong đó/);
   assert.equal((await w.web({ op: "infra" })).storage.talks, undefined);
+  // More can be deleted afterwards.
+  const next = uuid();
+  room.log.add(next, { project, type: "note", text: "Để xóa", status: "accepted" });
+  room.log.addAll([[next, { project, type: "erased" }, { kind: "delete" }]]);
+  assert(!everything(room).includes("Để xóa"));
   // The machine keeps its copy, also after it asked again.
   await pc.hub.sync();
   assert(pc.hub.log.rows(task).some((e) => e.text === secret));
   // A restart of the service brings nothing back.
   w.boot();
   assert(!everything(w.room().hub).includes(secret));
+});
+
+test("starting anew empties the VPS and every machine, also one that was off", async (t) => {
+  const w = await world(t, Hub, true), pc = w.machine("pc"), laptop = w.machine("laptop"), vps = brains(pc), room = w.room().hub;
+  // `tell` writes a minute ahead, so the clock moves on between the steps.
+  const real = Date.now;
+  let ahead = 0;
+  Date.now = () => real() + ahead;
+  t.after(() => (Date.now = real));
+  await op(pc, "project");
+  // From before the VPS only kept the memory.
+  const old = uuid();
+  room.log.goes = undefined;
+  room.log.add(old, { project, type: "user", text: secret, title: "Chuyện trên web" });
+  room.log.add(old, { project, type: "answer", source: "codex", text: secret });
+  await room.sync();
+  const a = await talk(pc, vps, "Một. " + secret, "Xong. " + secret, { remember: [{ text: "Nút luôn xanh " + secret, always: false }] });
+  await op(laptop, "note", { text: "Ghi tay " + secret });
+  // An import nobody was told of: it lies on the laptop only.
+  const quiet = uuid();
+  laptop.hub.log.add(quiet, { project, type: "import", role: "user", source: "codex", text: "Chỉ ở đây. " + secret, time: "2026-01-02T03:04:05Z" });
+  for (const m of [pc, laptop, pc]) await tell(m);
+  await laptop.hub.sync();
+  const homes = [".codex/sessions/2026", ".gemini/antigravity-cli/brain/x"].map((p) => join(laptop.hub.log.dir, "ai", "so-1", p));
+  for (const p of homes) (mkdirSync(p, { recursive: true }), writeFileSync(join(p, "talk.jsonl"), secret));
+  const auth = join(laptop.hub.log.dir, "ai", "so-1", ".codex", "auth.json");
+  writeFileSync(auth, "{}");
+  for (const h of [room, pc.hub, laptop.hub]) (await h.log.snapshot(true), assert(everything(h).includes(secret)));
+
+  indexed(room); indexed(laptop.hub);
+  ahead += 70000;
+  await assert.rejects(w.web({ op: "wipe" }));
+  // The PC is off. The laptop hears of it now.
+  await w.web({ op: "wipe", confirm: true });
+  assert(!everything(room).includes(secret));
+  for (let i = 0; i < 3; i++) await laptop.hub.sync();
+  const empty = async (hub) => {
+    assert.deepEqual(hub.log.all.filter((e) => e.type !== "project" && e.kind !== "delete").map((e) => e.type), []);
+    const v = await hub.dispatch({ op: "view", project });
+    assert.deepEqual([v.digests, v.notes, v.tasks ?? v.threads ?? []].map((l) => l.length), [0, 0, 0]);
+    assert(v.projects.includes(project), "the project is still there");
+    // Neither the store nor its daily copy has a row of it left.
+    for (const file of ["work.db", ...readdirSync(join(hub.log.dir, "backups")).map((n) => "backups/" + n)]) {
+      const db = new DatabaseSync(join(hub.log.dir, file), { readOnly: true });
+      assert.equal(db.prepare("SELECT count(*) n FROM log WHERE json_extract(body,'$.kind')<>'delete'").get().n, hub.log.all.length, file);
+      db.close();
+    }
+  };
+  await empty(room); await empty(laptop.hub);
+  assert(homes.every((p) => !existsSync(p)) && existsSync(auth), "the talks of the AIs go and the sign-in stays");
+  const left = w.room().ledger.db.prepare("SELECT count(*) n FROM events WHERE kind<>'delete'").get().n;
+  assert.equal(left, room.log.all.length);
+
+  ahead += 70000;
+  // The PC comes back. It went on with an old conversation meanwhile and began a new one.
+  assert(everything(pc.hub).includes(secret));
+  pc.hub.log.add(a.task, { project, type: "user", text: "Nói tiếp chuyện cũ" });
+  for (let i = 0; i < 3; i++) await tell(pc);
+  await empty(pc.hub);
+  // What begins now is kept, and nothing old comes back after a restart.
+  const b = await talk(pc, vps, "Việc mới", "Đã làm việc mới.");
+  await op(pc, "note", { text: "Ghi nhớ mới" });
+  await tell(pc); await laptop.hub.sync();
+  const v = await op(laptop, "view");
+  assert.deepEqual([v.digests.map((d) => d.title), v.notes.map((n) => n.text)], [["Việc mới"], ["Ghi nhớ mới"]]);
+  const again = await laptop.restart();
+  await again.hub.sync();
+  assert.equal(again.hub.log.add(quiet, { project, type: "import", text: secret }), false, "a program that reads its history again brings nothing back");
+  assert.deepEqual((await op(again, "view")).notes.map((n) => n.text), ["Ghi nhớ mới"]);
+  assert(pc.hub.log.rows(b.task).length > 3);
 });
 
 test("a member has 2 GB, the owner as much as the disk has", async (t) => {

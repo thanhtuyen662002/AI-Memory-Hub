@@ -141,6 +141,7 @@ export const topics: Topic[] = [
       "Mỗi thành viên có 2 GB cho ghi nhớ và bản tóm tắt. Xem đã dùng bao nhiêu ở mục **Dung lượng**.",
       "Hết chỗ thì xóa bớt ghi nhớ và bản tóm tắt cũ. Phần mới vẫn an toàn trên máy và tự gửi khi có chỗ.",
       "Cuộc trò chuyện từ trước còn nằm trên VPS chỉ mất khi bạn bấm **Xóa khỏi VPS**. Nút này chỉ mở khi một máy của bạn đã có đủ.",
+      "Muốn bắt đầu lại từ đầu thì bấm **Xóa sạch**. Mọi ghi nhớ, bản tóm tắt và cuộc trò chuyện mất khỏi VPS và khỏi Hub trên mọi máy, không lấy lại được. Mã nguồn và tài khoản AI vẫn còn.",
     ],
   },
   {

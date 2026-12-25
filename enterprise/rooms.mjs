@@ -6,6 +6,7 @@ import { transfer,readAttachments,bindAttachments,releaseAttachments } from "../
 import {pending} from "../agent/approval.mjs";
 import { shareable } from "../agent/digest.mjs";
 import { Hub } from "../agent/hub.mjs";
+import { compact, doomedNow, dropIndex, strip, wipeDue, wipeRow } from "../agent/wipe.mjs";
 import { unreachable } from "../agent/network.mjs";
 import { stable, clean, open, seal } from "../agent/log.mjs";
 import { Ledger } from "../server/ledger.mjs";
@@ -83,7 +84,7 @@ const peerOps = new Set(
 );
 // What is left of them where the VPS only keeps the memory: no AI works here,
 // and neither a conversation nor a file of a project is taken.
-const memoryOps = new Set("view project sync backup note review digest delete clear hybrid".split(" "));
+const memoryOps = new Set("view project sync backup note review digest delete clear wipe hybrid".split(" "));
 const memoryHybrid = new Set("state forgetMachine teamSend teamImport teamDelete teamList download upload".split(" "));
 // Files that were kept here before can still be fetched and deleted on the website.
 const ownRpc = new Set("info download upload".split(" "));
@@ -344,6 +345,10 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         guard(a.confirm === true);
         return await (r.clearing ??= clear(r).finally(() => (r.clearing = null)));
       }
+      if (a.op === "wipe") {
+        guard(a.confirm === true);
+        return await (r.clearing ??= anew(r).finally(() => (r.clearing = null)));
+      }
       if (a.op === "semantic" && !hub.semantic) return { state: "unavailable" };
       if (a.action === "download" || a.action === "upload") {
         guard(a.op === "hybrid");
@@ -395,6 +400,18 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
       .filter((d) => (d.live ?? Date.now() - d.at < 35000) && peers.has(actor(email), d.id) >= last).map((d) => d.name);
     return { tasks, holders };
   }
+  // Everything from before goes, here and on every machine (`wipe.mjs`).
+  async function anew(r) {
+    const { hub, ledger } = r;
+    hub.log.add(...wipeRow);
+    strip(ledger.db, "events", doomedNow(hub.log).keys());
+    await hub.sync();
+    guard(!wipeDue(hub.log), "Chưa xóa xong. Hãy bấm lại sau ít phút.");
+    ledger.db.exec("DELETE FROM claims");
+    compact(ledger.db);
+    hub.ping();
+    return {};
+  }
   async function clear(r) {
     const { tasks, holders } = talks(r.email), { hub, ledger } = r, { log } = hub;
     guard(tasks.size, "Trên VPS không còn cuộc trò chuyện nào.");
@@ -412,7 +429,7 @@ export function rooms(dir, key, db, execute, model, updating = () => false, newe
         await new Promise((next) => setImmediate(next));
       }
       ledger.db.exec("DELETE FROM claims");
-      log.db.exec("DROP TABLE IF EXISTS e5");
+      dropIndex(log.db);
       for (const task of tasks) if (!log.rows(task).length) log.onErase(task);
       // Without this the disk stays as full as it was.
       for (const db of [ledger.db, log.db]) db.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");

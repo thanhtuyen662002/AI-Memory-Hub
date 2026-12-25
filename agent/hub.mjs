@@ -15,6 +15,7 @@ import { replaceFile } from "./member.mjs";
 import { readState } from "./mirror.mjs";
 import { shareable, without } from "./digest.mjs";
 import { Inbox, webSources } from "./ingest.mjs";
+import { wipe, wipeDue } from "./wipe.mjs";
 import { knowledge, branchPath } from "./tree.mjs";
 import { settings, loadGemini } from "./settings.mjs";
 import { queued, drain } from "./hook.mjs";
@@ -192,6 +193,7 @@ export class Hub {
   async sync() {
     const previous = this.online;
     let approvals=[];
+    await this.anew();
     // What runs here does not depend on the network.
     if (this.memoryOnly && !this.hosted) {
       this.heed();
@@ -249,6 +251,14 @@ export class Hub {
       if (previous) this.ping();
       throw Object.assign(Error(this.issue), { kind: e.kind });
     }
+  }
+  // The owner asked to start anew. What works here ends first.
+  async anew() {
+    if (!this.memoryOnly || (!this.wiping && (this.runs.size || this.suspended || this.updating || !wipeDue(this.log)))) return;
+    this.wiping ??= wipe(this.log, !this.hosted).then(() => this.ping(), () => {
+      this.issue = "Chưa xóa xong dữ liệu cũ trên máy này. Hub sẽ tự thử lại.";
+    }).finally(() => (this.wiping = null));
+    await this.wiping;
   }
   // The other machines hear in a few lines what was done here.
   digest() {
