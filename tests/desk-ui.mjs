@@ -13,7 +13,7 @@ import { execute, testArgs, testReport } from "../server/sandbox.mjs";
 import { edge, tidy } from "./merge-fixture.mjs";
 import { start, world } from "./pair-world.mjs";
 import { dearer, edits, files, person, until } from "./run-world.mjs";
-import { choose } from "./ui.mjs";
+import { choose, settledColors } from "./ui.mjs";
 
 const { browser, end } = await edge();
 const last = [], servers = [], issues = [], pages = {};
@@ -117,6 +117,14 @@ try {
   await p.getByRole("menuitem", { name: "Gỡ khỏi máy này" }).waitFor();
   await p.keyboard.press("Escape");
   await p.getByRole("menuitem").first().waitFor({ state: "detached" });
+  // It says who is signed in, on this PC alone.
+  const { root } = pc.hub.connector.desk.scope(pc.hub.member), [first] = pc.hub.connector.desk.scope(pc.hub.member).load("profiles", []);
+  await settings.getByText("Chưa biết email, AI này chưa ghi lại").first().waitFor();
+  mkdirSync(join(root, first.id, ".codex"), { recursive: true });
+  writeFileSync(join(root, first.id, ".codex/auth.json"), JSON.stringify({ tokens: { id_token: "e30." + Buffer.from(JSON.stringify({ email: "nguoi.dung.co.ten.rat.dai.de.thu@congty-vi-du.example" })).toString("base64url") + ".x" } }));
+  pc.hub.connector.desk.signedAs.clear();
+  await settings.getByText("nguoi.dung.co.ten.rat.dai.de.thu@congty-vi-du.example").waitFor({ timeout: 30000 });
+  assert(!JSON.stringify(await laptop.act("state", {}, project)).includes("congty-vi-du"));
   await tidy(p, "desk-accounts");
   // Another AI looks at what the first one wrote.
   const s = pc.hub.connector.desk.scope(pc.hub.member);
@@ -230,6 +238,26 @@ try {
   console.log("PASS · local inventory, both themes and widths");
   await p.keyboard.press("Escape");
   await settings.waitFor({state:"detached"});
+  // The dot of the connection sends out a ring, again and again, and none without motion.
+  const wave=()=>p.locator(".dot").first().evaluate(e=>{e.className="dot warn";const s=getComputedStyle(e,"::after");return [s.animationName,s.animationIterationCount,s.opacity];});
+  await p.emulateMedia({reducedMotion:"no-preference"});
+  assert.deepEqual((await wave()).slice(0,2),["ripple","infinite"]);
+  if(process.env.HUB_SHOTS)for(const n of [1,2,3]){await p.waitForTimeout(250);const b=await p.locator(".dot").first().boundingBox();await p.screenshot({path:join(process.env.HUB_SHOTS,"dot-"+n+".png"),clip:{x:b.x-40,y:b.y-16,width:64,height:40}});}
+  await p.emulateMedia({reducedMotion:"reduce"});
+  await p.waitForTimeout(100);
+  assert.deepEqual((await wave()).slice(1),["1","0"]);
+  // One ring around the message box, none around the text in it.
+  const ring=()=>p.locator(".composer").evaluate(e=>{const c=getComputedStyle(e),t=getComputedStyle(e.querySelector("textarea"));return [c.borderColor,c.boxShadow!=="none",t.outlineStyle,t.boxShadow];});
+  await p.getByRole("textbox",{name:"Tin nhắn"}).evaluate(e=>e.blur());
+  await settledColors(p);
+  const calm=await ring();
+  await p.getByRole("textbox",{name:"Tin nhắn"}).focus();
+  await p.waitForFunction(()=>document.activeElement?.matches(".composer textarea"));
+  await settledColors(p);
+  const lit=await ring();
+  assert.notEqual(lit[0],calm[0]);
+  assert.deepEqual([calm[1],...lit.slice(1)],[false,true,"none","none"]);
+  if(process.env.HUB_SHOTS)await p.locator(".composer").screenshot({path:join(process.env.HUB_SHOTS,"composer.png")});
   const attach=p.locator('.composer input[type="file"]');
   await attach.setInputFiles(["giá.csv","menu.txt",...Array.from({length:8},(_,i)=>"thêm-"+i+".txt")].map(name=>({name,mimeType:"text/plain",buffer:Buffer.from("giá,bánh")})));
   await button("Bỏ giá.csv").waitFor();
@@ -248,6 +276,42 @@ try {
   await p.waitForFunction(()=>document.querySelector('.chip img')?.naturalWidth>0,undefined,{timeout:4000});
   await button("Bỏ mẫu.png").press("Enter");
   assert.deepEqual(issues, []);
+  // What takes room on this PC, and what of it can go.
+  const { storage, dir: ai } = pc.hub.connector.desk;
+  pc.hub.inbox.home = join(w.dir, "home-of-windows");
+  const put = (path, size) => (mkdirSync(join(path, ".."), { recursive: true }), writeFileSync(path, "x".repeat(size)));
+  const [seat] = pc.hub.connector.desk.scope(pc.hub.member).load("profiles", []), talk = join(ai, seat.id, ".codex/sessions/2026/12/25/a.jsonl");
+  put(talk, 3000000);
+  put(join(ai, "copy-" + storage.projects().find((x) => x.name === project).id, "big.txt"), 5000000);
+  put(join(pc.hub.inbox.home, ".claude/projects/a.jsonl"), 9000000);
+  storage.data = null;
+  await p.evaluate(() => (location.hash = "#settings/disk"));
+  await settings.getByRole("heading", { name: /^Hub đang dùng/ }).waitFor();
+  await settings.getByText(project + " 4,8 MB").waitFor();
+  await settings.getByRole("list", { name: "AI cài riêng trên Windows" }).getByText("8,6 MB").waitFor();
+  await tidy(p, "desk-storage");
+  await button("Dọn phiên cũ của AI", settings).click();
+  await p.getByRole("dialog", { name: "Xóa phiên cũ của các AI trong Hub?" }).waitFor();
+  await tidy(p, "desk-storage-ask");
+  await p.keyboard.press("Escape");
+  assert(existsSync(talk), "nothing goes without a yes");
+  await button("Dọn phiên cũ của AI", settings).click();
+  await p.getByRole("dialog", { name: "Xóa phiên cũ của các AI trong Hub?" }).getByRole("button", { name: "Xóa" }).click();
+  await p.getByText("Đã xóa phiên cũ.").waitFor();
+  await button("Dọn phiên cũ của AI", settings).waitFor({ state: "detached" });
+  assert(!existsSync(talk));
+  // Programs that ask an AI by themselves are not recorded, unless the owner wants it.
+  await p.evaluate(() => (location.hash = "#settings/sources"));
+  const wide = settings.getByRole("switch", { name: "Lưu cả phiên tự động và phiên ngoài dự án" });
+  await wide.waitFor();
+  assert.equal(await wide.isChecked(), false);
+  await tidy(p, "desk-sources");
+  await wide.click();
+  await settings.getByText(/làm bộ nhớ đầy nhanh/).waitFor();
+  assert.equal(pc.hub.inbox.settings.codex.wide, true);
+  await wide.click();
+  await settings.getByText(/Đang bỏ qua phiên do chương trình khác/).waitFor();
+  console.log("PASS · the owner sees what takes room on the PC and tidies it, and chooses what is recorded");
 } catch (e) {
   console.log(e.stack, issues);
   for (const [name, p] of Object.entries(pages)) {

@@ -142,6 +142,10 @@ export type Source = {
   mode?: "new" | "all";
   issue?: string;
   added: number;
+  // Hub Windows: also what was started by a program or outside of a project.
+  wide?: boolean;
+  // How many of those were passed over.
+  left?: number;
   checked: number;
   processed: number;
   busy: boolean;

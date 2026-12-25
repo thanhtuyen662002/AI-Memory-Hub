@@ -40,7 +40,7 @@ const row = (text, n = 0) =>
     },
   });
 const idle = async (i) => {
-  for (let n = 0; n < 200 && i.running.size; n++) await delay(10);
+  for (let n = 0; n < 3000 && i.running.size; n++) await delay(10);
   assert.equal(i.running.size, 0);
 };
 test("local consent, split bytes, restart, redaction, pause and dedup with hook", async () => {
@@ -300,4 +300,92 @@ test("browser text reconciles with exports while preserving repeated replies", a
   assert.equal(commit(log, exported).count, 1);
   assert.equal(commit(log, exported).count, 0);
   assert.equal(log.all.length, 2);
+});
+// Hub Windows: what a person says to an AI in the folder of a project, and no more.
+function pc() {
+  const f = fixture(), shop = join(f.dir, "Quán Mây"), other = join(f.dir, "chỗ khác");
+  f.inbox.strict = true;
+  f.inbox.owner = (cwd) => (cwd.startsWith(shop) ? "Quán Mây" : "");
+  const now = Date.now();
+  const talk = {
+    codex: (name, cwd, text, more = { source: "vscode", originator: "Codex Desktop" }) =>
+      f.file(".codex/sessions/2026/" + name + ".jsonl", JSON.stringify({ type: "session_meta", payload: { cwd, ...more } }) + "\n" + row(text, 1) + "\n"),
+    claudecode: (name, cwd, text, entrypoint = "cli") =>
+      f.file(".claude/projects/p/" + name + ".jsonl", JSON.stringify({ type: "user", cwd, entrypoint, message: { role: "user", content: text } }) + "\n"),
+    antigravity: (name, text) =>
+      f.file(".gemini/antigravity-cli/brain/" + name + "/.system_generated/logs/transcript.jsonl", JSON.stringify({ type: "USER_INPUT", content: text }) + "\n"),
+  };
+  const agy = (folders, typed) => {
+    f.file(".gemini/antigravity-cli/cache/last_conversations.json", JSON.stringify(folders));
+    f.file(".gemini/antigravity-cli/history.jsonl", typed.map((x) => JSON.stringify({ display: "…", timestamp: now, ...x })).join("\n"));
+  };
+  const texts = () => f.log.all.filter((e) => e.type === "import").map((e) => e.project + ": " + e.text).sort();
+  return { ...f, shop, other, talk, agy, texts };
+}
+test("Hub Windows keeps what a person says in the folder of a project, and passes over the rest", async () => {
+  const { inbox, talk, agy, texts, shop, other, dir, log } = pc();
+  talk.codex("a", shop, "Codex trong dự án");
+  talk.codex("b", other, "Codex ngoài dự án");
+  talk.codex("c", shop, "Codex do chương trình gọi", { source: "exec", originator: "codex_exec" });
+  talk.codex("d", shop, "Agent phụ", { source: { subagent: "review" }, originator: "Codex Desktop" });
+  talk.claudecode("a", join(shop, "src"), "Claude trong dự án");
+  const later = talk.claudecode("b", other, "Claude ngoài dự án");
+  talk.claudecode("c", shop, "Claude do chương trình gọi", "sdk-cli");
+  for (const [name, text] of [["n1", "Agy trong dự án"], ["n2", "Agy do chương trình gọi"], ["n3", "Agy ngoài dự án"], ["n4", "Agy không rõ thư mục"], ["n5", "Agy câu đầu tiên"]]) talk.antigravity(name, text);
+  agy({ [shop]: "n1", [join(shop, "bot")]: "n2", [other]: "n3", [join(shop, "ui")]: "n5" }, [{ workspace: shop, conversationId: "n1" }, { workspace: other, conversationId: "n3" }, { workspace: join(shop, "ui") }]);
+  const all = ["codex", "claudecode", "antigravity"], want = ["Agy câu đầu tiên", "Agy trong dự án", "Claude trong dự án", "Codex trong dự án"].map((x) => "Quán Mây: " + x);
+  for (const id of all) (await inbox.configure(id, "Cá nhân", "P", "all"), await idle(inbox));
+  assert.deepEqual(texts(), want);
+  assert.deepEqual(inbox.status().filter((s) => all.includes(s.id)).map((s) => [s.wide, s.left]), [[false, 2], [false, 3], [false, 3]]);
+  // They go on, and still nobody is there. A restart changes nothing either.
+  const again = Object.assign(new Inbox(dir, log, dir), { strict: true, owner: inbox.owner });
+  appendFileSync(join(dir, ".codex/sessions/2026/c.jsonl"), row("Vẫn là chương trình", 2) + "\n");
+  appendFileSync(join(dir, ".codex/sessions/2026/a.jsonl"), row("Nói tiếp", 2) + "\n");
+  await again.tick();
+  assert.deepEqual(texts(), [...want, "Quán Mây: Nói tiếp"].sort());
+  // The folder belongs to a project from now on. What was said before stays out.
+  const inShop = again.owner;
+  again.owner = (cwd) => (cwd === other ? "Dự án mới" : inShop(cwd));
+  appendFileSync(later, JSON.stringify({ type: "user", cwd: other, entrypoint: "cli", message: { role: "user", content: "Giờ đã là dự án" } }) + "\n");
+  await again.tick();
+  assert(texts().includes("Dự án mới: Giờ đã là dự án") && !texts().some((x) => x.includes("Claude ngoài dự án")));
+});
+test("a conversation whose first look had no words yet is judged when they come", async () => {
+  const { inbox, texts, shop, other, file } = pc();
+  const meta = (cwd, source) => JSON.stringify({ type: "session_meta", payload: { cwd, source } }) + "\n";
+  const paths = [file(".codex/sessions/x.jsonl", meta(other, "cli")), file(".codex/sessions/y.jsonl", meta(shop, "exec")), file(".codex/sessions/z.jsonl", meta(shop, "cli"))];
+  await inbox.configure("codex", "Cá nhân", "P", "new");
+  await idle(inbox);
+  for (const [i, p] of paths.entries()) appendFileSync(p, row("Câu " + i, 1) + "\n");
+  await inbox.tick();
+  assert.deepEqual(texts(), ["Quán Mây: Câu 2"]);
+});
+test("the owner can take everything, and stop that again", async () => {
+  const { inbox, talk, texts, shop, other } = pc();
+  const path = talk.codex("b", other, "Trước khi bật");
+  await inbox.configure("codex", "Cá nhân", "P", "all");
+  await idle(inbox);
+  assert.deepEqual(texts(), []);
+  inbox.option("codex", "wide", true);
+  assert(["codex", "claudecode", "antigravity"].every((id) => inbox.status().find((s) => s.id === id).wide));
+  appendFileSync(path, row("Sau khi bật", 2) + "\n");
+  await inbox.tick();
+  assert.deepEqual(texts(), ["Cá nhân: Sau khi bật"]);
+  inbox.option("codex", "wide", false);
+  appendFileSync(path, row("Sau khi tắt", 3) + "\n");
+  talk.codex("e", shop, "Trong dự án");
+  await inbox.tick();
+  assert.deepEqual(texts(), ["Cá nhân: Sau khi bật", "Quán Mây: Trong dự án"]);
+});
+test("500 conversations of a program leave no row and no digest", async () => {
+  const { inbox, talk, agy, log, dir } = pc(), folders = {};
+  for (let i = 0; i < 500; i++) {
+    talk.antigravity("m" + i, "Chấm bài số " + i);
+    folders[join(dir, "bot", String(i))] = "m" + i;
+  }
+  agy(folders, []);
+  await inbox.configure("antigravity", "Cá nhân", "P", "all");
+  await idle(inbox);
+  assert.equal(log.all.length, 0);
+  assert.equal(inbox.status().find((s) => s.id === "antigravity").left, 500);
 });

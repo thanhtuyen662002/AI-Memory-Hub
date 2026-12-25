@@ -122,7 +122,8 @@ test("a document for one machine never leaves it", async (t) => {
   await op(old, "project");
   const before = old.hub.log.pending;
   await add(old, "Riêng.txt", Buffer.from("Chỉ trên máy này"), { here: true });
-  assert.equal(old.hub.log.pending, before);
+  // What waited before may have gone meanwhile.
+  assert.ok(old.hub.log.pending <= before);
   await assert.rejects(add(web, "Riêng.txt", Buffer.from("x y"), { here: true }), /trên Hub Windows/);
 });
 

@@ -1,6 +1,6 @@
 // Settings that only a Hub on a PC has.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppWindow, Bot, DatabaseBackup, Ellipsis, FolderInput, PackagePlus, Search } from "lucide-react";
+import { AppWindow, Bot, DatabaseBackup, Ellipsis, FolderInput, HardDrive, PackagePlus, Search } from "lucide-react";
 import { gauge } from "./account-words";
 import { Recovery } from "./accounts";
 import type { Me } from "./hub";
@@ -8,6 +8,7 @@ import { Mark, title } from "./marks";
 import type { Room } from "./room-state";
 import type { Section } from "./settings";
 import { Group, Line, Lines } from "./settings-parts";
+import { LocalStorage } from "./settings-storage";
 import { Sources } from "./sources";
 import { moment } from "./sync-words";
 import { hub, usePc, usePolled, type Pc } from "./this-pc";
@@ -20,10 +21,11 @@ export const localSections = ({ room, me }: { room: Room; me?: Me }): Section[] 
   const all = [
     { value: "sources", label: "Hội thoại trên máy này", icon: <AppWindow />, body: <Sources room={room} />, group: "Máy này" },
     { value: "tools", label: "Công cụ AI trên máy", icon: <Bot />, body: <Tools room={room} />, group: "Máy này" },
+    { value: "disk", label: "Dung lượng", icon: <HardDrive />, body: <LocalStorage room={room} />, group: "Máy này" },
     { value: "pc", label: "Sao lưu và khởi động", icon: <DatabaseBackup />, body: <ThisPc room={room} me={me} />, group: "Máy này" },
   ];
   // The Windows program starts by itself, and all it holds is on the VPS too.
-  return room.data?.companion ? all.slice(0, 2) : all;
+  return all.filter((s) => s.value !== (room.data?.companion ? "pc" : "disk"));
 };
 
 /* AI programs on this PC */

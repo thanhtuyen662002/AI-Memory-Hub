@@ -33,7 +33,7 @@ function told(s: Source): { text: string; tone?: Tone } {
       : s.checked
         ? ", xem lại " + moment(s.checked)
         : "";
-    return { text: "Lưu vào " + s.project + " · " + count(s.added) + " tin" + last };
+    return { text: (s.wide === false && !sites.includes(s.id) ? "Đang lưu · " : "Lưu vào " + s.project + " · ") + count(s.added) + " tin" + last };
   }
   if (s.files === null) return { text: "Không đọc được thư mục của ứng dụng này", tone: "warn" };
   if (s.checked)
@@ -51,7 +51,10 @@ export function Sources({ room }: { room: Room }) {
     [naming, name] = useState(false);
   if (!data || !room.data) return error ? <Notice tone="bad">{error}</Notice> : <Waiting lines={5} />;
   const { companion, projects, pending, queued, folder, capture, alias } = room.data;
-  const waiting = pending + queued;
+  const waiting = pending + queued,
+    own = data.sources.filter((s) => programs.includes(s.id)),
+    wide = own.some((s) => s.wide),
+    left = own.reduce((n, s) => n + (s.enabled ? s.left || 0 : 0), 0);
   const list = (ids: string[]) => ids.flatMap((id) => data.sources.filter((s) => s.id === id));
   const window = (s: Source, on: boolean) => ask("option", { project: s.project, id: s.id, key: "desktop", on });
   function turn(s: Source, on: boolean, desktop = false) {
@@ -115,12 +118,33 @@ export function Sources({ room }: { room: Room }) {
         title="Ứng dụng trên máy này"
         hint={
           "Hub chép phần chữ của các cuộc trò chuyện, để mọi AI dùng lại được. " +
-          (companion ? "Mở AI trong thư mục của dự án nào thì lưu vào dự án đó, còn lại vào dự án bạn chọn. " : "Chúng nằm trong dự án bạn chọn. ") +
+          (companion ? "Mở AI trong thư mục của dự án nào thì lưu vào dự án đó. " : "Chúng nằm trong dự án bạn chọn. ") +
           (room.data.memoryOnly ? "Nội dung ở lại trên máy này. Các máy khác nhận bản tóm tắt ngắn." : "Nội dung được mã hóa trước khi lên VPS.")
         }
       >
         <Lines label="Ứng dụng trên máy này">
           {list(programs).map(line)}
+          {companion && (
+            <li className="line">
+              <Switch
+                checked={wide}
+                disabled={!!busy}
+                onChange={(on) =>
+                  void act(
+                    "wide",
+                    () => ask("option", { project: room.project, id: programs[0], key: "wide", on }),
+                    on ? "Hub lưu mọi cuộc trò chuyện từ bây giờ." : "Hub chỉ lưu cuộc trò chuyện trong thư mục dự án.",
+                  )
+                }
+                label="Lưu cả phiên tự động và phiên ngoài dự án"
+                hint={
+                  wide
+                    ? "Phiên không thuộc thư mục dự án nào thì vào dự án bạn chọn cho từng ứng dụng. Chương trình gọi AI liên tục sẽ làm bộ nhớ đầy nhanh."
+                    : "Đang bỏ qua phiên do chương trình khác tự gọi AI và phiên mở ngoài thư mục dự án" + (left ? ". Đã bỏ qua " + count(left) + " phiên." : ".")
+                }
+              />
+            </li>
+          )}
           {!!waiting && (
             <Line
               icon={<CloudUpload />}
@@ -203,7 +227,9 @@ function Begin({ s, window, room, pc, close }: Asked & { room: Room; pc: Pc; clo
     [mode, take] = useState<"new" | "all">("new"),
     [alias, label] = useState(s.alias || "Chính"),
     [error, fail] = useState(""),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(false),
+    // Hub Windows takes what belongs to a project, so there is nothing to choose.
+    aside = s.wide !== false || sites.includes(s.id);
   async function save() {
     wait(true);
     fail("");
@@ -212,7 +238,7 @@ function Begin({ s, window, room, pc, close }: Asked & { room: Room; pc: Pc; clo
       if (s.enabled) await pause(pc, s);
       await pc.ask("watch", { project, id: s.id, mode, alias: alias.trim() });
       if (window) await pc.ask("option", { project, id: s.id, key: "desktop", on: true });
-      toast("Đang lưu " + what + " vào " + project + ".");
+      toast("Đang lưu " + what + (aside ? " vào " + project : "") + ".");
       close();
     } catch (e) {
       fail((e as Error).message);
@@ -236,7 +262,7 @@ function Begin({ s, window, room, pc, close }: Asked & { room: Room; pc: Pc; clo
         </>
       }
     >
-      <Select label="Lưu vào dự án" value={project} options={projects.map((p) => ({ value: p, label: p }))} onChange={into} />
+      {aside && <Select label="Lưu vào dự án" value={project} options={projects.map((p) => ({ value: p, label: p }))} onChange={into} />}
       {s.enabled && project !== s.project && <p>Những gì đã lưu trước đây vẫn ở {s.project}.</p>}
       {/* Nothing older is there to choose. */}
       {!window && !!s.files && (

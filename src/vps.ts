@@ -24,6 +24,8 @@ export type Profile = {
   // On a PC: its Google sign-in lies beside the one Windows keeps.
   apart?: boolean;
   issue?: string;
+  // On a PC: the email or name it is signed in with. Empty when the AI does not tell.
+  who?: string;
   // Only while somebody signs in.
   url?: string;
   code?: string;

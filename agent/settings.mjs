@@ -140,10 +140,21 @@ export async function settings(hub, project, a) {
       return;
     }
     case "option":
-      if (a.on === true && hub.inbox.settings[a.id]?.project !== project)
+      // "wide" counts for the whole PC, not for one project.
+      if (a.on === true && a.key !== "wide" && hub.inbox.settings[a.id]?.project !== project)
         throw Error("Chọn đúng dự án nhận hội thoại trước khi cấp quyền.");
       hub.inbox.option(a.id, a.key, a.on === true);
       return;
+    // What the Hub and the AI programs take on the disk of this PC.
+    case "storage": {
+      const store = hub.connector.desk?.storage;
+      if (!store) throw Error("Chỉ Hub Windows xem được dung lượng trên máy.");
+      if (a.clean !== undefined) {
+        if (a.confirm !== true) throw Error("Xác nhận phần cần dọn.");
+        await store.clean(a.clean);
+      }
+      return store.state();
+    }
     case "scan":
       if (!hub.inbox.settings[a.id]?.enabled) throw Error("Chưa chọn nguồn.");
       void hub.inbox.scan(a.id).catch(() => {});

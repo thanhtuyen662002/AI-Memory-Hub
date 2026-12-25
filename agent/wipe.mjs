@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { stable } from "./log.mjs";
+import { forget } from "./storage.mjs";
 
 const home = "Cá nhân", place = stable("workspace:" + home);
 // It looks like any other row about a project, so an older Hub passes it on.
@@ -40,16 +41,6 @@ const pause = (ms) => new Promise((next) => (ms ? setTimeout(next, ms) : setImme
 // and then nothing can be deleted any more.
 export const dropIndex = (db) => db.exec("DROP TRIGGER IF EXISTS e5_purge; DROP TABLE IF EXISTS e5");
 export const compact = (db) => db.exec("VACUUM; PRAGMA wal_checkpoint(TRUNCATE)");
-// What the programs of the Hub's own accounts wrote about their talks. The
-// sign-in lies beside it. The folders of Windows itself are never touched.
-const talks = [".codex/sessions", ".codex/archived_sessions", ".codex/history.jsonl", ".claude/projects", ".claude/history.jsonl",
-  ".gemini/antigravity-cli/brain", ".gemini/antigravity-cli/conversations", ".gemini/antigravity-cli/implicit"];
-function forgetTalks(dir) {
-  const root = join(dir, "ai");
-  if (!existsSync(root)) return;
-  for (const e of readdirSync(root, { withFileTypes: true }))
-    if (e.isDirectory()) for (const path of talks) rmSync(join(root, e.name, path), { recursive: true, force: true });
-}
 // Nearly everything goes. So the few rows that stay are set aside and the table
 // is emptied at once, which takes a moment where row by row takes minutes. All of
 // it or nothing: `more` belongs to the same step.
@@ -89,7 +80,8 @@ export async function wipe(log, own) {
     }
     log.notify();
   }
-  if (own) forgetTalks(log.dir);
+  // What the AIs of this PC wrote about it: talks, results, drafts and copies.
+  if (own) forget(log.dir);
   // A daily copy that is being written still has everything.
   while (log.saving) await pause(50);
   const copies = join(log.dir, "backups");

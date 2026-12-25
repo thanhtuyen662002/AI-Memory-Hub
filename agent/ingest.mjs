@@ -25,6 +25,8 @@ export const sources = [
   "gemini",
 ];
 export const webSources = sources.slice(3);
+// Programs that keep their conversations on this PC.
+const local = sources.slice(0, 3);
 export function inside(root, path) {
   const rel = relative(root, path);
   return !!rel && !rel.startsWith("..") && !isAbsolute(rel);
@@ -72,7 +74,7 @@ export function discover(home, dir, id) {
       )) {
         const session = relative(root, f.path).split(sep)[0];
         if (!found.has(session) || basename(f.path) === "transcript_full.jsonl")
-          found.set(session, { ...f, session });
+          found.set(session, { ...f, session, app });
       }
     }
     return [...found.values()];
@@ -147,6 +149,51 @@ export function extract(x, source, index) {
     timestamp: x.timestamp || x.created_at,
   };
 }
+// A script or another AI started it, and nobody sat in front of it. Each program
+// says so itself: Codex in the first line, Claude Code in every line.
+const alone = {
+  codex: ({ source, originator } = {}) => source === "exec" || /^codex_exec/.test(originator) || !!source?.subagent,
+  claudecode: (x) => /^sdk-/.test(x?.entrypoint),
+};
+async function firstLine(path) {
+  const handle = await open(path, "r");
+  try {
+    const buf = Buffer.alloc(1048576), { bytesRead } = await handle.read(buf, 0, buf.length, 0), end = buf.indexOf(10);
+    return JSON.parse(buf.toString("utf8", 0, end < 0 ? bytesRead : end));
+  } catch {
+    return {};
+  } finally {
+    await handle.close();
+  }
+}
+// Antigravity writes nothing about that into a conversation. Beside them it
+// keeps the last one of each folder, and what a person typed and where.
+export function agyFolders(home) {
+  const dir = join(home, ".gemini", "antigravity-cli"), at = new Map(), typed = [];
+  const read = (name) => {
+    try {
+      return readFileSync(join(dir, name), "utf8");
+    } catch {
+      return "";
+    }
+  };
+  for (const line of read("history.jsonl").split("\n"))
+    try {
+      const { workspace, conversationId, timestamp } = JSON.parse(line);
+      if (typeof workspace !== "string") continue;
+      if (conversationId) at.set(conversationId, workspace);
+      typed.push({ workspace: workspace.toLowerCase(), id: conversationId, at: timestamp < 1e11 ? timestamp * 1000 : timestamp });
+    } catch {}
+  try {
+    for (const [folder, id] of Object.entries(JSON.parse(read("cache/last_conversations.json")))) if (typeof id === "string") at.set(id, folder);
+  } catch {}
+  return (f) => {
+    const cwd = at.get(f.session);
+    // The first thing somebody types has no conversation yet.
+    const person = typed.some((t) => t.id ? t.id === f.session : t.workspace === cwd?.toLowerCase() && t.at > f.birth - 600000 && t.at < f.mtime + 60000);
+    return { cwd, alone: !person };
+  };
+}
 export function captureRows(source, alias, project, session, messages) {
   if (!messages.length) return [];
   const { rows } = parseExport(
@@ -177,8 +224,10 @@ export class Inbox {
       : {};
     this.running = new Set();
     this.desktop = new Desktop(this);
-    // The project whose folder this is, when the Hub knows one.
+    // The project whose folder this is, when the Hub knows one. `strict`: only
+    // what a person says to an AI in the folder of a project is kept.
     this.owner = () => "";
+    this.strict = false;
   }
   save() {
     writeFileSync(this.file + ".tmp", JSON.stringify(this.settings), {
@@ -203,6 +252,12 @@ export class Inbox {
   }
   option(id, key, on) {
     const s = this.settings[id];
+    if (key === "wide" && local.includes(id)) {
+      // It counts for all of them, also for one that is turned on later.
+      for (const x of local) (this.settings[x] ??= { enabled: false, offsets: {}, added: 0 }).wide = on === true;
+      this.save();
+      return;
+    }
     if (
       !webSources.includes(id) ||
       !s?.enabled ||
@@ -234,6 +289,8 @@ export class Inbox {
         mode: s.mode,
         issue,
         added: s.added || 0,
+        ...(this.strict && { wide: s.wide === true }),
+        left: Object.values(s.offsets || {}).filter((x) => x.out).length,
         checked: s.checked || 0,
         webAt: s.webAt || 0,
         desktop: s.desktop === true,
@@ -276,7 +333,7 @@ export class Inbox {
         throw Error("Hãy tạm dừng nguồn trước khi đổi cấu hình.");
       if (webSources.includes(id))
         mkdirSync(join(this.dir, "inbox", id), { recursive: true });
-      const s = { enabled: true, project, alias, mode, offsets: {}, added: 0 };
+      const s = { enabled: true, project, alias, mode, offsets: {}, added: 0, ...(prev?.wide && { wide: true }) };
       if (mode === "new")
         for (const f of this.files(id))
           s.offsets[
@@ -317,6 +374,7 @@ export class Inbox {
     this.running.add(id);
     try {
       const files = this.files(id).sort((a, b) => b.mtime - a.mtime);
+      this.folders = this.strict && id === "antigravity" ? agyFolders(this.home) : null;
       s.processed = 0;
       s.issue = "";
       let errors = 0;
@@ -414,9 +472,30 @@ export class Inbox {
         skip = prev[0] !== 10;
       }
       let messages = [];
-      const session = getSession(id, f);
+      const session = getSession(id, f), before = s.offsets[session];
+      // Where it is held and whether anybody is there.
+      // One that began in a project stays there. Others are looked at again each
+      // time they go on: the folder may belong to a project by now.
+      // `kept`: stored by a version that did not note the project.
+      const kept = this.strict && !!before && !before.project && !before.out && !before.preexisting &&
+        this.log.events.tasks.has(stable(JSON.stringify([s.project, s.alias, id, session])));
+      const settled = !this.strict || kept || (!!before?.project && !before.wide && !before.out);
+      const about = settled ? {}
+        : id === "codex" ? await firstLine(f.path).then(({ payload }) => ({ cwd: payload?.cwd, alone: alone.codex(payload) }))
+        : f.app === "antigravity-cli" ? this.folders(f) : {};
       const flush = () => {
         if (!s.enabled || !messages.length) return;
+        if (!settled && !mark.out) {
+          const own = typeof about.cwd === "string" ? this.owner(about.cwd) : "", fits = !about.alone && (own || (!about.cwd && f.app !== "antigravity-cli"));
+          mark.out = !fits && !s.wide;
+          mark.wide = !fits && !!s.wide;
+          if (mark.out) delete mark.project;
+          else mark.project ??= own || undefined;
+        }
+        if (mark.out) {
+          messages = [];
+          return;
+        }
         // A conversation stays in the project it began in.
         mark.project ??= s.project;
         const rows = captureRows(id, s.alias, mark.project, session, messages);
@@ -424,8 +503,7 @@ export class Inbox {
         messages = [];
       };
       mark.pos = start;
-      const before = s.offsets[session];
-      mark.project = before?.project ?? (before && !before.preexisting ? s.project : undefined);
+      mark.project = this.strict ? (kept ? s.project : before?.project) : before?.project ?? (before && !before.preexisting ? s.project : undefined);
       mark.managed = old?.managed;
       mark.line = old?.line || 0;
       mark.warn = old?.warn;
@@ -447,8 +525,12 @@ export class Inbox {
           if (!partial) mark.warn = true;
           return !partial;
         }
-        const cwd = !mark.project && (obj?.cwd ?? obj?.payload?.cwd);
-        if (typeof cwd === "string") mark.project = this.owner(cwd) || undefined;
+        const cwd = obj?.cwd ?? obj?.payload?.cwd;
+        if (typeof cwd === "string") {
+          about.cwd ??= cwd;
+          if (!this.strict && !mark.project) mark.project = this.owner(cwd) || undefined;
+        }
+        if (id === "claudecode") about.alone ||= alone.claudecode(obj);
         const msg = extract(obj, id, obj.ordinal ?? mark.line);
         if (msg?.managed) {
           mark.managed = true;
@@ -475,11 +557,11 @@ export class Inbox {
           from = to + 1;
           mark.pos = base + from;
           mark.line++;
-          if (mark.managed) {
+          if (!mark.managed && messages.length >= 32) flush();
+          if (mark.managed || mark.out) {
             mark.pos = f.size;
             return;
           }
-          if (messages.length >= 32) flush();
         }
         tail = chunk.subarray(from);
         if (tail.length > 16000000) {
@@ -488,6 +570,10 @@ export class Inbox {
           mark.warn = true;
         }
         flush();
+        if (mark.out) {
+          mark.pos = f.size;
+          return;
+        }
         await yieldNow();
       }
       if (tail.length && !skip && !overflow && line(tail, true)) {

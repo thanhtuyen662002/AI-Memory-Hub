@@ -320,6 +320,7 @@ button.railRow:hover,
   background: var(--hover);
 }
 .dot {
+  position: relative;
   flex: none;
   width: 8px;
   height: 8px;
@@ -334,6 +335,33 @@ button.railRow:hover,
 }
 .dot.bad {
   background: var(--bad);
+}
+/* A ring goes out from a dot that is live. Without motion there is none. */
+.dot:is(.good, .warn, .bad)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--good);
+  opacity: 0;
+  animation: ripple 1.8s ease-out infinite;
+}
+.dot.warn::after {
+  box-shadow: 0 0 0 1.5px var(--warn);
+}
+.dot.bad::after {
+  box-shadow: 0 0 0 1.5px var(--bad);
+}
+@keyframes ripple {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  80%,
+  to {
+    transform: scale(2.3);
+    opacity: 0;
+  }
 }
 
 /* Middle */
@@ -1103,13 +1131,11 @@ ul.paths code {
   border: 1px solid var(--control);
   border-radius: var(--radius-xl);
   background: var(--raised);
-  transition:
-    border-color 0.14s,
-    box-shadow 0.14s;
 }
-.composer:focus-within {
+/* The one ring of the box, at once. Its buttons have a ring of their own. */
+.composer:has(textarea:focus) {
   border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 24%, transparent);
 }
 .composer.over {
   border: 1px dashed var(--ring);
@@ -1187,11 +1213,6 @@ ul.paths code {
   resize: none;
   outline: none;
   field-sizing: content;
-}
-.editor textarea:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-  border-radius: var(--radius-s);
 }
 @supports not (field-sizing: content) {
   .editor textarea {

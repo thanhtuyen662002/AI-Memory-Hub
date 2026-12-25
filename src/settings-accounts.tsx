@@ -145,7 +145,14 @@ export function Accounts({ room, vps }: { room: Room; vps: VpsState }) {
                       {!now.tone && low(p) && <Badge tone="warn">Sắp hết</Badge>}
                     </>
                   }
-                  hint={title[p.agent] + " · " + now.text}
+                  hint={
+                    <>
+                      {p.who !== undefined && !paid(p) && (
+                        <span className="who">{p.who || (p.method === "token" ? "Access Token không cho biết email" : "Chưa biết email, AI này chưa ghi lại")}</span>
+                      )}
+                      {title[p.agent] + " · " + now.text}
+                    </>
+                  }
                   tone={now.tone}
                   below={
                     now.fix || p.state !== "ready" ? undefined : (

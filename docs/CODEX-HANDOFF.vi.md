@@ -174,9 +174,9 @@ npm.cmd test
 npm.cmd run test:web
 ```
 
-- `npm.cmd ci` tạo lại `node_modules`. Chạy trong bản sao phát triển có thể cài lại. Không bỏ qua mã lỗi từng lệnh. Khi khoanh vùng nhóm, chạy `node --test tests/team.test.mjs tests/team-build.test.mjs`.
+- `npm.cmd ci` tạo lại `node_modules`. Chạy trong bản sao phát triển có thể cài lại. Không bỏ qua mã lỗi từng lệnh. Khi khoanh vùng nhóm, chạy `node tests/run.mjs tests/team.test.mjs tests/team-build.test.mjs`. `tests/run.mjs` đặt mọi tệp tạm vào một thư mục và xóa thư mục đó khi xong, nên hãy dùng nó thay cho `node --test`.
 - `npm.cmd run test:web` dựng bản web vào `.local/enterprise` rồi chạy kiểm thử dịch vụ và Edge với dữ liệu mẫu.
-- `npm.cmd run e2e:local` thử các trang trên máy Windows bằng Edge. `npm.cmd run e2e` build trước rồi chạy cùng bộ đó. Cả hai dùng hồ sơ tạm, cổng ngẫu nhiên và máy chủ mẫu, không nối vào Hub đang mở. Thêm tên một bộ để chạy riêng, ví dụ `node tests/local.mjs mirror-ui`.
+- `npm.cmd run e2e:local` thử các trang trên máy Windows bằng Edge. `npm.cmd run e2e` build trước rồi chạy cùng bộ đó. Cả hai dùng hồ sơ tạm, cổng ngẫu nhiên và máy chủ mẫu, không nối vào Hub đang mở. Thêm tên một bộ để chạy riêng, ví dụ `node tests/run.mjs tests/local.mjs mirror-ui`.
 - `tests/hybrid-ui.mjs` chỉ gọi engine thật khi `HUB_ARM_TEST=1`. `tests/local.mjs` tự bỏ biến này. Không tự bật.
 - `HUB_SHOTS` trỏ tới một thư mục có sẵn để các bài giao diện lưu ảnh chụp.
 - Kiểm tra model E5 được bỏ qua nếu không có `model_quantized.onnx`. Báo đúng trạng thái này. Bản web thông thường build được khi chưa có `.local/Finora-Codex.exe`. Nếu cần thử gói phát hành đầy đủ, xem thứ tự tạo gói và nhúng mã băm trong `ops/web/Deploy-Web.ps1`. Không chạy script triển khai để kiểm tra cục bộ.

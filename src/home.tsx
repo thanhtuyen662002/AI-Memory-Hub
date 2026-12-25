@@ -166,6 +166,8 @@ function Talks({ pc, go, memoryOnly }: { pc: Pc; go: (hash: string) => void; mem
     on = all.filter((s) => s.enabled);
   // One that is turned on again goes on where it was.
   const places = [...new Set((on.length ? on : all).map((s) => s.project || "Cá nhân"))];
+  // What else there is: held in no project, or started by another program.
+  const rest = all.some((s) => s.wide) ? "Phiên ngoài các thư mục đó vào " + joined(places) + "." : "Phiên tự động và phiên ngoài dự án không được lưu.";
   const turn = (next: boolean) =>
     void act(
       "talks",
@@ -186,8 +188,8 @@ function Talks({ pc, go, memoryOnly }: { pc: Pc; go: (hash: string) => void; mem
         label="Lưu hội thoại trên máy này"
         hint={
           on.length
-            ? "Đang lưu " + joined(on.map((s) => title[s.id])) + " vào dự án có thư mục đang mở. Ngoài các thư mục đó thì vào " + joined(places) + "."
-            : "Chép tin mới của " + joined(programs.map((id) => title[id])) + " vào dự án có thư mục đang mở, để mọi AI dùng lại được. " + (memoryOnly ? "Các máy khác nhận bản tóm tắt. " : "") + "Ngoài các thư mục đó thì vào " + joined(places) + "."
+            ? "Đang lưu " + joined(on.map((s) => title[s.id])) + " khi bạn mở trong thư mục dự án. " + rest
+            : "Chép tin mới của " + joined(programs.map((id) => title[id])) + " khi bạn mở trong thư mục dự án, để mọi AI dùng lại được. " + (memoryOnly ? "Các máy khác nhận bản tóm tắt. " : "") + rest
         }
       />
       {on.length > 0 && (

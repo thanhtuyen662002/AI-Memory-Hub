@@ -54,7 +54,7 @@ test("a talk in the project folder on the PC is read by the AIs opened on the la
   assert.match(page, /# Ghi nhớ\n[^#]*bảy giờ/);
   assert.match(page, /Hỏi: Menu nên có mấy món\?\n {2}Codex: Mười hai món là vừa\./);
   assert.doesNotMatch(page, /Chuyện ngoài quán/);
-  assert.match(memory(laptop, "MEMORY.md", "Cá nhân"), /Chuyện ngoài quán/);
+  assert.doesNotMatch(memory(laptop, "MEMORY.md", "Cá nhân"), /Chuyện ngoài quán/);
   assert.match(memory(laptop, page.match(/talks\/[\w-]+\.md/)[0]), /Mười hai món là vừa/);
   // The other machine has its own switch.
   pc.hub.connector.share.tick();
@@ -111,10 +111,12 @@ test("a talk stays in the project it began in, and one that was under way stays 
   await pc.hub.inbox.tick();
   appendFileSync(at("new"), claude("Rồi ra ngoài", "4", pc.home));
   // Read by a version that did not look at the folder.
+  pc.hub.inbox.option("claudecode", "wide", true);
   put(at("before"), claude("Ngày xưa", "5", pc.home));
   await pc.hub.inbox.tick();
+  pc.hub.inbox.option("claudecode", "wide", false);
   const { offsets } = pc.hub.inbox.settings.claudecode;
-  delete Object.values(offsets).at(-1).project;
+  for (const k of ["project", "wide"]) delete Object.values(offsets).at(-1)[k];
   appendFileSync(at("before"), claude("Hôm nay", "6", pc.file(project)));
   await pc.hub.inbox.tick();
   const said = (p) => pc.hub.log.of(p).filter((e) => e.type === "import").map((e) => e.text).sort();

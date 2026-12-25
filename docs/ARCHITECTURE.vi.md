@@ -12,6 +12,8 @@ Từ tháng 12 năm 2026, trang web và Hub Windows chạy với cờ `memoryOnl
 - **Quyền chạy** của một cuộc trò chuyện được giữ ngay trên máy, nên trò chuyện không cần mạng tới VPS.
 - **Máy cũ:** dịch vụ web từ chối cuộc trò chuyện và tệp từ Hub chưa cập nhật, kèm lời nhắc cập nhật. Hub đó vẫn tải được bản mới.
 - **Dung lượng** (`enterprise/space.mjs`): 2 GB mỗi thành viên, tính cả bản sao hằng ngày; quản trị viên không giới hạn. Bản sao cũ bị bỏ trước khi báo hết chỗ. Ổ đĩa sắp đầy thì không ai ghi thêm được. Bản sao hằng ngày không chứa chỉ mục tìm theo ý.
+- **Ghi hội thoại** (`agent/ingest.mjs`): Hub Windows chỉ nhận cuộc trò chuyện có người nói, trong thư mục của một dự án. Codex và Claude Code tự ghi cách chúng được mở; với Antigravity, Hub so với danh sách thư mục và các câu đã gõ của nó.
+- **Dọn trên máy** (`agent/storage.mjs`): đo trong một luồng riêng, tự dọn mỗi ngày khi không có AI làm việc, và xóa kết quả, bản nháp, mốc, bản sao khi người dùng xóa sạch. Không đụng vào thư mục riêng của các AI trên Windows.
 - **Dữ liệu từ trước** nằm yên trên VPS cho đến khi người dùng bấm xóa. Dịch vụ chỉ cho xóa khi một máy đang mở báo đã nhận đủ mọi dòng của các cuộc trò chuyện đó.
 
 ## Hệ thống gồm những gì

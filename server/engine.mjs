@@ -633,6 +633,7 @@ export class Engine {
         const auth = this.logins.get(x.id);
         return {
           ...published(x),
+          ...this.who?.(s, x),
           ...(x.state === "pending" && !auth
             ? { state: "failed", issue: "Đăng nhập chưa xong hoặc đã hết giờ." }
             : {}),

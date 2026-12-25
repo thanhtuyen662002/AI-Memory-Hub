@@ -186,6 +186,8 @@ export async function tidy(page, name) {
       await page.waitForFunction(w =>
         innerWidth === w && (w > 780 || !document.querySelector(".room.withRail")) &&
         (w > 1060 || !document.querySelector(".room.withPanel")), width, { timeout: 10000 });
+      // The dialog itself follows a frame later.
+      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
       await fits(page, name + " " + width);
       const cut = await page.evaluate(() =>
         [...document.querySelectorAll("body *")]

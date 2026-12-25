@@ -20,6 +20,7 @@ import {commandCard} from "./box-packages.mjs";
 import {available} from "./isolated-run.mjs";
 import { diskSave, diskUndo,diskDrop,restoreDirect } from "./disk-changes.mjs";
 import { locate } from "./runner.mjs";
+import { identity } from "./identity.mjs";
 
 const key = (project) => "work-" + digest(project);
 export const noFolder = "Dự án này chưa có thư mục trên máy. Chọn thư mục trong Cài đặt → Thư mục & máy rồi thử lại.";
@@ -29,6 +30,7 @@ import {Workload,Duration,workOptions,workAction,assertReserve,remaining} from "
 import {roomPictures} from "./attachments.mjs";
 import {configure,extensions} from "./extensions.mjs";
 import {Database} from "./database.mjs";
+import {Storage} from "./storage.mjs";
 
 export class Desk extends Engine {
   alerts=new Map();
@@ -222,6 +224,13 @@ export class Desk extends Engine {
   // The browser is on this PC too, so Codex hears by itself that somebody signed in.
   ways = ["device", "api", "browser", "subscription"];
   names = new Map();
+  storage = new Storage(this);
+  // The owner starts anew. Nothing of a run stays in memory either.
+  forget() {
+    this.warm.end(() => true);
+    for (const [k, j] of this.jobs) if (j.status !== "running") this.jobs.delete(k);
+    this.seen.clear();
+  }
   // The files as they were read last, by project.
   seen = new Map();
   constructor(hub) {
@@ -229,11 +238,13 @@ export class Desk extends Engine {
     mkdirSync(dir, { recursive: true });
     super(dir, createHmac("sha256", hub.log.key).update("desk/v1").digest("hex"), (opts, job, prompt) => perform(opts, job, prompt, this.launch));
     this.hub = hub;
+    this.signedAs = new Map();
     this.tokenLogin = new TokenLogin((_, token) => this.accepts(token));
     this.sweep();
     this.timer = setInterval(() => {
       for (const [k, j] of this.jobs)
         if (j.status !== "running" && Date.now() - (j.ended || j.at) > 900000) this.jobs.delete(k);
+      void this.storage.sweep().catch(() => {});
     }, 60000);
     this.timer.unref();
   }
@@ -496,6 +507,15 @@ export class Desk extends Engine {
   options(s, p, work) {
     return { ...super.options(s, p, work), machine:this.hub.log.device, apart: p.apart };
   }
+  // For the page of this PC alone. It asks every few seconds, the files change seldom.
+  who(s, p) {
+    if (!["ready", "login"].includes(p.state)) return {};
+    const mark = [p.state, p.version, p.checked].join(), known = this.signedAs.get(p.id);
+    if (known?.mark === mark && Date.now() - known.at < 15000) return { who: known.who };
+    const who = identity(p, join(s.root, p.id));
+    this.signedAs.set(p.id, { mark, who, at: Date.now() });
+    return { who };
+  }
   // Google's sign-in lies in a store of Windows, one for the whole PC. The first
   // account uses the one that is there, and asks for a new one only without it.
   // Every further one is kept `apart`, in a file of its own home.
@@ -742,6 +762,7 @@ export class Desk extends Engine {
     for(const {seat} of this.pendingSaves.values())seat.child?.kill?.("SIGKILL");
     for(const {worker} of [...this.scans.values(),...this.copies.values()]) void worker.terminate();
     clearInterval(this.timer);
+    this.storage?.close();
     for (const { child } of this.logins.values()) child.kill("SIGKILL");
     this.warm.end(() => true);
   }

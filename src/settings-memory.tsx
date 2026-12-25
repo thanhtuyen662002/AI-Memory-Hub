@@ -190,7 +190,7 @@ export function StorageSection({ room }: { room: Room }) {
     const yes = await ask({
       title: "Xóa sạch và dùng lại từ đầu?",
       text:
-        "Mọi ghi nhớ, tài liệu, gợi ý, bản tóm tắt và cuộc trò chuyện từ trước đến giờ bị xóa khỏi VPS và khỏi Hub trên mọi máy của bạn. Không lấy lại được. " +
+        "Mọi ghi nhớ, tài liệu, gợi ý, bản tóm tắt và cuộc trò chuyện từ trước đến giờ bị xóa khỏi VPS và khỏi Hub trên mọi máy của bạn, cùng với bản nháp chưa lưu và các mốc hoàn tác. Không lấy lại được. " +
         "Máy đang tắt sẽ tự xóa khi mở lại. " +
         (projects ? "Mọi dự án cũng mất khỏi danh sách. Thư mục, mã nguồn" : "Dự án, thư mục, mã nguồn") +
         " và tài khoản AI đã đăng nhập vẫn giữ nguyên.",

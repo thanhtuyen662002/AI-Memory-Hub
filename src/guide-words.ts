@@ -108,6 +108,7 @@ export const topics: Topic[] = [
       "Có nhiều tài khoản Codex thì bấm **Kết nối tài khoản** cho từng cái. Trước mỗi lần, đổi sang tài khoản đó trên chatgpt.com.",
       "Tài khoản Antigravity đầu tiên dùng luôn tài khoản Google đang đăng nhập trong Antigravity trên máy. Từ tài khoản thứ hai, bấm **Kết nối tài khoản** rồi chọn đúng tài khoản trên trang Google.",
       "Tài khoản đã có ở máy khác hiện sẵn tên trong mục **Chưa đăng nhập trên máy này**.",
+      "Dưới tên mỗi tài khoản là email đang đăng nhập. Email chỉ hiện trên máy này, không gửi lên VPS.",
       "Tài khoản ngừng chạy: bấm **Đăng nhập lại** ngay trên dòng đó.",
       "Thiếu chương trình AI trên máy thì cài ở **Công cụ AI trên máy**.",
       "AI chạy bằng quyền Windows của bạn. Chỉ dùng trên máy của riêng bạn.",
@@ -154,8 +155,21 @@ export const topics: Topic[] = [
       "Bật **Lưu hội thoại trên máy này** để những gì bạn nói với các AI đó cũng vào Hub.",
     ],
     tips: [
+      "Hub chỉ lưu cuộc trò chuyện mở trong thư mục dự án. Phiên do chương trình khác tự gọi AI được bỏ qua. Muốn lưu cả hai thì bấm **Chọn ứng dụng và nơi lưu**, rồi bật **Lưu cả phiên tự động và phiên ngoài dự án**.",
       "AI đó tự tìm được trong toàn bộ ghi nhớ và việc đã làm của dự án, không chỉ phần mới nhất.",
       "Đưa cuộc trò chuyện cũ từ ChatGPT, Claude hoặc Gemini vào ở mục **Nhập hội thoại** trong Hub Windows.",
+    ],
+  },
+  {
+    id: "disk",
+    title: "Xem và dọn dung lượng trên máy",
+    open: { at: "disk", label: "Mở Dung lượng" },
+    needs: "disk",
+    tips: [
+      "Mục **Dung lượng** cho biết bộ nhớ, bản sao dự án và từng tài khoản AI chiếm bao nhiêu chỗ.",
+      "Mỗi ngày Hub tự xóa phiên cũ quá 30 ngày và bản sao dự án không dùng quá 14 ngày. Muốn có chỗ ngay thì bấm **Dọn**.",
+      "Bản nháp chưa lưu không bao giờ tự mất.",
+      "Codex, Claude Code và Antigravity cài riêng trên Windows giữ dữ liệu của chúng. Hub chỉ cho bạn xem chúng chiếm bao nhiêu.",
     ],
   },
   {
@@ -167,7 +181,7 @@ export const topics: Topic[] = [
       "Mỗi thành viên có 2 GB cho ghi nhớ, tài liệu và bản tóm tắt. Xem đã dùng bao nhiêu ở mục **Dung lượng**.",
       "Hết chỗ thì xóa bớt tài liệu, ghi nhớ và bản tóm tắt cũ. Phần mới vẫn an toàn trên máy và tự gửi khi có chỗ.",
       "Cuộc trò chuyện từ trước còn nằm trên VPS chỉ mất khi bạn bấm **Xóa khỏi VPS**. Nút này chỉ mở khi một máy của bạn đã có đủ.",
-      "Muốn bắt đầu lại từ đầu thì bấm **Xóa sạch**. Mọi ghi nhớ, tài liệu, bản tóm tắt và cuộc trò chuyện mất khỏi VPS và khỏi Hub trên mọi máy, không lấy lại được. Bật **Xóa cả các dự án** nếu muốn danh sách dự án cũng trống. Mã nguồn và tài khoản AI vẫn còn.",
+      "Muốn bắt đầu lại từ đầu thì bấm **Xóa sạch**. Mọi ghi nhớ, tài liệu, bản tóm tắt, cuộc trò chuyện, bản nháp chưa lưu và mốc hoàn tác mất khỏi VPS và khỏi Hub trên mọi máy, không lấy lại được. Bật **Xóa cả các dự án** nếu muốn danh sách dự án cũng trống. Mã nguồn và tài khoản AI vẫn còn.",
     ],
   },
   {

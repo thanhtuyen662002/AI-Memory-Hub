@@ -56,7 +56,7 @@ Mở **Cài đặt**, rồi mở **Máy của bạn** để tải Hub Windows v�
 Mỗi thành viên có 2 GB, người quản trị không giới hạn. Mở **Cài đặt**, rồi mở **Dung lượng** để xem đã dùng bao nhiêu.
 - **Hết chỗ:** xóa bớt tài liệu, ghi nhớ và bản tóm tắt cũ. Phần mới vẫn an toàn trên máy và tự gửi khi có chỗ.
 - **Cuộc trò chuyện từ trước còn trên VPS:** không tự mất. Bấm **Xóa khỏi VPS** nếu muốn dọn. Nút này chỉ mở khi một máy đang mở của bạn đã giữ đủ các cuộc đó, và xóa rồi thì không lấy lại được từ VPS.
-- **Dùng lại từ đầu:** bấm **Xóa sạch**. Mọi ghi nhớ, tài liệu, gợi ý, bản tóm tắt và cuộc trò chuyện mất khỏi VPS và khỏi Hub trên mọi máy của bạn, không lấy lại được. Máy đang tắt tự xóa khi mở lại. Dự án, thư mục, mã nguồn và tài khoản AI vẫn giữ nguyên. Bật **Xóa cả các dự án** thì danh sách dự án cũng trống. Thư mục trên máy vẫn còn, tạo lại dự án cùng tên trong Hub là dùng tiếp được. Phiên Codex hay Claude mở từ trước vẫn còn trong ứng dụng của nó, nhưng Hub không ghi nhận phiên đó nữa, nên hãy mở phiên mới.
+- **Dùng lại từ đầu:** bấm **Xóa sạch**. Mọi ghi nhớ, tài liệu, gợi ý, bản tóm tắt và cuộc trò chuyện mất khỏi VPS và khỏi Hub trên mọi máy của bạn, cùng với bản nháp chưa lưu, mốc hoàn tác và bản sao dự án mà Hub giữ trên máy. Không lấy lại được. Máy đang tắt tự xóa khi mở lại. Dự án, thư mục, mã nguồn và tài khoản AI vẫn giữ nguyên. Bật **Xóa cả các dự án** thì danh sách dự án cũng trống. Thư mục trên máy vẫn còn, tạo lại dự án cùng tên trong Hub là dùng tiếp được. Phiên Codex hay Claude mở từ trước vẫn còn trong ứng dụng của nó, nhưng Hub không ghi nhận phiên đó nữa, nên hãy mở phiên mới.
 
 ## Bảo mật
 Mở **Cài đặt**, rồi mở **Bảo mật**. Thấy nơi đăng nhập lạ thì bấm **Đổi** để đổi mật khẩu ngay, mọi nơi sẽ bị đăng xuất.

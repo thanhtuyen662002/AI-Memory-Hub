@@ -148,7 +148,7 @@ export class Hub {
     this.bindings = this.hosted ? {} : readState(this, "bindings.json");
     this.connector = new Connector(this);
     // What was said in the folder of a project belongs to that project.
-    if (companion) this.inbox.owner = (cwd) => this.projectAt(cwd);
+    if (companion) Object.assign(this.inbox, { owner: (cwd) => this.projectAt(cwd), strict: true });
     // Starts a program of this PC. The tests put one of their own here.
     this.program = run;
     this.installed = installed;
@@ -259,9 +259,10 @@ export class Hub {
   }
   // The owner asked to start anew. What works here ends first.
   async anew() {
-    if (!this.memoryOnly || (!this.wiping && (this.runs.size || this.suspended || this.updating || !wipeDue(this.log)))) return;
+    if (!this.memoryOnly || (!this.wiping && (this.runs.size || this.connector.desk?.busy || this.suspended || this.updating || !wipeDue(this.log)))) return;
     // Before the new daily copy is made, so that it has none of them either.
     this.tidy();
+    if (!this.wiping) this.connector.desk?.forget?.();
     this.wiping ??= wipe(this.log, !this.hosted).then(() => this.ping(), () => {
       this.issue = "Chưa xóa xong dữ liệu cũ trên máy này. Hub sẽ tự thử lại.";
     }).finally(() => (this.wiping = null));
