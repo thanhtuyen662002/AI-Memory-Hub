@@ -183,6 +183,16 @@ async function connect() {
   assert.match((await access({...direct,proof})).data.error,/tài khoản đăng nhập/);
   assert.match((await access({...base,op:"undoDirect",confirmed:true})).data.error,/Không có mốc/);
   assert.ok(!w.seen.some(a=>JSON.stringify(a).includes(password)));
+  const ext={...base,op:"extensions",action:"web",on:true};
+  assert.equal((await access({...ext,proof:"0".repeat(64)})).status,400);
+  assert.equal((await access({...ext,proof})).data.web,true);
+  assert.equal((await access({...ext,on:false})).data.web,false);
+  write(join(base.folder,"SKILL.md"),"Trial skill");
+  const card=(await access({...ext,action:"inspect",path:"SKILL.md"})).data;
+  assert.equal(card.text,"Trial skill");
+  assert.equal((await access({...ext,action:"enable",card,proof})).data.items[0].valid,true);
+  assert.equal((await access({...ext,action:"disable",path:"SKILL.md"})).data.items.length,0);
+  console.log("PASS · K7 actual local gate, wrong proof, approve and disable");
   const database={...base,op:"database",action:"save",confirmed:true,
     connection:{server:"(localdb)\\HubFake",database:"tempdb",auth:"sql",user:"person",password:"fake-test-value",label:"Thử",mask:"Phone"}};
   assert.equal((await access({...database,device:"other"})).status,400);

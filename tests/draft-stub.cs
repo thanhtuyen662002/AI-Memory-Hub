@@ -80,8 +80,12 @@ class Stub {
                         Fields(tool["inputSchema"],"additionalProperties properties required type");
                         names.Add(tool["name"]);
                     }
-                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
-                } else Fields(p,"approvalPolicy config cwd ephemeral sandbox");
+                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"extension"))?" hub_extension":"")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
+                } else {
+                    Fields(p,"approvalPolicy config cwd ephemeral sandbox");
+                    if(File.Exists(Path.Combine(folder,"extension")))
+                      Check(p["config"]["web_search"]==(File.ReadAllText(Path.Combine(folder,"extension"))=="on"?"live":"disabled"),"web");
+                }
                 result=new {thread=new {id="t"},model="fake",isolatedDynamicTools=writer && mode!="old"};
             } else if(method=="turn/start"){
                 Check(started && (!writer || (!asked && mode!="old")),method);
@@ -102,7 +106,12 @@ class Stub {
                     string data=Tool("hub_sql",new {query="SELECT * FROM dbo.Items",expected=""});
                     Check(data.Contains("4201") && !data.Contains("51010"),"sql filtered");
                 }
-                if(!writer && (text.Contains("HubSQLResult") || text.Contains("DBTrial-"))){
+                var ext=new {path="tips/SKILL.md",tool="",input=""};
+                if(writer && File.Exists(Path.Combine(folder,"extension")))
+                  Check(Tool("hub_extension",ext).Contains("Trial-blue"),"skill");
+                if(!writer && (text.Contains("ExtensionTrial") || text.Contains("[HubToolResult]"))){
+                  answer=text.Contains("Trial-blue")?"Trial OK":text.Contains("hub_extension")?json.Serialize(new {hub_extension=ext}):"disabled now";
+                }else if(!writer && (text.Contains("HubSQLResult") || text.Contains("DBTrial-"))){
                   if(text.Contains("HubSQLResult")){
                     Check(text.Contains("Items") || text.Contains("Price") || text.Contains("changed") || text.Contains("trả lại"),"SQL data");
                     answer="DB result received.";

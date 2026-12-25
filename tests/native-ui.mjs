@@ -14,7 +14,7 @@ let server, p;
 try {
   const { hub,pc } = await fixture({ after: (f) => cleanup.push(f) });
 
-  pc.put(project+"/tips/SKILL.md","Use blue");
+  pc.put(project+"/tips/SKILL.md","Use blue"+"\n".repeat(100)+"End");
   hub.token = randomBytes(32).toString("hex");
   const gate = {
     checked: true,
@@ -67,7 +67,8 @@ try {
   await btn("Quản lý quyền công cụ").click();
   await p.getByLabel("Đường dẫn trong dự án").fill("tips/SKILL.md");
   await btn("Kiểm tra tệp").click();
-  await p.getByText("Use blue",{exact:true}).waitFor();
+  await p.getByText(/Use blue/).waitFor();
+  assert.equal(await p.getByText(/Use blue/).evaluate(el=>el.tabIndex),0);
   assert.ok(await btn("Duyệt và bật tệp này").isDisabled());
   assert.ok(await btn("Bật tìm web").isDisabled());
   await tidy(p,"tools");

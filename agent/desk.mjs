@@ -76,7 +76,7 @@ export class Desk extends Engine {
     const active=()=>this.actor===actor && directAllowed({...input,level:"draft"},this) && !this.direct;
     guard(active(),"Chọn đúng dự án trên máy.");
     this.names.set(id,input.project);
-    return configure({id,s:this.scope(actor),folder:input.folder,files:()=>this.read(id).files,active},input,verify)
+    return configure({id,s:this.scope(actor),folder:input.folder,active},input,verify)
       .then(data=>{this.warm.end(e=>e.project===id);return data;});
   }
   workload(input){
@@ -272,7 +272,7 @@ export class Desk extends Engine {
           this.hub.connector.here(project) && this.place(id).folder===folder;
         if(!active())return;
         job.extensionStop??=new AbortController();
-        return extensions({s,id,folder,active,files:()=>this.read(id).files,signal:job.extensionStop.signal});
+        return extensions({s,id,folder,active,signal:job.extensionStop.signal});
       };
       s.sql=(id,job)=>{
         const {folder,project}=this.place(id);

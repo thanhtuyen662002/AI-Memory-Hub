@@ -216,6 +216,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     }
   };
   j.halt = () => {
+    j.extensionStop?.abort();
     s.stopSql?.(j.id);
     box?.stop();
     for (const x of seats) x.session?.close();
@@ -505,8 +506,21 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     active();
     const scope=seat.branch?{...plan,paths:seat.paths}:plan;
     const sql=s.sql?.(j.project,j);
+    const ext=s.extensions?.(j.project,j);
     const member=seat.member, tools=draftTools({
-      extensions:s.extensions?.(j.project,j),
+      extensions:ext?.call && {...ext,call:async args=>{
+        active();
+        const at=new Date().toISOString(),what=ext.label(args);
+        let ok=false;
+        try{
+          const result=await ext.call(args);
+          active();
+          ok=true;
+          return result;
+        }finally{
+          j.outputs.push({agent:"test",used:"Công cụ",role:"test",ok,text:writerName(seat)+" @"+member.tag+" · "+at+" · "+what+" · "+(ok?"đạt":"lỗi")});
+        }
+      }},
       sql:sql && (async args=>{
         active();
         const at=new Date().toISOString();
@@ -841,6 +855,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     room.done = true;
     j.halt();
     await baseline;
+    j.extensionStop?.abort();
     s.stopSql?.(j.id);
     await box?.close();
     discard(root);

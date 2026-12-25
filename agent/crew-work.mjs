@@ -151,6 +151,7 @@ export class Room extends Run {
   }
   write(e, more) {
     const { from } = e, by = { source: from.agent, alias: from.account || from.name };
+    if(e.kind==="extension")return this.add("n"+e.n,{type:"test",source:"test",alias:"Công cụ",ok:e.ok,text:from.name+" · "+e.text});
     if (!["say", "error"].includes(e.kind)) return this.add("n" + e.n, { type: "step", ...by, text: from.name + " · " + e.text });
     this.add("n" + e.n, {
       type: "answer", ...by, text: e.text, to: e.to, asks: e.asks, tuning: e.tuning, reported: e.reported, usage: e.usage, pace: e.pace, teamTurn: e.turn,

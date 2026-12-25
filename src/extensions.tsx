@@ -43,12 +43,12 @@ export function ExtensionSettings({project,folder,device}:{project:string;folder
         <p>{item.path} · {item.valid?"Đã duyệt":"Tệp đã đổi hoặc thiếu, cần duyệt lại"}</p>
         <Button disabled={busy} onClick={()=>void change("disable",item.path)}>Tắt {item.path}</Button>
       </div>)}
-      <p>Chọn một tệp trong dự án, tối đa 32.000 ký tự. MCP stdio cần Docker Desktop và ảnh Node của Hub. Không cấp khóa, mạng hay thư mục thật. Kỹ năng chỉ đọc tệp SKILL.md.</p>
+      <p>Chọn một tệp trong dự án, tối đa 32 KB. MCP stdio cần Docker Desktop và ảnh Node của Hub. Không cấp khóa, mạng hay thư mục thật. Kỹ năng chỉ đọc tệp SKILL.md.</p>
       <Input label="Đường dẫn trong dự án" value={path} onChange={v=>{choose(v);preview(undefined);}} placeholder="tips/SKILL.md hoặc tools/demo.mjs" />
       <Button disabled={busy || !path} onClick={()=>void change("inspect")}>Kiểm tra tệp</Button>
       {card && <div style={{overflowWrap:"anywhere"}}>
         <p>{card.path} · {card.command} · Không tên miền</p>
-        <pre style={{whiteSpace:"pre-wrap",maxHeight:240,overflow:"auto"}}>{card.text}</pre>
+        <pre tabIndex={0} style={{whiteSpace:"pre-wrap",maxHeight:240,overflow:"auto"}}>{card.text}</pre>
       </div>}
       <Secret label="Mật khẩu Hub để bật" autoComplete="current-password" value={password} onChange={type} maxLength={256}/>
       <Secret label="Mã xác minh nếu có" autoComplete="one-time-code" value={code} onChange={enter} maxLength={6}/>
