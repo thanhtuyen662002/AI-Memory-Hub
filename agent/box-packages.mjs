@@ -46,7 +46,7 @@ export function packageList(files,family){
 }
 export function commandCard(files){
   const families=[];
-  for(const [name,test] of Object.entries({node:/\.(?:[cm]?[jt]sx?|json)$/i,python:/\.py$/i,dotnet:/\.(?:csproj|vbproj|sln|cs|vb)$/i})){
+  for(const [name,test] of Object.entries({node:/\.(?:[cm]?[jt]sx?|html?|json)$/i,python:/\.py$/i,dotnet:/\.(?:csproj|vbproj|sln|cs|vb)$/i})){
     if(!files.some(f=>test.test(f.path)))continue;
     let items=[],problem="";
     try{items=packageList(files,name);}catch{problem="Chưa thể tải gói từ tệp khóa này.";}

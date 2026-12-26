@@ -10,6 +10,11 @@ Push-Location (Split-Path $PSScriptRoot)
 try {
     $files = @(
         'src/mentions.mjs',
+        'agent/game-qa.cjs','agent/game-assets.cjs',
+        'node_modules/playwright-core/index.js','node_modules/playwright-core/package.json','node_modules/playwright-core/browsers.json',
+        'node_modules/playwright-core/LICENSE','node_modules/playwright-core/NOTICE','node_modules/playwright-core/ThirdPartyNotices.txt',
+        'node_modules/playwright-core/lib/bootstrap.js','node_modules/playwright-core/lib/coreBundle.js','node_modules/playwright-core/lib/package.js',
+        'node_modules/playwright-core/lib/utilsBundle.js','node_modules/playwright-core/lib/utilsBundle.js.LICENSE','node_modules/playwright-core/lib/serverRegistry.js','node_modules/playwright-core/lib/serverRegistry.js.LICENSE',
         'ops/Install-Extension.ps1', 'ops/Read-Chat.ps1',
         'Finora-Windows.cmd', 'windows/hub.ico',
         'package-lock.json', 'package.json', 'docs/HUONG-DAN.vi.md', 'docs/NGHIEM-THU.vi.md', 'docs/FINORA-WEB.vi.md',

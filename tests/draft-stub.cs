@@ -85,7 +85,7 @@ class Stub {
                         Fields(tool["inputSchema"],"additionalProperties properties required type");
                         names.Add(tool["name"]);
                     }
-                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"extension")) || File.Exists(Path.Combine(folder,"git-trial"))?" hub_extension":"")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"docker"))?" hub_run":""),"tools");
+                    Check(String.Join(" ",names)=="hub_list hub_read hub_find hub_create hub_replace hub_test"+(File.Exists(Path.Combine(folder,"multi"))?"":" hub_move hub_delete hub_mkdir hub_binary")+(File.Exists(Path.Combine(folder,"extension")) || File.Exists(Path.Combine(folder,"git-trial"))?" hub_extension":"")+(File.Exists(Path.Combine(folder,"sql"))?" hub_sql":"")+(File.Exists(Path.Combine(folder,"multi"))?" hub_peers":"")+(File.Exists(Path.Combine(folder,"docker")) || File.Exists(Path.Combine(folder,"browser"))?" hub_run":""),"tools");
                 } else {
                     Fields(p,again?"approvalPolicy config cwd developerInstructions excludeTurns sandbox threadId":able?"approvalPolicy config cwd developerInstructions dynamicTools ephemeral sandbox":"approvalPolicy config cwd ephemeral sandbox");
                     Check(p["sandbox"]=="read-only" && p["approvalPolicy"]=="never","reader rights");
@@ -146,6 +146,7 @@ class Stub {
                       Tool("hub_replace",new {path,before="25",after="32"});
                       answer="First suggestion";
                     }else{
+                      Check(Tool("hub_peers",new {path,offset=0}).Contains("30"),"peer proposal");
                       Check(current.Contains("32") && text.Contains("30") && text.Contains("gộp"),"conflict");
                       Tool("hub_replace",new {path,before="32",after="30"});
                       answer="Merged suggestions";

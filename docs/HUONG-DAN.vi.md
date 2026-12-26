@@ -116,3 +116,33 @@ Máy mới sẽ hiện trang "Kết nối máy này":
 - **Bản sao trên máy này** có mỗi ngày, giữ 30 bản. Bấm **Sao lưu ngay** để làm mới bản của hôm nay.
 - **Mất máy:** trên máy mới, chọn **Dùng khóa VPS** rồi chọn khôi phục dữ liệu chung. Cần khóa VPS và mật khẩu khôi phục.
 - **Dữ liệu trên máy** nằm ở `%LOCALAPPDATA%\AI-Memory-Hub`. Đừng gửi thư mục này cho ai, vì có khóa mở toàn bộ dữ liệu.
+
+## Kiểm thử game trên Hub Windows 2.1
+
+Mở Docker Desktop ở chế độ Linux trước khi giao việc. Chọn dự án trên máy, lập bản nháp và duyệt vùng chứa mã, ảnh, âm thanh và thư mục bài thử cần dùng. Bật **Chạy lệnh trong Docker cho việc này**. Cho phép tải nếu máy chưa có ảnh Playwright của Microsoft hoặc dự án cần tải gói từ package-lock.json. Lần tải ảnh trình duyệt cần khoảng 1 GB đường truyền và vài GB đĩa. Ở mức **Tự làm**, quyền chạy Docker và tải gói được dùng tự động khi Docker sẵn sàng.
+
+Có thể giao việc bằng lời như “Sửa nút Chơi. Chạy hub-game ở 360 × 640, chạm nút, giữ phím phải một giây, chụp trước và sau. Kiểm tra tiếng va chạm, lỗi Console và tài nguyên thiếu. Báo rõ nếu không chạy được.”
+
+### Cách đọc kết quả
+
+Với bản nháp được chạy Docker có index.html và lệnh vite build ở thư mục gốc, Hub tự kiểm tra bản gộp trước khi phản biện. Hub chạy tsc nếu có tsconfig và TypeScript, rồi chạy các script test và build nếu có. Chromium mở trang từ thư mục dist qua máy chủ nội bộ trong vùng chạy ngoại tuyến. Với cấu trúc khác, yêu cầu AI chỉ rõ thư mục đầu ra và dùng hub-game. Lỗi tải, lỗi JavaScript, Console error, ảnh trống hoặc sai khác vượt ngưỡng sẽ chặn lần kiểm tra. Hub có thể trả lỗi cho AI sửa và dừng sau tối đa ba lần kiểm tra bản gộp thất bại, hoặc sớm hơn khi hết lượt. Nếu hết thời gian hoặc lần chạy bị ngắt, hãy xem trạng thái kiểm thử trước khi duyệt lại.
+
+Ảnh PNG được lưu ở phòng làm việc. Các AI viết bản nháp nhận kết quả dạng chữ, gồm tên ảnh, lỗi, số đo và vùng khác biệt. Không phải mọi tài khoản AI đều nhận được hình ảnh trực tiếp. FPS, thời gian khung hình p95 và p99, bộ nhớ JavaScript, thời gian tải và trình kết xuất là số đo của Chromium trong Docker. Màn hình nhỏ và cảm ứng mô phỏng chưa phản ánh GPU, bộ nhớ, nhiệt độ hoặc pin trên điện thoại thật.
+
+### Tham số cho AI
+
+Dùng hub_run với family node. Trường command là chuỗi JSON của mảng gồm "hub-game" và chuỗi JSON cấu hình. Ví dụ cấu hình bên trong
+
+~~~json
+{
+  "width": 360, "height": 640, "mobile": true, "seed": 42,
+  "assets": ["public/hit.wav", "public/hero.png"],
+  "steps": [["shot"], ["tap",180,400], ["down","ArrowRight"], ["wait",1000], ["up","ArrowRight"]]
+}
+~~~
+
+Có thể dùng click theo bộ chọn CSS, mouse, drag, tap, key, down, up, resize, reload, wait, inspect và shot. Tối đa bốn ảnh mỗi lần gồm ảnh cuối. Nếu có PNG chuẩn đã duyệt, chỉ định baseline và maxDiff (mặc định 0,01 tương ứng 1% điểm ảnh). Đặt seed để lặp lại chuỗi Math.random. Hoạt ảnh chạy theo đồng hồ thật vẫn có thể khác nhau.
+
+Dùng zip để giải nén vào unpacked trong bản chạy tạm, tối đa 1.000 mục và 180 MB sau giải nén. Dùng assets để kiểm tra tối đa 16 tệp, mỗi tệp tối đa 24 MB. Hub đo âm lượng, đỉnh, mẫu chạm ngưỡng và khoảng thời gian của WAV, MP3, OGG mà Chromium giải mã được. Các số đo không đánh giá được cảm nhận âm thanh. Tệp giải nén, bản build và tệp tải xuống của trình duyệt không tự ghi vào dự án.
+
+Khi nhiều AI cùng viết, hub_peers với path trống và offset 0 liệt kê thay đổi, người viết và xung đột trong vùng được phép xem. Dùng đường dẫn cụ thể để lấy đoạn trước và sau. Danh sách được cập nhật khi gọi. Muốn AI tạo bài thử mới, hãy duyệt thư mục tests/, test/ hoặc __tests__/. Vẫn cần duyệt đích danh bài thử có sẵn để sửa.

@@ -40,6 +40,12 @@ const only={skip:process.platform!=="win32",timeout:150000};
 async function make(t,files={}){
   const {fixture}=await import("./draft-fixture.mjs"),{project,until}=await import("./run-world.mjs");
   const w=await fixture(t,{path:"src/price.ts",old:"export const price=25;",files:{"package.json":'{"name":"demo"}',...files}});
+  // Auto mode grants hub_run exactly when Docker Desktop is available.
+  const {available}=await import("../agent/isolated-run.mjs");
+  if(await available()){
+    const {writeFileSync}=await import("node:fs"),{join}=await import("node:path");
+    writeFileSync(join(w.cli,"browser"),"yes");
+  }
   const {hub,pc,diag,profile}=w,d=hub.connector.desk;
   hub.pause=1;
   const opts={project,folder:hub.connector.binding(project),device:hub.log.device};

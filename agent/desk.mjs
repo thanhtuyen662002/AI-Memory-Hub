@@ -380,6 +380,7 @@ export class Desk extends Engine {
         guard(folder,noFolder);
         const cache=join(s.root,"copy-"+digest(JSON.stringify([actor,id,folder])));
         const result=await this.readCopy(id,folder,cache,plan?.disk?.bytes,job);
+        if(plan)result.assetCache=cache;
         if(!plan && await available().catch(()=>false))result.disk.commands=commandCard(result.files);
         return result;
       };

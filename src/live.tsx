@@ -224,7 +224,7 @@ export function Approve({
           {box && <>
             <p>Lệnh có thể đọc toàn bộ bản sao đã lọc, không có mạng. Kết quả ghi của lệnh tự bỏ khi chạy xong.</p>
             <Check checked={download} disabled={busy} onChange={allow} label="Cho tải gói" />
-            <p>Hub chỉ tải ảnh Docker chính thức và các gói dưới đây từ npm, PyPI hoặc NuGet. Nếu tắt, cần có sẵn ảnh trên máy.</p>
+            <p>Dự án có index.html và lệnh vite build sẽ chạy QA Chromium trước khi lưu. Với Node, AI có thể chạy Chromium, dùng ảnh, âm thanh và ZIP trong vùng đã duyệt và lưu ảnh kiểm thử vào phòng. Hub chỉ tải ảnh Docker chính thức và các gói dưới đây từ npm, PyPI hoặc NuGet. Nếu tắt, cần có sẵn ảnh trên máy.</p>
             {families.map(f=><Fold key={f.name} title={f.name+" · "+f.packages.length+" gói"}><p style={{overflowWrap:"anywhere"}}>{f.problem || f.packages.join(", ") || "Không tải thêm gói."}</p></Fold>)}
           </>}
         </div>}
