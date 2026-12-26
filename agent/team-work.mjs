@@ -40,7 +40,7 @@ export class Build extends Run {
     const { memory } = roomContext(log, project, task, ask.text, hub.semantic, await hub.meaning(ask.text), ask.at);
     if(this.box){
       check(connector.here(project) && edit.hubTools && edit.disk?.commands,"Chưa có thẻ chạy lệnh trên máy.");
-      connector.desk.allowBox(project,this.run,edit.disk.commands,this.box.download);
+      connector.desk.allowBox(project,this.run,edit.disk.commands,this.box.download,this.box.shareQA);
     }
     return {
       agent: edit.parts[0].agent, task, models: this.tuning().models,

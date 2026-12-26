@@ -188,11 +188,11 @@ export function Approve({
   approval: Approval;
   project: string;
   busy: boolean;
-  grant: (box:boolean,download:boolean) => void;
+  grant: (box:boolean,download:boolean,shareQA:boolean) => void;
   decline: () => void;
   replan: () => void;
 }) {
-  const [box,enable]=useState(false),[download,allow]=useState(false);
+  const [box,enable]=useState(false),[download,allow]=useState(false),[shareQA,share]=useState(false);
   const writer=(a.parts?.length || 0)>1?"Nhóm AI":a.parts?.[0]?.agent==="claudecode"?"Claude Code":"Codex";
   const families=a.disk?.commands?.families||[];
   const files = a.parts?.flatMap((p) => p.paths) || a.paths || [];
@@ -220,11 +220,12 @@ export function Approve({
           {" "}{a.disk.local>0 && a.disk.local+" tệp có định dạng chỉ dùng trên máy này."}
         </Notice>}
         {!!families.length && <div className="part">
-          <Check checked={box} disabled={busy} onChange={on=>{enable(on);allow(false);}} label="Chạy lệnh trong Docker cho việc này" />
+          <Check checked={box} disabled={busy} onChange={on=>{enable(on);allow(false);share(false);}} label="Chạy lệnh trong Docker cho việc này" />
           {box && <>
             <p>Lệnh có thể đọc toàn bộ bản sao đã lọc, không có mạng. Kết quả ghi của lệnh tự bỏ khi chạy xong.</p>
+            {families.some(f=>f.name==="node") && <Check checked={shareQA} disabled={busy} onChange={share} label="Cho gửi ảnh cuối mỗi lần thử và WAV được chọn trong vùng duyệt đến Codex ở lượt này" />}
             <Check checked={download} disabled={busy} onChange={allow} label="Cho tải gói" />
-            <p>Dự án có index.html và lệnh vite build sẽ chạy QA Chromium trước khi lưu. Với Node, AI có thể chạy Chromium, dùng ảnh, âm thanh và ZIP trong vùng đã duyệt và lưu ảnh kiểm thử vào phòng. Hub chỉ tải ảnh Docker chính thức và các gói dưới đây từ npm, PyPI hoặc NuGet. Nếu tắt, cần có sẵn ảnh trên máy.</p>
+            <p>Dự án có index.html và lệnh vite build sẽ chạy QA Chromium trước khi lưu. Với Node, AI có thể chạy Chromium, dùng ảnh, âm thanh và ZIP trong vùng đã duyệt và lưu ảnh và video WebM không tiếng vào phòng. Hub chỉ tải ảnh Docker chính thức và các gói dưới đây từ npm, PyPI hoặc NuGet. Nếu tắt, cần có sẵn ảnh trên máy.</p>
             {families.map(f=><Fold key={f.name} title={f.name+" · "+f.packages.length+" gói"}><p style={{overflowWrap:"anywhere"}}>{f.problem || f.packages.join(", ") || "Không tải thêm gói."}</p></Fold>)}
           </>}
         </div>}
@@ -304,7 +305,7 @@ export function Approve({
             Lập lại kế hoạch
           </Button>
         ) : (
-          <Button kind="primary" busy={busy} onClick={()=>grant(box && !!families.length,box && download && !!families.length)}>
+          <Button kind="primary" busy={busy} onClick={()=>grant(box && !!families.length,box && download && !!families.length,box && shareQA && !!families.length)}>
             Duyệt và làm
           </Button>
         )}

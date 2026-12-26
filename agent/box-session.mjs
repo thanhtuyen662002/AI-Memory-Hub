@@ -37,8 +37,8 @@ export function commandSession(ticket,files,root){
       const cache=caches.get(family);
       if(game){
         const commandArgs=installCommand(dir,files,family,cache,prepareGame(dir,args,current),true);
-        const result=await runBox(dir,image,commandArgs,{signal,timeout:240000,raw:true,stdoutOnly:true,limit:20000000});
-        return gameResult(result,media,signal);
+        const result=await runBox(dir,image,commandArgs,{signal,timeout:240000,raw:true,stdoutOnly:true,limit:34000000});
+        return gameResult(result,media,signal,ticket.shareQA && {disk,allowed,config:JSON.parse(args[1]||"{}")});
       }
       const product=args[0]==="hub-export" && media;
       if(product)guard(args.length>=3 && /^[\p{L}\d_-][\p{L}\d _-]{0,75}\.(?:docx|xlsx|pptx|pdf|zip)$/iu.test(args[1]),"Kiểm tra tên sản phẩm.");

@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { guard, location } from "../server/files.mjs";
 import { clean } from "./secrets.mjs";
@@ -50,7 +50,7 @@ export function prepareGame(dir, args, files) {
   );
   copyFileSync(
     new URL("./game-assets.cjs", import.meta.url),
-    join(runtime, "assets.cjs"),
+    join(runtime, "game-assets.cjs"),
   );
   mkdirSync(join(runtime, "playwright-core", "lib"), { recursive: true });
   for (const file of [
@@ -67,10 +67,14 @@ export function prepareGame(dir, args, files) {
       new URL("../node_modules/playwright-core/" + file, import.meta.url),
       join(runtime, "playwright-core", file),
     );
+  copyFileSync(
+    new URL("./game-audio.cjs", import.meta.url),
+    join(runtime, "game-audio.cjs"),
+  );
   const commands = [];
   if (config.zip)
     commands.push(
-      `node -e 'require("/input/hub-qa-runtime/assets.cjs").extract(JSON.parse(process.argv[1]).zip,"unpacked")' "$1"`,
+      `node -e 'require("/input/hub-qa-runtime/game-assets.cjs").extract(JSON.parse(process.argv[1]).zip,"unpacked")' "$1"`,
     );
   if (
     files.some((f) => f.path === "tsconfig.json") &&
@@ -88,7 +92,44 @@ export function prepareGame(dir, args, files) {
     JSON.stringify(config),
   ];
 }
-export async function gameResult(result, media, signal) {
+import { visual } from "./document.mjs";
+export function approvedWav({ disk, allowed, config }) {
+  const name = config.audioFile;
+  if (!name) return;
+  const meta = disk?.metadata.get(name);
+  guard(
+    typeof name === "string" &&
+      /\.wav$/i.test(name) &&
+      meta?.binary &&
+      meta.size <= 1000000 &&
+      allowed(name),
+    "WAV ngoài vùng duyệt hoặc lớn hơn 1 MB.",
+  );
+  const b = readFileSync(location(disk.assetCache, name, false, true));
+  // Only canonical PCM16, no extra chunks or metadata.
+  const channels = b.length >= 44 ? b.readUInt16LE(22) : 0,
+    rate = channels ? b.readUInt32LE(24) : 0;
+  guard(
+    [1, 2].includes(channels) &&
+      rate >= 8000 &&
+      rate <= 96000 &&
+      b.length === meta.size &&
+      b.toString("ascii", 0, 4) === "RIFF" &&
+      b.toString("ascii", 8, 16) === "WAVEfmt " &&
+      b.readUInt32LE(4) === b.length - 8 &&
+      b.readUInt32LE(16) === 16 &&
+      b.readUInt16LE(20) === 1 &&
+      b.readUInt16LE(34) === 16 &&
+      b.readUInt16LE(32) === 2 * channels &&
+      b.readUInt32LE(28) === 2 * channels * rate &&
+      b.toString("ascii", 36, 40) === "data" &&
+      b.readUInt32LE(40) === b.length - 44 &&
+      (b.length - 44) % (channels * 2) === 0,
+    "Cần WAV PCM16 chuẩn, không có siêu dữ liệu.",
+  );
+  return "data:audio/wav;base64," + b.toString("base64");
+}
+export async function gameResult(result, media, signal, share) {
   const label = "QA · Chromium";
   if (!result.ok)
     return {
@@ -96,7 +137,7 @@ export async function gameResult(result, media, signal) {
       label,
       text: clean(result.problem || "Không chạy được QA"),
     };
-  const { frames, ...report } = JSON.parse(result.text);
+  const { frames, video, ...report } = JSON.parse(result.text);
   guard(
     Array.isArray(report.errors) &&
       Array.isArray(frames) &&
@@ -109,11 +150,36 @@ export async function gameResult(result, media, signal) {
     if (media) report.screenshots.push(await media.save(png, signal));
   }
   if (!media) report.errors.push("Không có nơi lưu ảnh trong phòng.");
+  if (video && media) report.recording = await media.video(video, signal);
+  const content = [];
+  if (share && media) {
+    const imageUrl = await visual(
+      "image.png",
+      Buffer.from(frames.at(-1), "base64"),
+      ({ bytes }) => "data:image/png;base64," + bytes.toString("base64"),
+      signal,
+    );
+    content.push({ type: "inputImage", imageUrl });
+    const audioUrl = approvedWav(share);
+    if (audioUrl) content.push({ type: "inputAudio", audioUrl });
+  }
   const ok = !report.errors.length;
   return {
     ok,
     exit: ok ? 0 : 1,
+    ...(content.length && { content }),
     label,
-    text: clean(JSON.stringify(report)).slice(0, 24000),
+    text: clean(
+      JSON.stringify({
+        errors: report.errors,
+        performance: report.performance,
+        metrics: report.metrics,
+        audio: report.audio,
+        visual: report.visual,
+        recording: report.recording,
+        screenshots: report.screenshots,
+        ...report,
+      }),
+    ).slice(0, 24000),
   };
 }

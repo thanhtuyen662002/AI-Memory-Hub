@@ -271,7 +271,7 @@ export function picture(log,project,task,{msg,action,ref},folder){
   if(action==="save"){
     guard(folder && file.generated,"Chỉ lưu được sản phẩm mới.");
     checkName(file.name);
-    guard(/\.(?:png|pdf|xlsx|pptx|docx|zip)$/i.test(file.name),"Loại tệp chưa hỗ trợ.");
+    guard(/\.(?:png|webm|pdf|xlsx|pptx|docx|zip)$/i.test(file.name),"Loại tệp chưa hỗ trợ.");
     writeFileSync(location(folder,file.name,false,true),Buffer.from(png(log,file),"base64"),{flag:"wx"});
     return {path:file.name};
   }
@@ -295,6 +295,14 @@ export function roomPictures(log,project,task,msg,active,input=true){
       guard(bytes.toString("base64")===data,"Tệp không đúng định dạng.");
       await convert(name,bytes,signal,true);
       return keep(name,bytes,signal);
+    },
+    async video(data,signal){
+      guard(typeof data==="string" && data.length<=8000000,"Video vượt 6 MB.");
+      const bytes=Buffer.from(data,"base64");
+      guard(bytes.length>=64 && bytes.toString("base64")===data && bytes.readUInt32BE()===0x1a45dfa3 &&
+        bytes.subarray(0,64).includes(Buffer.from([0x42,0x82,0x84,0x77,0x65,0x62,0x6d])) &&
+        /V_VP[89]/.test(bytes.subarray(0,4096).toString("latin1")),"Không nhận ra video WebM.");
+      return keep("QA-"+randomUUID().slice(0,8)+".webm",bytes,signal);
     },
     async save(data,signal){
       guard(typeof data==="string" && data.length<=8000000,"Ảnh quá lớn hoặc hãng chỉ trả tham chiếu.");

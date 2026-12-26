@@ -819,9 +819,9 @@ export class Desk extends Engine {
   }
   tickets=new Map();
   boxGrants=new WeakMap();
-  allowBox(project,job,card,download){
+  allowBox(project,job,card,download,shareQA=false){
     guard(this.actor && card?.families?.length && !this.closed,"Không có thẻ lệnh trên máy.");
-    this.tickets.set(job,{actor:this.actor,id:key(project),folder:this.hub.connector.binding(project),card:digest(JSON.stringify(card)),download,until:Date.now()+300000});
+    this.tickets.set(job,{actor:this.actor,id:key(project),folder:this.hub.connector.binding(project),card:digest(JSON.stringify(card)),download,shareQA,until:Date.now()+300000});
   }
   pendingSaves=new Map();
   saveDraft(project,id,confirmed,anyway) {

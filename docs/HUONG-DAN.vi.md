@@ -146,3 +146,22 @@ Có thể dùng click theo bộ chọn CSS, mouse, drag, tap, key, down, up, res
 Dùng zip để giải nén vào unpacked trong bản chạy tạm, tối đa 1.000 mục và 180 MB sau giải nén. Dùng assets để kiểm tra tối đa 16 tệp, mỗi tệp tối đa 24 MB. Hub đo âm lượng, đỉnh, mẫu chạm ngưỡng và khoảng thời gian của WAV, MP3, OGG mà Chromium giải mã được. Các số đo không đánh giá được cảm nhận âm thanh. Tệp giải nén, bản build và tệp tải xuống của trình duyệt không tự ghi vào dự án.
 
 Khi nhiều AI cùng viết, hub_peers với path trống và offset 0 liệt kê thay đổi, người viết và xung đột trong vùng được phép xem. Dùng đường dẫn cụ thể để lấy đoạn trước và sau. Danh sách được cập nhật khi gọi. Muốn AI tạo bài thử mới, hãy duyệt thư mục tests/, test/ hoặc __tests__/. Vẫn cần duyệt đích danh bài thử có sẵn để sửa.
+
+## Hub Windows 2.2 · video, âm thanh và thiết bị
+
+Trong cấu hình hub-game, đặt record thành true để lưu video WebM không tiếng vào mục Sản phẩm AI đã tạo. Mỗi video tối đa 6 MB. Thêm bước ["swipe",180,550,140,700] để thử vuốt, ["audio"] để đo tín hiệu Web Audio tại thời điểm cần kiểm tra. Tín hiệu trong trình duyệt không chứng minh loa ngoài hoạt động. Báo cáo còn có độ sáng theo vùng, tổng thời gian CPU, bộ nhớ và tên trình kết xuất. Tổng RSS có thể đếm lặp trang nhớ dùng chung.
+
+Mặc định ảnh và WAV ở trên máy. Khi duyệt chạy Docker trên Hub Windows, bạn có thể cho gửi ảnh cuối của mỗi lần chạy công cụ và một tệp WAV do AI chọn trong vùng duyệt đến Codex. Trường audioFile nhận đường dẫn WAV PCM16 chuẩn không kèm siêu dữ liệu, tối đa 1 MB. Chỉ bật với dữ liệu được phép gửi đến nhà cung cấp. Việc nhận nội dung còn phụ thuộc CLI và model. Các AI chỉ hỗ trợ chữ dùng số đo, thông tin tài nguyên và bản đồ sáng tối. Lúc viết song song, công cụ báo thay đổi của người khác trong vùng chung ở phản hồi kế tiếp. hub_peers giữ cả đề xuất lúc gộp để người sửa xử lý xung đột.
+
+### Chạy riêng trên phần cứng
+
+Hai lệnh bên dưới dành cho chủ máy với cấu hình tin cậy. AI trong Docker không được tự chạy chúng. Dùng thư mục đầu ra mới để tránh ghi đè.
+
+* Với Edge trên Windows, chạy `node agent/desktop-qa.mjs desktop.json ket-qua-pc` trong thư mục Hub. Đặt dir trong desktop.json trỏ đến thư mục chứa index.html đã build. Dùng các bước như hub-game. Ghi hình trực tiếp trên Windows cần bộ mã hóa FFmpeg tương thích với Playwright. Báo cáo có tên GPU và mức sử dụng cao nhất giữa các engine của trình duyệt trong một mẫu bộ đếm Windows, nếu có.
+* Với thiết bị hoặc máy ảo đã thiết lập Appium, chạy `node agent/mobile-qa.mjs mobile.json ket-qua-mobile` trên máy điều khiển. Appium phải nghe trên 127.0.0.1 cổng 4723. Dùng UiAutomator2 với Chrome trên Android, XCUITest với Safari trên iOS ở máy Mac đã cấu hình. Cung cấp đúng mã thiết bị và URL bản thử thiết bị truy cập được. Hub không tự đưa game lên mạng. Dùng riêng thiết bị kiểm thử. Các bước hỗ trợ tap, swipe, wait và shot. Khi kết thúc có ảnh PNG và mobile.json.
+
+Ví dụ mobile.json
+
+~~~json
+{"platform":"Android","device":"emulator-5554","url":"http://10.0.2.2:5173/","steps":[["wait",1500],["shot"],["tap",180,550],["wait",2000],["swipe",180,550,140,700],["wait",400]]}
+~~~

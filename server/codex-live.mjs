@@ -87,8 +87,8 @@ export class CodexSession {
             this.write({id:e.id,error:{code:-32602,message:"Invalid tool context"}});
             return;
           }
-          const {success,text} = await this.tools.call(p.tool,p.arguments);
-          this.write({id:e.id,result:{success,contentItems:[{type:"inputText",text}]}});
+          const {success,text,content=[]} = await this.tools.call(p.tool,p.arguments);
+          this.write({id:e.id,result:{success,contentItems:[{type:"inputText",text},...content]}});
         }).catch(()=>this.close());
         return;
       }

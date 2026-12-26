@@ -1,3 +1,4 @@
+import { approvedWav } from "../agent/game-session.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { peerView } from "../agent/peer-view.mjs";
@@ -63,4 +64,22 @@ test("Browser checks fail closed on incomplete results, missing storage and inva
     (await gameResult({ ok: true, text: '{"frames":["abc"],"errors":[]}' })).ok,
     false,
   );
+});
+test("Audio consent cannot include hidden, oversized or unrelated input", () => {
+  const disk = {
+    metadata: new Map([
+      ["a.wav", { size: 200, binary: true }],
+      ["b.wav", { size: 1000001, binary: true }],
+    ]),
+  };
+  for (const audioFile of ["a.wav", "b.wav", "missing.wav", "a.txt"])
+    assert.throws(
+      () =>
+        approvedWav({
+          disk,
+          allowed: (p) => p !== "a.wav",
+          config: { audioFile },
+        }),
+      /WAV/,
+    );
 });

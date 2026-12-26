@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { roomPictures, picture } from "../agent/attachments.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,11 +26,24 @@ const files = [
   },
 ];
 const session = commandSession(
-  { card: digest(JSON.stringify(commandCard(files))), download: false },
+  {
+    card: digest(JSON.stringify(commandCard(files))),
+    download: false,
+    shareQA: true,
+  },
   files,
   root,
 );
 try {
+  const task = randomUUID(),
+    project = "QA",
+    msg = randomUUID();
+  const log = {
+    dir: root,
+    key: Buffer.alloc(32, 5),
+    events: new Map([[msg, { type: "user", task, project }]]),
+  };
+  const media = roomPictures(log, project, task, msg, () => true);
   let png;
   const metadata = new Map();
   const run = (steps, options = {}) =>
@@ -49,6 +64,7 @@ try {
       files,
       [],
       {
+        video: media.video,
         async save(data) {
           assert.equal(Buffer.from(data, "base64").readUInt32BE(), 0x89504e47);
           png = Buffer.from(data, "base64");
@@ -59,7 +75,7 @@ try {
       () => true,
     );
   const r = await run([["shot"], ["click", "button"], ["key", "Space"]]);
-  console.log(r);
+  console.log(r.text);
   assert.ok(r.ok);
   const info = JSON.parse(r.text);
   assert.equal(info.screenshots.length, 2);
@@ -91,13 +107,31 @@ try {
       ["key", "Space"],
     ],
     {
+      record: true,
+      audioFile: "silence.wav",
       zip: "empty.zip",
       assets: ["silence.wav", "reference.png"],
       baseline: "reference.png",
     },
   );
-  console.log(match);
+  console.log(match.text);
   assert.ok(match.ok);
+  assert.deepEqual(
+    match.content.map((c) => c.type),
+    ["inputImage", "inputAudio"],
+  );
+  assert.equal(
+    match.content[1].audioUrl,
+    "data:audio/wav;base64," + wav.toString("base64"),
+  );
+  const [clip] = picture(log, project, task, { action: "list", msg }).items;
+  assert.match(clip.name, /\.webm$/);
+  const data = picture(log, project, task, {
+    action: "open",
+    msg,
+    ref: clip.id,
+  }).data;
+  assert.equal(Buffer.from(data, "base64").length, clip.size);
   assert.equal(JSON.parse(match.text).visual.diff, 0);
   assert.equal(JSON.parse(match.text).assets[0].channels[0].silent, true);
   const failed = await run([["inspect", "console.error('bad frame')"]]);

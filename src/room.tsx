@@ -556,9 +556,9 @@ export function Room({ room, me, go, memory }: Props) {
               <Approve key={approval.id}
                 project={project} approval={{...approval,duration:data?.workload?.mode}}
                 busy={room.busy}
-                grant={(box,download) =>
+                grant={(box,download,shareQA) =>
                   void act(() =>
-                    call("grant", { id: approval.id, confirmed: true, box, download }).then(result=>{if(result?.sent)toast("Đã gửi. Nếu sau 15 giây máy chưa nhận, hãy duyệt trên máy.");return result;}).catch((e) => {
+                    call("grant", { id: approval.id, confirmed: true, box, download, ...(shareQA && {shareQA:true}) }).then(result=>{if(result?.sent)toast("Đã gửi. Nếu sau 15 giây máy chưa nhận, hãy duyệt trên máy.");return result;}).catch((e) => {
                       // The card itself says that the files changed, and offers a new plan.
                       if (!/^Tệp đã đổi sau khi lập kế hoạch/.test((e as Error).message)) throw e;
                     }),

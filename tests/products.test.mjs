@@ -13,6 +13,7 @@ test("K9 · isolated product, owner-only local shelf, no overwrite, drop with ch
   const log={dir,key:Buffer.alloc(32,5),events:new Map([[msg,{type:"user",task,project}]])};
   const media=roomPictures(log,project,task,msg,()=>true);
   const data=await zip("note.txt","Cà phê");
+  await assert.rejects(media.video(data));
   await media.product("report.zip",data);
   await assert.rejects(media.product("report.docx",data));
   await assert.rejects(media.product("report.zip",await zip("secret.exe","Demo")));

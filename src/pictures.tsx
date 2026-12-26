@@ -32,7 +32,7 @@ export function Pictures({call,msg,folder,device}:Props){
   </div>;
   return msg?list:<Group title="Sản phẩm AI đã tạo">
     <Lines label="Sản phẩm AI đã tạo">
-      <Line icon={<Package/>} title={items.length?items.length+" sản phẩm trên máy này":"Chưa có sản phẩm nào"} hint={error || "Ảnh, tệp Office, PDF và tệp nén AI tạo trong các cuộc trò chuyện của dự án này."}>
+      <Line icon={<Package/>} title={items.length?items.length+" sản phẩm trên máy này":"Chưa có sản phẩm nào"} hint={error || "Ảnh, video kiểm thử, tệp Office, PDF và tệp nén AI tạo trong các cuộc trò chuyện của dự án này."}>
         {!!items.length && <Opens label="Xem" name="Xem sản phẩm AI đã tạo" title="Sản phẩm trên máy này" size="l">{list}</Opens>}
       </Line>
     </Lines>
@@ -41,28 +41,30 @@ export function Pictures({call,msg,folder,device}:Props){
 function Product({item,msg,call,remove,save,shelf}:{item:Item;msg:string;call:Call;remove:()=>void;save?:()=>void;shelf:boolean}){
   const [src,set]=useState(""),[big,toggle]=useState(false),[opened,open]=useState(!shelf);
   const image=/\.png$/i.test(item.name);
+  const video=/\.webm$/i.test(item.name);
   const read=()=>call("picture",{action:"open",msg,ref:item.id,...(item.task && {task:item.task})});
   async function get(){
     try{
-      const data=image && src.startsWith("data:")?src.split(",")[1]:(await read()).data;
-      download(item.name,bytesOf(data),image?"image/png":"application/octet-stream");
+      const data=(image||video) && src.startsWith("data:")?src.split(",")[1]:(await read()).data;
+      download(item.name,bytesOf(data),image?"image/png":video?"video/webm":"application/octet-stream");
     }catch{set("error");}
   }
   useEffect(()=>{
-    if(!image || !opened)return;
+    if(!(image||video) || !opened)return;
     let current=true;
     void read().then(v=>{
-      if(current && v.data)set("data:"+(image?"image/png":"application/octet-stream")+";base64,"+v.data);
+      if(current && v.data)set("data:"+(image?"image/png":"video/webm")+";base64,"+v.data);
     },()=>{if(current)set("error");});
     return ()=>{current=false;};
-  },[call,msg,item.id,item.task,opened,image]);
+  },[call,msg,item.id,item.task,opened,image,video]);
   return <figure style={{margin:"12px 0",overflowWrap:"anywhere"}}>
     {image && src && src!=="error" && <button type="button" aria-label={big?"Thu nhỏ ảnh":"Xem ảnh lớn"} onClick={()=>toggle(!big)} style={{maxWidth:"100%",padding:0,background:"transparent"}}>
       <img style={{display:"block",width:big?"100%":180,maxWidth:"100%",height:"auto",borderRadius:10}} src={src} alt={item.name}/>
     </button>}
-    <figcaption>{!image?"Tệp AI tạo":item.generated||shelf?"Ảnh AI tạo hoặc chụp":"Ảnh đã gửi"} · {item.name} · {Math.ceil(item.size/1000)} KB · Chỉ trên máy này</figcaption>
-    {!image && <p>Hãy kiểm tra tệp trước khi mở. Không bật nội dung chủ động.</p>}
-    {image && !opened?<Button onClick={()=>open(true)}>Xem sản phẩm</Button>:<Button onClick={()=>void get()}>Tải {image?"ảnh":"tệp"} về</Button>}
+    {video && src && src!=="error" && <video controls muted preload="metadata" style={{maxWidth:"100%",maxHeight:480}} src={src} aria-label={item.name}/>}
+    <figcaption>{video?"Video kiểm thử không tiếng":!image?"Tệp AI tạo":item.generated||shelf?"Ảnh AI tạo hoặc chụp":"Ảnh đã gửi"} · {item.name} · {Math.ceil(item.size/1000)} KB · Chỉ trên máy này</figcaption>
+    {!image && !video && <p>Hãy kiểm tra tệp trước khi mở. Không bật nội dung chủ động.</p>}
+    {(image||video) && !opened?<Button onClick={()=>open(true)}>Xem sản phẩm</Button>:<Button onClick={()=>void get()}>Tải {image?"ảnh":"tệp"} về</Button>}
     {src==="error" && <span role="alert">Không đọc được tệp.</span>}
     {(item.generated||shelf) && <>
       {save && <Button onClick={save}>Lưu vào dự án</Button>}

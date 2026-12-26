@@ -38,7 +38,7 @@ export const allowedFile = (path, plan) =>
   safeText(path) === path &&
   inRegion(path, plan.paths);
 
-export function draftTools({ plan, original, hidden, get, update, test, blocked, log, overflow, disk, extra, change, extensions, sql, command, peers }) {
+export function draftTools({ plan, original, hidden, get, update, test, blocked, log, overflow, disk, extra, change, extensions, sql, command, peers, news }) {
   const binaryNames=new Set([...(disk?.metadata||[])].filter(([,m])=>m.binary).map(([p])=>p.normalize("NFC").toLowerCase()));
   const tools=peers || extensions?.call || sql || extra || command ? {...operations,...(extra && diskTools)} : operations;
   const internal=internalTools({
@@ -47,7 +47,7 @@ export function draftTools({ plan, original, hidden, get, update, test, blocked,
   });
   for(const t of internal.list)tools[t.name]=[t.description,...t.inputSchema.required];
   if(peers)tools.hub_peers=["Live draft changes in your approved scope, or the proposals at the last merge during repair. Use empty path to list owners and conflicts or a file path for before/after spans. Offset starts at 0.","path","offset"];
-  if(command)tools.hub_run=['Run one command offline on a disposable copy. family: node, python or dotnet. command: JSON array of arguments, e.g. ["npm","test"]. For web games use family node with ["hub-game","{}"] where second string is JSON config: dir (default dist after automatic local tsc, npm test and npm run build, or . for static), width,height,mobile,seed,zip (extract approved archive to unpacked/ before build),assets (array of up to 16 image, audio, font or video paths to decode),baseline (approved PNG),maxDiff, steps e.g. [["click","button"],["key","Space"],["tap",80,90],["drag",0,0,40,40],["wait",500],["shot"]]. Also mouse x y, down/up key, resize w h, reload, inspect JS expression. Returns runtime errors, network, performance and saves PNGs including final frame. To deliver a document produced by the same command, prefix its array with "hub-export","report.xlsx" (one plain filename, max 6 MB, supported: simple XML-only docx/xlsx/pptx, simple text PDF, ZIP of flat text files). Other outputs are discarded.',"family","command"];
+  if(command)tools.hub_run=['Run one command offline on a disposable copy. family: node, python or dotnet. command: JSON array of arguments, e.g. ["npm","test"]. For web games use family node with ["hub-game","{}"] where second string is JSON config: dir (default dist after automatic local tsc, npm test and npm run build, or . for static), width,height,mobile,seed,audioFile (one approved PCM16 WAV <=1MB for opt-in Codex QA),record (true saves silent WebM up to 6 MB),zip (extract approved archive to unpacked/ before build),assets (array of up to 16 image, audio, font or video paths to decode),baseline (approved PNG),maxDiff, steps e.g. [["click","button"],["key","Space"],["tap",80,90],["drag",0,0,40,40],["wait",500],["shot"]]. Also swipe x y x2 y2 (real touch events), audio (sample Web Audio levels), mouse x y, down/up key, resize w h, reload, inspect JS expression. Returns runtime errors, network, performance and saves PNGs including final frame. To deliver a document produced by the same command, prefix its array with "hub-export","report.xlsx" (one plain filename, max 6 MB, supported: simple XML-only docx/xlsx/pptx, simple text PDF, ZIP of flat text files). Other outputs are discarded.',"family","command"];
   async function perform(name, args) {
     guard(Object.hasOwn(tools, name), "Hub không cấp công cụ này.");
     const keys = tools[name].slice(1);
@@ -137,7 +137,17 @@ export function draftTools({ plan, original, hidden, get, update, test, blocked,
           : "";
       log(label + file);
       try {
-        return { success: true, text: safeText(await perform(name, args)).slice(0, 30000) };
+        let result=await perform(name,args);
+        const note=news?.();
+        if(note){
+          if(typeof result==="string"){
+            try{const data=JSON.parse(result);result=data && typeof data==="object" && !Array.isArray(data)?JSON.stringify({...data,teamUpdate:note}):result+"\n"+note;}
+            catch{result+="\n"+note;}
+          }
+          else if(result?.content)result.text+="\n"+note;
+        }
+        if(name==="hub_run" && result?.content)return {success:true,text:safeText(result.text).slice(0,30000),content:result.content};
+        return {success:true,text:safeText(result).slice(0,30000)};
       } catch (e) {
         return {
           success: false,

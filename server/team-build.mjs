@@ -428,6 +428,20 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
     }
     return results;
   };
+  // Keep branch deltas out of chat and surface them on the next tool response.
+  const teamNews=new Map();
+  function announce(sender,paths,qa){
+    for(const w of writers){
+      if(w===sender || !w.branch)continue;
+      const shared=paths.filter(p=>allowedFile(p,{...plan,paths:w.paths}));
+      if(!shared.length && !qa)continue;
+      if(!teamNews.has(w))teamNews.set(w,new Map());
+      const notes=teamNews.get(w);
+      for(const p of shared.slice(0,20))notes.set(p,"@"+sender.member.tag+" · "+p);
+      if(qa)notes.set("","@"+sender.member.tag+" · "+qa);
+      while(notes.size>20)notes.delete(notes.keys().next().value);
+    }
+  }
   let mergedPeers;
   const write = async (parts) => {
     stage("Đang viết thay đổi");
@@ -543,6 +557,10 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
           j.outputs.push(row);
         }
       }),
+      news:()=>{
+        const updates=teamNews.get(seat);teamNews.delete(seat);
+        if(updates?.size)return "Hub · Bản nháp nhóm vừa cập nhật. Dùng hub_peers để xem khác biệt. "+JSON.stringify([...updates.values()]).slice(0,2000);
+      },
       peers:writers.length>1 && (({path,offset})=>{
         const live=seat.branch || !mergedPeers;
         return peerView(live?staged:mergedPeers.base,live?writers:mergedPeers.writers,seat,
@@ -565,9 +583,10 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
           const result=await box.run(args,seat.branch || staged,actions,s.pictures?.(j.project,j),disk,p=>allowedFile(p,seat.branch?scope:plan));
           active();
           row.ok=result.ok;
+          if(game && seat.branch)announce(seat,[],row.ok?"QA đạt":"QA chưa đạt");
           if(seat.branch && row.ok && !game)verifyCommands.set(JSON.stringify([seat.member.tag,args]),()=>tools.call("hub_run",args));
           row.text=writerName(seat)+" @"+member.tag+" · Docker "+name+" · "+safeText(result.label)+" · "+at+" · mã "+result.exit+"\n"+safeText(result.text);
-          return row.text;
+          return result.content && seat.profile.agent==="codex" ? {text:row.text,content:result.content} : row.text;
         }catch(e){
           const reason=j.cancelled?"Đã dừng.":e.code?"Không mở được vùng chạy hoặc gói đã duyệt.":flat(safeText(e.message),500);
           row.text=writerName(seat)+" @"+member.tag+" · Docker "+name+" · "+label+" · "+at+" · "+reason;
@@ -590,6 +609,7 @@ export async function buildTeam(s, a, j, { start, test, accounts, refused, hidde
       update(files) {
         active();
         if(seat.branch){
+          announce(seat,changedPaths(seat.branch,files));
           seat.branch=files;
           const saved=staged;
           try{

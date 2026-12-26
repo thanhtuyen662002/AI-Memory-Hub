@@ -10,7 +10,7 @@ Push-Location (Split-Path $PSScriptRoot)
 try {
     $files = @(
         'src/mentions.mjs',
-        'agent/game-qa.cjs','agent/game-assets.cjs',
+        'agent/game-qa.cjs','agent/game-assets.cjs','agent/game-audio.cjs',
         'node_modules/playwright-core/index.js','node_modules/playwright-core/package.json','node_modules/playwright-core/browsers.json',
         'node_modules/playwright-core/LICENSE','node_modules/playwright-core/NOTICE','node_modules/playwright-core/ThirdPartyNotices.txt',
         'node_modules/playwright-core/lib/bootstrap.js','node_modules/playwright-core/lib/coreBundle.js','node_modules/playwright-core/lib/package.js',

@@ -1197,10 +1197,10 @@ export class Hub {
       }
       case "grant": {
         check(typeof a.id === "string" && a.confirmed === true, "Hãy xác nhận trước khi duyệt.");
-        check(!(a.box || a.download) || (!cli && !peer && a.box===true),"Chỉ chủ dự án duyệt chạy lệnh trên Hub Windows.");
+        check(!(a.box || a.download || a.shareQA) || (!cli && !peer && a.box===true),"Chỉ chủ dự án duyệt chạy lệnh trên Hub Windows.");
         const r = this.runs.get(task);
         if (r?.approval?.id === a.id) r.confirm(true);
-        else await grant(this, task, a.id,a.box===true ? {download:a.download===true}:undefined,self);
+        else await grant(this, task, a.id,a.box===true ? {download:a.download===true,shareQA:a.shareQA===true && !self}:undefined,self);
         break;
       }
       case "decline": {
