@@ -995,10 +995,10 @@ export class Engine {
           const { members, lead, limit, auto, context } = a.crew;
           guard(
             !a.sequence &&
-              Array.isArray(members) && members.length <= 4 &&
+              Array.isArray(members) && (this.localDraft || members.length <= 4) &&
               new Set(members).size === members.length &&
               (lead === undefined || typeof lead === "string") &&
-              Number.isInteger(limit) && limit > members.length && limit <= MAX_TURNS &&
+              (limit === undefined || (Number.isInteger(limit) && limit > members.length && limit <= MAX_TURNS)) &&
               typeof auto === "boolean" && typeof context === "string" && context.length <= 5000000,
           );
           roomPool(accounts, routes[project], members, lead);

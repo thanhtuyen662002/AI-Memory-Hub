@@ -28,10 +28,10 @@ export function WorkSettings({project,folder,data}:{project:string;folder:string
   return <Group title="Thời gian và hàng chờ" hint="Chọn cho việc trên máy này. Hub dừng khi xong hoặc ba vòng không tiến triển.">
     <Fold title="Giới hạn cho việc mới">
       <Select label="Thời gian làm việc" value={state.mode} onChange={mode=>set({...state,mode})} options={[
-        {value:"quick",label:"Nhanh · 8 phút, 8 lượt"},{value:"normal",label:"Vừa · như trước"},{value:"long",label:"Tới khi xong · 8 giờ, 200 lượt"}]}/>
+        {value:"quick",label:"Nhanh · 8 phút, 8 lượt"},{value:"normal",label:"Vừa · khoảng 30 phút"},{value:"long",label:"Tới khi xong · tối đa 8 giờ"}]}/>
       <p>Đây là mức tối đa mỗi lần hỏi hoặc duyệt. Việc dài có thể dùng nhiều hạn mức. Đóng Hub khi đang sửa thì mở lại phòng, chọn Làm tiếp.</p>
-      <Select label="Số chỗ cho AI trên máy" value={String(state.slots)} onChange={v=>set({...state,slots:Number(v)})} options={Array.from({length:8},(_,i)=>({value:String(i+1),label:String(i+1)}))}/>
-      <p>Khi còn dưới 2 GB bộ nhớ trống, Hub chỉ nhận thêm việc cần một chỗ khi máy rảnh.</p>
+      <Select label="Số chỗ cho AI trên máy" value={String(state.slots)} onChange={v=>set({...state,slots:Number(v)})} options={Array.from({length:9},(_,i)=>({value:String(i),label:i?String(i):"Không giới hạn"}))}/>
+      <p>Khi bộ nhớ trống còn khoảng 2 GB, Hub đợi AI đang chạy xong rồi mới mở thêm.</p>
       <Fold title="Hạn mức cần chừa lại">
         <p>Đặt 0 nếu không cần chừa lại. Trên 0, nếu chưa có số liệu thì tài khoản sẽ chờ bạn kiểm tra.</p>
         {data.profiles.filter(p=>p.enabled!==false).map(p=><Input key={p.id} label={p.name+" · phần trăm cần chừa"} maxLength={3}
@@ -58,7 +58,7 @@ export function WorkStatus({room,open}:{room:Room;open:(task:string)=>void}){
   return <Notice action={current.position && current.position>1?<Button size="s" onClick={()=>void first()}>Đưa lên đầu</Button>:
     next?<Button size="s" onClick={()=>open(next.task)}>Xem hàng chờ</Button>:undefined}>
     <Elapsed since={current.since}/> · {current.position?"Hàng chờ · số "+current.position+" · Bấm Dừng để bỏ":
-      current.used+" / "+(current.limit || "…")+" lượt · Hạn mức còn "+(current.remaining.map(v=>v===null?"chưa rõ":v+"%").join(", ") || "chưa rõ")}
+      current.used+(current.limit?" / "+current.limit:"")+" lượt · Hạn mức còn "+(current.remaining.map(v=>v===null?"chưa rõ":v+"%").join(", ") || "chưa rõ")}
   </Notice>;
 }
 

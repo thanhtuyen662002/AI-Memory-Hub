@@ -1331,7 +1331,7 @@ export class Hub {
         check(isId(id) && isId(t), "Tin nhắn không hợp lệ. Tải lại trang rồi gửi lại.");
         // A page from before this version names an account for each step.
         const members = [...new Set(a.members ?? a.profileIds?.filter(Boolean))];
-        check(members.length <= 4, "Mỗi tin nhắn gửi cho tối đa 4 AI.");
+        check(members.length <= 4 || this.connector.here(project), "Mỗi tin nhắn gửi cho tối đa 4 AI khi AI chạy trên VPS.");
         let release;
         try {
           if (a.attachments) {

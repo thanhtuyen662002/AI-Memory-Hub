@@ -68,7 +68,7 @@ Việc có thể chạy trên một máy Windows thay cho VPS. Gửi việc sang
 
 ## Một lần sửa tệp
 
-1. **Kế hoạch.** AI đọc dự án và nêu đúng tên tệp, người viết và người phản biện. Kế hoạch có tối đa 4 phần, 20 tệp. Chỉ Codex viết. Tệp khóa phiên bản như `package-lock.json` không bao giờ được sửa. Kế hoạch có `package.json` hoặc bài kiểm thử sẵn có thì thẻ duyệt ghi rõ.
+1. **Kế hoạch.** AI đọc dự án và nêu đúng tên tệp, người viết và người phản biện. Kế hoạch có tối đa 4 phần, 20 tệp. Bản nháp trên máy Windows nhận bao nhiêu người viết cũng được, miễn mỗi người một tài khoản và còn một người khác soát. Chỉ Codex viết, trừ bản nháp trên máy Windows thì có cả Claude Code. Tệp khóa phiên bản như `package-lock.json` không bao giờ được sửa. Kế hoạch có `package.json` hoặc bài kiểm thử sẵn có thì thẻ duyệt ghi rõ.
 2. **Duyệt.** Kế hoạch chờ không giới hạn thời gian. Người dùng duyệt một lần cho đúng các tệp đó. Khi bấm duyệt và khi bắt đầu, engine so lại tệp, bài kiểm thử và `package.json` với lúc lập kế hoạch. Khác thì phải lập kế hoạch mới.
 3. **Viết.** Nhiều người viết song song, không ai chung tệp. AI chỉ trả về đoạn cũ và đoạn mới. Hub tự áp vào bản nháp khi đoạn cũ khớp đúng một chỗ và tệp nằm trong danh sách đã duyệt. Không có thao tác xóa hay đổi tên tệp.
 4. **Kiểm thử.** Hub chạy `node --test` trên bản gốc và bản nháp trong vùng cách ly không có mạng. Chỉ lỗi mới phát sinh chặn việc lưu. Dự án không có bài chạy được thì kết quả ghi rõ là chưa kiểm thử.
@@ -143,9 +143,10 @@ Hub cá nhân khác ở một điểm: khóa của cuộc trò chuyện nằm tr
 
 | Phần | Giới hạn |
 | --- | --- |
-| Một tin nhắn | 24.000 ký tự, một tệp đính kèm 60.000 ký tự, tối đa 4 AI được gọi tên |
-| Một lượt | 10 lượt AI cho một người, 12 cho hai người, 16 cho ba hoặc bốn người. Mỗi lần người dùng nhắn thêm được cộng một lượt, tối đa 10 lần |
-| Người làm cùng lúc | 4 người, 3 người trên một tài khoản, 6 trợ lý |
+| Một tin nhắn | 24.000 ký tự, một tệp đính kèm 60.000 ký tự. Trên máy Windows gọi tên bao nhiêu AI cũng được, trên VPS tối đa 4 |
+| Một lượt trên máy Windows | Không giới hạn số lượt AI. Một AI gửi y một câu trả lời 4 lần liền thì Hub cho chốt. Mức Nhanh giữ 8 lượt |
+| Một lượt trên VPS | 10 lượt AI cho một người, 12 cho hai người, 16 cho ba hoặc bốn người. Mỗi lần người dùng nhắn thêm được cộng một lượt, tối đa 10 lần |
+| Người làm cùng lúc | Trên máy Windows theo **Số chỗ cho AI trên máy**, mặc định không giới hạn, giãn ra khi bộ nhớ trống còn khoảng 2 GB. Trên VPS 4 người, 3 người trên một tài khoản, 6 trợ lý |
 | Thời gian | 25 phút cho một phòng, 8 phút cho một câu trả lời. Phần sửa tệp mức suy luận cao được lâu hơn |
 | Chạy song song | 3 lượt mỗi người, 4 lượt trên cả VPS, 2 lượt trên một máy Windows |
 | Tệp dự án trên VPS | 600 tệp, 3 MB, mỗi tệp 400 KB, chỉ mã và văn bản |

@@ -37,7 +37,7 @@ Phòng làm việc chung với nhiều AI: Codex, Antigravity, Claude Code và G
 ## Giới hạn và bảo vệ
 
 - Mỗi thành viên có 2 GB trên VPS, người quản trị không giới hạn. VPS không nhận cuộc trò chuyện hay mã nguồn.
-- Mỗi tin dùng tối đa 10, 12 hoặc 16 lượt AI, tùy số AI được chọn. Một máy chạy 2 việc cùng lúc.
+- Trên máy Windows không giới hạn số AI, số trợ lý và số lượt trong một tin. Hub giãn ra khi sắp hết bộ nhớ và dừng theo thời gian đã chọn. Người dùng đặt được số chỗ cho AI trong Cài đặt.
 - Mật khẩu không rời trình duyệt. Dữ liệu trên VPS được mã hóa theo từng người, nhưng máy chủ đọc được khi làm việc, nên đây không phải mã hóa đầu cuối.
 - AI làm trên một bản sao của dự án. Chương trình AI vẫn chạy bằng tài khoản Windows của người dùng. Chưa có đơn vị độc lập nào kiểm tra bảo mật.
 

@@ -133,10 +133,8 @@ export function Composer({
     // The name of a program is not enough where accounts answer.
     stray = !pc && calls.find((f) => !f.profile);
   const unknown = all && (problem || (stray && "Không tìm thấy @" + stray.tag + ". Gõ @ để chọn lại tài khoản."));
-  const every = [...new Set(found.map((f) => f.profile!.id))],
-    tagged = every.slice(0, 4),
-    spare = !crowd && !pc && every.length > 4;
-  const marked = pc ? calls : spare ? found.filter((f) => tagged.includes(f.profile!.id)) : found;
+  const tagged = [...new Set(found.map((f) => f.profile!.id))];
+  const marked = pc ? calls : found;
   const target = crowd && found[0] && !plain.slice(0, found[0].start).trim() ? found[0] : undefined;
   // Somebody picked earlier may have left the project since.
   const chosen = tagged.length ? tagged : (draft.people ?? sticky).filter((id) => roster.some((p) => p.id === id));
@@ -152,8 +150,7 @@ export function Composer({
     [trouble, warn] = useState(""),
     [models, showModels] = useState(false);
   const options = mention ? suggested(mention.q, names) : [];
-  const hint =
-    trouble || (!options.length && (unknown || (spare && "Mỗi tin nhắn gửi cho tối đa 4 AI. Các tên sau đó không nhận được tin.")));
+  const hint = trouble || (!options.length && unknown);
 
   // Coming back to a conversation puts the cursor where one writes.
   useEffect(() => {

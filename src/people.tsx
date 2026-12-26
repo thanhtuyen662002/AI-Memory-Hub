@@ -93,7 +93,7 @@ export function PeoplePicker({
             <i className="radio" />
           </button>
           <p className="pickHint">
-            {ordered ? "Làm lần lượt theo thứ tự chọn, tối đa 4." : "Chọn nhiều để làm cùng lúc, tối đa 4. Người đầu tiên phụ trách."}
+            {ordered ? "Làm lần lượt theo thứ tự chọn, tối đa 4." : "Chọn bao nhiêu cũng được, mọi người làm cùng lúc. Người đầu tiên phụ trách."}
           </p>
           {people.map((p) => {
             const at = chosen.indexOf(p.id),
@@ -106,7 +106,7 @@ export function PeoplePicker({
                 role="checkbox"
                 aria-checked={at >= 0}
                 // Who has to sign in first refuses every message.
-                disabled={at < 0 && (names.length >= 4 || p.state === "login")}
+                disabled={at < 0 && ((!!ordered && names.length >= 4) || p.state === "login")}
                 onClick={() => toggle(p.id)}
               >
                 <Mark id={p.agent} />

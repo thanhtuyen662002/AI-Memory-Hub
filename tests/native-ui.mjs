@@ -76,7 +76,7 @@ try {
   await btn("Hủy").click();
   assert.equal(await btn("Mở cửa sổ AI").count(),0);
   await btn("Giới hạn cho việc mới").click();
-  await choose(p,"Thời gian làm việc","Tới khi xong · 8 giờ, 200 lượt");
+  await choose(p,"Thời gian làm việc","Tới khi xong · tối đa 8 giờ");
   await btn("Lưu giới hạn").click();
   await p.getByText("Đã lưu cho việc tiếp theo.").waitFor();
   await tidy(p,"long-work");

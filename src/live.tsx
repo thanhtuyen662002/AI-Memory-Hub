@@ -32,7 +32,7 @@ export type Member = {
   task?: string;
   since?: number;
 };
-export type CrewView = { used: number; limit: number; members: Member[] };
+export type CrewView = { used: number; limit?: number; members: Member[] };
 
 export function Elapsed({ since }: { since?: number }) {
   const [now, tick] = useState(Date.now);
@@ -110,7 +110,8 @@ export function Live({
 }) {
   const crew = running.crew,
     team = !!crew && crew.members.length > 1,
-    left = crew ? crew.limit - crew.used : 9;
+    // On this PC a run has no number of turns.
+    left = crew?.limit ? crew.limit - crew.used : 9;
   const text = running.live?.text ?? running.partial;
   // In a team the last text stays on screen after its writer has finished.
   const writes = !team || crew.members.some((m) => m.tag === running.live?.tag && m.state === "working");

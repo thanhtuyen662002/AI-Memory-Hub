@@ -967,11 +967,11 @@ async function away({ world, enter }) {
   await p.locator(".found", { hasText: "Giá của trà sen" }).waitFor();
   await p.getByRole("searchbox", { name: "Tìm cuộc trò chuyện" }).fill("");
 
-  // Four at most. The page says who stays out before anything is sent.
+  // As many as one likes. Every name is marked, and nothing is refused.
   await t.fresh();
   await box.fill("@Mây @Bơ @Mochi @Quế @Sen so sánh");
-  await p.getByText("Mỗi tin nhắn gửi cho tối đa 4 AI. Các tên sau đó không nhận được tin.").waitFor();
-  assert.equal(await p.locator(".composer mark").count(), 4);
+  await p.waitForFunction(() => document.querySelectorAll(".composer mark").length === 5);
+  assert.equal(await p.getByText("tối đa 4 AI").count(), 0);
   await box.fill("");
 
   // The keyboard goes back to where a name was changed.

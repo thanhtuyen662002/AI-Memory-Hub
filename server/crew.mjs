@@ -12,9 +12,10 @@ import { Heard } from "./talks.mjs";
 
 const USER = "user", HUB = "hub";
 export const MAX_TURNS = 16;
-// People at work at once, at work with one account, and helpers in one room.
-const limits = { together: 4, account: 3, helpers: 6 };
-const MAX_SEND = 8, MAX_SPAWN = 20, LIFE = 1500000;
+// People at work at once, at work with one account, and helpers in one room. The
+// VPS is small and shared. On a PC the owner's own machine decides.
+const shared = { together: 4, account: 3, helpers: 6 }, own = { together: Infinity, account: Infinity, helpers: Infinity };
+const MAX_SEND = 100, MAX_SPAWN = 100, LIFE = 1500000;
 const words = (v) => clean(typeof v === "string" ? v : "").trim();
 const plain = (v, n) => words(v).replace(/[\s\p{Cc}]+/gu, " ").slice(0, n);
 const fold = (v) => String(v ?? "").trim().replace(/^@/, "").normalize("NFC").toLowerCase();
@@ -62,7 +63,7 @@ function news(points, told) {
 //   note   costs no turn. It is read together with the next message.
 export class Crew {
   constructor({
-    members, pool, request, limit, auto = true, plans, open, localDraft,
+    members, pool, request, limit = Infinity, auto = true, plans, open, localDraft,
     memory = "", draft = "", attached = "", about = () => [], instead = "", spare, stays = false,
     tune = (_p, pick) => pick || {}, refused = () => {},
     pause = () => delay(5000 + Math.random() * 5000), now = Date.now,
@@ -74,6 +75,7 @@ export class Crew {
       tune, refused, pause, now,
     });
     this.budget = limit;
+    this.limits = localDraft ? own : shared;
     this.actors = members.map((id, i) => {
       const profile = this.pool.find((p) => p.id === id);
       guard(profile, "Tài khoản không còn khả dụng trong dự án.");
@@ -108,6 +110,12 @@ export class Crew {
     if (this.now() > this.deadline) this.limit = Math.min(this.limit, this.used + 1);
     if(this.maximum)this.limit=Math.min(this.maximum,this.limit);
     return this.limit - this.used;
+  }
+  // Without a number of turns nothing else would end people who go round in circles.
+  circles(actor, said) {
+    actor.same = said === actor.last ? actor.same + 1 : 0;
+    actor.last = said;
+    if (this.limit === Infinity && actor.same >= 3) this.limit = this.used + 1;
   }
   find(name) {
     const key = fold(name);
@@ -203,10 +211,10 @@ export class Crew {
     else {
       if (!actor.waiting.size && batch.some((m) => m.kind === "reply"))
         lines.push("Mọi phần đã về. Đối chiếu từng ý trong yêu cầu của người dùng rồi viết câu trả lời đầy đủ: câu đầu là kết quả, sau đó là căn cứ, cuối cùng là phần chưa làm hoặc chưa chắc, nếu có. Nêu chỗ mọi người bất đồng. Còn thiếu thì giao thêm việc.");
-      lines.push(this.left() > 1 ? "Còn " + this.left() + " lượt cho cả nhóm." : "Chỉ còn lượt này và một lượt dự phòng. Đừng giao thêm việc.");
+      if (this.left() < Infinity) lines.push(this.left() > 1 ? "Còn " + this.left() + " lượt cho cả nhóm." : "Chỉ còn lượt này và một lượt dự phòng. Đừng giao thêm việc.");
     }
     if (this.result && batch.some((m) => m.from === USER)) lines.push("Câu trả lời này thay câu trước của bạn cho người dùng, nên phải có cả phần cũ còn đúng.");
-    return this.render([{ from: HUB, text: lines.join("\n") }]);
+    return lines.length ? this.render([{ from: HUB, text: lines.join("\n") }]) : "";
   }
   // A reply only matters to somebody who still has to answer.
   pending(actor) {
@@ -214,7 +222,7 @@ export class Crew {
   }
   ready(actor) {
     if (actor.running || !(actor.forced ? actor.inbox.length : this.pending(actor))) return false;
-    if (this.load(actor.profile) >= limits.account) return false;
+    if (this.load(actor.profile) >= this.limits.account) return false;
     // Collect every answer before spending a turn, unless someone asks something.
     if (!actor.forced && actor.waiting.size && !actor.inbox.some(asks)) return false;
     return this.affords(actor);
@@ -243,7 +251,7 @@ export class Crew {
         if (this.stopped) throw Error("Đã dừng.");
         if (this.failure) throw this.failure;
         const woken = this.wake.promise;
-        for (const actor of this.actors) if (this.active.size < (this.slots || limits.together) && this.ready(actor)) this.start(actor);
+        for (const actor of this.actors) if (this.active.size < (this.slots || this.limits.together) && this.fits() && this.ready(actor)) this.start(actor);
         if (!this.active.size && (this.edit || !this.unblock())) break;
         if (this.active.size) await woken;
       }
@@ -258,6 +266,11 @@ export class Crew {
       // The lead of a finished room may stay for the next message. The engine decides.
       for (const a of this.actors) if (!ended || !this.stays || a !== this.lead) this.shut(a);
     }
+  }
+  // Somebody can always work. For more the machine needs the memory, and a program
+  // that has just started has not taken its share yet.
+  fits() {
+    return !this.active.size || !this.space || this.space() > [...this.active].filter((a) => this.now() - a.since < 20000).length;
   }
   begin() {
     const text = [this.request, this.attached].filter(Boolean).join("\n\n");
@@ -409,6 +422,7 @@ export class Crew {
     if (this.over) return;
     actor.failed = undefined;
     // What a colleague proposes is only a text, so nothing of it is too old.
+    this.circles(actor, String(result[RAW] ?? result.text));
     const reply = splitReply(result[RAW] ?? result.text, actor.joined && actor === this.lead);
     reply.text = clean(reply.text);
     actor.history.push({ received: short(actor.heard.join("\n\n"), 6000), answered: short(reply.text, 6000) });
@@ -451,7 +465,7 @@ export class Crew {
     }
     if (actor.session?.closed) actor.session = null;
     const s = (actor.session ||= this.open(actor)), told = (s.told ||= new Heard());
-    const points = s.persistent && actor.briefed === s ? [] : brief(this, actor, limits);
+    const points = s.persistent && actor.briefed === s ? [] : brief(this, actor, this.limits);
     if (points.length) told.settle(points);
     const fresh = news(points, told);
     const past = told.size || !fresh.length ? [] : actor.history;
@@ -498,7 +512,7 @@ export class Crew {
     } else if (kind !== "warm" && kind !== "lost" && !this.move(actor, error)) return false;
     this.shut(actor);
     // Another account may have enough to do already.
-    while (!this.over && this.load(actor.profile) > limits.account) await this.wake.promise;
+    while (!this.over && this.load(actor.profile) > this.limits.account) await this.wake.promise;
     return true;
   }
   // An AI chose the account of a helper, so another one may take its place.
@@ -648,7 +662,9 @@ export class Crew {
     if (reply.send.length > MAX_SEND) problems.push("Mỗi câu trả lời gửi tối đa " + MAX_SEND + " tin. Còn " + (reply.send.length - MAX_SEND) + " tin chưa gửi.");
     reply.spawn.slice(0, MAX_SPAWN).forEach(call);
     if (reply.spawn.length > MAX_SPAWN) problems.push("Còn " + (reply.spawn.length - MAX_SPAWN) + " trợ lý chưa gọi.");
-    return { sent, problems: [...new Set(problems)], spent: [...new Set(spent)] };
+    // The first ones and the count say enough about a request that is wrong throughout.
+    const wrong = [...new Set(problems)];
+    return { sent, problems: wrong.length > 20 ? [...wrong.slice(0, 19), wrong.at(-1)] : wrong, spent: [...new Set(spent)] };
   }
   // Turns the lead's proposal into a plan the user can approve. The error says
   // what to correct.
@@ -795,7 +811,7 @@ export class Crew {
   }
   helper(parent, v) {
     const name = plain(v?.name, 60).replaceAll("@", ""), text = words(v?.task);
-    if (this.actors.filter((a) => a.role === "helper").length >= limits.helpers) return "Đã đủ " + limits.helpers + " trợ lý nên chưa gọi " + JSON.stringify(name) + ".";
+    if (this.actors.filter((a) => a.role === "helper").length >= this.limits.helpers) return "Đã đủ " + this.limits.helpers + " trợ lý nên chưa gọi " + JSON.stringify(name) + ".";
     if (!text) return "Trợ lý " + JSON.stringify(name) + " chưa có task.";
     const asked = v.account ? this.account(v.account) : parent.profile;
     if (!asked) return "Không có tài khoản " + JSON.stringify(plain(v.account, 40)) + ". Chọn trong: " + this.pool.map((p) => p.slot + " @" + p.tag).join(", ") + ".";
@@ -811,7 +827,7 @@ export class Crew {
   }
   view() {
     return {
-      used: this.used, limit: this.limit,
+      used: this.used, limit: this.limit < Infinity ? this.limit : undefined,
       members: this.actors.map((a) => ({
         ...this.card(a),
         state: a.running ? "working" : a.failed ? "failed" : a.waiting.size ? "waiting" : a.turns && !this.pending(a) ? "done" : "queued",

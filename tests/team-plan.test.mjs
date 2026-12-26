@@ -45,6 +45,18 @@ test("Edit plan · a proposal becomes one concrete scope with an independent rev
     "src/sum.mjs": digest(files[0].text), "sum.test.mjs": digest(files[2].text), "package.json": digest(files[3].text),
   });
 });
+test("Edit plan · a draft on a PC takes a writer from every account, and its turns grow with the team", () => {
+  const crowd = Array.from({ length: 9 }, (_, i) => ({ ...may, id: "w" + i, name: "Viết " + i, tag: "Viet" + i }));
+  const many = crowd.slice(0, 7).map((p, i) => ({ path: "src/m" + i + ".mjs", text: "export const n = " + i + ";\n" }));
+  const work = many.map((f, i) => ({ member: "@Viet" + i, task: "Sửa " + i, paths: [f.path] })), all = [...files, ...many];
+  const raw = { mode: "draft", work, reviews: [{ member: "@Viet7" }, { member: "@Viet8" }] }, here = { accounts: crowd, files: all, localDraft: true, limit: Infinity };
+  const p = plan(raw, here);
+  assert.deepEqual([p.parts.length, p.reviewers.length, p.turns, p.hubTools], [7, 2, 38, true]);
+  assert.equal(approvedPlan(p, here).parts.length, 7);
+  assert.throws(() => approvedPlan({ ...p, turns: 200 }, here));
+  assert.equal(plan(raw, { ...here, long: true }).turns, 200);
+  assert.match(problem(raw, { accounts: crowd, files: all }), /cần từ 1 đến 4 phần/);
+});
 test("Edit plan · reviewers never wrote anything, paid accounts only when named, one account checks in a new session", () => {
   const who = (raw, accounts) => { const p = plan(raw, { accounts }); return [p.reviewers.map((r) => r.profileId), p.same]; };
   assert.deepEqual(who({}, [may, lan, mochi]), [["p3"], undefined]);

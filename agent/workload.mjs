@@ -1,9 +1,11 @@
 import {availableParallelism,freemem} from "node:os";
 import {guard} from "../server/files.mjs";
 const hour=3600000;
-export const defaults={mode:"normal",slots:Math.min(8,Math.max(1,Math.floor(availableParallelism()/2))),quietFrom:22,quietTo:7,notify:false,remote:false,leave:{}};
+// No seats named: as many AIs as the memory of this machine takes.
+const GB=1024**3,EACH=0.6*GB;
+export const defaults={mode:"normal",slots:0,quietFrom:22,quietTo:7,notify:false,remote:false,leave:{}};
 export function workSettings(a){
-  guard(["quick","normal","long"].includes(a.mode) && Number.isInteger(a.slots) && a.slots>0 && a.slots<=8 &&
+  guard(["quick","normal","long"].includes(a.mode) && Number.isInteger(a.slots) && a.slots>=0 && a.slots<=8 &&
     [a.quietFrom,a.quietTo].every(x=>Number.isInteger(x) && x>=0 && x<24),"Kiểm tra mức làm việc, số chỗ và giờ yên lặng.");
   const leave={};
   for(const [id,n] of Object.entries(a.leave || {})){
@@ -43,7 +45,9 @@ export class Workload{
   active=new Map();
   waiting=[];
   constructor(slots=defaults.slots,memory=freemem){this.slots=slots;this.memory=memory;}
-  capacity(){return this.memory()<2*1024**3?1:Math.min(this.slots,8,Math.max(1,availableParallelism()));}
+  capacity(){return this.memory()<2*GB?1:this.slots?Math.min(this.slots,8,Math.max(1,availableParallelism())):Infinity;}
+  // How many more AIs fit in the memory that is free now.
+  space(){return Math.max(0,Math.floor((this.memory()-2*GB)/EACH));}
   add(entry,run){
     return new Promise((resolve,reject)=>{
       this.waiting.push({...entry,run,resolve,reject});
@@ -81,14 +85,15 @@ export class Workload{
 
 export function workOptions(s,id){
   const cfg=s.load("workload",{}),entry=cfg[id];
-  return {...defaults,...entry,slots:cfg.slots || defaults.slots};
+  // Eight was the most there was before a machine could go without a limit.
+  return {...defaults,...entry,slots:cfg.slots===8 && !cfg.open?0:cfg.slots || 0};
 }
 export function workAction(desk,input,id){
   const s=desk.scope(desk.actor),q=desk.queue;
   if(input.action==="save"){
     guard(!desk.busy && input.confirmed===true,"Đợi việc đang chạy kết thúc.");
     const cfg=workSettings(input.config);
-    s.save("workload",{...s.load("workload",{}),[id]:cfg,slots:cfg.slots});
+    s.save("workload",{...s.load("workload",{}),[id]:cfg,slots:cfg.slots,open:true});
     desk.webPlans.clear();
     q.slots=cfg.slots;
   }else if(input.action==="first"){

@@ -120,7 +120,7 @@ export class Desk extends Engine {
     const people=j.people=plan?[...plan.parts,...plan.reviewers].map(p=>p.profileId)
       :a.crew?.members?.length?a.crew.members:[a.crew?preferred?.id:a.profileId].filter(Boolean);
     const cost=plan?Math.max(plan.parts.length,plan.reviewers.length):
-      a.crew?Math.max(1,Math.min(4,people.length,q.capacity())):1;
+      a.crew?q.slots?Math.max(1,Math.min(people.length,q.capacity())):Infinity:1;
     const fail=e=>{
       if(this.closed)return;
       if(plan && drafts(s,id).some(x=>x.id===j.id && x.queued))dropDraft(s,id,j.id);
@@ -153,6 +153,7 @@ export class Desk extends Engine {
         if(cfg.mode==="long")this.warm.end(e=>e.project===id);
         if(cfg.mode!=="normal")j.budget=new Duration(cfg.mode);
         j.slots=width;
+        j.space=()=>q.space();
         j.ready=async()=>{
           for(let i=0;i<100 && [...this.processes].some(p=>p.stopping);i++)
             await new Promise(resolve=>setTimeout(resolve,40));
@@ -211,12 +212,13 @@ export class Desk extends Engine {
       project:service ? "account" : opts.project, machine:this.hub.log.device });
     if(opts.operation!=="cli")return deskBox(opts);
     for(const p of this.processes)if(p.killed || p.exitCode!==null || p.signalCode!==null)this.processes.delete(p);
-    if(this.processes.size>=this.queue.slots){
+    const seats=this.queue.slots || Infinity;
+    if(this.processes.size>=seats){
       const idle=new Set(this.warm.kept.map(e=>e.session.child));
       this.warm.end(()=>true);
       for(const p of idle)this.processes.delete(p);
     }
-    guard(this.processes.size<this.queue.slots,"Đã dùng hết chỗ cho AI trên máy.");
+    guard(this.processes.size<seats,"Đã dùng hết chỗ cho AI trên máy.");
     const child=deskBox(opts),kill=child.kill;
     child.kill=(...args)=>{
       const stopped=kill(...args);

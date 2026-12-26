@@ -190,7 +190,30 @@ test("Two people waiting for each other, or endless questions, still end inside 
   }
 });
 
-test("Helpers are capped, cannot call helpers, and nobody is called without a turn to answer", async () => {
+test("On a PC nothing but the memory holds a team back, and circles still end", async () => {
+  const pc = { localDraft: true, limit: undefined }, twelve = Array.from({ length: 12 }, (_, i) => ({ name: "v" + i, task: "t" + i }));
+  const helpers = Object.fromEntries(twelve.map((_, i) => ["Mây_" + (i + 1), ["ok"]]));
+  const script = { Mây: [(p) => (has(p, "Không giới hạn số người và số trợ lý hay số lượt"), assert(!/Infinity|null|undefined/.test(p)), hub({ spawn: twelve })), (p) => (assert(!/lượt cho cả nhóm|Infinity/.test(p)), "Xong.")], ...helpers };
+  const free = room(script, { crew: pc });
+  const out = await free.crew.run();
+  assert.deepEqual([out.text, out.turns, free.crew.actors.length, free.peak, free.crew.view().limit], ["Xong.", 14, 13, 12, undefined]);
+  // Little memory: the others wait, and nobody is lost. None at all still lets one work.
+  for (const [space, peak] of [[3, 3], [0, 1]]) {
+    const tight = room(script, { crew: pc });
+    tight.crew.space = () => space;
+    assert.deepEqual([(await tight.crew.run()).turns, tight.peak], [14, peak]);
+  }
+  // The number of seats that the owner chose counts, the number of helpers does not.
+  const seats = room(script, { crew: pc });
+  seats.crew.slots = 2;
+  assert.deepEqual([(await seats.crew.run()).turns, seats.peak], [14, 2]);
+  const ping = (to) => "hỏi" + hub({ send: [{ to, text: "còn gì nữa?" }] });
+  const loop = room({ Mây: Array(40).fill(ping("@Bơ")), Bơ: Array(40).fill(ping("@Mây")) }, { crew: { ...pc, members: ["p1", "p2"] } });
+  const end = await loop.crew.run();
+  assert(end.turns < 14 && loop.order().at(-1) === "Mây", String(end.turns));
+});
+
+test("On the VPS helpers are capped, cannot call helpers, and nobody is called without a turn to answer", async () => {
   const many = Array.from({ length: 9 }, (_, i) => ({ name: "v" + i, task: "t" + i }));
   const r = room({
     Mây: [hub({ spawn: many }), (p) => (has(p, 'Đã đủ 6 trợ lý nên chưa gọi "v8"'), "Xong.")],
@@ -214,9 +237,9 @@ test("A request the Hub cannot use is explained, and asked again only once", asy
   assert.equal((await lost.crew.run()).text, "Tự làm.");
   // Whoever is asked hears at once what else did not work.
   const some = room({
-    Mây: [hub({ send: Array.from({ length: 10 }, (_, i) => ({ to: "@Bơ", text: "câu " + i })), spawn: [{ name: "a" }] }), (p) => (has(p, "tối đa 8 tin. Còn 2 tin chưa gửi", 'Trợ lý "a" chưa có task'), "Xong.")],
+    Mây: [hub({ send: Array.from({ length: 102 }, (_, i) => ({ to: "@Bơ", text: "câu " + i })), spawn: [{ name: "a" }] }), (p) => (has(p, "tối đa 100 tin. Còn 2 tin chưa gửi", 'Trợ lý "a" chưa có task'), "Xong.")],
     Bơ: ["Phần B.", "đủ"],
-  }, { crew: pair });
+  }, { crew: { ...pair, localDraft: true, limit: undefined } });
   assert.equal((await some.crew.run()).text, "Xong.");
 });
 

@@ -29,6 +29,33 @@ test("K6 · queue accepts six, reorders, cancels, never more than eight, pressur
   assert.equal(q.active.size+q.waiting.length,0);
   assert.throws(()=>workSettings({mode:"long",slots:9}));
 });
+test("A machine without a number of seats takes what its memory allows",async()=>{
+  const GB=1024**3;
+  let free=26*GB;
+  const q=new Workload(undefined,()=>free),widths=[],hold=Promise.withResolvers();
+  assert.deepEqual([q.capacity(),q.space()],[Infinity,40]);
+  const jobs=[Infinity,3,1].map((cost,id)=>q.add({id,cost},async width=>{widths.push(width);await hold.promise;}));
+  await delay(1);
+  assert.deepEqual(widths,[Infinity,3,1]);
+  free=1.5*GB;
+  assert.deepEqual([q.capacity(),q.space()],[1,0]);
+  const late=q.add({id:9,cost:Infinity},async width=>{widths.push(width);});
+  await delay(1);
+  assert.equal(widths.length,3);
+  hold.resolve();
+  await Promise.all([...jobs,late]);
+  assert.equal(widths.at(-1),1);
+});
+test("Eight seats kept from before mean no limit, eight chosen now stay eight",async()=>{
+  const {workOptions,workAction}=await import("../agent/workload.mjs");
+  const kept={workload:{slots:8,a:{mode:"long",slots:8}}},s={load:(k,d)=>kept[k] ?? d,save:(k,v)=>{kept[k]=v;}};
+  assert.deepEqual([workOptions(s,"a").slots,workOptions(s,"a").mode,workOptions({load:(_,d)=>d},"a").slots],[0,"long",0]);
+  const desk={scope:()=>s,queue:{},webPlans:new Map(),hub:{ping(){}}};
+  for(const slots of [8,0,3]){
+    const state=workAction(desk,{action:"save",confirmed:true,config:{mode:"normal",slots,quietFrom:22,quietTo:7}},"a");
+    assert.deepEqual([state.slots,desk.queue.slots],[slots,slots]);
+  }
+});
 test("K6 · stop at reserved quota including unknown and stale limits",()=>{
   assert.equal(remaining({limits:[{remaining:12,reset:Date.now()+50000}]}),12);
   assert.equal(remaining({limits:[{remaining:75,reset:1}]}),null);
@@ -76,6 +103,21 @@ test("K6 · six local requests at one seat, long approval, encrypted queue check
   assert.equal(pc.get(project+"/src/price.ts"),"value=30");
 });
 
+test("seven accounts work on one message through the Hub on this PC",{skip:process.platform!=="win32",timeout:100000},async t=>{
+  const {fixture}=await import("./draft-fixture.mjs");
+  const {person,project,until}=await import("./run-world.mjs");
+  const {hub,diag}=await fixture(t,{path:"src/price.ts",old:"value=25",files:{"package.json":'{"name":"demo"}'}});
+  const d=hub.connector.desk,people=Array.from({length:7},(_,i)=>person("May"+i,"codex",{checked:Date.now()}));
+  d.scope(d.actor).save("profiles",people);
+  let most=0;
+  const {add}=d.processes;
+  d.processes.add=child=>{const all=add.call(d.processes,child);most=Math.max(most,d.processes.size);return all;};
+  const {task}=await hub.dispatch({op:"run",project,id:crypto.randomUUID(),members:people.map(p=>p.id),target:"cloud",text:"Price"});
+  await until(()=>!hub.runs.size,"seven",1500);
+  const rows=hub.log.rows(task),answers=rows.filter(e=>e.type==="answer");
+  assert.ok(answers.length>=7 && rows.some(e=>e.type==="plan"),diag(task));
+  assert.equal(most,7);
+});
 test("K6 · authorized web room can approve only one local file plan, no commands or automatic save",{skip:process.platform!=="win32"},async t=>{
   const {fixture}=await import("./draft-fixture.mjs");
   const {project,until}=await import("./run-world.mjs");

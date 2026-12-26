@@ -68,7 +68,7 @@ export const topics: Topic[] = [
     id: "chat",
     title: "Nhắn việc và gọi đúng AI",
     tips: [
-      "Chọn AI: gõ @ rồi chọn tên, tối đa 4 AI. AI đầu tiên phụ trách. Không gọi ai thì Hub tự chọn.",
+      "Chọn AI: gõ @ rồi chọn tên, bao nhiêu AI cũng được. AI đầu tiên phụ trách. Không gọi ai thì Hub tự chọn.",
       "Nhắn thêm khi AI đang làm: cứ viết và gửi, không cần chờ xong.",
       "Dừng giữa chừng: bấm **Dừng**. Muốn chạy lại thì bấm **Gửi lại**.",
       "Gửi kèm tệp: bấm **Đính kèm tệp**, hoặc kéo thả tệp vào khung chat.",

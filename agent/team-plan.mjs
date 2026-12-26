@@ -5,7 +5,9 @@ import { digest, guard, pathIssue } from "../server/files.mjs";
 import { clean } from "./log.mjs";
 import { choices, suggested } from "./models.mjs";
 
-const PARTS = 4, FILES = 20, TASK = 16000, TURNS = 16;
+// Drafts on a PC take as many writers as there are accounts.
+const PARTS = 4, DRAFT_PARTS = 50, FILES = 20, TASK = 16000, TURNS = 16;
+const DRAFT_TURNS = 199;
 const list = (x) => (Array.isArray(x) ? x : []);
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
@@ -178,17 +180,17 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
   const candidates=accounts.filter(p=>writerAllowed(p.agent,regions));
   guard(candidates.length,regions ? "Cần tài khoản có quyền viết bản nháp trên máy này." : "Chưa có tài khoản Codex nào sửa được tệp lúc này. Đừng gửi edit nữa. Trả lời người dùng: nêu thay đổi cần làm và nhắc thêm hoặc đăng nhập lại tài khoản Codex trong Cài đặt.");
   const problems = [], paths = [], work = list(raw?.work);
-  const max = regions ? (disk ? Infinity : 500) : FILES;
+  const max = regions ? (disk ? Infinity : 500) : FILES, most = regions ? DRAFT_PARTS : PARTS;
   const wrong = (at, text) => problems.push(at + ": " + text + ".");
-  const say = (value, at, most) => {
+  const say = (value, at, long) => {
     const text = typeof value === "string" ? value.trim() : "";
     if (!text) wrong(at, "chưa có nội dung");
-    else if (text.length > most) wrong(at, "dài " + text.length + " ký tự, tối đa " + most);
+    else if (text.length > long) wrong(at, "dài " + text.length + " ký tự, tối đa " + long);
     return clean(text);
   };
   const summary = say(raw?.summary, "summary", 4000);
-  if (!work.length || work.length > PARTS) wrong("work", "cần từ 1 đến " + PARTS + " phần");
-  const parts = work.slice(0, PARTS).map((w, i) => {
+  if (!work.length || work.length > most) wrong("work", "cần từ 1 đến " + most + " phần");
+  const parts = work.slice(0, most).map((w, i) => {
     const at = "work[" + i + "]", p = who(w?.member);
     if (!writerAllowed(p?.agent,regions))
       wrong(at + ".member", JSON.stringify(w?.member ?? "") + (regions?" không thể viết bản nháp này. Chọn trong: ":" không phải tài khoản Codex. Chọn trong: ") + candidates.map((c) => "@" + c.tag).join(", "));
@@ -210,7 +212,7 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
     const at = "reviews[" + i + "]", p = who(r?.member);
     if (!p) wrong(at + ".member", JSON.stringify(r?.member ?? "") + " không có trong danh sách. Chọn trong: " + accounts.map((c) => "@" + c.tag).join(", "));
     // Nobody checks their own work, and one look per person is enough.
-    else if (!writers.has(p.id) && !reviewers.some((x) => x.profileId === p.id) && reviewers.length < PARTS)
+    else if (!writers.has(p.id) && !reviewers.some((x) => x.profileId === p.id) && reviewers.length < most)
       reviewers.push(seat(p, r, r.task ? say(r.task, at + ".task", TASK) : check, auto));
   }
   guard(!problems.length, "Kế hoạch sửa tệp chưa dùng được. Sửa các điểm sau rồi gửi lại đủ khối edit:\n" + problems.map((p, i) => i + 1 + ". " + p).join("\n"));
@@ -224,7 +226,9 @@ export function editPlan(raw, { who, accounts, files, withheld = [], limit = 0, 
     ...(regions && { hubTools: true, ...(disk && {disk}) }),
     ...facts(paths, files, regions,disk,metadata),
     // Room for one correction and one more round after a test or a review says no.
-    turns: Math.min(regions && long ? 200 : TURNS, Math.max(limit, parts.length + 2 * reviewers.length + 2)),
+    // Without a number of its own the room leaves it to the size of the team.
+    turns: limit < Infinity ? Math.min(regions && long ? 200 : TURNS, Math.max(limit, parts.length + 2 * reviewers.length + 2))
+      : !regions ? TURNS : long ? 200 : Math.min(DRAFT_TURNS, Math.max(TURNS, 4 * (parts.length + reviewers.length) + 2)),
     hashes: planHashes(paths, files,metadata),
   };
 }
@@ -237,12 +241,12 @@ export function approvedPlan(plan, { accounts, long = false, files, withheld = [
   const regions = plan.hubTools === true;
   guard(!plan.hubTools || (regions && localDraft), invalid);
   guard(!plan.disk || (regions && disk && (disk.bytes <= 10e9 || disk.bytes <= plan.disk.bytes)),"Cần duyệt lại dung lượng bản sao.");
-  const max = regions ? (disk ? Infinity : 500) : FILES;
+  const max = regions ? (disk ? Infinity : 500) : FILES, most = regions ? DRAFT_PARTS : PARTS;
   guard(plan.paths.length<=max && plan.paths.every(p=>typeof p==="string"), invalid);
   const stale = stalePaths(plan, files,metadata);
   if (stale.length) throw Object.assign(Error("Tệp đã đổi từ khi lập kế hoạch: " + stale.join(", ")), { stale });
   const text = (x) => typeof x === "string" && x.trim() && x.length <= TASK;
-  guard(text(plan.summary) && parts.length && parts.length <= PARTS && reviewers.length && reviewers.length <= PARTS, invalid);
+  guard(text(plan.summary) && parts.length && parts.length <= most && reviewers.length && reviewers.length <= most, invalid);
   for (const p of [...parts, ...reviewers]) {
     guard(text(p?.task), invalid);
     const now = accounts.find((x) => x.id === p.profileId && x.agent === p.agent);
@@ -263,7 +267,7 @@ export function approvedPlan(plan, { accounts, long = false, files, withheld = [
       ids.every((id) => wrote.has(id) === (plan.same === true)) &&
       (!regions || JSON.stringify(plan.testInputs)===JSON.stringify(now.testInputs)) &&
       ["paths", "added", "unlocked"].every((k) => JSON.stringify(plan[k]) === JSON.stringify(now[k])) &&
-      Number.isInteger(plan.turns) && plan.turns >= parts.length + ids.length && plan.turns <= (regions && long ? 200 : TURNS),
+      Number.isInteger(plan.turns) && plan.turns >= parts.length + ids.length && plan.turns <= (!regions ? TURNS : long ? 200 : DRAFT_TURNS),
     invalid,
   );
   // An account may have a new name since. Its seat goes by the present one.

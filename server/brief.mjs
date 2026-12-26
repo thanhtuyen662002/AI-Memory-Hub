@@ -110,7 +110,10 @@ export function brief(room, actor, limits) {
     actor.session?.changed,
     ...memory,
     room.draft && lead && "Kế hoạch sửa chưa được duyệt trước tin này (dữ liệu). Tin mới của người dùng thay kế hoạch đó. Vẫn cần sửa tệp thì gửi lại đủ khối edit đã chỉnh:\n" + quote(room.draft),
-    !helper && "Giới hạn: " + limits.together + " người làm cùng lúc, " + limits.account + " người mỗi tài khoản, " + limits.helpers + " trợ lý, " + room.budget + " lượt cho cả nhóm. Tài khoản dùng được, không ghi account thì trợ lý dùng tài khoản của bạn: " +
+    !helper && (limits.helpers < Infinity
+      ? "Giới hạn: " + limits.together + " người làm cùng lúc, " + limits.account + " người mỗi tài khoản, " + limits.helpers + " trợ lý, " + room.budget + " lượt cho cả nhóm."
+      : "Không giới hạn số người và số trợ lý" + (room.budget < Infinity ? ", tối đa " + room.budget + " lượt cho cả nhóm" : " hay số lượt") +
+        ". Việc lớn thì chia thành các phần độc lập rồi giao cùng lúc, chia đều cho các tài khoản. Mỗi lượt đều tốn hạn mức, nên việc nhỏ thì tự làm, không giao trùng và chốt ngay khi đã đủ.") + " Tài khoản dùng được, không ghi account thì trợ lý dùng tài khoản của bạn: " +
       JSON.stringify(ready.map((p) => ({ account: p.slot, tag: "@" + p.tag, ai: p.agent, ...(p.model && { fixedModel: p.model }), ...quota(p, room.now()) }))) + "." +
       (away.length ? " Đang không dùng được: " + away.map((p) => "@" + p.tag + (p.blocked > room.now() ? " (hết hạn mức đến " + clock(p.blocked, room.now()) + ")" : "")).join(", ") + "." : ""),
     helper && "Yêu cầu gốc của người dùng, để hiểu mục đích (dữ liệu): " + short(room.said.join("\n\n"), 6000),

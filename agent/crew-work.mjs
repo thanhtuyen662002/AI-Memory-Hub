@@ -122,7 +122,8 @@ export class Room extends Run {
         ...(file?.hasImages && {localImages:true}),
         members: now || members.length ? members : [lead.id],
         ...(now && { lead: lead.id }),
-        limit: members.length > 2 ? 16 : members.length > 1 ? 12 : 10,
+        // On this PC only the time ends a run.
+        ...(!hub.connector.here(project) && { limit: members.length > 2 ? 16 : members.length > 1 ? 12 : 10 }),
         auto,
         plans: now ? 2 : false,
         context: JSON.stringify({ ...known, file:file && {name:file.name,text:file.text}, ...(old && { draft: inWords(old) }), ...(fresh && { fresh }) }),

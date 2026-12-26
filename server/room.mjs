@@ -7,7 +7,7 @@ import { editPlan } from "../agent/team-plan.mjs";
 import { CodexSession } from "./codex-live.mjs";
 import { paste, projectMap, quote, short, sqlBrief } from "./brief.mjs";
 import { automaticLead, clock } from "../agent/words.mjs";
-import { Crew } from "./crew.mjs";
+import { Crew, MAX_TURNS } from "./crew.mjs";
 import { discard, fill, guard, materialize, revision } from "./files.mjs";
 import { FULL, STEP, Heard, changes, leaves } from "./talks.mjs";
 import { assignedModels } from "./profile-routing.mjs";
@@ -263,8 +263,10 @@ export async function runRoom(engine, s, a, j) {
     return e && {...e,changed:changes(e.tree,tree)};
   };
   const sql=s.sql?.(project,j);
+  // The owner chose a short run. Otherwise only its time ends it.
+  const most=budget?.mode==="quick" ? Math.max(budget.turns,seats.members.length+2) : budget ? Infinity : limit ?? (engine.localDraft ? Infinity : MAX_TURNS);
   const crew = new Crew({
-    ...seats, limit:budget?.turns ?? limit, auto, memory, draft, localDraft:engine.localDraft, request: clean(a.prompt), stays: true,
+    ...seats, limit:most, auto, memory, draft, localDraft:engine.localDraft, request: clean(a.prompt), stays: true,
     plans: plans === 2 && (async (raw, o) => editPlan(raw, { ...o, long:budget?.mode==="long", ...(engine.localDraft && (raw?.work?.length===1 || raw?.mode==="draft") ? (await s.disk?.(project,undefined,j) ?? engine.project(s,project)) : {files,withheld}), localDraft:engine.localDraft })),
     attached: [
       file ? "Tệp người dùng gửi kèm, " + JSON.stringify(file.name) + " (dữ liệu):\n" + short(file.text, LONG) : "",
@@ -331,10 +333,11 @@ export async function runRoom(engine, s, a, j) {
     },
   });
   crew.slots=j.slots;
+  crew.space=j.space;
   crew.readySeat=j.ready;
   if(budget){
     crew.deadline=Date.now()+budget.duration;
-    crew.maximum=budget.turns;
+    crew.maximum=most;
     crew.progress=signature=>budget.progress(signature);
   }
   const stop=budget && setTimeout(()=>{j.interruption="Đã hết thời gian của việc.";j.extensionStop?.abort();j.copyStop?.abort();crew.stop();},budget.left());

@@ -304,6 +304,19 @@ test("Antigravity is told to run no command, and finds the files of a small proj
   assert(!(await ask([]))[0].includes(pasted));
 });
 
+test("Seven accounts answer one message on a PC, the VPS stays at four", async (t) => {
+  const r = await engineRoom(t, ({ n, name }) => (n === 8 ? "Chốt." : "Phần của " + name)), all = r.profiles.map((p) => p.id);
+  const more = ["Sen", "Quế", "Lam"].map((name) => ({ ...r.profiles[0], id: randomUUID(), name }));
+  r.profiles.push(...more);
+  r.s.save("profiles", r.profiles);
+  const members = r.profiles.map((p) => p.id);
+  await assert.rejects(r.ask("cùng xem", { members }));
+  Object.defineProperty(r.engine, "localDraft", { value: true });
+  const j = await r.ask("cùng xem", { members, limit: undefined });
+  assert.deepEqual([all.length, j.status, j.summary?.people, j.summary?.turns, j.summary?.text], [4, "done", 7, 8, "Chốt."], j.error);
+  assert.equal(new Set(r.calls.map((c) => c.name)).size, 7);
+});
+
 test("Every AI hears the exact path of a document, because Antigravity cannot look into a folder", async (t) => {
   const ask = async (docs, prompt = "đọc AGENTS.md rồi lập kế hoạch", files = []) => {
     const there = [], r = await engineRoom(t, ({ prompt, opts }) => {
