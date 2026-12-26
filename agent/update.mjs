@@ -16,7 +16,7 @@ export function updateBusy(hub){
 }
 
 const run = promisify(execFile);
-const card = join("agent", "release.json"), largest = 30000000, hour = 3600000;
+const card = join("agent", "release.json"), largest = 30000000, interval = 5 * 60000;
 // The words that are signed. `at`: when it was packed. An older one is no update.
 export const seal = ({ at, size, hash }) => Buffer.from(["finora-windows", at, size, hash].join("\n"));
 export const sha = (data) => createHash("sha256").update(data).digest("hex");
@@ -83,7 +83,14 @@ const slow = "Có bản mới nhưng mạng chập chờn nên chưa tải xong.
 export const awake = (req, idle) => req.setTimeout(idle, () => req.destroy(Error("No word from the website")));
 const later = (text = "") => Object.assign(Error("later"), { later: true, issue: text });
 
+function versionOf(root){
+  try{
+    const version=JSON.parse(readFileSync(join(root,"package.json"),"utf8")).version;
+    if(typeof version==="string" && /^\d+\.\d+\.\d+([+-][a-z0-9.-]+)?$/i.test(version))return version;
+  }catch{}
+}
 export class Update {
+  phase="idle";
   issue = "";
   next = 0;
   misses = 0;
@@ -94,29 +101,56 @@ export class Update {
   constructor(root, home, { ask, load, busy, hold = () => {}, start, end = endAll, wait = 40000 }) {
     Object.assign(this, { root, dir: join(home, "update"), ask, load, busy, hold, start, end, wait });
     this.own = release(root);
+    this.version = versionOf(root);
     try {
       this.failed = JSON.parse(readFileSync(join(this.dir, "failed.json"), "utf8")).at;
       if (this.failed > this.own?.at) this.issue = manual;
     } catch {}
   }
   describe() {
-    return this.own && { at: this.own.at, issue: this.issue };
+    return this.own && { at:this.own.at, issue:this.issue, version:this.version, phase:this.phase,
+      checked:this.checked, next:this.next, latest:this.latest, latestAt:this.latestAt, working:!!this.working };
   }
-  async tick(now = Date.now()) {
-    if (!this.own || this.working || now < this.next) return;
+  checkNow(){
+    if(this.working)return false;
+    void this.tick(Date.now(),true);
+    return this.working===true;
+  }
+  async tick(now = Date.now(),force=false) {
+    if (!this.own || this.working || (!force && now < this.next)) return;
     this.working = true;
-    this.next = now + hour;
+    this.phase="checking";
+    this.next = now + interval;
     try {
       const r = await this.ask();
-      if (this.issue === slow) this.issue = "";
-      if (!(r?.at > this.own.at) || r.at === this.failed) return void (this.misses = 0);
+      if(!r || !Number.isSafeInteger(r.at))throw Error("No release");
+      this.issue="";
+      this.latest=this.latestAt=undefined;
+      if(r.at<=this.own.at){
+        this.phase="current";
+        this.checked=now;
+        this.misses=0;
+        return;
+      }
+      this.phase="error";
+      if(r.at===this.failed){this.issue=manual;return;}
       if (!genuine(r, this.own.key)) return void (this.issue = "Bản mới trên trang không có đúng chữ ký nên Hub không dùng. Tải lại gói Hub Windows từ trang web.");
-      if (this.ready !== r.at) await this.prepare(r);
+      this.checked=now;
+      this.latestAt=r.at;
+      this.phase="downloading";
+      if(this.ready!==r.at || this.readyHash!==r.hash){
+        this.ready=this.readyHash=undefined;
+        await this.prepare(r);
+        this.readyHash=r.hash;
+      }
+      this.latest=versionOf(join(this.dir,"new"));
       this.misses = 0;
       if (this.busy()) throw later();
+      this.phase="installing";
       await this.swap();
     } catch (e) {
       // Asked again soon, and nothing that is under way is broken off.
+      this.phase=e.later && !e.issue?"waiting":"error";
       if (e.later && !e.issue) this.next = now + 60000;
       else if (e.later) this.issue = e.issue;
       else if (e.failed) {
@@ -128,8 +162,8 @@ export class Update {
         } catch {}
       } else {
         // Without a network it is tried again, soon at first and then less often.
-        this.next = now + Math.min(hour, 60000 * 2 ** this.misses++);
-        if (e.missed) this.issue = slow;
+        this.next = now + Math.min(interval, 60000 * 2 ** this.misses++);
+        this.issue=e.mismatch?"Gói tải về không khớp chữ ký. Hub sẽ tải lại.":e.missed?slow:"Chưa kiểm tra được bản cập nhật. Hub sẽ tự thử lại.";
       }
     } finally {
       this.working = false;
@@ -140,7 +174,7 @@ export class Update {
     const data = await this.load().catch((cause) => {
       throw Object.assign(Error("load"), { missed: true, cause });
     });
-    if (data.length !== r.size || sha(data) !== r.hash) throw Error("Another package than the signed one");
+    if (data.length !== r.size || sha(data) !== r.hash) throw Object.assign(Error("Another package than the signed one"),{mismatch:true});
     try {
       await rm(dir, { recursive: true, force: true, maxRetries: 5 });
       await mkdir(fresh, { recursive: true });
@@ -154,7 +188,7 @@ export class Update {
       this.ready = r.at;
     } catch (cause) {
       // Too slow or held by another program is no fault of the release.
-      if (cause.killed || locked(cause)) throw later("Chưa chuẩn bị xong bản mới. Hub tự thử lại sau một giờ.");
+      if (cause.killed || locked(cause)) throw later("Chưa chuẩn bị xong bản mới. Hub tự thử lại sau 5 phút.");
       throw Object.assign(Error("prepare"), { failed: r.at, cause });
     }
   }
@@ -195,7 +229,7 @@ export class Update {
       if (began) await back(root, dir);
       this.hold(false);
       if (cause.later) throw cause;
-      if (locked(cause)) throw later("Chưa cập nhật được vì chương trình khác đang giữ tệp của Hub, hoặc thư mục Hub không cho ghi. Hub tự thử lại sau một giờ.");
+      if (locked(cause)) throw later("Chưa cập nhật được vì chương trình khác đang giữ tệp của Hub, hoặc thư mục Hub không cho ghi. Hub tự thử lại sau 5 phút.");
       throw Object.assign(Error("swap"), { failed: this.ready, cause });
     }
   }

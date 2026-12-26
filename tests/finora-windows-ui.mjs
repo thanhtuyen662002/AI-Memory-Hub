@@ -399,6 +399,22 @@ async function update(initial) {
   await settled(folder);
   await p.getByText(/Hub tự cập nhật/).waitFor();
   const text = await p.getByText(/Hub tự cập nhật/).innerText();
+  if(!initial){
+    const respond=w.site.answer;
+    let checks=0;
+    w.site.answer=async(a,h)=>a.op==="windowsRelease"?(checks++,[200,{at:now-9e7}]):respond(a,h);
+    await p.evaluate(()=>location.hash="#settings/update");
+    await p.getByText(/Đang dùng \d+\.\d+\.\d+/).first().waitFor();
+    const check=p.getByRole("button",{name:"Kiểm tra cập nhật ngay"});
+    await check.click();
+    await p.getByText("Bạn đang dùng bản mới nhất.").waitFor();
+    const first=checks;
+    await check.click();
+    await until("manual check bypasses cooldown",()=>checks>first);
+    w.site.answer=respond;
+    await p.evaluate(()=>history.back());
+    await p.getByText(/Hub tự cập nhật/).waitFor();
+  }
   await p.evaluate(() => (window.before = true));
   await tidy(p, "windows-update");
   const next = await unpack("next");

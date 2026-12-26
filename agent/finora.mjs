@@ -300,6 +300,7 @@ async function start(s) {
     },
   });
   hub.connector.update = update;
+  update.enabled=!!s.keep;
   hub.connector.desk.settle(settled(base));
   try {
     const { root: folders, desk: { storage } } = hub.connector;

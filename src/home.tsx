@@ -76,7 +76,7 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
           (data.local.update.issue ? (
             <Notice tone="warn">{data.local.update.issue}</Notice>
           ) : (
-            <small className="faint">Hub tự cập nhật. Đang dùng bản {new Date(data.local.update.at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}.</small>
+            <small className="faint">Hub tự cập nhật. Đang dùng bản {data.local.update.version && data.local.update.version+" · "}{new Date(data.local.update.at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}.</small>
           ))}
         <footer className="acts">
           <Button kind="quiet" icon={<ExternalLink />} onClick={() => openWeb()}>

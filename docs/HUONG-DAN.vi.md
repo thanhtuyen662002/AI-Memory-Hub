@@ -80,7 +80,7 @@ Chi tiết nằm ở phần [Tài liệu](FINORA-WEB.vi.md#tài-liệu).
 - **Đưa cuộc trò chuyện cũ** từ ChatGPT, Claude hoặc Gemini vào ở **Cài đặt**, mục **Nhập hội thoại**.
 - **Đổi thư mục dự án:** bấm dấu ba chấm cạnh thư mục, rồi chọn **Đổi thư mục** hoặc **Không dùng thư mục này**.
 - **Thôi dùng máy này:** bấm **Ngắt kết nối máy này**, rồi bấm **Ngắt kết nối**. Tệp vẫn nằm trong thư mục.
-- **Cập nhật:** Hub tự cập nhật khi trang có bản mới, lúc không có AI nào đang làm việc. Ngày của bản đang dùng nằm cuối trang Hub Windows. Hub báo chưa tự cập nhật được thì tải lại tệp cài trên trang web rồi mở nó, không cần cho phép lại.
+- **Cập nhật Hub Windows.** Khi đã ghi nhớ đăng nhập, Hub kiểm tra mỗi 5 phút. Vào **Cài đặt → Máy này → Cập nhật Hub** để xem phiên bản đang dùng, bản mới sau khi xác minh và lần kiểm tra gần nhất. Bấm **Kiểm tra cập nhật ngay** để kiểm tra trước lịch. Hub tự cài khi không còn việc đang chạy và tự thử lại sau 1 phút nếu đang bận. Nếu bản mới không khởi động được, Hub giữ bản cũ và báo cách xử lý.
 
 ## Phần 3. Hub cá nhân trên Windows
 Đây là bản có trước trang web, có tài khoản và dữ liệu riêng, nối thẳng tới VPS của chủ. Người mới nên dùng phần 1 và phần 2.

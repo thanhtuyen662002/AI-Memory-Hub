@@ -119,7 +119,7 @@ export type SyncData = {
       issue?: string;
     };
     // The release of Hub Windows. Without one it does not update itself.
-    update?: { at: number; issue: string } | null;
+    update?: { at: number; issue: string; version?:string } | null;
   };
 };
 export function useSync(project: string) {

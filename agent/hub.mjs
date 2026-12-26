@@ -883,6 +883,15 @@ export class Hub {
           alias: cfg?.alias,
         };
       }
+      case "windowsUpdate": {
+        const update=this.connector.update;
+        check(!cli && !peer && this.companion && update?.own,"Chỉ kiểm tra được trên Hub Windows đã cài.");
+        if(a.check===true){
+          check(update.enabled,"Cần ghi nhớ đăng nhập để Hub tự khởi động lại sau khi cập nhật.");
+          update.checkNow();
+        }
+        return {...update.describe(),enabled:update.enabled};
+      }
       case "sync":
         if (!this.hosted&&!this.companion) await drain();
         await this.sync();

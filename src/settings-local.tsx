@@ -1,6 +1,6 @@
 // Settings that only a Hub on a PC has.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppWindow, Bot, DatabaseBackup, Ellipsis, FolderInput, HardDrive, PackagePlus, Search } from "lucide-react";
+import { RefreshCw, AppWindow, Bot, DatabaseBackup, Ellipsis, FolderInput, HardDrive, PackagePlus, Search } from "lucide-react";
 import { gauge } from "./account-words";
 import { Recovery } from "./accounts";
 import type { Me } from "./hub";
@@ -19,6 +19,7 @@ import type { Limit } from "./vps";
 export const localSections = ({ room, me }: { room: Room; me?: Me }): Section[] => {
   if (hosted) return [];
   const all = [
+    ...(room.data?.companion ? [{ value:"update",label:"Cập nhật Hub",icon:<RefreshCw/>,body:<WindowsUpdate/>,group:"Máy này" }] : []),
     { value: "sources", label: "Hội thoại trên máy này", icon: <AppWindow />, body: <Sources room={room} />, group: "Máy này" },
     { value: "tools", label: "Công cụ AI trên máy", icon: <Bot />, body: <Tools room={room} />, group: "Máy này" },
     { value: "disk", label: "Dung lượng", icon: <HardDrive />, body: <LocalStorage room={room} />, group: "Máy này" },
@@ -27,6 +28,31 @@ export const localSections = ({ room, me }: { room: Room; me?: Me }): Section[] 
   // The Windows program starts by itself, and all it holds is on the VPS too.
   return all.filter((s) => s.value !== (room.data?.companion ? "pc" : "disk"));
 };
+
+type UpdateInfo={at:number;version?:string;latestAt?:number;latest?:string;checked?:number;next:number;working:boolean;enabled:boolean;issue:string;phase:string};
+function WindowsUpdate(){
+  const {data,error,load}=usePolled<UpdateInfo>(useCallback(()=>hub("windowsUpdate"),[]),2500);
+  const [sending,setSending]=useState(false);
+  async function check(){
+    setSending(true);
+    try{await hub("windowsUpdate",{check:true});await load();}
+    catch(e){toast((e as Error).message);}
+    finally{setSending(false);}
+  }
+  const stamp=(at:number)=>new Date(at).toLocaleString("vi-VN",{dateStyle:"short",timeStyle:"medium"});
+  const phase:Record<string,string>={idle:"Chưa kiểm tra",checking:"Đang kiểm tra…",downloading:"Đang tải và xác minh bản mới…",installing:"Đang cài đặt. Hub sẽ tự mở lại.",waiting:"Đã tải xong. Hub sẽ cài khi máy làm xong việc.",current:"Bạn đang dùng bản mới nhất."};
+  if(!data)return error?<Notice tone="warn">{error}</Notice>:<Waiting lines={3}/>;
+  return <Group title="Hub Windows" hint={data.enabled?"Hub tự kiểm tra mỗi 5 phút và chờ AI làm xong trước khi cài.":"Cần ghi nhớ đăng nhập để tự cập nhật."}>
+    <Lines label="Phiên bản Hub Windows">
+      <Line icon={<AppWindow/>} title={"Đang dùng "+(data.version||"bản "+stamp(data.at))} hint={"Phát hành "+stamp(data.at)} />
+      <Line icon={<RefreshCw/>} title={data.latestAt?"Bản mới "+(data.latest||stamp(data.latestAt)):"Kiểm tra phiên bản"}
+        hint={data.checked?"Lần kiểm tra gần nhất "+stamp(data.checked):undefined}>
+        <Button busy={sending||data.working} disabled={!data.enabled||sending||data.working} onClick={()=>void check()}>Kiểm tra cập nhật ngay</Button>
+      </Line>
+    </Lines>
+    <div role="status">{error||data.issue?<Notice tone="warn">{error||data.issue}</Notice>:phase[data.phase]}</div>
+  </Group>;
+}
 
 /* AI programs on this PC */
 

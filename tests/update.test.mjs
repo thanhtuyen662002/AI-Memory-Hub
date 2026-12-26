@@ -55,7 +55,7 @@ const skip = process.platform !== "win32";
 
 test("it takes the new release when nobody works, and keeps what is not its own", { skip }, async (t) => {
   const w = place(t), u = w.make();
-  assert.deepEqual(u.describe(), { at: 1, issue: "" });
+  assert.equal(u.describe().at,1);assert.equal(u.describe().phase,"idle");assert.equal(u.describe().issue,"");
   w.busy = true;
   await u.tick(0);
   assert.deepEqual([w.loads, w.starts, w.has("agent/finora.mjs")], [1, 0, "old"]);
@@ -78,8 +78,8 @@ test("a new Hub that does not come, does not load or is not signed leaves the ol
     [{}, { comes: null }, 1, /giữ bản đang dùng/],
     [{ check: "process.exit(1)" }, {}, 0, /giữ bản đang dùng/],
     [{ by: keys.ed25519 }, {}, 0, /chữ ký/],
-    // Cut on its way: tried again later, without a word.
-    [{}, { data: Buffer.from("half") }, 0, /^$/],
+    // Cut on its way: explain the mismatch and retry later.
+    [{}, { data: Buffer.from("half") }, 0, /không khớp chữ ký/],
   ]) {
     const w = Object.assign(place(t, options), change), u = w.make();
     await u.tick(0);
@@ -105,7 +105,7 @@ test("a folder with the source, an older release and no network change nothing",
   const lost = w.make();
   lost.ask = async () => { throw Error("offline"); };
   await lost.tick();
-  assert.equal(lost.issue, "");
+  assert.match(lost.issue,/Chưa kiểm tra/);
   rmSync(join(w.root, "agent", "release.json"));
   const source = w.make();
   await source.tick();
@@ -114,12 +114,12 @@ test("a folder with the source, an older release and no network change nothing",
 
 test("a line that breaks is tried again soon, then less often, and the owner sees why", { skip }, async (t) => {
   const w = place(t), u = w.make(), { ask, load } = u, minute = 60000, lost = async () => { throw Error("offline"); };
-  // The website does not answer: after 1, 2, 4 minutes and so on, at most an hour.
+  // The website does not answer: after 1, 2, 4 minutes and so on, at most five minutes.
   u.ask = async () => (w.asks++, lost());
   let now = 0;
-  for (const wait of [1, 2, 4, 8, 16, 32, 60, 60]) {
+  for (const wait of [1, 2, 4, 5, 5, 5, 5, 5]) {
     await u.tick(now);
-    assert.deepEqual([u.next - now, u.issue], [wait * minute, ""]);
+    assert.deepEqual([u.next - now, u.issue], [wait * minute, "Chưa kiểm tra được bản cập nhật. Hub sẽ tự thử lại."]);
     await u.tick(u.next - 1);
     now = u.next;
   }
@@ -130,7 +130,7 @@ test("a line that breaks is tried again soon, then less often, and the owner see
   for (let i = 0; i < 2; i++) {
     await u.tick(now);
     assert.match(u.issue, /mạng chập chờn/);
-    assert.deepEqual([w.starts, existsSync(join(w.home, "failed.json")), u.next <= now + 60 * minute], [0, false, true]);
+    assert.deepEqual([w.starts, existsSync(join(w.home, "failed.json")), u.next <= now + 5 * minute], [0, false, true]);
     now = u.next;
   }
   u.load = load;
@@ -218,4 +218,27 @@ test("a new Hub that takes over and then breaks is replaced by the old one", { s
     }
     assert.equal(existsSync(join(home, "failed.json")), back, name);
   }
+});
+test("5-minute checks, manual bypass, concurrent clicks and busy deferral", {skip}, async t=>{
+  const w=place(t);
+  w.write(w.root,{"package.json":JSON.stringify({version:"2.2.0"})});
+  const u=w.make(),next=w.offer;
+  w.offer={at:1};
+  await u.tick(0);
+  assert.equal(u.describe().version,"2.2.0");
+  assert.equal(u.next,300000);
+  await u.tick(299999);assert.equal(w.asks,1);
+  await u.tick(300000);assert.equal(w.asks,2);
+  w.offer=next;w.busy=true;
+  assert.ok(u.checkNow());
+  assert.equal(u.checkNow(),false);
+  await u.tick(Date.now()+600000);
+  for(let i=0;u.working&&i<200;i++)await delay(25);
+  assert.equal(u.describe().phase,"waiting");
+  assert.equal(u.describe().latestAt,2);
+  assert.equal(w.loads,1);
+  assert.equal(w.starts,0);
+  w.busy=false;
+  await u.tick(u.next);
+  assert.equal(w.loads,1);assert.equal(w.starts,1);
 });
