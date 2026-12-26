@@ -91,7 +91,7 @@ export function workOptions(s,id){
 export function workAction(desk,input,id){
   const s=desk.scope(desk.actor),q=desk.queue;
   if(input.action==="save"){
-    guard(!desk.busy && input.confirmed===true,"Đợi việc đang chạy kết thúc.");
+    guard(input.confirmed===true,"Hãy xác nhận rồi lưu.");
     const cfg=workSettings(input.config);
     s.save("workload",{...s.load("workload",{}),[id]:cfg,slots:cfg.slots,open:true});
     desk.webPlans.clear();

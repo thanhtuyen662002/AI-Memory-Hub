@@ -7,7 +7,7 @@ import type { Room } from "./room-state";
 import { Group, Line, Lines } from "./settings-parts";
 import { moment } from "./sync-words";
 import { hub, usePc, type Pc, type Source } from "./this-pc";
-import { Button, CopyBox, Dialog, Fold, IconButton, Input, Notice, Segmented, Select, Switch, Waiting, toast, type Tone } from "./ui";
+import { Button, CopyBox, Dialog, IconButton, Input, Notice, Segmented, Select, Switch, Waiting, toast, type Tone } from "./ui";
 
 // Programs that keep their conversations in files on this PC.
 export const programs = ["codex", "claudecode", "antigravity"];
@@ -180,8 +180,7 @@ export function Sources({ room }: { room: Room }) {
           </Lines>
         </Group>
       )}
-      <Fold title="Thử nghiệm: đọc cửa sổ ChatGPT và Claude">
-        <p className="faint">Hub chép phần chữ đang hiện khi ứng dụng ở phía trước, nên có thể thiếu tin cũ.</p>
+      <Group title="Đọc cửa sổ ChatGPT và Claude" hint="Đang thử nghiệm. Hub chép phần chữ đang hiện khi ứng dụng ở phía trước, nên có thể thiếu tin cũ.">
         <Lines label="Đọc cửa sổ ChatGPT và Claude">
           {list(windows).map((s) => (
             <Line
@@ -199,7 +198,7 @@ export function Sources({ room }: { room: Room }) {
             </Line>
           ))}
         </Lines>
-      </Fold>
+      </Group>
       {asked && <Begin {...asked} room={room} pc={pc} close={() => start(undefined)} />}
       {adding && <Extension pc={pc} path={data.extension} close={() => add(false)} />}
       {naming && (
@@ -288,15 +287,13 @@ function Begin({ s, window, room, pc, close }: Asked & { room: Room; pc: Pc; clo
       <Notice tone="warn" quiet>
         Các máy khác của bạn và AI làm việc trong dự án này đọc được những gì đã lưu. Đừng bật nếu có nội dung riêng tư.
       </Notice>
-      <Fold title="Dùng nhiều tài khoản">
         <Input
           label="Tên tài khoản"
-          hint="Hiện cạnh các cuộc trò chuyện để bạn phân biệt."
+          hint="Hiện cạnh các cuộc trò chuyện, để phân biệt khi bạn dùng nhiều tài khoản."
           maxLength={50}
           value={alias}
           onChange={label}
         />
-      </Fold>
       {error && <Notice tone="bad">{error}</Notice>}
     </Dialog>
   );

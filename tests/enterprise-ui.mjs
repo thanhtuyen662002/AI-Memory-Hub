@@ -441,7 +441,6 @@ async function places(browser) {
     const connectCodex = async (way) => {
       await click(p, "Kết nối tài khoản");
       await p.getByRole("button", { name: /^Codex/ }).click();
-      await click(p, "Cách khác");
       await p.getByRole("button", { name: way }).click();
     };
     await connectCodex(/^Access Token/);

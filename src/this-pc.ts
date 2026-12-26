@@ -72,9 +72,10 @@ export function usePolled<T>(ask: () => Promise<T>, every = 6000) {
   async function act(what: string, job: () => Promise<unknown>, done = "") {
     wait(what);
     try {
-      await job();
+      const got = (await job()) as { later?: string } | undefined;
       const v = await reload();
-      if (done) toast(done);
+      // The Hub keeps some choices until the AIs at work are finished, and says so.
+      if (got?.later || done) toast(got?.later || done);
       return v;
     } catch (e) {
       toast((e as Error).message, "bad");

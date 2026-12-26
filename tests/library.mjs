@@ -89,7 +89,6 @@ async function sources({ world, visit }) {
   await button("Bắt đầu lưu").click();
   await button("Đổi nơi lưu hoặc lấy lịch sử cũ · ChatGPT").waitFor();
   assert.equal(!!hub.inbox.settings.openai.desktop, false);
-  await button("Thử nghiệm: đọc cửa sổ ChatGPT và Claude").click();
   await p.getByRole("switch", { name: "Đọc cửa sổ ChatGPT" }).click();
   await toast("Đang đọc cửa sổ ChatGPT.");
   await p.getByRole("switch", { name: "Đọc cửa sổ ChatGPT" }).click();
@@ -274,7 +273,6 @@ async function owner({ world, visit }) {
     await label("Mật khẩu cho máy mới").fill(device);
     await label("Nhập lại mật khẩu").fill(device);
     if (!way) return;
-    await button("Cách khác").click();
     await p.getByRole("radio", { name: way }).click();
   };
   const open = async (page) => {
@@ -289,7 +287,6 @@ async function owner({ world, visit }) {
 async function byFile(tools) {
   const { w, pc, t, add, open, joined, vault } = await owner(tools), { button, label } = t, { visit } = tools;
   await add("pack");
-  await button("Không tạo tài khoản: dùng gói đầy đủ").click();
   await label("Mật khẩu cho máy mới").fill(device);
   await label("Nhập lại mật khẩu").fill(device + "x");
   await button("Tải gói đầy đủ").click();

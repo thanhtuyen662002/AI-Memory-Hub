@@ -1,54 +1,78 @@
 import {useEffect,useRef,useState} from "react";
+import {Gauge,Timer,Users} from "lucide-react";
 import {Elapsed} from "./live";
 import {account} from "./this-pc";
 import type {Room} from "./room-state";
-import {Group} from "./settings-parts";
-import {Button,Check,Fold,Input,Notice,Select,toast} from "./ui";
+import {Group,Line,Lines} from "./settings-parts";
+import {Button,Dialog,Input,Notice,Select,Switch,Waiting,toast} from "./ui";
 import {said,type Vps} from "./vps";
 
 type Settings={mode:string;slots:number;quietFrom:number;quietTo:number;notify:boolean;remote?:boolean;leave:Record<string,number>};
 const hours=Array.from({length:24},(_,i)=>({value:String(i),label:i+" giờ"}));
-export function WorkSettings({project,folder,data}:{project:string;folder:string;data:Vps}){
+// Each choice is stored when it is made, also while AIs work. They keep what they began with.
+export function WorkSettings({project,folder,data,working}:{project:string;folder:string;data:Vps;working:boolean}){
   const device=data.local.device;
-  const [state,set]=useState<Settings>(),[message,show]=useState(""),[saving,wait]=useState(false);
+  const [state,set]=useState<Settings>(),[message,show]=useState(""),[leaving,leave]=useState(false);
+  const stored=useRef<Settings>(undefined),turn=useRef(Promise.resolve());
   useEffect(()=>{
     let active=true;
-    void account("workload",{action:"status",project,folder,device}).then(v=>{if(active && v.mode)set(v);},e=>{if(active)show(said(e));});
+    void account("workload",{action:"status",project,folder,device}).then(v=>{if(active && v.mode){stored.current=v;set(v);}},e=>{if(active)show(said(e));});
     return ()=>{active=false;};
   },[project,folder,device]);
-  if(!state)return message?<Notice tone="warn">{message}</Notice>:null;
-  const save=async()=>{
-    wait(true);
-    try{
-      if(state.notify && (!("Notification" in window) || (await Notification.requestPermission())!=="granted"))throw Error("Chưa cho phép thông báo của trình duyệt. Bỏ chọn thông báo để lưu.");
-      set(await account("workload",{action:"save",confirmed:true,project,folder,device,config:state}));
-      show("Đã lưu cho việc tiếp theo.");
-    }catch(e){show(said(e));}finally{wait(false);}
+  if(!state)return <Group title="Thời gian và hàng chờ">{message?<Notice tone="warn">{message}</Notice>:<Waiting lines={2}/>}</Group>;
+  const save=(more:Partial<Settings>)=>{
+    set({...state,...more});
+    show("");
+    // One after another, so an older choice never comes last.
+    return turn.current=turn.current.then(async()=>{
+      try{
+        if(more.notify && (!("Notification" in window) || (await Notification.requestPermission())!=="granted"))throw Error("Trình duyệt chưa cho phép thông báo. Cho phép trong trình duyệt rồi bật lại.");
+        stored.current=await account("workload",{action:"save",confirmed:true,project,folder,device,config:{...stored.current,...more}}) as Settings;
+        toast(working?"Đã lưu. Việc đang chạy giữ mức cũ, việc sau dùng mức mới.":"Đã lưu.");
+      }catch(e){set(stored.current);show(said(e));}
+    });
   };
-  return <Group title="Thời gian và hàng chờ" hint="Chọn cho việc trên máy này. Hub dừng khi xong hoặc ba vòng không tiến triển.">
-    <Fold title="Giới hạn cho việc mới">
-      <Select label="Thời gian làm việc" value={state.mode} onChange={mode=>set({...state,mode})} options={[
-        {value:"quick",label:"Nhanh · 8 phút, 8 lượt"},{value:"normal",label:"Vừa · khoảng 30 phút"},{value:"long",label:"Tới khi xong · tối đa 8 giờ"}]}/>
-      <p>Đây là mức tối đa mỗi lần hỏi hoặc duyệt. Việc dài có thể dùng nhiều hạn mức. Đóng Hub khi đang sửa thì mở lại phòng, chọn Làm tiếp.</p>
-      <Select label="Số chỗ cho AI trên máy" value={String(state.slots)} onChange={v=>set({...state,slots:Number(v)})} options={Array.from({length:9},(_,i)=>({value:String(i),label:i?String(i):"Không giới hạn"}))}/>
-      <p>Khi bộ nhớ trống còn khoảng 2 GB, Hub đợi AI đang chạy xong rồi mới mở thêm.</p>
-      <Fold title="Hạn mức cần chừa lại">
-        <p>Đặt 0 nếu không cần chừa lại. Trên 0, nếu chưa có số liệu thì tài khoản sẽ chờ bạn kiểm tra.</p>
-        {data.profiles.filter(p=>p.enabled!==false).map(p=><Input key={p.id} label={p.name+" · phần trăm cần chừa"} maxLength={3}
-          value={String(state.leave[p.id] ?? 0)} onChange={v=>{if(/^\d{0,3}$/.test(v))set({...state,leave:{...state.leave,[p.id]:Number(v)}});}}/>)}
-      </Fold>
-      <Check label="Cho phép tôi duyệt kế hoạch sửa bản nháp từ trang web" checked={!!state.remote} onChange={remote=>set({...state,remote})}/>
-      {state.remote && <p>Chỉ áp dụng cho kế hoạch mới khi máy này đang mở. Lệnh, truy vấn SQL và Lưu vẫn cần duyệt trên máy.</p>}
-      <Check label="Báo trên Windows khi đang mở trang" checked={state.notify} onChange={notify=>set({...state,notify})}/>
-      {state.notify && <>
-        <Select label="Yên lặng từ" options={hours} value={String(state.quietFrom)} onChange={v=>set({...state,quietFrom:Number(v)})}/>
-        <Select label="Đến" options={hours} value={String(state.quietTo)} onChange={v=>set({...state,quietTo:Number(v)})}/>
-        <p>Để hai giờ bằng nhau nếu luôn muốn nhận thông báo.</p>
-      </>}
-      <Button onClick={()=>void save()} disabled={saving}>Lưu giới hạn</Button>
-      {message && <p role="status">{message}</p>}
-    </Fold>
+  const kept=data.profiles.filter(p=>p.enabled!==false && state.leave[p.id]);
+  return <Group title="Thời gian và hàng chờ" hint="Đổi là lưu ngay, kể cả khi AI đang làm. Áp dụng từ việc tiếp theo.">
+    <Lines label="Thời gian và hàng chờ">
+      <Line icon={<Timer/>} title="Thời gian làm việc" hint="Mức tối đa cho mỗi lần hỏi hoặc duyệt. Hub dừng sớm khi xong hoặc khi ba vòng liền không tiến triển.">
+        <Select className="linePick" hideLabel label="Thời gian làm việc" value={state.mode} onChange={mode=>void save({mode})} options={[
+          {value:"quick",label:"Nhanh · 8 phút, 8 lượt"},{value:"normal",label:"Vừa · khoảng 30 phút"},{value:"long",label:"Tới khi xong · tối đa 8 giờ"}]}/>
+      </Line>
+      <Line icon={<Users/>} title="Số AI chạy cùng lúc" hint="Tính cho cả máy này. Khi bộ nhớ trống còn khoảng 2 GB, Hub tự đợi rồi mới mở thêm.">
+        <Select className="linePick" hideLabel label="Số AI chạy cùng lúc" value={String(state.slots)} onChange={v=>void save({slots:Number(v)})} options={Array.from({length:9},(_,i)=>({value:String(i),label:i?i+" AI":"Không giới hạn"}))}/>
+      </Line>
+      <Line icon={<Gauge/>} title="Hạn mức cần chừa lại" hint={kept.length?kept.map(p=>p.name+" "+state.leave[p.id]+"%").join(", "):"Chưa chừa. AI được dùng tới khi hết hạn mức của tài khoản."}>
+        <Button size="s" aria-label="Đặt hạn mức cần chừa lại" onClick={()=>leave(true)}>{kept.length?"Đổi":"Đặt"}</Button>
+      </Line>
+      <li className="line"><Switch label="Duyệt kế hoạch từ trang web" hint="Dùng khi bạn không ngồi ở máy này. Câu lệnh SQL và bước Lưu vẫn duyệt tại đây." checked={!!state.remote} onChange={remote=>void save({remote})}/></li>
+      <li className="line">
+        <Switch label="Báo trên Windows khi xong việc" hint="Cần để trang này mở." checked={state.notify} onChange={notify=>void save({notify})}/>
+        {state.notify && <div className="twoColumns">
+          <Select label="Yên lặng từ" options={hours} value={String(state.quietFrom)} onChange={v=>void save({quietFrom:Number(v)})}/>
+          <Select label="Đến" hint="Để hai giờ bằng nhau nếu luôn muốn nhận." options={hours} value={String(state.quietTo)} onChange={v=>void save({quietTo:Number(v)})}/>
+        </div>}
+      </li>
+    </Lines>
+    {message && <Notice tone="warn">{message}</Notice>}
+    {leaving && <Reserve state={state} data={data} close={()=>leave(false)} save={leave=>save({leave})}/>}
   </Group>;
+}
+function Reserve({state,data,close,save}:{state:Settings;data:Vps;close:()=>void;save:(v:Record<string,number>)=>Promise<void>}){
+  const [draft,set]=useState(state.leave),people=data.profiles.filter(p=>p.enabled!==false);
+  const wrong=people.find(p=>(draft[p.id] ?? 0)>100);
+  return <Dialog title="Hạn mức cần chừa lại" close={close} foot={<>
+    <Button onClick={close}>Hủy</Button>
+    <Button kind="primary" disabled={!!wrong || !people.length} onClick={()=>{void save(draft);close();}}>Lưu</Button>
+  </>}>
+    <div className="formStack">
+      <p>AI ngừng dùng một tài khoản khi hạn mức của nó xuống tới phần trăm này. Để 0 nếu không cần chừa.</p>
+      {people.map(p=><Input key={p.id} label={p.name+" · phần trăm cần chừa"} inputMode="numeric" maxLength={3} error={(draft[p.id] ?? 0)>100?"Từ 0 đến 100.":undefined}
+        value={String(draft[p.id] ?? 0)} onChange={v=>{if(/^\d{0,3}$/.test(v))set({...draft,[p.id]:Number(v)});}}/>)}
+      {!people.length && <p>Chưa có tài khoản AI nào.</p>}
+      <p className="faint">Tài khoản chưa có số liệu hạn mức sẽ chờ bạn kiểm tra nếu đặt trên 0.</p>
+    </div>
+  </Dialog>;
 }
 export function WorkStatus({room,open}:{room:Room;open:(task:string)=>void}){
   const {project,task,data}=room,w=data!.workload!,current=w.list.find(j=>j.task===task);

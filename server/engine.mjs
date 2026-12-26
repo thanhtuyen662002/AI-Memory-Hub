@@ -707,7 +707,8 @@ export class Engine {
         guard(actor !== "owner");
         return this.browser.handle(this, s, a);
       case "account":
-        idle();
+        // A run knows its people by name. The rest it reads when it needs it.
+        if (a.actionType === "rename") idle();
         return editAccount(s,project,a);
       // The people picker: who could work, and how much is left.
       case "info":

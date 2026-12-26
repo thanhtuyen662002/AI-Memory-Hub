@@ -13,7 +13,7 @@ import { Sources } from "./sources";
 import { moment } from "./sync-words";
 import { hub, usePc, usePolled, type Pc } from "./this-pc";
 import { hosted } from "./transport";
-import { Badge, Button, Dialog, Fold, Input, Menu, Meter, Notice, Secret, Switch, Waiting, ask, toast } from "./ui";
+import { Badge, Button, Dialog, Input, Menu, Meter, Notice, Secret, Switch, Waiting, ask, toast } from "./ui";
 import type { Limit } from "./vps";
 
 export const localSections = ({ room, me }: { room: Room; me?: Me }): Section[] => {
@@ -222,9 +222,7 @@ function GeminiKey({ pc, model, close }: { pc: Pc; model: string; close: () => v
         }}
       >
         <Secret label="Khóa API" what="khóa" autoComplete="off" value={apiKey} onChange={type} data-focus />
-        <Fold title="Chọn model khác">
-          <Input label="Tên model" value={name} placeholder="gemini-3.5-flash" spellCheck={false} onChange={choose} />
-        </Fold>
+          <Input label="Tên model" hint="Để trống nếu không cần chọn riêng." value={name} placeholder="gemini-3.5-flash" spellCheck={false} onChange={choose} />
         {error && <Notice tone="bad">{error}</Notice>}
       </form>
     </Dialog>

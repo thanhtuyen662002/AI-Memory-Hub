@@ -11,6 +11,7 @@ import {
   lstatSync,
 } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
+import { Later } from "./later.mjs";
 import { Connector } from "./hybrid.mjs";
 import { replaceFile } from "./member.mjs";
 import { readState } from "./mirror.mjs";
@@ -155,6 +156,7 @@ export class Hub {
     if (!this.hosted) loadGemini(this);
     this.bindings = this.hosted ? {} : readState(this, "bindings.json");
     this.connector = new Connector(this);
+    this.later = new Later(this);
     // What was said in the folder of a project belongs to that project.
     if (companion) Object.assign(this.inbox, { owner: (cwd) => this.projectAt(cwd), strict: true });
     // Starts a program of this PC. The tests put one of their own here.
@@ -182,7 +184,10 @@ export class Hub {
       const { error, kind } = await r.json().catch(() => ({}));
       throw Object.assign(Error(error || "Đồng bộ bị từ chối (" + r.status + ")."), { kind });
     };
-    this.poll = setInterval(() => this.sync().catch(() => {}), 6000);
+    this.poll = setInterval(() => {
+      void this.later.settle();
+      this.sync().catch(() => {});
+    }, 6000);
     this.heartbeat = setInterval(() => {
       for (const res of this.peers) res.write(": live\n\n");
     }, 20000);
@@ -193,6 +198,7 @@ export class Hub {
       this.debounce = null;
       for (const r of this.peers) r.write("data: update\n\n");
       for (const wake of this.waiting) wake();
+      if (Object.keys(this.later.kept).length) void this.later.settle();
     }, 90);
   }
   soon() {
@@ -494,6 +500,7 @@ export class Hub {
       ...(task && { card: cardAt(this.log, task) }),
       documents: documentList(this.log, project),
       alerts:this.connector.desk?.notices?.(),
+      later: this.later.list(),
       target,
       selected:this.connector.target(project),
       ...(here && task && this.connector.desk?.live && {pictureTurns:pictureTurns(this.log,project,task)}),
@@ -825,6 +832,11 @@ export class Hub {
           check(!this.hosted && !peer && this.connector.desk,"Chỉ xem trên máy có thư mục.");
           return this.connector.desk.inventory(project,a.offset);
         }
+        if (a.action==="account" && a.actionType==="rename" && this.connector.here(project) && this.connector.desk.holds(a.id)) {
+          check(typeof a.name==="string" && a.name.trim() && a.name.length<=45,"Dùng tên có chữ hoặc số, tối đa 45 ký tự.");
+          const name=a.name.trim();
+          return this.later.keep("account",a.id,{op:"hybrid",action:"account",actionType:"rename",project,id:a.id,previous:a.previous,name},"Hub đổi tên "+a.previous+" thành "+name+" ngay khi tài khoản này làm xong.");
+        }
         return this.connector.act(project, a).finally(() => {
           if (["account", "add", "finishLogin", "drop", "limits", "route", "retry", "codexToken", "claudeLogout"].includes(a.action)) this.renew("accounts");
           if (a.action === "forgetMachine") this.renew("machines");
@@ -894,7 +906,6 @@ export class Hub {
         return { project: known || project };
       }
       case "bind": {
-        check(!this.runs.size, "Đợi các lượt đang chạy kết thúc.");
         // Windows copies a path with quotes around it.
         const typed = a.folder
           ? field(a.folder, 600).replace(/^"(.*)"$/, "$1").trim()
@@ -925,6 +936,11 @@ export class Hub {
             ),
           "Thư mục đã gắn với dự án khác.",
         );
+        // AIs at work keep the folder they began in. Then the project moves.
+        if (folder !== (cfg?.folder || "") && this.later.busy("folder", project))
+          return this.later.keep("folder", project, { op: "bind", project, folder, capture: !!a.capture, alias: a.alias },
+            folder ? "Hub chuyển " + project + " sang thư mục " + folder + " ngay khi AI làm xong." : "Hub bỏ liên kết thư mục của " + project + " ngay khi AI làm xong.");
+        this.later.drop("folder", project);
         if (folder !== (cfg?.folder || "")) this.connector.revoke(project);
         this.bindings[projectId(project)] = {
           folder,

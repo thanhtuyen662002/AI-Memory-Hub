@@ -150,7 +150,6 @@ async function secrets({ world, enter }) {
   await button("Kết nối tài khoản").click();
   await pick(t, /^Codex/);
   await p.getByText(/^KX4P-9TQZ/).waitFor();
-  await button("Cách khác").click();
   await pick(t, /^Access Token/);
   await label("Access Token").fill(good);
   await button("Kết nối").click();
@@ -200,7 +199,6 @@ async function helper({ world, enter }) {
   await settings(t);
   await button("Kết nối tài khoản").click();
   await pick(t, /^Codex/);
-  await button("Cách khác").click();
   const way = p.getByRole("button", { name: /^Đăng nhập qua máy Windows này/ });
   // The program is part of the release and may be missing in a build for tests.
   if (!(await way.count())) return console.log("SKIP helper · this build has no Finora-Codex.exe");

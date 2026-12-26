@@ -45,7 +45,7 @@ export async function goOn(hub, { project, task, run }) {
     while (press) {
       // Another conversation of the project may still work.
       if (press.op === "resume") await delay(hub.pause ?? 5000, undefined, { ref: false });
-      while (on() && press.op === "saveDraft" && hub.connector.desk.working(project)) await delay(1000, undefined, { ref: false });
+      while (on() && press.op === "saveDraft" && hub.connector.desk.occupied(project)) await delay(1000, undefined, { ref: false });
       // The owner may have pressed or written something meanwhile.
       const now = next();
       if (now?.op !== press.op || now.id !== press.id || latest(hub, task)?.run !== run) return;

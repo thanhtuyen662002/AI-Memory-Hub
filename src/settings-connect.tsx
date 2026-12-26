@@ -6,7 +6,7 @@ import { freeName, paid, providers } from "./account-words";
 import { Mark, title } from "./marks";
 import { signIn, type Stage } from "./sign-in";
 import { hosted, remote } from "./transport";
-import { Button, Check, Dialog, Fold, Input, Notice, Secret, Spinner, toast } from "./ui";
+import { Button, Check, Dialog, Input, Notice, Secret, Spinner, toast } from "./ui";
 import { said, type Profile, type VpsState } from "./vps";
 import { downloadWindows, helperHash } from "./windows";
 
@@ -211,7 +211,8 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
     );
 
   const others = waits(way) && (
-    <Fold title="Cách khác">
+    <section className="formStack" aria-label="Cách khác">
+      <h4>Cách khác</h4>
       <div className="ways">
         {way === "page" && (
           <Way icon={<Smartphone />} label="Mã đăng nhập" hint="Khi trang không mở được, hoặc muốn xác nhận trên điện thoại" run={() => to(agent, "code", old)} />
@@ -230,7 +231,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
         />
       </div>
       {old && <small className="faint">Được thêm thành một tài khoản mới. Bạn có thể gỡ {old.name} sau đó.</small>}
-    </Fold>
+    </section>
   );
   // Codex checks a key once more on the VPS.
   const working = busy || (way === "key" && p?.state === "pending");
@@ -335,9 +336,9 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
           hint="Token được mã hóa. Đừng dán mật khẩu, cookie hoặc khóa API."
         />
         {error && <Notice tone="bad">{error}</Notice>}
-        <Fold title="Không thấy nút tạo token?">
-          <p>Kiểm tra bạn đang ở đúng workspace và có quyền Access Token, Codex Local. Nếu chưa có, hãy nhờ chủ workspace cấp.</p>
-        </Fold>
+        <p className="faint">
+          <b>Không thấy nút tạo token?</b> Kiểm tra bạn đang ở đúng workspace và có quyền Access Token, Codex Local. Nếu chưa có, hãy nhờ chủ workspace cấp.
+        </p>
       </>
     ),
     browser: stage ? (
@@ -567,7 +568,8 @@ export function NameDialog({ title, action, p: opened, vps, close, children }: {
     if (next === now) return close();
     send(next);
     try {
-      await vps.ask("account", { id: opened.id, actionType: "rename", name: next, previous: now });
+      const { later } = (await vps.ask("account", { id: opened.id, actionType: "rename", name: next, previous: now })) as { later?: string };
+      if (later) toast(later);
       await vps.load();
       close();
     } catch (e) {

@@ -161,6 +161,8 @@ async function files({ world, visit }) {
     assert.equal(await list.getByRole("checkbox", { name: new RegExp("^" + name.replace(".", "\\.")) }).count(), 0, name + " could be chosen");
     await list.getByText(name).first().waitFor();
   }
+  await t.look("left-out", [320, 390]);
+  await button("Đóng").last().click();
   await t.look("choose", [320, 390]);
   await button("Hủy", list).click();
   await round();
@@ -270,7 +272,6 @@ async function accounts({ world, visit }) {
   // A key goes to the VPS once and does not come back.
   await button("Kết nối tài khoản").click();
   await pick(/^Codex/);
-  await button("Cách khác").click();
   await pick(/^Khóa API/);
   assert.equal(await label("Khóa API").getAttribute("type"), "password");
   await label("Khóa API").fill(key);

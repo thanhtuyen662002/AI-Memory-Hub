@@ -225,6 +225,8 @@ export type View = {
   pending: number;
   importing: number;
   sourceIssues: number;
+  // Chosen while AIs were at work, and done as soon as they are finished.
+  later?: { kind: "folder" | "target" | "allow" | "account" | "root"; of: string; say: string }[];
   queued: number;
   // What keeps this machine from being up to date. `full`: the storage on the web.
   issue: string;

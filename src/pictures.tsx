@@ -1,6 +1,8 @@
 import {useEffect,useState} from "react";
 import {download,bytesOf,type Call} from "./hub";
-import {Button,Input,Fold,ask} from "./ui";
+import {Package} from "lucide-react";
+import {Group,Line,Lines,Opens} from "./settings-parts";
+import {Button,Input,ask} from "./ui";
 type Item={id:string;name:string;generated:boolean;size:number;task?:string;msg?:string};
 type Props={call:Call;msg?:string;folder?:string;device?:string};
 export function Pictures({call,msg,folder,device}:Props){
@@ -28,7 +30,13 @@ export function Pictures({call,msg,folder,device}:Props){
     {found.length>50 && <p>Đang hiện 50 sản phẩm đầu. Nhập tên để tìm thêm.</p>}
     {error && <p role="status">{error}</p>}
   </div>;
-  return msg?list:<Fold title="Sản phẩm trên máy này">{list}</Fold>;
+  return msg?list:<Group title="Sản phẩm AI đã tạo">
+    <Lines label="Sản phẩm AI đã tạo">
+      <Line icon={<Package/>} title={items.length?items.length+" sản phẩm trên máy này":"Chưa có sản phẩm nào"} hint={error || "Ảnh, tệp Office, PDF và tệp nén AI tạo trong các cuộc trò chuyện của dự án này."}>
+        {!!items.length && <Opens label="Xem" name="Xem sản phẩm AI đã tạo" title="Sản phẩm trên máy này" size="l">{list}</Opens>}
+      </Line>
+    </Lines>
+  </Group>;
 }
 function Product({item,msg,call,remove,save,shelf}:{item:Item;msg:string;call:Call;remove:()=>void;save?:()=>void;shelf:boolean}){
   const [src,set]=useState(""),[big,toggle]=useState(false),[opened,open]=useState(!shelf);

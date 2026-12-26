@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Ellipsis, Folder, FolderOpen, FolderSync, HardDrive, MessagesSquare, Trash2 } from "lucide-react";
 import type { Room } from "./room-state";
 import { Lost } from "./settings-accounts";
-import { Group, Line, Lines } from "./settings-parts";
+import { Group, Line, Lines, Soon } from "./settings-parts";
 import { FolderForm, Machines, OnDisk, Problem, SyncFolder, Web, lostSync } from "./settings-sync";
 import type { Place, RootState } from "./sync-words";
 import { hub, usePolled, useSync, type Sync, type SyncData } from "./this-pc";
@@ -20,7 +20,7 @@ export function MachinesSection({ room }: { room: Room }) {
   return (
     <>
       <Problem room={room} />
-      {data.local.root && <Folders sync={sync} root={data.local.root} />}
+      {data.local.root && <Folders room={room} sync={sync} root={data.local.root} />}
       {data.local.folder && <OnDisk key={room.project + data.local.folder} project={room.project} />}
       <Machines sync={sync} data={data} />
     </>
@@ -75,7 +75,7 @@ export function WorkFolder({ sync, root }: { sync: Sync; root: RootState }) {
     </>
   );
 }
-function Folders({ sync, root }: { sync: Sync; root: RootState }) {
+function Folders({ room, sync, root }: { room: Room; sync: Sync; root: RootState }) {
   const [picking, pick] = useState<Place>();
   const { act, call, busy } = sync;
   const usable = !!root.folder && !root.issue;
@@ -96,9 +96,11 @@ function Folders({ sync, root }: { sync: Sync; root: RootState }) {
         title="Mã nguồn"
         hint="Mã nguồn chỉ nằm trên máy này. Muốn dùng cùng mã nguồn ở máy khác thì đưa qua GitHub."
       >
+        <Soon room={room} kind="root" />
         {root.folder ? <WorkFolder sync={sync} root={root} /> : <SyncFolder sync={sync} root={root} />}
       </Group>
       <Group title="Dự án trên máy này" hint="Dự án đã có sẵn mã nguồn ở nơi khác thì chọn thẳng thư mục đó.">
+        <Soon room={room} kind="folder" />
         <Lines label="Dự án trên máy này">
           {root.projects.map((p) => (
             <Line
@@ -146,8 +148,8 @@ function Folders({ sync, root }: { sync: Sync; root: RootState }) {
           action="Dùng thư mục này"
           sync={sync}
           submit={async (folder) => {
-            await hub("bind", { project: picking.name, folder });
-            toast(picking.name + " dùng thư mục này.");
+            const { later } = (await hub("bind", { project: picking.name, folder })) as { later?: string };
+            toast(later || picking.name + " dùng thư mục này.");
           }}
           close={() => pick(undefined)}
         />

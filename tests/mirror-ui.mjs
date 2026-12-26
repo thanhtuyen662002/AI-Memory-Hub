@@ -345,6 +345,8 @@ async function program() {
   await pc.sees(settings.getByRole("list", { name: "Các máy của bạn" }).locator("li", { hasText: "LAPTOP-02" }).getByText(/^Đã khớp \d+ tệp/));
   await settings.getByRole("button", { name: /tệp không được đồng bộ/ }).click();
   for (const f of [".env", "anh.png"]) await settings.locator(".rules li", { hasText: f }).waitFor();
+  await tidy(pc.p, "sync-left-out");
+  await pc.click("Đóng", settings);
   await tidy(pc.p, "sync");
   const menu = async (name, item) => {
     await pc.click("Tùy chọn · " + name, settings);

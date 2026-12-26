@@ -78,6 +78,47 @@
   max-width: 720px;
 }
 
+.setParts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+/* Text and fields one below the other, in a window or a part of it. */
+.formStack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.formStack h4 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.formStack .plainList {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+  color: var(--muted);
+  list-style: disc;
+}
+/* The fields below stay in sight. */
+.fileText.short {
+  max-height: 240px;
+  overflow: auto;
+}
+.anywhere {
+  overflow-wrap: anywhere;
+}
+/* A choice at the end of a line. On a phone it takes the line below. */
+.linePick {
+  width: 236px;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .lineSide:has(> .linePick),
+  .linePick {
+    width: 100%;
+  }
+}
 .group {
   display: grid;
   /* A long name in a line is cut there and does not widen the page. */

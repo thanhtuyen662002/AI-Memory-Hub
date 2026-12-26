@@ -191,7 +191,7 @@ export class Desk extends Engine {
     const id=key(project),s=this.scope(this.actor),db=this.database;
     this.names.set(id,project);
     if(action==="save" || action==="remove"){
-      guard(input.confirmed===true && !this.busy,"Xác nhận khi AI đã dừng.");
+      guard(input.confirmed===true,"Hãy xác nhận rồi lưu.");
       db.configure(s,id,action==="save"?{...input.connection,folder:input.folder}:null);
     }else if(action==="answer")db.answer(id,input.ticket,input.allow);
     else guard(action==="status","Chưa nhận ra yêu cầu.");
@@ -730,8 +730,14 @@ export class Desk extends Engine {
     if(!this.actor || !this.live || typeof project!=="string" || this.level(project)!=="draft")return false;
     try{return this.scope(this.actor).load("access-"+key(project.trim()))==="auto";}catch{return false;}
   }
-  working(project){
+  // Not `working`: the engine asks that about one account.
+  occupied(project){
     return [...this.jobs.values()].some(j=>j.project===key(project) && j.status==="running");
+  }
+  // An AI is at work with this account.
+  holds(id){
+    const p=this.actor && this.live && this.scope(this.actor).load("profiles",[]).find(p=>p.id===id);
+    return !!p && this.working(this.actor,p);
   }
   accessStatus(project){
     const s=this.scope(this.actor),folder=this.hub.connector.binding(project);
@@ -756,27 +762,24 @@ export class Desk extends Engine {
   async selectAccess(request,verify,launch){
     const {project,folder,level,profile}=request,actor=this.actor,id=key(project);
     const idle=()=>guard(actor===this.actor && directAllowed(request,this) && !this.busy && !this.hub.runs.size,
-      "Kiểm tra thư mục, mức quyền và đợi xong việc đang chạy.");
-    // Who presses changes nothing for the AIs at work, so that may change meanwhile.
-    if(["draft","auto"].includes(level) && this.level(project)==="draft" && actor===this.actor && directAllowed(request,this)){
+      "AI đang làm việc. Đợi xong hoặc bấm Dừng rồi mở cửa sổ toàn quyền.");
+    // Stored at once, also while AIs work. They work in a copy, so with "read" the
+    // folder stays as it is from now on and what they made waits as a draft.
+    if(level!=="full"){
+      guard(actor===this.actor && directAllowed(request,this) && this.directAt(project)!=="here","Mở lại dự án rồi chọn mức quyền.");
       const s=this.scope(actor);
       // Nobody is there to press again after half an hour. The page shows the time and it can be changed.
       if(level==="auto" && !this.auto(project)){
         const kept=s.load("workload",{});
         s.save("workload",{...kept,[id]:{...kept[id],mode:"long"}});
       }
+      if(level==="read" || this.level(project)==="read")this.warm.end(e=>e.project===id);
       s.save("access-"+id,level);
       this.hub.ping();
       return {level};
     }
     idle();
     const s=this.scope(actor);
-    if(level!=="full"){
-      s.save("access-"+id,level);
-      this.warm.end(e=>e.project===id);
-      this.hub.ping();
-      return {level};
-    }
     guard(typeof verify==="function" && await verify()===true,"Cần nhập lại mật khẩu trên máy này.");
     idle();
     const p=this.accounts(s,id).find(p=>p.id===profile && p.enabled && p.state==="ready" && !(p.blocked>Date.now()));
@@ -822,7 +825,7 @@ export class Desk extends Engine {
   pendingSaves=new Map();
   saveDraft(project,id,confirmed,anyway) {
     guard(this.directAt(project)!=="here" && this.level(project)!=="read","Chỉ đọc hoặc dự án đang bận.");
-    guard(!this.closed && this.actor && !this.working(project),"Dự án đang bận.");
+    guard(!this.closed && this.actor && !this.occupied(project),"Dự án đang bận.");
     this.names.set(key(project),project);
     const s=this.scope(this.actor), k=key(project);
     const d=drafts(s,k).find(x=>x.id===id);

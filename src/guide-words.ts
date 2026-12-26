@@ -94,6 +94,7 @@ export const topics: Topic[] = [
       "Hoàn tác ở đúng máy đã lưu.",
       "Codex và Claude Code sửa được bản nháp. Các AI khác có thể soát lại.",
       "Không muốn ngồi bấm: ở Hub Windows mở **Cài đặt**, phần **Quyền AI trên máy này**, chọn **Tự làm**. Hub tự duyệt, làm tới khi xong và tự lưu. Bạn vẫn bấm **Dừng** và **Hoàn tác** được.",
+      "Đổi cài đặt lúc nào cũng được, kể cả khi AI đang làm. Việc đang chạy giữ mức cũ, việc sau dùng mức mới. Thư mục và tên tài khoản đang dùng thì Hub tự đổi ngay khi AI làm xong.",
     ],
   },
   {

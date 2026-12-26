@@ -21,7 +21,7 @@ import { tree, type Branch, type Known, type Pick } from "./file-rules";
 import { download, finds } from "./hub";
 import type { Room } from "./room-state";
 import { Lost } from "./settings-accounts";
-import { Group, Line, Lines } from "./settings-parts";
+import { Group, Line, Lines, Opens, Soon } from "./settings-parts";
 import { Upload, choose, dropped, names } from "./settings-upload";
 import {WorkSettings} from "./workload";
 import {Pictures} from "./pictures";
@@ -30,7 +30,7 @@ import {SqlSettings} from "./sql";
 import {derive} from "../enterprise/crypto.mjs";
 import {account} from "./this-pc";
 import { hosted } from "./transport";
-import { Button, Check, Secret, Dialog, Empty, Fold, Input, Menu, Notice, SearchBox, Select, Waiting, ask, cx, toast } from "./ui";
+import { Button, Check, Secret, Dialog, Empty, Input, Menu, Notice, SearchBox, Segmented, Select, Waiting, ask, cx, toast } from "./ui";
 import { said, useAct, weight, type Vps, type VpsState } from "./vps";
 import { pack } from "./zip";
 
@@ -50,9 +50,9 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
           {error && <Notice tone="warn">{error}</Notice>}
           {!room.data?.memoryOnly && <Place key={room.project + "/place"} data={data} room={room} vps={vps} />}
           {!hosted && room.data?.here && room.data.projectAccess && room.data.folder && (
-            <div key={room.project+room.data.folder}>
+            <div className="setParts" key={room.project+room.data.folder}>
               <ProjectAccess data={data} room={room} />
-              <WorkSettings key={String(room.data.projectAccess.auto)} project={room.project} folder={room.data.folder} data={data}/>
+              <WorkSettings key={String(room.data.projectAccess.auto)} project={room.project} folder={room.data.folder} data={data} working={room.data.tasks.some(t=>t.state==="working")}/>
               <Pictures call={room.call} folder={room.data.folder} device={data.local.device}/>
               <ExtensionSettings locked={room.data.projectAccess.level!=="draft"} project={room.project} folder={room.data.folder} device={data.local.device}/>
               <SqlSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
@@ -139,17 +139,21 @@ function Projects({ room }: { room: Room }) {
       </div>
       {!adding && error && <Notice tone="bad">{error}</Notice>}
       {!!hidden.length && (
-        <Fold title={"Dự án đã ẩn · " + hidden.length}>
-          <Lines label="Dự án đã ẩn">
-            {hidden.map((p) => (
-              <Line key={p} title={p}>
-                <Button size="s" disabled={busy} onClick={() => save({ project: p, hidden: false })}>
-                  Hiện lại
-                </Button>
-              </Line>
-            ))}
-          </Lines>
-        </Fold>
+        <Lines label="Các dự án đã ẩn">
+          <Line icon={<EyeOff />} title={hidden.length + " dự án đã ẩn"} hint="Tệp, cuộc trò chuyện và ghi nhớ bên trong vẫn còn.">
+            <Opens label="Xem" name={"Dự án đã ẩn · " + hidden.length} title="Dự án đã ẩn">
+              <Lines label="Dự án đã ẩn">
+                {hidden.map((p) => (
+                  <Line key={p} title={p}>
+                    <Button size="s" disabled={busy} onClick={() => save({ project: p, hidden: false })}>
+                      Hiện lại
+                    </Button>
+                  </Line>
+                ))}
+              </Lines>
+            </Opens>
+          </Line>
+        </Lines>
       )}
       {adding && (
         <Dialog
@@ -185,7 +189,7 @@ function Place({ data, room, vps }: { data: Vps; room: Room; vps: VpsState }) {
   const { busy, error, fail, act } = useAct(vps);
   const { target, device, id } = data.local;
   const working = !!room.data?.tasks.some((t) => t.state === "working");
-  // The Hub refuses while the AIs work here. When they are done, its reason is no longer true.
+  // When the AIs are done, a refusal is no longer true.
   useEffect(() => {
     if (!working) fail("");
   }, [working]);
@@ -211,6 +215,7 @@ function Place({ data, room, vps }: { data: Vps; room: Room; vps: VpsState }) {
             : name + " đang ngoại tuyến. Hãy mở máy đó, hoặc chọn nơi khác để làm ngay."}
         </Notice>
       )}
+      <Soon room={room} kind="target" of={room.project} />
       {error && <Notice tone="bad">{error}</Notice>}
       <Select
         label="Nơi AI làm việc"
@@ -395,7 +400,13 @@ function Stored({ data, room, vps, go, old }: { data: Vps; room: Room; vps: VpsS
           hint="Hub không đưa cho AI vì lý do ghi kèm. Không có gì bị xóa."
         >
           {names(withheld.slice(0, 6))}
-          {withheld.length > 6 && <Fold title={"Xem thêm " + (withheld.length - 6) + " mục"}>{names(withheld.slice(6))}</Fold>}
+          {withheld.length > 6 && (
+            <div>
+              <Opens label={"Xem cả " + withheld.length + " mục"} title={"AI không thấy " + withheld.length + " mục"} size="l">
+                {names(withheld)}
+              </Opens>
+            </div>
+          )}
         </Group>
       )}
       {picks && <Upload picks={picks} project={room.project} vps={vps} close={() => pick(undefined)} />}
@@ -502,7 +513,7 @@ function ProjectAccess({data,room}:{data:Vps;room:Room}){
   const [profile,pick]=useState(""),[waiting,wait]=useState(false),[message,show]=useState("");
   const ready=data.profiles.filter(p=>p.enabled!==false && p.state==="ready" && !["api","token"].includes(p.method) &&
     ["codex","antigravity","claudecode"].includes(p.agent));
-  const active=waiting || state.level==="full";
+  const active=waiting || state.level==="full",working=!!room.data!.tasks.some(t=>t.state==="working");
   function reset(){type("");enter("");warn(false);pick("");setFull(false);}
   async function change(level:string){
     if(level==="full" && !full){setFull(true);return;}
@@ -534,31 +545,36 @@ function ProjectAccess({data,room}:{data:Vps;room:Room}){
         if(!(await ask({title:"Hoàn tác các tệp còn lại?",text:said(e)+" Hub giữ nguyên các tệp này và khôi phục những tệp còn lại.",action:"Hoàn tác phần còn lại",danger:true})))return;
         result=await send({rest:true});
       }
-      show(recovering?"Đã so lại "+result.count+" tệp. Chưa hoàn tác.":undo?"Đã hoàn tác "+result.count+" tệp.":level==="full"?"Đã kết thúc. Có "+result.count+" tệp thay đổi trong mốc.":"Đã lưu lựa chọn trên máy này.");
+      show(recovering?"Đã so lại "+result.count+" tệp. Chưa hoàn tác.":undo?"Đã hoàn tác "+result.count+" tệp.":level==="full"?"Đã kết thúc. Có "+result.count+" tệp thay đổi trong mốc.":working && level==="read"?"Đã lưu. Từ bây giờ không gì được lưu vào thư mục dự án. Bản nháp đang làm vẫn còn.":"Đã lưu.");
     }catch(e){show(said(e));}finally{wait(false);}
   }
   return <Group title="Quyền AI trên máy này" hint={"Chỉ áp dụng cho "+room.project+" trên máy đang mở."}>
-    <Select label="Mức quyền" disabled={active} value={full?"full":state.auto?"auto":state.level} onChange={v=>void change(v)}
-      options={[{value:"read",label:"Chỉ đọc"},{value:"draft",label:"Bản nháp"},{value:"auto",label:"Tự làm"},{value:"full",label:"Toàn quyền"}]} />
-    {state.auto && !full && <p>Hub tự duyệt, tự làm tiếp và tự lưu. Hub vẫn hỏi bạn khi dùng tài khoản tính phí, chạy câu lệnh SQL, đổi tệp có mật khẩu, hoặc khi AI soát chưa đồng ý.</p>}
-    {full && <>
+    <Segmented cards label="Mức quyền" disabled={active} value={state.auto?"auto":state.level} onChange={v=>void change(v)}
+      options={[
+        {value:"read",label:"Chỉ đọc",hint:"AI xem tệp và trả lời, không sửa gì."},
+        {value:"draft",label:"Bản nháp",hint:"AI sửa trong một bản sao. Bạn duyệt kế hoạch và bấm Lưu."},
+        {value:"auto",label:"Tự làm",hint:"Hub tự duyệt, tự làm tiếp và tự lưu, bạn không phải ngồi chờ. Hub chỉ hỏi khi cần tài khoản tính phí, chạy câu lệnh SQL, đổi tệp có mật khẩu, hoặc khi AI soát chưa đồng ý."},
+        {value:"full",label:"Toàn quyền",hint:"AI làm thẳng trong thư mục thật, trong một cửa sổ riêng do bạn mở."}]} />
+    {full && <Dialog title={"Mở cửa sổ toàn quyền cho "+room.project+"?"} close={reset} foot={<>
+      <Button onClick={reset}>Hủy</Button>
+      {!!ready.length && <Button kind="danger" disabled={!warning || !profile || !password} onClick={()=>void change("full")}>Mở cửa sổ AI</Button>}
+    </>}><div className="formStack">
       <Notice tone="warn">AI có thể đọc và sửa mọi thứ trên máy này, kể cả ngoài dự án.</Notice>
       <p>Chỉ mở một phiên trong thư mục thật. Giao việc ở cửa sổ AI và đóng cửa sổ đó khi xong. Đồng bộ sẽ chờ.</p>
       <p>Hub chỉ chặn được thao tác qua công cụ của Hub. Với công cụ riêng của AI, hãy tự kiểm tra trước khi cho sửa dữ liệu thật, gửi, đăng, mua, thanh toán, đẩy Git hoặc xóa ngoài dự án.</p>
       <p>Mốc hoàn tác mới thay mốc trực tiếp cũ, chỉ gồm tệp thuộc bản sao dự án. Hub không khôi phục Git, cơ sở dữ liệu, dữ liệu ngoài dự án, tệp ẩn như .env, tệp khóa và thư mục tạo tự động như bin, obj, build.</p>
       <p style={{overflowWrap:"anywhere"}}>{folder}</p>
+      {working && <Notice>AI đang làm việc. Đợi xong hoặc bấm Dừng rồi mở cửa sổ này, vì hai bên cùng sửa một thư mục.</Notice>}
       {ready.length ? <>
         <Select label="Tài khoản mở cửa sổ AI" value={profile} onChange={pick} options={[{value:"",label:"Chọn tài khoản"},...ready.map(p=>({value:p.id,label:p.name}))]} />
         <Check label="Tôi hiểu và cho phép làm trực tiếp trong phiên này" checked={warning} onChange={warn}/>
         <Secret label="Mật khẩu Hub" autoComplete="current-password" maxLength={256} value={password} onChange={type}/>
         <Secret label="Mã xác minh nếu đã bật" autoComplete="one-time-code" maxLength={6} value={code} onChange={enter}/>
-        <Button kind="danger" disabled={!warning || !profile || !password} onClick={()=>void change("full")}>Mở cửa sổ AI</Button>
       </> : <p>Hãy đăng nhập bằng chương trình AI trên máy trước.</p>}
-      <Button onClick={reset}>Hủy</Button>
-    </>}
+    </div></Dialog>}
     {active && <Notice>Đang thực hiện. Đóng cửa sổ AI sau khi xong việc để Hub kiểm tra tệp.</Notice>}
     {state.recover && !active && <Button onClick={()=>void change("recover")}>So lại mốc đang dở</Button>}
     {state.undo && state.level!=="full" && !full && <Button disabled={active} onClick={()=>void change("undo")}>Hoàn tác lần làm trực tiếp</Button>}
-    {message && <p role="status">{message}</p>}
+    {message && <Notice>{message}</Notice>}
   </Group>;
 }

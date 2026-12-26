@@ -99,7 +99,7 @@ export class Database{
     if(!c || c.folder!==folder)return;
     return async args=>{
       const r=sqlRequest(args,c);
-      const active=()=>guard(valid() && this.level(id)==="draft" && s.load(storage(id),null)?.revision===c.revision,"Quyền hoặc kết nối đã đổi.");
+      const active=()=>guard(valid() && this.level(id)==="draft" && s.load(storage(id),null)?.revision===c.revision,"Chủ dự án vừa đổi quyền hoặc kết nối SQL. Lượt sau dùng được kết nối mới.");
       active();
       const controller=new AbortController(),ticket=randomUUID(),until=Date.now()+90000;
       const card={id:ticket,query:r.query,statement:r.statement,write:r.write,expected:r.expected,until};

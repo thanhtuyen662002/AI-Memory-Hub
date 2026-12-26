@@ -1,8 +1,9 @@
 import {useEffect,useState} from "react";
+import {FileCode,GitBranch,Globe2,Puzzle} from "lucide-react";
 import {derive} from "../enterprise/crypto.mjs";
 import {account} from "./this-pc";
-import {Group} from "./settings-parts";
-import {Button,Fold,Input,Secret} from "./ui";
+import {Group,Line,Lines} from "./settings-parts";
+import {Badge,Button,Dialog,Input,Notice,Secret,Waiting,toast} from "./ui";
 import {said} from "./vps";
 
 type Card={path:string;hash:string;text:string;command:string};
@@ -11,6 +12,8 @@ export function ExtensionSettings({project,folder,device,locked}:{project:string
   const [config,set]=useState<Settings>(),[msg,show]=useState(""),[path,choose]=useState("");
   const [card,preview]=useState<Card>(),[busy,wait]=useState(false);
   const [password,type]=useState(""),[code,enter]=useState("");
+  // What is being switched on. Only that needs the password.
+  const [asking,open]=useState<"git"|"web"|"file"|"">("");
   useEffect(()=>{
     let here=true;
     void account("extensions",{project,folder,device,action:"status"}).then(x=>{if(here && Array.isArray(x.items))set(x);},e=>{if(here)show(said(e));});
@@ -31,36 +34,67 @@ export function ExtensionSettings({project,folder,device,locked}:{project:string
       }
       const result=await account("extensions",input);
       if(action==="inspect")preview(result);
-      else {preview(undefined);set(result);show("Đã lưu cho lượt tiếp theo trên máy này.");}
+      else {preview(undefined);choose("");open("");set(result);toast("Đã lưu. AI dùng từ việc tiếp theo.");}
     }catch(e){show(said(e));}
     finally{wait(false);}
   }
-  return <Group title="Kỹ năng và công cụ" hint={"Chỉ áp dụng cho "+project+" trên máy này."}>
-    {locked && <p>Công cụ đã duyệt và quyền tìm web của Hub tạm ngừng. Chọn Bản nháp để dùng hoặc bật thêm.</p>}
-    {config && <Fold title="Quản lý quyền công cụ">
-      <p>Git · {config.git?"Đang bật":"Đang tắt"}. Khi bật, AI được xem nhánh, mã commit gần đây và danh sách tệp đã đổi. Mỗi lần Lưu bản nháp văn bản sẽ tạo một nhánh hub/ riêng. Không chuyển nhánh, gộp hay đẩy. Hoàn tác tệp vẫn giữ nhánh.</p>
-      <p>Chỉ hỗ trợ dự án Git thông thường có lịch sử chưa nén thành gói. Tệp gốc cần giống bản trong Git, kể cả dấu xuống dòng. Nếu không thể commit, tệp đã lưu vẫn giữ nguyên.</p>
-      {config.result && <p style={{overflowWrap:"anywhere"}}>{config.result}</p>}
-      <p>Trong phòng, Codex và Claude Code có thể tìm web bằng công cụ của hãng. Câu tìm có thể chứa dữ liệu dự án. Antigravity chưa hỗ trợ công tắc này và vẫn có thể tìm web riêng.</p>
-      <p>Tìm web · {config.web===undefined?"Theo mặc định của từng AI. Codex tìm được, Claude Code thì không":config.web?"Đang bật":"Đang tắt"}</p>
-      {config.items.map(item=><div key={item.path} style={{overflowWrap:"anywhere"}}>
-        <p>{item.path} · {item.valid?"Đã duyệt":"Tệp đã đổi hoặc thiếu, cần duyệt lại"}</p>
-        <Button disabled={busy} onClick={()=>void change("disable",item.path)}>Tắt {item.path}</Button>
-      </div>)}
-      <p>Chọn một tệp trong dự án, tối đa 32 KB. MCP stdio cần Docker Desktop và ảnh Node của Hub. Không cấp khóa, mạng hay thư mục thật. Kỹ năng chỉ đọc tệp SKILL.md. Edge xem trang .html tĩnh đã duyệt, không chạy mã trang, chỉ thử ô nhập đơn giản và lưu ảnh trong phòng.</p>
-      <Input label="Đường dẫn trong dự án" value={path} onChange={v=>{choose(v);preview(undefined);}} placeholder="tips/SKILL.md, tools/demo.mjs hoặc index.html" />
-      <Button disabled={busy || !path} onClick={()=>void change("inspect")}>Kiểm tra tệp</Button>
-      {card && <div style={{overflowWrap:"anywhere"}}>
-        <p>{card.path} · {card.command} · Không tên miền</p>
-        <pre tabIndex={0} style={{whiteSpace:"pre-wrap",maxHeight:240,overflow:"auto"}}>{card.text}</pre>
-      </div>}
-      <Secret label="Mật khẩu Hub để bật" autoComplete="current-password" value={password} onChange={type} maxLength={256}/>
-      <Secret label="Mã xác minh nếu có" autoComplete="one-time-code" value={code} onChange={enter} maxLength={6}/>
-      {card && <Button disabled={busy || locked || !password} onClick={()=>void change("enable")}>Duyệt và bật tệp này</Button>}
-      <Button disabled={busy || (!config.git && (locked || !password))} onClick={()=>void change("git","",!config.git)}>{config.git?"Tắt Git":"Bật Git và commit khi Lưu"}</Button>
-      {config.web!==true && <Button disabled={busy || locked || !password} onClick={()=>void change("web","",true)}>Bật tìm web</Button>}
-      {config.web!==false && <Button disabled={busy} onClick={()=>void change("web","",false)}>Tắt tìm web</Button>}
-    </Fold>}
-    {msg && <p role="status">{msg}</p>}
+  const start=(what:"git"|"web"|"file")=>{type("");enter("");show("");preview(undefined);choose("");open(what);};
+  const stop=()=>{open("");show("");};
+  const state=(on?:boolean)=><Badge tone={on?"good":undefined}>{on?"Đang bật":"Đang tắt"}</Badge>;
+  const names={git:"Bật Git cho "+project,web:"Bật tìm web cho "+project,file:"Thêm kỹ năng hoặc công cụ"};
+  return <Group title="Kỹ năng và công cụ" hint={"Cho AI thêm khả năng khi làm "+project+" trên máy này."}>
+    {locked && <Notice quiet>Đang ở mức Chỉ đọc nên các mục dưới đây tạm ngừng. Chọn Bản nháp hoặc Tự làm để dùng.</Notice>}
+    {!config?msg?<Notice tone="warn">{msg}</Notice>:<Waiting lines={3}/>:<Lines label="Kỹ năng và công cụ">
+      <Line icon={<GitBranch/>} title="Git" badge={state(config.git)} hint="AI xem được nhánh, commit và tệp đã đổi. Mỗi lần Lưu, Hub tạo một nhánh hub/ riêng, không gộp và không đẩy lên mạng."
+        below={config.result && <small className="faint" style={{overflowWrap:"anywhere"}}>{config.result}</small>}>
+        {config.git?<Button size="s" aria-label="Tắt Git" disabled={busy} onClick={()=>void change("git","",false)}>Tắt</Button>:
+          <Button size="s" aria-label="Bật Git" disabled={busy || locked} onClick={()=>start("git")}>Bật</Button>}
+      </Line>
+      <Line icon={<Globe2/>} title="Tìm trên web" badge={config.web===undefined?<Badge>Mặc định</Badge>:state(config.web)} hint={config.web===undefined?"Codex đang tìm được, Claude Code thì không. Antigravity có cách tìm riêng, không theo mục này.":"Áp dụng cho Codex và Claude Code. Antigravity có cách tìm riêng, không theo mục này."}>
+        {config.web!==true && <Button size="s" aria-label="Bật tìm web" disabled={busy || locked} onClick={()=>start("web")}>Bật</Button>}
+        {config.web!==false && <Button size="s" aria-label="Tắt tìm web" disabled={busy} onClick={()=>void change("web","",false)}>Tắt</Button>}
+      </Line>
+      {config.items.map(item=><Line key={item.path} icon={<FileCode/>} title={item.path} badge={item.valid?<Badge tone="good">Đang bật</Badge>:undefined}
+        hint={item.valid?"Bạn đã duyệt tệp này.":"Tệp đã đổi hoặc không còn. Thêm lại để duyệt."} tone={item.valid?undefined:"warn"}>
+        <Button size="s" aria-label={"Tắt "+item.path} disabled={busy} onClick={()=>void change("disable",item.path)}>Tắt</Button>
+      </Line>)}
+      <Line icon={<Puzzle/>} title="Kỹ năng và công cụ riêng" hint="Hướng dẫn SKILL.md, công cụ MCP hoặc trang .html có sẵn trong thư mục dự án.">
+        <Button size="s" aria-label="Thêm kỹ năng hoặc công cụ" disabled={busy || locked} onClick={()=>start("file")}>Thêm</Button>
+      </Line>
+    </Lines>}
+    {config && msg && !asking && <Notice tone="warn">{msg}</Notice>}
+    {asking && <Dialog title={names[asking]} close={stop} locked={busy} foot={<>
+      <Button disabled={busy} onClick={stop}>Hủy</Button>
+      {asking==="file" && !card?<Button kind="primary" busy={busy} disabled={!path} onClick={()=>void change("inspect")}>Kiểm tra tệp</Button>:
+        <Button kind="primary" busy={busy} disabled={locked || !password} onClick={()=>void change(asking==="file"?"enable":asking,"",true)}>{asking==="file"?"Duyệt và bật":"Bật"}</Button>}
+    </>}>
+      <div className="formStack">
+        {asking==="git" && <>
+          <p>AI được xem tên nhánh, mã commit gần đây và danh sách tệp đã đổi. Mỗi lần bạn Lưu, Hub ghi thay đổi vào một nhánh hub/ riêng. Hub không chuyển nhánh, không gộp và không đẩy.</p>
+          <Notice quiet>Cần dự án Git thông thường và tệp gốc giống bản trong Git. Nếu không ghi được nhánh, tệp đã lưu vẫn giữ nguyên.</Notice>
+        </>}
+        {asking==="web" && <>
+          <p>Codex và Claude Code được tìm web bằng công cụ của hãng khi làm việc trong dự án này.</p>
+          <Notice tone="warn" quiet>Câu tìm kiếm có thể chứa dữ liệu của dự án.</Notice>
+        </>}
+        {asking==="file" && <>
+          <Input label="Đường dẫn trong dự án" hint="Tối đa 32 KB. Ví dụ tips/SKILL.md, tools/demo.mjs hoặc index.html." value={path} onChange={v=>{choose(v);preview(undefined);show("");}} spellCheck={false} data-focus/>
+          {!card && <ul className="plainList">
+            <li><b>SKILL.md</b>: hướng dẫn cách làm cho AI. Hub chỉ đọc tệp này.</li>
+            <li><b>.mjs</b>: công cụ MCP, chạy trong Docker Desktop, không có mạng, khóa hay thư mục thật.</li>
+            <li><b>.html</b>: trang tĩnh để AI xem và chụp ảnh, không chạy mã của trang.</li>
+          </ul>}
+          {card && <>
+            <p style={{overflowWrap:"anywhere"}}><b>{card.path}</b> · {card.command} · Không tên miền</p>
+            <pre className="fileText short" tabIndex={0}>{card.text}</pre>
+          </>}
+        </>}
+        {(asking!=="file" || card) && <>
+          <Secret label="Mật khẩu Hub" autoComplete="current-password" value={password} onChange={type} maxLength={256}/>
+          <Secret label="Mã xác minh nếu đã bật" autoComplete="one-time-code" value={code} onChange={enter} maxLength={6}/>
+        </>}
+        {msg && <Notice tone="bad">{msg}</Notice>}
+      </div>
+    </Dialog>}
   </Group>;
 }

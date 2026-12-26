@@ -85,7 +85,6 @@ try {
   // A second account of the same AI, with the code instead.
   await button("Kết nối tài khoản", settings).click();
   await p.getByRole("dialog").last().getByRole("button", { name: /^Codex/ }).click();
-  await button("Cách khác").click();
   await p.getByText("Cho ChatGPT Business").waitFor();
   await tidy(p, "desk-ways");
   await button(/^Mã đăng nhập/).click();

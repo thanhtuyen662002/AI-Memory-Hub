@@ -398,36 +398,43 @@ test("a project changes its place while another one is busy, and a plan that wai
   const laptop = { id: uuid(), name: "Laptop", at: Date.now(), projects: [project, other].map((p) => stable("workspace:" + p)) };
   vps.machines = [laptop];
   const configure = (name, more) => w.hub.dispatch({ op: "hybrid", project: name, action: "configure", ...more });
-  const busy = { message: "Các AI đang làm trong dự án này. Đợi xong rồi đổi nơi chạy." };
+  // Chosen while AIs work, it is kept and done when they are finished.
+  const place = () => w.hub.connector.target(project), said = async (to) => {
+    const before = place(), v = await configure(project, { target: to });
+    assert.match(v.later, /ngay khi AI làm xong/);
+    assert.deepEqual([v.selected, place()], [to, before]);
+  };
   const m = await w.send("Tăng giá cà phê lên 30 nghìn"), job = await w.started();
-  await assert.rejects(configure(project, { target: laptop.id }), busy);
+  await said(laptop.id);
   await configure(other, { target: laptop.id });
   assert.equal(w.hub.connector.target(other), laptop.id);
-  // Letting other machines work here still needs a Hub where nothing runs.
-  await assert.rejects(configure(other, { allow: true }), /Đợi các tác vụ hoàn tất/);
   job.answer("Giá nằm trong menu.js.", { edit: plan(vps) });
   await w.idle();
   assert.equal(w.rows(m.task, "finish")[0].state, "approval");
 
-  await configure(project, { target: laptop.id });
+  await until(() => place() === laptop.id);
+  assert.deepEqual(w.hub.later.list(), []);
   const { approval, target } = await w.op("view", { task: m.task });
   assert.deepEqual([approval.id, target], [w.rows(m.task, "plan")[0].id, laptop.id]);
   // The next message goes to the new place. On its way it holds the project too.
   const next = w.send("Đọc lại giúp mình", { task: m.task }).then(() => "began", (e) => e.kind);
   await until(() => vps.mail.size);
   assert.equal([...vps.mail.values()][0].to, laptop.id);
-  await assert.rejects(configure(project, { target: "cloud" }), busy);
+  await said("cloud");
+  // The place of now takes that back.
+  await configure(project, { target: laptop.id });
+  assert.deepEqual(w.hub.later.list(), []);
   await configure(other, { target: "cloud" });
   assert.deepEqual(await w.op("stop", { task: m.task }), { withdrawn: true });
   assert.deepEqual([await next, vps.mail.size, vps.starts.length], ["withdrawn", 0, 1]);
   // The approved edit still happens where the plan was made.
   await w.op("grant", { task: m.task, id: approval.id, confirmed: true });
   assert.deepEqual(vps.starts[1].teamBuild.plan, plan(vps));
-  await assert.rejects(configure(project, { target: "cloud" }), busy);
+  await said("cloud");
   vps.job.set({ status: "done", summary: { applied: true, paths: ["menu.js"], save: vps.job.a.job, turns: 2, people: 2, revision: "r2", text: "Đã lưu 1 tệp." } });
   await w.idle();
   assert.equal(w.rows(m.task, "finish").at(-1).state, "done");
-  await configure(project, { target: "cloud" });
+  await until(() => place() === "cloud");
 });
 
 // Here the tests of the project really run, so these go side by side.

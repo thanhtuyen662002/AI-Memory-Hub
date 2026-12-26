@@ -77,6 +77,10 @@ Việc có thể chạy trên một máy Windows thay cho VPS. Gửi việc sang
 
 **Tự làm** (`agent/autopilot.mjs`): chủ dự án chọn mức này cho từng dự án trên chính máy đó, mặc định tắt. Hub tự bấm Duyệt, Làm tiếp (tối đa 3 lần), Lập lại kế hoạch (tối đa 3 lần) và Lưu. AI không được thêm quyền nào: vẫn là bản nháp, kiểm thử, phản biện và 5 lần hoàn tác. Chỉ áp dụng cho tin nhắn gửi từ trang của máy đó, không cho việc do chương trình hay máy khác bắt đầu. Hub vẫn dừng để hỏi khi có tài khoản tính phí, bản sao trên 10 GB, câu lệnh SQL, tệp có mật khẩu, người soát chưa đồng ý, hoặc tệp gốc vừa đổi.
 
+**Cài đặt lưu được mọi lúc.** Không cài đặt nào từ chối lưu vì AI đang làm. Phần lớn được ghi ngay và lượt sau đọc. Thứ mà AI đang đứng trên đó (thư mục dự án, thư mục chung, nơi chạy, quyền nhận việc từ máy khác, tên tài khoản đang dùng) được `agent/later.mjs` giữ lại, ghi xuống đĩa, hiện trên trang và tự làm khi AI xong. Riêng việc mở cửa sổ Toàn quyền, gỡ hoặc đăng xuất tài khoản đang làm, và dọn hoặc dời dữ liệu của Hub vẫn phải đợi.
+
+**Trang cài đặt không có mục gập.** Thứ gì chọn được thì nằm sẵn trên trang (`Lines`, `Line`). Thứ cần nhiều chỗ hơn mở trong cửa sổ, từ một nút luôn nhìn thấy (`Opens` trong `src/settings-parts.tsx`).
+
 Hub giữ 5 lần lưu gần nhất để hoàn tác và 3 bản nháp cho mỗi dự án. Không hoàn tác được khi tệp đã đổi sau lần lưu đó.
 
 ## AI chạy trên Hub Windows
@@ -148,7 +152,7 @@ Hub cá nhân khác ở một điểm: khóa của cuộc trò chuyện nằm tr
 | Một tin nhắn | 24.000 ký tự, một tệp đính kèm 60.000 ký tự. Trên máy Windows gọi tên bao nhiêu AI cũng được, trên VPS tối đa 4 |
 | Một lượt trên máy Windows | Không giới hạn số lượt AI. Một AI gửi y một câu trả lời 4 lần liền thì Hub cho chốt. Mức Nhanh giữ 8 lượt |
 | Một lượt trên VPS | 10 lượt AI cho một người, 12 cho hai người, 16 cho ba hoặc bốn người. Mỗi lần người dùng nhắn thêm được cộng một lượt, tối đa 10 lần |
-| Người làm cùng lúc | Trên máy Windows theo **Số chỗ cho AI trên máy**, mặc định không giới hạn, giãn ra khi bộ nhớ trống còn khoảng 2 GB. Trên VPS 4 người, 3 người trên một tài khoản, 6 trợ lý |
+| Người làm cùng lúc | Trên máy Windows theo **Số AI chạy cùng lúc**, mặc định không giới hạn, giãn ra khi bộ nhớ trống còn khoảng 2 GB. Trên VPS 4 người, 3 người trên một tài khoản, 6 trợ lý |
 | Thời gian | 25 phút cho một phòng, 8 phút cho một câu trả lời. Phần sửa tệp mức suy luận cao được lâu hơn |
 | Chạy song song | 3 lượt mỗi người, 4 lượt trên cả VPS, 2 lượt trên một máy Windows |
 | Tệp dự án trên VPS | 600 tệp, 3 MB, mỗi tệp 400 KB, chỉ mã và văn bản |

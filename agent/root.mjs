@@ -478,14 +478,22 @@ export class Root {
   }
   async act(project, a) {
     const k = this.id(project),
-      folder = this.hub.bindings[k]?.folder;
+      folder = this.hub.bindings[k]?.folder,
+      { later } = this.hub;
     switch (a.action) {
-      case "rootSet":
+      case "rootSet": {
+        const asked = checkRoot(a.folder, this.hub.dir, this.hub.member, this.folder || this.connector.cfg.lastRoot);
+        if (later.busy("root"))
+          return { ...this.connector.describe(project), ...later.keep("root", "", { op: "hybrid", action: "rootSet", project, folder: a.folder }, "Hub dùng " + asked + " làm thư mục dự án ngay khi AI làm xong.") };
+        later.drop("root");
         this.set(a.folder);
         break;
+      }
       case "rootOff":
         guard(a.confirm === true, "Cần xác nhận trước khi dừng đồng bộ.");
-        this.idle();
+        if (later.busy("root"))
+          return { ...this.connector.describe(project), ...later.keep("root", "", { op: "hybrid", action: "rootOff", project, confirm: true }, "Hub thôi dùng thư mục dự án ngay khi AI làm xong.") };
+        later.drop("root");
         this.release();
         break;
       case "rootOpen":
@@ -514,8 +522,10 @@ export class Root {
       // Turn a project on again, or move it here from a folder of its own.
       case "rootJoin": {
         guard(this.folder, "Chọn thư mục dự án trước.");
-        guard(!this.mirror.paused(project), "Đợi lượt chạy trên máy này kết thúc.");
         guard(this.ready(), this.issue);
+        if (later.busy("folder", project))
+          return { ...this.connector.describe(project), ...later.keep("folder", project, { op: "hybrid", action: "rootJoin", project }, "Hub chuyển " + project + " vào thư mục dự án ngay khi AI làm xong.") };
+        later.drop("folder", project);
         if (this.inside(folder)) {
           this.fill(project, folder);
           break;

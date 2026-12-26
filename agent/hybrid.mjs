@@ -830,18 +830,21 @@ export class Connector {
         guard(selected, "Thiết bị chưa cấp quyền dự án.");
         targetName = selected.name;
       }
-      guard(allow !== true || !this.hub.runs.size, "Đợi các tác vụ hoàn tất.");
-      // Another project can go on meanwhile. Its runs stay where they are.
-      guard(
-        target === undefined ||
-          ![...this.hub.runs.values(), ...this.sending.values()].some((r) => r.project === project),
-        "Các AI đang làm trong dự án này. Đợi xong rồi đổi nơi chạy.",
-      );
-      if (allow === true)
+      // The runs of this project stay where they are, and then it moves.
+      if (target !== undefined && target !== this.target(project) && this.hub.later.busy("target", project))
+        return { ...this.hub.later.keep("target", project, { op: "hybrid", action: "configure", project, target },
+          "Hub chuyển nơi AI làm việc của " + project + " ngay khi AI làm xong."), target, selected: target };
+      if (target !== undefined) this.hub.later.drop("target", project);
+      if (allow === true) {
         guard(
           this.binding(project) && a.folder === this.binding(project),
           "Kiểm tra lại thư mục trước khi cấp quyền.",
         );
+        if (this.hub.later.busy("allow", project))
+          return this.hub.later.keep("allow", project, { op: "hybrid", action: "configure", project, allow, folder: a.folder },
+            "Hub nhận việc của " + project + " từ các máy khác ngay khi AI làm xong.");
+      }
+      if (allow !== undefined) this.hub.later.drop("allow", project);
       if (name !== undefined) this.cfg.name = name.trim();
       if (target !== undefined) {
         this.cfg.targets[k] = target;

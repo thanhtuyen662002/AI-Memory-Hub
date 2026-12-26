@@ -1,6 +1,7 @@
 // The two shapes every settings screen is made of.
-import type { ReactNode } from "react";
-import { cx, type Tone } from "./ui";
+import { useState, type ReactNode } from "react";
+import type { Room } from "./room-state";
+import { Button, Dialog, Notice, cx, type Tone } from "./ui";
 
 export function Group({
   title,
@@ -71,5 +72,39 @@ export function Line({
       </div>
       {below}
     </li>
+  );
+}
+// What was chosen while AIs were at work and waits for them to finish.
+export const Soon = ({ room, kind, of }: { room: Room; kind: "folder" | "target" | "allow" | "root"; of?: string }) => (
+  <>
+    {room.data?.later?.filter((x) => x.kind === kind && (of === undefined || x.of === of)).map((x) => (
+      <Notice key={x.kind + x.of}>
+        <span className="anywhere">{x.say}</span>
+      </Notice>
+    ))}
+  </>
+);
+// What takes more room than a line opens in a window of its own, from a button
+// that is always there. Nothing in the settings hides behind a small arrow.
+export function Opens({ label, title, name, size, children }: {
+  label: string;
+  title: string;
+  // Said instead of the label, where many buttons are called the same.
+  name?: string;
+  size?: "s" | "m" | "l";
+  children: ReactNode;
+}) {
+  const [open, show] = useState(false);
+  return (
+    <>
+      <Button size="s" aria-label={name} onClick={() => show(true)}>
+        {label}
+      </Button>
+      {open && (
+        <Dialog title={title} size={size} close={() => show(false)} foot={<Button onClick={() => show(false)}>Đóng</Button>}>
+          <div className="formStack">{children}</div>
+        </Dialog>
+      )}
+    </>
   );
 }

@@ -24,7 +24,7 @@ import {
 import { problem } from "./hub";
 import { AddPc, Rename } from "./local-dialogs";
 import type { Room } from "./room-state";
-import { Group, Line, Lines } from "./settings-parts";
+import { Group, Line, Lines, Opens, Soon } from "./settings-parts";
 import { Choose, Copies, HeldFiles } from "./sync-choices";
 import {
   alive,
@@ -54,7 +54,6 @@ import {
   Check,
   Dialog,
   Empty,
-  Fold,
   Input,
   Menu,
   Notice,
@@ -379,16 +378,20 @@ export function AddMachine() {
 }
 function Rules({ title = "Tệp nào được đồng bộ?", children }: { title?: string; children?: ReactNode }) {
   return (
-    <Fold title={title}>
-      <div className="rules">
-        {children}
-        <p>
-          Hub đồng bộ mã nguồn và tệp văn bản, mỗi tệp đến 400 KB, mỗi dự án đến 600 tệp và 3 MB. Ảnh, PDF, tệp Office, thư
-          mục ẩn và tệp có thể chứa mật khẩu ở lại trên máy. AI trên máy có thể đọc thêm tệp đã lọc như .gitignore và các tệp trong .github.
-          Khi bạn nêu tên tệp, Hub có thể trích chữ từ CSV, tài liệu Office và một số PDF. Ảnh chưa gửi được cho AI. Tệp có khóa hoặc mật khẩu sẽ bị giữ lại.
-        </p>
-      </div>
-    </Fold>
+    <Lines>
+      <Line icon={<FileQuestionMark />} title={title} hint="Loại tệp, cỡ tệp và những tệp Hub giữ lại trên máy.">
+        <Opens label="Xem" name={title} title={title} size="l">
+          <div className="rules">
+            {children}
+            <p>
+              Hub đồng bộ mã nguồn và tệp văn bản, mỗi tệp đến 400 KB, mỗi dự án đến 600 tệp và 3 MB. Ảnh, PDF, tệp Office, thư
+              mục ẩn và tệp có thể chứa mật khẩu ở lại trên máy. AI trên máy có thể đọc thêm tệp đã lọc như .gitignore và các tệp trong .github.
+              Khi bạn nêu tên tệp, Hub có thể trích chữ từ CSV, tài liệu Office và một số PDF. Ảnh chưa gửi được cho AI. Tệp có khóa hoặc mật khẩu sẽ bị giữ lại.
+            </p>
+          </div>
+        </Opens>
+      </Line>
+    </Lines>
   );
 }
 
@@ -528,8 +531,8 @@ export const SyncFolder = ({ sync, root, about, close }: { sync: Sync; root: Roo
     action={sync.data?.local.memoryOnly ? "Dùng thư mục này" : "Đồng bộ"}
     sync={sync}
     submit={async (folder) => {
-      await sync.call("rootSet", { folder });
-      toast(sync.data?.local.memoryOnly ? "Đã chọn thư mục dự án." : "Đang đồng bộ thư mục này.");
+      const { later } = (await sync.call("rootSet", { folder })) as { later?: string };
+      toast(later || (sync.data?.local.memoryOnly ? "Đã chọn thư mục dự án." : "Đang đồng bộ thư mục này."));
     }}
     close={close}
   />
@@ -927,6 +930,8 @@ function OneProject({ sync, data, room }: { sync: Sync; data: SyncData; room: Ro
   return (
     <>
       <Group title={"Thư mục của " + room.project}>
+        <Soon room={room} kind="folder" of={room.project} />
+        <Soon room={room} kind="allow" of={room.project} />
         {local.folder ? (
           <Lines label={"Thư mục của " + room.project}>
             <Line icon={<Folder />} title={<span className="filePath">{local.folder}</span>} hint="AI trên máy này làm việc trong thư mục này khi bạn cho phép.">
