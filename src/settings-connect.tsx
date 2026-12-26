@@ -212,7 +212,7 @@ export function Connect({ vps, start, close }: { vps: VpsState; start: Start; cl
 
   const others = waits(way) && (
     <section className="formStack" aria-label="Cách khác">
-      <h4>Cách khác</h4>
+      <b>Cách khác</b>
       <div className="ways">
         {way === "page" && (
           <Way icon={<Smartphone />} label="Mã đăng nhập" hint="Khi trang không mở được, hoặc muốn xác nhận trên điện thoại" run={() => to(agent, "code", old)} />

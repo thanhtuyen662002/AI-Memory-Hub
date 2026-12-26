@@ -89,8 +89,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
-.formStack h4 {
-  font-size: 13px;
+.formStack > b {
   font-weight: 600;
 }
 .formStack .plainList {

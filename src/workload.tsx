@@ -43,7 +43,7 @@ export function WorkSettings({project,folder,data,working}:{project:string;folde
         <Select className="linePick" hideLabel label="Số AI chạy cùng lúc" value={String(state.slots)} onChange={v=>void save({slots:Number(v)})} options={Array.from({length:9},(_,i)=>({value:String(i),label:i?i+" AI":"Không giới hạn"}))}/>
       </Line>
       <Line icon={<Gauge/>} title="Hạn mức cần chừa lại" hint={kept.length?kept.map(p=>p.name+" "+state.leave[p.id]+"%").join(", "):"Chưa chừa. AI được dùng tới khi hết hạn mức của tài khoản."}>
-        <Button size="s" aria-label="Đặt hạn mức cần chừa lại" onClick={()=>leave(true)}>{kept.length?"Đổi":"Đặt"}</Button>
+        <Button size="s" aria-label={(kept.length?"Đổi":"Đặt")+" hạn mức cần chừa lại"} onClick={()=>leave(true)}>{kept.length?"Đổi":"Đặt"}</Button>
       </Line>
       <li className="line"><Switch label="Duyệt kế hoạch từ trang web" hint="Dùng khi bạn không ngồi ở máy này. Câu lệnh SQL và bước Lưu vẫn duyệt tại đây." checked={!!state.remote} onChange={remote=>void save({remote})}/></li>
       <li className="line">

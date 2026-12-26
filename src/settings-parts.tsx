@@ -89,7 +89,7 @@ export const Soon = ({ room, kind, of }: { room: Room; kind: "folder" | "target"
 export function Opens({ label, title, name, size, children }: {
   label: string;
   title: string;
-  // Said instead of the label, where many buttons are called the same.
+  // Said after the label, where many buttons are called the same.
   name?: string;
   size?: "s" | "m" | "l";
   children: ReactNode;
@@ -97,7 +97,7 @@ export function Opens({ label, title, name, size, children }: {
   const [open, show] = useState(false);
   return (
     <>
-      <Button size="s" aria-label={name} onClick={() => show(true)}>
+      <Button size="s" aria-label={name && (name.startsWith(label) ? name : label + " · " + name)} onClick={() => show(true)}>
         {label}
       </Button>
       {open && (

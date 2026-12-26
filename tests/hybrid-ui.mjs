@@ -88,10 +88,10 @@ async function pages({ world, visit }) {
   await button("Tùy chọn cho " + shop).click();
   await p.getByRole("menuitem", { name: /^Ẩn dự án này/ }).click();
   await t.toast("Đã ẩn " + shop + ".");
-  await button("Dự án đã ẩn · 1").click();
+  await button("Xem · Dự án đã ẩn · 1").click();
   await t.look("projects", [320, 390, 768]);
   await button("Hiện lại", t.line(shop)).click();
-  await button("Dự án đã ẩn · 1").waitFor({ state: "detached" });
+  await button("Xem · Dự án đã ẩn · 1").waitFor({ state: "detached" });
   await choose(t.dialog(), "Dự án đang mở", shop);
   await button("Tùy chọn cho " + shop).waitFor();
 }
@@ -106,9 +106,9 @@ async function undo({ world, visit }) {
   for (const press of [() => back.click({ timeout: 4000 }), async () => (await back.focus(), await back.press("Enter", { timeout: 4000 }))]) {
     await button("Tùy chọn cho " + shop).click();
     await p.getByRole("menuitem", { name: /^Ẩn dự án này/ }).click();
-    await button("Dự án đã ẩn · 1").waitFor();
+    await button("Xem · Dự án đã ẩn · 1").waitFor();
     await press();
-    await button("Dự án đã ẩn · 1").waitFor({ state: "detached", timeout: 4000 });
+    await button("Xem · Dự án đã ẩn · 1").waitFor({ state: "detached", timeout: 4000 });
   }
 }
 

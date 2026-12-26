@@ -193,7 +193,7 @@ export function AddPc({ member, close }: { member: boolean; close: () => void })
             )
           ) : (
             <section className="formStack">
-              <h4>Không tạo tài khoản: dùng gói đầy đủ</h4>
+              <b>Không tạo tài khoản: dùng gói đầy đủ</b>
               <div className="folderForm">
                 <p className="faint">Gói có cả khóa giải mã dữ liệu. Máy mới còn cần khóa VPS.</p>
                 {secrets}
