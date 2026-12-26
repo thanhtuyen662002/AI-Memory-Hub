@@ -172,6 +172,7 @@ export const topics: Topic[] = [
       "Mỗi ngày Hub tự xóa phiên cũ quá 30 ngày và bản sao dự án không dùng quá 14 ngày. Muốn có chỗ ngay thì bấm **Dọn**.",
       "Bản nháp chưa lưu không bao giờ tự mất.",
       "Muốn đưa cả Hub sang ổ khác thì bấm **Đổi chỗ** ở nhóm **Chỗ lưu**. Chương trình và dữ liệu nằm gọn trong một thư mục **Hub Windows**. Mất điện giữa chừng cũng không mất gì, vì bản cũ chỉ bị xóa khi bạn bấm **Xóa bản cũ**.",
+      "Sau khi đổi chỗ, bấm **Gộp vào Hub** để đưa thư mục dự án vào ngăn Projects cạnh đó. Hub không bao giờ tự dọn mã nguồn của bạn.",
       "Codex, Claude Code và Antigravity cài riêng trên Windows giữ dữ liệu của chúng. Hub chỉ cho bạn xem chúng chiếm bao nhiêu.",
     ],
   },

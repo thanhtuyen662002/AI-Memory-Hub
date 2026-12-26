@@ -713,3 +713,46 @@ test("machines stay in the list after a restart, tell their trouble and can be r
   await laptop.hub.connector.pulse(true);
   assert.equal((await list()).length, 2);
 });
+test("the folder of the projects goes beside the Hub with every file, also when the power goes", async (t) => {
+  const { machine, dir } = await world(t);
+  let pc = machine("pc");
+  const root = () => pc.hub.connector.root, start0 = pc.root, home = join(dir, "Hub Windows", "Data");
+  await pc.hub.dispatch({ op: "project", project: "Dự án game" });
+  await start(pc);
+  pc.put("Dự án game/src/Màn 1.cs", "a\n"); pc.put("Cá nhân/.env", "A=1\n");
+  await pc.go();
+  assert.equal(root().beside(), undefined, "the Hub has no place of its own yet");
+  assert.throws(() => root().gather(), /Chưa có thư mục dự án/);
+  // A Hub in its own place. Only the way to it is played here.
+  const place = join(home, "x@example.test", "Memory"), real = pc.hub.dir;
+  const own = (m) => Object.defineProperty(m.hub, "dir", { get: () => (new Error().stack.includes("beside") ? place : real) });
+  mkdirSync(place, { recursive: true });
+  writeFileSync(join(home, ".hub-place"), '{"id":"1"}');
+  own(pc);
+  const to = join(dir, "Hub Windows", "Projects");
+  assert.deepEqual(root().beside(), { folder: start0, there: false, far: false, to });
+  // The folder is there already, with something in it.
+  mkdirSync(to); writeFileSync(join(to, "x"), "");
+  assert.throws(() => root().gather(), /chứa tệp khác/);
+  rmSync(to, { recursive: true });
+  // The power goes right after the folder got its name.
+  const { gathered } = root();
+  root().gathered = () => { renameSync(start0, to); throw Error("power"); };
+  assert.throws(() => root().gather(), /power/);
+  root().gathered = gathered;
+  pc = await pc.restart();
+  own(pc);
+  const { bindings } = pc.hub, at = (project) => bindings[root().id(project)].folder;
+  assert.deepEqual([root().folder, at("Dự án game"), at("Cá nhân"), existsSync(start0)], [to, join(to, "Du an game"), join(to, "Ca nhan"), false]);
+  assert.deepEqual([readFileSync(join(to, "Du an game", "src", "Màn 1.cs"), "utf8"), readFileSync(join(to, "Ca nhan", ".env"), "utf8")], ["a\n", "A=1\n"]);
+  assert.deepEqual([pc.hub.connector.cfg.gather, pc.hub.connector.cfg.moved.length, root().beside().there], [undefined, 2, true]);
+  // What goes by the folder follows, once.
+  const { storage } = pc.hub.connector.desk, asked = t.mock.method(pc.hub.connector.desk.database, "follow");
+  storage.follow(); storage.follow();
+  assert.deepEqual(asked.mock.calls.map((c) => c.arguments.slice(2)).sort(), [[join(start0, "Cá nhân"), join(to, "Ca nhan")], [join(start0, "Dự án game"), join(to, "Du an game")]].sort());
+  // Nothing asks the owner anything, and a new project gets a plain name.
+  await pc.hub.dispatch({ op: "project", project: "Kế toán" });
+  await pc.go(2);
+  assert.deepEqual(readdirSync(to).sort(), [".finora-sync", "Ca nhan", "Du an game", "Ke toan"]);
+  assert.deepEqual([pc.state("Dự án game").mirror.conflicts, pc.state("Dự án game").mirror.held || 0, root().issue], [[], 0, ""]);
+});

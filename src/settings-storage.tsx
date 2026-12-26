@@ -1,7 +1,7 @@
 // Hub Windows: how much room the Hub and the AI programs take on this PC, and
 // what of it can go without losing anything.
 import { useCallback, useEffect, useState } from "react";
-import { Bot, BrainCircuit, FileClock, Files, FolderInput, FolderOpen, HardDrive, Trash2 } from "lucide-react";
+import { Bot, BrainCircuit, FileClock, Files, FolderCode, FolderInput, FolderOpen, HardDrive, Trash2 } from "lucide-react";
 import { Mark, title } from "./marks";
 import type { Room } from "./room-state";
 import { Lost } from "./settings-accounts";
@@ -21,7 +21,7 @@ type Disk = {
   // The copy that stayed behind after the Hub moved.
   old?: number;
   // Only an installed Hub can move itself.
-  place?: { folder: string; chosen: boolean; issue: string; old: string[] };
+  place?: { folder: string; chosen: boolean; issue: string; old: string[]; projects?: { folder: string; to: string; there: boolean; far: boolean } };
   programs?: { id: string; size: number }[];
   at?: number;
   issue?: string;
@@ -88,6 +88,24 @@ export function LocalStorage({ room }: { room: Room }) {
       toast((e as Error).message, "bad");
     }
   }
+  // The folder of the projects goes beside the rest. It only gets another name.
+  async function gather(from: string, to: string) {
+    const yes = await ask({
+      title: "Gộp thư mục dự án vào Hub Windows?",
+      text: "Hub dời cả thư mục " + from + " vào " + to + ", giữ nguyên mọi tệp. Tên thư mục dự án có dấu được đổi sang không dấu. Đóng các chương trình đang mở thư mục này trước. Dự án bạn nối riêng ở nơi khác không đổi chỗ.",
+      action: "Gộp",
+    });
+    if (!yes) return;
+    moving(true);
+    try {
+      await call({ gather: true, confirm: true });
+      toast("Đã gộp thư mục dự án.");
+    } catch (e) {
+      toast((e as Error).message, "bad");
+    }
+    await reload();
+    moving(false);
+  }
   async function dropOld() {
     if (!(await ask({ title: "Xóa bản cũ?", text: "Hub đang chạy ở " + d!.place!.folder + ". Bản cũ ở " + d!.place!.old.join(" và ") + " sẽ bị xóa hẳn, không lấy lại được.", action: "Xóa bản cũ", danger: true }))) return;
     moving(true);
@@ -140,6 +158,19 @@ export function LocalStorage({ room }: { room: Room }) {
                 Đổi chỗ
               </Button>
             </Line>
+            {d.place.projects && (
+              <Line
+                icon={<FolderCode />}
+                title={d.place.projects.folder}
+                hint={d.place.projects.there ? "Mã nguồn dự án của bạn. Hub không tự dọn thư mục này" : d.place.projects.far ? "Thư mục dự án của bạn, ở ổ đĩa khác nên Hub không gộp được" : "Thư mục dự án của bạn, đang nằm ngoài thư mục của Hub"}
+              >
+                {d.place.projects.to && (
+                  <Button size="s" icon={<FolderInput />} disabled={away || d.working} onClick={() => void gather(d.place!.projects!.folder, d.place!.projects!.to)}>
+                    Gộp vào Hub
+                  </Button>
+                )}
+              </Line>
+            )}
             {!!d.place.old.length && (
               <Line icon={<Trash2 />} title={"Bản cũ" + (d.old ? " · " + weight(d.old) : "")} hint={"Còn ở " + d.place.old.join(" và ") + ". Dùng thử chỗ mới rồi hãy xóa"}>
                 <Button size="s" disabled={away || d.working} onClick={() => void dropOld()}>

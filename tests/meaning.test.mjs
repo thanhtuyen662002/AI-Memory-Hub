@@ -7,7 +7,7 @@ import { randomUUID as uuid } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Log } from "../agent/log.mjs";
 import { engine, modelFiles } from "../agent/model.mjs";
@@ -17,7 +17,7 @@ import { Semantic } from "../agent/semantic.mjs";
 
 const project = "Quán Mây", model = process.env.HUB_MODEL;
 function start(t, load) {
-  const dir = mkdtempSync(join(tmpdir(), "hub-meaning-")), log = new Log(dir), parts = { dir: join(dir, "meaning", engine.name), load };
+  const dir = mkdtempSync(join(tmpdir(), "hub-dữ liệu-")), log = new Log(dir), parts = { dir: join(dir, "meaning", engine.name), load };
   const index = new Semantic(log, join(dir, "meaning", "model-e5-v1"), undefined, parts);
   // The test says when.
   clearInterval(index.interval);
@@ -39,7 +39,7 @@ const until = async (what, name) => {
 // A ZIP as the website hands it out.
 function zip(dir, from, what = "node_modules") {
   const file = join(dir, "test.zip");
-  execFileSync(join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", file, "-C", from, what]);
+  execFileSync(join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", "test.zip", "-C", relative(dir, from), what], { cwd: dir });
   return readFileSync(file);
 }
 

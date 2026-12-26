@@ -2,7 +2,7 @@
 // equal on all machines. A new subfolder with files in it becomes a project.
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import {
   existsSync,
   lstatSync,
@@ -10,11 +10,14 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
+  rmdirSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { clean } from "./log.mjs";
 import { guard, pathIssue, scan } from "../server/files.mjs";
+import { memoryIn, plain, projectsOf } from "./place.mjs";
 
 const marker = ".finora-sync";
 const noise = /^(?:desktop\.ini|thumbs\.db|\..*)$/i;
@@ -29,7 +32,7 @@ const owner = (folder) => {
   }
 };
 // No file in it or below, so nothing can be sent by mistake.
-const bare = (folder) =>
+export const bare = (folder) =>
   readdirSync(folder, { withFileTypes: true }).every(
     (e) => noise.test(e.name) || (e.isDirectory() && bare(join(folder, e.name))),
   );
@@ -59,6 +62,8 @@ export function folderName(project) {
     ? "_" + name
     : name;
 }
+// In the folder of the Hub every name is one that all programs can read.
+const plainName = (project) => plain(folderName(project)) || "Project";
 // An empty folder, or one that was the sync folder before, so nothing else is
 // sent. `last` is known by its path, also when its mark was tidied away.
 export function checkRoot(typed, home, id, last = "") {
@@ -105,6 +110,8 @@ export function checkRoot(typed, home, id, last = "") {
   return folder;
 }
 export function suggestRoot(home) {
+  const beside = projectsOf(home);
+  if (beside && !existsSync(beside)) return resolve(beside);
   for (const name of ["Finora", "Finora Sync", "Finora Hub"]) {
     const path = join(homedir(), name);
     if (!existsSync(path)) return path;
@@ -120,7 +127,7 @@ export function lastRoot(home) {
     newest = 0;
   for (const name of existsSync(home) ? readdirSync(home) : [])
     try {
-      const apart = join(home, name, "Bộ nhớ", "connector.json"), file = existsSync(apart) ? apart : join(home, name, "connector.json"),
+      const apart = join(memoryIn(join(home, name)), "connector.json"), file = existsSync(apart) ? apart : join(home, name, "connector.json"),
         at = statSync(file).mtimeMs,
         cfg = JSON.parse(readFileSync(file, "utf8")),
         last = cfg.root || cfg.lastRoot;
@@ -143,6 +150,13 @@ export class Root {
     this.ignored = [];
     this.seen = new Set();
     if (this.hub.damaged) this.doubt();
+    // The power went while the folder moved.
+    else if (connector.cfg.gather)
+      try {
+        this.gathered();
+      } catch (e) {
+        console.warn("gather", e.code || e.message);
+      }
   }
   // Nothing moves until the owner chooses the folder again, also after the next
   // start. The files that are left tell which folder it was.
@@ -244,6 +258,79 @@ export class Root {
     if (!existsSync(folder)) mkdirSync(folder);
     this.mirror.adopt(project, folder);
   }
+  // The folder of the projects can lie with the rest of the Hub, once the owner
+  // gave that a place. `to`: "" when it is there, or when it cannot go there.
+  beside() {
+    const at = projectsOf(this.hub.dir), { folder } = this;
+    if (!at || !folder || !existsSync(folder)) return;
+    const to = resolve(at), there = low(folder) === low(to), far = low(parse(folder).root) !== low(parse(to).root);
+    return { folder, there, far, to: there || far ? "" : to };
+  }
+  // All of it moves at once and only gets another name, so nothing is copied.
+  gather() {
+    this.idle();
+    const { folder: from, to, far } = this.beside() || {};
+    guard(!far, "Thư mục dự án ở ổ đĩa khác nên Hub không gộp được.");
+    guard(to && this.ready(), this.issue || "Chưa có thư mục dự án để gộp.");
+    guard(!this.mirror.moving.size && !this.working, "Hub đang đồng bộ thư mục dự án. Đợi một lát rồi gộp.");
+    if (existsSync(to)) {
+      guard(lstatSync(to).isDirectory() && !readdirSync(to).length, "Trong thư mục Hub đã có “" + basename(to) + "” chứa tệp khác.");
+      rmdirSync(to);
+    }
+    const names = {}, taken = new Set(readdirSync(from).map((n) => n.toLowerCase()));
+    for (const b of Object.values(this.hub.bindings)) {
+      const was = b.folder && low(dirname(b.folder)) === low(from) && basename(b.folder), want = was && plain(was);
+      if (!want || want === was || !existsSync(b.folder)) continue;
+      let name = want;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = want + " (" + n + ")";
+      taken.add(name.toLowerCase());
+      names[was] = name;
+    }
+    this.connector.cfg.gather = { from, to, names };
+    this.connector.save();
+    this.gathered();
+  }
+  // What `gather` began. It can be done again after it was cut off anywhere.
+  gathered() {
+    const { cfg } = this.connector, { from, to, names } = cfg.gather;
+    if (existsSync(from) && !existsSync(to))
+      try {
+        renameSync(from, to);
+      } catch {
+        delete cfg.gather;
+        this.connector.save();
+        throw Error("Chưa gộp được vì có chương trình đang mở thư mục dự án. Đóng chương trình đó rồi thử lại. Chưa có gì thay đổi.");
+      }
+    // Its drive is away, or somebody made both. The folder that is known stays.
+    if (existsSync(from) || !existsSync(to)) return;
+    for (const [was, now] of Object.entries(names))
+      if (existsSync(join(to, was)) && !existsSync(join(to, now)))
+        try {
+          renameSync(join(to, was), join(to, now));
+        } catch {} // It keeps its name.
+    const moved = (folder) => {
+      if (!folder || !within(folder, from)) return folder;
+      const [first, ...rest] = relative(resolve(from), resolve(folder)).split(sep), was = Object.keys(names).find((n) => n.toLowerCase() === first.toLowerCase());
+      return join(to, was && existsSync(join(to, names[was])) ? names[was] : first, ...rest);
+    };
+    const told = [];
+    for (const b of Object.values(this.hub.bindings)) {
+      const now = moved(b.folder);
+      if (now !== b.folder) told.push({ project: b.project, from: b.folder, to: now });
+      b.folder = now;
+    }
+    this.hub.saveBindings();
+    for (const c of Object.values(this.mirror.cfg)) c.folder = moved(c.folder);
+    this.mirror.past = Object.fromEntries(Object.entries(this.mirror.past).map(([folder, v]) => [low(moved(folder)), v]));
+    this.mirror.save();
+    this.mirror.save("mirror-off.json", this.mirror.past);
+    cfg.root = to;
+    // For whoever keeps something by the folder of a project. See storage.mjs.
+    cfg.moved = told;
+    delete cfg.lastRoot;
+    delete cfg.gather;
+    this.connector.save();
+  }
   // Files stay on the disk and on the VPS. Only the link between them ends.
   release() {
     const inside = Object.values(this.hub.bindings).filter((b) => this.inside(b.folder));
@@ -308,7 +395,7 @@ export class Root {
     for (const project of projects.slice(0, 200)) {
       const k = this.id(project);
       if (bindings[k]?.folder || this.connector.cfg.rootSkip?.[k] === true) continue;
-      const base = folderName(project);
+      const base = this.beside()?.there ? plainName(project) : folderName(project);
       let folder = join(this.folder, base);
       // The name can belong to another project, to a link or to a file.
       const used = () =>
@@ -356,7 +443,8 @@ export class Root {
       if (!e.isDirectory() && !e.isSymbolicLink()) continue;
       // A project title can hold signs that its folder cannot.
       const typed = e.name.normalize("NFC").trim(),
-        known = projects.find((p) => folderName(p).toLowerCase() === typed.toLowerCase()),
+        known = projects.find((p) => folderName(p).toLowerCase() === typed.toLowerCase()) ??
+          (this.beside()?.there ? projects.find((p) => plainName(p).toLowerCase() === typed.toLowerCase()) : undefined),
         name = known ?? typed;
       const k = this.id(name);
       const why = e.isSymbolicLink()

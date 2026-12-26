@@ -67,6 +67,11 @@ export class Database{
     this.stop(undefined,id);
     s.save(storage(id),data?{...data,revision:randomUUID()}:null);
   }
+  // The project lies in another folder now, as it is.
+  follow(s,id,from,to){
+    const c=s.load(storage(id),null);
+    if(c?.folder===from)s.save(storage(id),{...c,folder:to});
+  }
   status(s,id){
     const c=s.load(storage(id),null);
     if(!c)return {};

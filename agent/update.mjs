@@ -145,7 +145,8 @@ export class Update {
       await rm(dir, { recursive: true, force: true, maxRetries: 5 });
       await mkdir(fresh, { recursive: true });
       writeFileSync(join(dir, "Hub.zip"), data);
-      await run(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", join(dir, "Hub.zip")], { cwd: fresh, windowsHide: true, timeout: 120000 });
+      // The tar of Windows opens no path with Vietnamese letters, so it gets none.
+      await run(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", join("..", "Hub.zip")], { cwd: fresh, windowsHide: true, timeout: 120000 });
       if (release(fresh)?.at !== r.at) throw Error("Not that release");
       list(fresh);
       // It loads all of its parts and ends. A newer Node.js may be missing, for example.

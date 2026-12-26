@@ -118,7 +118,7 @@ export class Storage {
   }
   state() {
     if (!this.worker && !(Date.now() - (this.data?.at || 0) < 600000)) this.look();
-    return { ...this.data, busy: !!this.worker, working: this.desk.busy || !!this.desk.hub.runs.size, ...(this.place && { place: this.place.describe() }) };
+    return { ...this.data, busy: !!this.worker, working: this.desk.busy || !!this.desk.hub.runs.size, ...(this.place && { place: { ...this.place.describe(), projects: this.desk.hub.connector.root?.beside() } }) };
   }
   look() {
     const { desk } = this, { hub } = desk, home = hub.inbox.home;
@@ -126,7 +126,7 @@ export class Storage {
     const files = ["work.db", "work.db-wal", "work.db-shm", "attachments.db", "backups"].map((n) => join(hub.log.dir, n));
     const { folder, parts } = hub.semantic || {}, meaning = parts && folder ? dirname(folder) : "";
     const worker = (this.worker = new Worker(new URL("./storage-job.mjs", import.meta.url), { workerData: {
-      accounts, ai: this.ai, projects: this.projects().map(({ name, id }) => ({ name, id })), memory: files, meaning: ["meaning", "Tìm theo ý nghĩa"].includes(basename(meaning)) ? meaning : "",
+      accounts, ai: this.ai, projects: this.projects().map(({ name, id }) => ({ name, id })), memory: files, meaning: meaning && meaning === this.place?.meaning ? meaning : "",
       old: this.place?.describe().old || [],
       programs: [["codex", ".codex"], ["claudecode", ".claude"], ["antigravity", ".gemini"]].map(([id, path]) => ({ id, path: join(home, path) })),
     } }));
@@ -149,6 +149,27 @@ export class Storage {
       for (let n = 2; used.includes(names[p.id]); n++) names[p.id] = want + " (" + n + ")";
     }
     return this.place.move(folder, { names, taken: [hub.connector.root?.folder, ...Object.values(hub.bindings).map((b) => b.folder)] });
+  }
+  // The folder of the projects comes to the rest of the Hub.
+  gather() {
+    const { desk } = this, { root } = desk.hub.connector, s = desk.scope(desk.actor);
+    guard(!desk.busy && !desk.hub.runs.size, "AI đang làm việc. Đợi xong rồi gộp.");
+    guard(!this.projects().some((p) => drafts(s, p.key).length || String(s.load("direct-marker-" + p.key, "") || "").startsWith("pending-")), "Còn bản nháp chưa lưu. Lưu hoặc bỏ bản nháp rồi gộp.");
+    desk.warm.end(() => true);
+    root.gather();
+    this.follow();
+  }
+  // What belongs to one folder of a project goes on with the folder it is now.
+  follow() {
+    const { desk } = this, { connector } = desk.hub, { moved } = connector.cfg, s = desk.actor && desk.scope(desk.actor);
+    if (!moved || !s) return;
+    for (const { project, from, to } of moved) {
+      const key = "work-" + digest(project), mark = "direct-marker-" + key;
+      desk.database.follow(s, key, from, to);
+      if (s.load(mark, "") === digest(from)) s.save(mark, digest(to));
+    }
+    delete connector.cfg.moved;
+    connector.save();
   }
   // `what`: "talks" or "copies". Neither holds anything the Hub needs again.
   async clean(what) {

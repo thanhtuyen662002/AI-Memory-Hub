@@ -19,10 +19,10 @@ import { engine } from "./model.mjs";
 import { Semantic } from "./semantic.mjs";
 import { probe } from "./probe.mjs";
 import { createWebServer } from "./web.mjs";
-import { checkRoot, lastRoot, suggestRoot } from "./root.mjs";
+import { bare, checkRoot, lastRoot, suggestRoot } from "./root.mjs";
 import { choosePath } from "./picker.mjs";
 import { dress } from "./look.mjs";
-import { askMove, describe, dropOld, homeOf, memoryOf, missing, move, placeOf, retire, settled } from "./place.mjs";
+import { askMove, askTidy, describe, dropOld, homeOf, meaningOf, memoryOf, missing, move, oldOnes, placeOf, retire, settled, tidy, untidy } from "./place.mjs";
 import { awake, release, Update, updateBusy } from "./update.mjs";
 import {
   dropSession,
@@ -245,7 +245,7 @@ async function start(s) {
   hub.token = resume.token || secret();
   hub.clientToken = secret();
   hub.member = s.id;
-  const meaning = join(home, home === base ? "meaning" : "Tìm theo ý nghĩa");
+  const meaning = meaningOf(home);
   // One engine and one model for every account on this PC.
   hub.semantic = new Semantic(hub.log, join(meaning, "model-e5-v1"), undefined, {
     dir: join(meaning, engine.name),
@@ -301,30 +301,51 @@ async function start(s) {
   });
   hub.connector.update = update;
   hub.connector.desk.settle(settled(base));
+  try {
+    const { root: folders, desk: { storage } } = hub.connector;
+    storage.follow();
+    // Nothing of the owner lies in there yet, so it comes along without a question.
+    if (settled(base, "projects") && folders.beside()?.to && bare(folders.folder)) storage.gather();
+  } catch (e) {
+    console.warn("gather", e.code || e.message);
+  }
+  // Closes this Hub and opens the one of the folder it has now, for the same page.
+  const over = () => {
+    next(root, { port: server.address().port, token: hub.token, sid, granted });
+    quit();
+  };
+  const drop = async (same) => {
+    const old = oldOnes(base, same);
+    if (old.some((x) => x.toLowerCase() === normalize(root).toLowerCase())) throw Error("Hub đang chạy từ bản cũ. Tắt Hub, mở lại từ biểu tượng rồi xóa.");
+    // Its entry in the list of programs goes first, while its files are there.
+    // It asks this Hub over the pipe, so this one has to stay able to answer.
+    for (const x of old) if (existsSync(join(x, "agent", "install.mjs"))) await new Promise((ok) => {
+      try {
+        execFile(process.execPath, [join(x, "agent", "install.mjs"), "out"], { windowsHide: true, timeout: 60000 }, () => ok());
+      } catch {
+        ok();
+      }
+    });
+    dropOld(base, same);
+  };
+  // The names from before get their turn when this version has shown that it works
+  // and nobody needs the Hub. Then the program under its old name goes.
+  if (s.keep) setInterval(() => {
+    if (closed || update.working || updateBusy(hub)) return;
+    if (oldOnes(base, true).length) return void drop(true).catch(() => {});
+    if (!untidy(base)) return;
+    askTidy(base);
+    over();
+  }, 30000);
   hub.connector.desk.storage.place = {
+    meaning,
     describe: () => describe(base, root),
-    dropOld: async () => {
-      const { old } = describe(base, root);
-      if (old.some((x) => x.toLowerCase() === normalize(root).toLowerCase())) throw Error("Hub đang chạy từ bản cũ. Tắt Hub, mở lại từ biểu tượng rồi xóa.");
-      // Its entry in the list of programs goes first, while its files are there.
-      // It asks this Hub over the pipe, so this one has to stay able to answer.
-      for (const x of old) if (existsSync(join(x, "agent", "install.mjs"))) await new Promise((ok) => {
-        try {
-          execFile(process.execPath, [join(x, "agent", "install.mjs"), "out"], { windowsHide: true, timeout: 60000 }, () => ok());
-        } catch {
-          ok();
-        }
-      });
-      dropOld(base);
-    },
+    dropOld: () => drop(false),
     move: (folder, more) => {
       if (closed || !s.keep || updateBusy(hub) || !update.give()) throw Error("Hub đang bận. Đợi một lát rồi chuyển.");
       const { to, need } = askMove(base, folder, { ...more, root, people: { [s.id]: s.email }, packed: !!release(root) });
       // The answer reaches the page first. The new Hub waits for this one to end.
-      setTimeout(() => {
-        next(root, { port: server.address().port, token: hub.token, sid, granted });
-        quit();
-      }, 300);
+      setTimeout(over, 300);
       return { to, need };
     },
   };
@@ -597,7 +618,7 @@ for (let i = 0; !(await claim()); i++) {
   await delay(150);
 }
 // Nothing is open yet, so this is the moment to move.
-const moved = move(base, undefined, prepare), place = placeOf(base);
+const moved = [move(base, undefined, prepare), tidy(base)].some(Boolean), place = placeOf(base);
 home = homeOf(base);
 if (missing(base)) {
   // Better no Hub than one that starts from nothing while the drive is away.

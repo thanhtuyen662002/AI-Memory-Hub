@@ -126,6 +126,8 @@ Chặng 2 cần chủ dự án cho phép gửi vài tin thử với AI thật, v
 
 - **Xong một bước thì mở phiên mới** chỉ áp dụng khi phiên đã dùng từ một phần tư sức chứa. Phiên còn ngắn thì dùng tiếp, vì mở mới lúc đó chỉ tốn thêm hạn mức.
 - **Thư mục trong `Dự án`** mang mã, không mang tên dự án, vì tệp ở đó được mã hóa và tên dự án cũng là điều riêng tư. Thư mục của từng thành viên và từng nhóm dữ liệu thì có tên đọc được.
+- **Tên thư mục là tiếng Anh không dấu:** `App`, `Data/<email>/{Accounts, Work, Memory, Temp}`, `Data/Search` và `Projects`. Bản đầu dùng tiếng Việt, và `tar.exe` của Windows không mở được đường dẫn có dấu, nên Hub nằm trong `Dữ liệu` không tự cập nhật được. Hub cũ tự đổi tên khi rảnh, sau khi bản mới đã chạy ổn. Mỗi thư mục được tìm theo cả hai tên, nên dừng giữa chừng không mất gì.
+- **`Projects` là mã nguồn của chủ dự án.** Hub không dọn và không xóa thư mục này, kể cả khi Hub chuyển đi nơi khác.
 - **Dấu xóa** cũ hơn 30 ngày được VPS gộp lại còn 16 byte mỗi cuộc trò chuyện. Máy vắng lâu nhận tất cả một lần khi quay lại, nên không phải tải lại cả bộ nhớ.
 - **Dòng truy vết** nằm trong sổ của máy đã làm. Máy khác thấy ghi nhớ đến từ máy nào, muốn xem lượt gốc thì mở Hub trên máy đó.
 - Lượt làm trước bản này không có mã phiên, commit và thư mục trong phần truy vết.

@@ -161,7 +161,8 @@ export class Semantic {
     mkdirSync(fresh, { recursive: true });
     try {
       writeFileSync(join(dirname(dir), "engine.zip"), data);
-      await promisify(execFile)(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", join(dirname(dir), "engine.zip")], { cwd: fresh, windowsHide: true, timeout: 120000 });
+      // By a short way: the tar of Windows opens no path with Vietnamese letters.
+      await promisify(execFile)(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", join("..", "engine.zip")], { cwd: fresh, windowsHide: true, timeout: 120000 });
       if (treeHash(fresh) !== engine.hash) throw Error("Another engine than the known one");
       going();
       // A virus scanner may still look at the new files.

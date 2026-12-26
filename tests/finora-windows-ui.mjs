@@ -1,7 +1,7 @@
 // The packed Windows program from its first page to the end of its connection,
 // against the real website on this machine. The fixture replaces the way out,
 // the browser and other programs, so no AI starts and nothing is reached.
-// Windows packages: node tests/finora-windows-ui.mjs connect | stay | update | move | upgrade | package
+// Windows packages: node tests/finora-windows-ui.mjs connect | stay | update | move | names | upgrade [releases] [stay | update | names] | package
 // Start it from PowerShell: the tar of Git Bash knows no ZIP files.
 import { pdf } from "./document-fixture.mjs";
 import assert from "node:assert/strict";
@@ -380,10 +380,16 @@ async function stay(initial) {
 // is open goes on where it was.
 async function update(initial) {
   const { name, w, p, pack, hub, device, unpack, pick, settled, site, act, errors } = await pc("update", initial);
-  const home = join(w.dir, "AI-Memory-Hub", "finora"), verifier = randomBytes(32).toString("hex"),
+  // Now also in a place whose name has letters that the tar of Windows does not know.
+  const base = join(w.dir, "AI-Memory-Hub", "finora"), home = initial ? base : join(w.dir, "Ổ khác", "Hub Windows", "Data"), session = join(home, "session.dpapi");
+  const verifier = randomBytes(32).toString("hex"),
     { code } = await hub({ op: "pairWindows", challenge: digest(verifier) }), { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const card = (at) => JSON.stringify({ at, key: publicKey.export({ type: "spki", format: "pem" }) }), now = Date.now();
-  mkdirSync(home, { recursive: true });
+  for (const x of [base, home]) mkdirSync(x, { recursive: true });
+  if (!initial) {
+    writeFileSync(join(home, ".hub-place"), JSON.stringify({ id: "1", done: true }));
+    writeFileSync(join(base, "place.json"), JSON.stringify({ home }));
+  }
   saveSession(home, await device({ op: "enroll", code, verifier, name, keep: true }));
   writeFileSync(join(pack, "agent", "release.json"), card(now - 9e7));
   const program = w.boot();
@@ -428,7 +434,7 @@ async function update(initial) {
   assert.equal(devices.length, 1);
   // Ends the new one, which nobody here holds.
   await act("revoke", { id: devices[0].id });
-  await until("the end", async () => !existsSync(w.session));
+  await until("the end", async () => !existsSync(session));
   await delay(1500);
   assert.deepEqual(errors, []);
   console.log("PASS · update: a signed package from the website takes over by itself, the open page goes on");
@@ -466,20 +472,30 @@ async function move() {
   console.log("moved in", ((Date.now() - began) / 1000).toFixed(1), "s");
   await delay(500);
   assert.equal(p.url().split("#")[0], address);
-  const own = join(to, "Dữ liệu", s.email);
-  for (const x of [join(own, "Bộ nhớ", "work.db"), join(own, "Bộ nhớ", "connector.json"), join(own, "Tài khoản AI"), join(own, "Dự án"), join(own, "Tạm"), join(to, "Dữ liệu", "session.dpapi"), join(to, "Chương trình", "agent", "finora.mjs")]) assert.ok(existsSync(x), x);
-  const { stdout } = await run(join(process.env.SystemRoot, "System32", "icacls.exe"), [join(to, "Dữ liệu", "session.dpapi")], { windowsHide: true });
+  const own = join(to, "Data", s.email);
+  for (const x of [join(own, "Memory", "work.db"), join(own, "Memory", "connector.json"), join(own, "Accounts"), join(own, "Work"), join(own, "Temp"), join(to, "Data", "session.dpapi"), join(to, "App", "agent", "finora.mjs")]) assert.ok(existsSync(x), x);
+  const { stdout } = await run(join(process.env.SystemRoot, "System32", "icacls.exe"), [join(to, "Data", "session.dpapi")], { windowsHide: true });
   assert.equal(stdout.split("\n").filter((x) => /:\(/.test(x)).length, 1, "only the owner reads it");
-  assert.ok(readFileSync(w.atSignIn, "utf16le").includes(join(to, "Chương trình")));
+  assert.ok(readFileSync(w.atSignIn, "utf16le").includes(join(to, "App")));
   assert.ok(existsSync(join(base, s.id, "work.db")) && !existsSync(join(base, "session.dpapi")));
   await tidy(p, "windows-place-old");
   await button("Xóa bản cũ").click();
   await button("Xóa bản cũ", p.getByRole("dialog")).click();
   await p.getByText("Đã xóa bản cũ.").waitFor({ timeout: 30000 });
   assert.deepEqual([readdirSync(base), existsSync(pack)], [["place.json"], false]);
-  // Still the same machine, with the same project folder.
+  // The projects come to the rest, with all their files.
+  const beside = join(to, "Projects");
+  writeFileSync(join(folder, "Cá nhân", "main.cs"), "class A {}\n");
+  await tidy(p, "windows-place-projects");
+  await button("Gộp vào Hub").click();
+  await button("Gộp", p.getByRole("dialog", { name: "Gộp thư mục dự án vào Hub Windows?" })).click();
+  await p.getByText("Đã gộp thư mục dự án.").waitFor({ timeout: 30000 });
+  assert.deepEqual([existsSync(folder), readFileSync(join(beside, "Ca nhan", "main.cs"), "utf8")], [false, "class A {}\n"]);
+  await p.getByText("Mã nguồn dự án của bạn. Hub không tự dọn thư mục này").waitFor();
+  await tidy(p, "windows-place-gathered");
+  // Still the same machine.
   await p.evaluate(() => (location.hash = "#home"));
-  await settled(folder);
+  await settled(beside);
   const devices = (await act("sessions")).items.filter((x) => x.device === "Finora Windows");
   assert.equal(devices.length, 1);
   await act("revoke", { id: devices[0].id });
@@ -489,11 +505,75 @@ async function move() {
   console.log("PASS · move: another folder, the open page goes on, the old copy goes after a yes");
 }
 
+// A Hub that was moved on the day when its folders had Vietnamese names. It takes
+// the plain ones by itself once nobody needs it, and the open page goes on.
+// `initial`: the release that gave them. It cannot unpack an update in "Dữ liệu"
+// and says so. The installer puts the new files over it, as here.
+async function names(initial) {
+  const { name, w, p, pack, hub, device, unpack, pick, settled, site, act, errors } = await pc("names", initial);
+  const base = join(w.dir, "AI-Memory-Hub", "finora"), to = join(w.dir, "Ổ khác", "Hub Windows"), home = join(to, "Dữ liệu"), app = join(to, "Chương trình");
+  const verifier = randomBytes(32).toString("hex"), { code } = await hub({ op: "pairWindows", challenge: digest(verifier) }), { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const s = await device({ op: "enroll", code, verifier, name, keep: true }), at = Date.now();
+  const card = (at) => JSON.stringify({ at, key: publicKey.export({ type: "spki", format: "pem" }) });
+  if (initial) {
+    const next = await unpack("next"), file = join(w.dir, "next.zip");
+    writeFileSync(join(next, "agent", "release.json"), card(at));
+    await run(join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", file, "*"], { cwd: next, windowsHide: true });
+    const data = readFileSync(file), r = { at, size: data.length, hash: sha(data) };
+    writeFileSync(join(site, "Finora-Windows.zip"), data);
+    writeFileSync(join(site, "Finora-Windows.json"), JSON.stringify({ ...r, sign: sign("sha512", seal(r), privateKey).toString("base64") }));
+  }
+  for (const x of ["Bộ nhớ", "Tài khoản AI", "Dự án", "Tạm"]) mkdirSync(join(home, s.email, x), { recursive: true });
+  mkdirSync(base, { recursive: true });
+  renameSync(pack, app);
+  for (const x of [home, app]) writeFileSync(join(x, ".hub-place"), JSON.stringify({ id: "1", done: true }));
+  writeFileSync(join(base, "place.json"), JSON.stringify({ home, program: app }));
+  writeFileSync(join(app, "agent", "release.json"), card(initial ? at - 9e7 : at));
+  saveSession(home, s);
+  w.root = pathToFileURL(app + "/");
+  let program = w.boot();
+  await p.goto(await program.next());
+  const folder = join(w.dir, "Memory");
+  await pick(folder);
+  await settled(folder);
+  assert.ok(existsSync(join(home, s.email, "Bộ nhớ", "work.db")) && !existsSync(join(home, s.email, "Memory")), "it works under the old names first");
+  if (initial) {
+    await p.getByText(/Chưa tự cập nhật được/).waitFor({ timeout: 60000 });
+    program.child.kill();
+    await program.gone;
+    await delay(1000);
+    cpSync(join(w.dir, "next"), app, { recursive: true });
+    program = w.boot();
+    await p.goto(await program.next());
+    await settled(folder);
+  }
+  const address = p.url().split("#")[0];
+  await until("the old Hub ends", () => program.child.exitCode !== null, 400);
+  const began = Date.now(), fresh = join(to, "Data"), own = join(fresh, s.email);
+  // The empty folder of the projects came along.
+  await p.getByText(join(to, "Projects")).first().waitFor({ timeout: 100000 });
+  console.log("away for", ((Date.now() - began) / 1000).toFixed(1), "s");
+  await settled(join(to, "Projects"));
+  assert.equal(p.url().split("#")[0], address);
+  if (initial) assert.equal(JSON.parse(readFileSync(join(to, "App", "agent", "release.json"), "utf8")).at, at);
+  assert.deepEqual([readdirSync(own).sort(), existsSync(home), existsSync(folder), existsSync(join(to, "Projects", "Ca nhan"))], [["Accounts", "Memory", "Temp", "Work"], false, false, true]);
+  assert.ok(readFileSync(w.atSignIn, "utf16le").includes(join(to, "App")));
+  await until("the old program goes", () => !existsSync(app), 300);
+  assert.deepEqual(readdirSync(to).sort(), ["App", "Data", "Projects"]);
+  const devices = (await act("sessions")).items.filter((x) => x.device === "Finora Windows");
+  assert.equal(devices.length, 1);
+  await act("revoke", { id: devices[0].id });
+  await until("the end", async () => !existsSync(join(fresh, "session.dpapi")));
+  await delay(1500);
+  assert.deepEqual(errors, []);
+  console.log("PASS · names: the folders get plain names by themselves, the open page goes on, nothing is left behind");
+}
+
 // Build the published source, including its own packager, without installing
 // anything. Both paths must cross versions, even if the first one fails.
 async function upgrade() {
   const errors=[];
-  for (const revision of (process.argv[3]||"5f450c8,2f42c62,c9f2323,86147ca").split(",")) {
+  for (const revision of (process.argv[3]||"5f450c8,2f42c62,c9f2323,86147ca,bfd1e1d").split(",")) {
     try { await upgradeFrom(revision); }
     catch(e) { errors.push(e); }
   }
@@ -515,7 +595,8 @@ async function upgradeFrom(revision) {
     unlinkSync(deps);
   }
   const errors = [];
-  for (const scenario of [stay, update]) {
+  // Only one release gave folders these names.
+  for (const scenario of [stay, update, ...(readFileSync(join(src, "tests", "place.test.mjs"), { encoding: "utf8", flag: "a+" }).includes('"Chương trình"') ? [names] : [])].filter((x) => !process.argv[4] || process.argv[4] === x.name)) {
     try {
       await scenario(previous);
       console.log("PASS · " + revision + " → current · " + scenario.name);
@@ -560,7 +641,7 @@ async function contents() {
   console.log("PASS · ZIP launches the Hub, writes and tests sixty files with a fake Codex, saves and undoes");
 }
 
-const parts = { connect, stay, update, move, upgrade, package: contents };
+const parts = { connect, stay, update, move, names, upgrade, package: contents };
 try {
   await Promise.all(Object.keys(parts).filter((k) => !process.argv[2] || process.argv[2] === k).map((k) => parts[k]()));
 } catch (e) {
