@@ -18,12 +18,13 @@ import {
   ShieldCheck,
   SquarePen,
   Sun,
+  Trash2,
   TriangleAlert,
 } from "lucide-react";
 import { finds, problem, relative, type Machine, type Me, type Thread, type View } from "./hub";
 import type { Room } from "./room-state";
 import { setTheme, useTheme } from "./theme";
-import { Button, Fold, IconButton, Input, Menu, Popover, SearchBox, Spinner, Waiting, ask, cx, type Tone } from "./ui";
+import { Button, Fold, IconButton, Input, Menu, Popover, SearchBox, Spinner, Waiting, ask, cx, toast, type Tone } from "./ui";
 
 // Without `id` only the name of the conversation fits.
 type Hit = { task: string; title: string; id?: string; at: number; text: string; project: string };
@@ -146,9 +147,14 @@ export function Sidebar({ room, me, go, open, hide }: Props) {
           <>
             {groups.map(([name, list]) =>
               name === "Từ ứng dụng khác" ? (
-                <Fold key={name} title={name + " · " + list.length} open={!groups[1] || list.some((t) => t.id === task)}>
-                  {rows(list)}
-                </Fold>
+                <div key={name} className="apart">
+                  <Fold title={name + " · " + list.length} open={!groups[1] || list.some((t) => t.id === task)}>
+                    {rows(list)}
+                  </Fold>
+                  <IconButton size="s" label="Xóa cả nhóm" disabled={room.busy} onClick={() => void clear(list, room)}>
+                    <Trash2 />
+                  </IconButton>
+                </div>
               ) : (
                 <section key={name} aria-label={name}>
                   <h2>{name}</h2>
@@ -222,6 +228,24 @@ export const threadActions = (t: Thread, room: Room, rename: () => void) => [
     },
   },
 ];
+// The whole group at once. Only what the list showed when it was asked goes.
+async function clear(list: Thread[], room: Room) {
+  const n = list.length + " cuộc trò chuyện",
+    ids = list.map((t) => t.id);
+  const yes = await ask({
+    title: "Xóa " + n + " từ ứng dụng khác?",
+    text: "Chúng mất trong Hub trên mọi máy và không lấy lại được. Bản gốc trong ứng dụng kia và những điều đã ghi nhớ vẫn còn.",
+    action: list.length > 1 ? "Xóa cả " + list.length + " cuộc" : "Xóa",
+    danger: true,
+  });
+  if (!yes) return;
+  const done = await room.act(async () => {
+    for (let i = 0; i < ids.length; i += 500) await room.call("delete", { task: "", tasks: ids.slice(i, i + 500) });
+  });
+  if (!done) return;
+  if (ids.includes(room.task)) room.pick("");
+  toast("Đã xóa " + n + ".");
+}
 // Thousands may come from another app. Drawing them all makes the page slow.
 export function Threads({ list, room, open }: { list: Thread[]; room: Room; open: Props["open"] }) {
   const [most, raise] = useState(100),

@@ -146,8 +146,19 @@
 .railList > p {
   padding: 14px 8px;
 }
-.railList > .fold {
+.railList > .apart {
+  position: relative;
   margin-top: 10px;
+}
+.apart > .iconBtn {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  width: 28px;
+  height: var(--fold);
+}
+.apart > .fold > .foldHead {
+  max-width: calc(100% - 36px);
 }
 .railList .railRow {
   width: 100%;

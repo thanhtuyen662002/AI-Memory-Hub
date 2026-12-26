@@ -111,6 +111,27 @@ async function sources({ world, visit }) {
   await button("Từ ứng dụng khác · 5").waitFor();
   await button("Viết hàm tính tổng giỏ hàng số 2").click();
   await p.locator(".answer").filter({ hasText: "Đây là hàm total." }).waitFor();
+  // The whole group goes after a yes, the open one too, and what the owner wrote stays.
+  hub.log.add("viec-rieng", { project: shop, type: "message", text: "Việc tự viết trong Hub" });
+  await button("Việc tự viết trong Hub").waitFor();
+  await t.look("group", [320, 390, 768, 1440]);
+  await button("Xóa cả nhóm").click();
+  await t.dialog().getByText("Xóa 5 cuộc trò chuyện từ ứng dụng khác?").waitFor();
+  await t.shot("group-ask");
+  await button("Hủy").click();
+  assert.equal(stored(shop).length, 10, "a no deletes nothing");
+  await button("Xóa cả nhóm").click();
+  await button("Xóa cả 5 cuộc").click();
+  await toast("Đã xóa 5 cuộc trò chuyện.");
+  await button("Từ ứng dụng khác · 5").waitFor({ state: "detached" });
+  assert.equal(await button("Xóa cả nhóm").count(), 0);
+  assert.equal(stored(shop).length, 0);
+  assert.equal(stored("Cá nhân").length, 2, "another project keeps its own");
+  assert.equal(hub.log.rows("viec-rieng").length, 1, "what was written in the Hub is gone");
+  // The program still has them. They do not come back, not even when all is read again.
+  await hub.inbox.tick();
+  await hub.inbox.scan("codex");
+  assert.equal(stored(shop).length, 0, "what was deleted came back");
 }
 
 // ---- The AI programs of this PC, a key, and what the Hub can add to itself.

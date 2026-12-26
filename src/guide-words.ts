@@ -159,6 +159,7 @@ export const topics: Topic[] = [
     tips: [
       "Hub chỉ lưu cuộc trò chuyện mở trong thư mục dự án. Phiên do chương trình khác tự gọi AI được bỏ qua. Muốn lưu cả hai thì bấm **Chọn ứng dụng và nơi lưu**, rồi bật **Lưu cả phiên tự động và phiên ngoài dự án**.",
       "AI đó tự tìm được trong toàn bộ ghi nhớ và việc đã làm của dự án, không chỉ phần mới nhất.",
+      "Muốn xóa hết những cuộc đã lưu trong một dự án, bấm nút thùng rác cạnh nhóm **Từ ứng dụng khác**. Bản gốc trong ứng dụng kia vẫn còn.",
       "Đưa cuộc trò chuyện cũ từ ChatGPT, Claude hoặc Gemini vào ở mục **Nhập hội thoại** trong Hub Windows.",
     ],
   },
