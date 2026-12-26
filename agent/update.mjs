@@ -12,7 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 
 export function updateBusy(hub){
-  return !!(hub.runs.size || hub.installing || hub.connector.desk.busy || hub.inbox.running.size);
+  return !!(hub.runs.size || hub.pressing || hub.installing || hub.connector.desk.busy || hub.inbox.running.size);
 }
 
 const run = promisify(execFile);

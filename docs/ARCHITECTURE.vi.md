@@ -75,6 +75,8 @@ Việc có thể chạy trên một máy Windows thay cho VPS. Gửi việc sang
 5. **Phản biện.** Một tài khoản khác đọc thay đổi. Chỉ có một tài khoản thì một phiên khác làm và kết quả ghi rõ điều đó. Khi bị phản đối hoặc kiểm thử lỗi, AI sửa lại trong số lượt còn lại.
 6. **Lưu.** Hub chỉ lưu khi kiểm thử và phản biện đều đạt, dự án chưa đổi và bản nháp đúng là bản đã được đọc. Không đạt thì tệp gốc giữ nguyên, phần đã viết thành bản nháp để làm tiếp.
 
+**Tự làm** (`agent/autopilot.mjs`): chủ dự án chọn mức này cho từng dự án trên chính máy đó, mặc định tắt. Hub tự bấm Duyệt, Làm tiếp (tối đa 3 lần), Lập lại kế hoạch (tối đa 3 lần) và Lưu. AI không được thêm quyền nào: vẫn là bản nháp, kiểm thử, phản biện và 5 lần hoàn tác. Chỉ áp dụng cho tin nhắn gửi từ trang của máy đó, không cho việc do chương trình hay máy khác bắt đầu. Hub vẫn dừng để hỏi khi có tài khoản tính phí, bản sao trên 10 GB, câu lệnh SQL, tệp có mật khẩu, người soát chưa đồng ý, hoặc tệp gốc vừa đổi.
+
 Hub giữ 5 lần lưu gần nhất để hoàn tác và 3 bản nháp cho mỗi dự án. Không hoàn tác được khi tệp đã đổi sau lần lưu đó.
 
 ## AI chạy trên Hub Windows

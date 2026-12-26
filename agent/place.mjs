@@ -64,7 +64,7 @@ export function projectsOf(dir) {
   return json(join(home, mark)).id ? join(home, "..", projects) : "";
 }
 const makers = { codex: "Codex", claudecode: "Claude", antigravity: "Antigravity", gemini: "Gemini" };
-export const accountName = (p) => (makers[p.agent] || "AI") + " - " + (plain(p.name) || "Account");
+export const accountName = (p) => (makers[p.agent] || "AI") + " - " + (plain(p.name || "") || "Account");
 // Which folder belongs to which account is written in the folder itself.
 export class AccountFolders {
   constructor(dir) {

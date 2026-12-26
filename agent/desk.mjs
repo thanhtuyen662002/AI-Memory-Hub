@@ -329,7 +329,8 @@ export class Desk extends Engine {
   }
   // With a name that says whose it is, once the owner chose a place for the Hub.
   homeOf(s, p) {
-    return this.folderNames ? this.folderNames.of(p) : super.homeOf(s, p);
+    // The tests of a project are no account. They have no name and get no folder.
+    return this.folderNames && p.agent !== "test" ? this.folderNames.of(p) : super.homeOf(s, p);
   }
   // Before anybody works: folders under the names the accounts have now. What a
   // session knows of its folder is wrong after that, so it does not go on.
@@ -724,11 +725,19 @@ export class Desk extends Engine {
       return localAccess(saved,this.direct?.project===project);
     }catch{return "read";}
   }
+  // The owner chose that the Hub presses for them in this project.
+  auto(project){
+    if(!this.actor || !this.live || typeof project!=="string" || this.level(project)!=="draft")return false;
+    try{return this.scope(this.actor).load("access-"+key(project.trim()))==="auto";}catch{return false;}
+  }
+  working(project){
+    return [...this.jobs.values()].some(j=>j.project===key(project) && j.status==="running");
+  }
   accessStatus(project){
     const s=this.scope(this.actor),folder=this.hub.connector.binding(project);
     try{
       const marker=s.load("direct-marker-"+key(project.trim()),null);
-      return {level:this.level(project),...(this.database.queue.size && this.database.status(s,key(project)).pending?{sql:this.hub.log.device}:{}),undo:marker===digest(folder),recover:marker==="pending-"+digest(folder)};
+      return {level:this.level(project),...(this.auto(project) && {auto:true}),...(this.database.queue.size && this.database.status(s,key(project)).pending?{sql:this.hub.log.device}:{}),undo:marker===digest(folder),recover:marker==="pending-"+digest(folder)};
     }catch{return {level:"read",undo:false};}
   }
   async directCopy(project,phase,job={},approvedBytes=0){
@@ -748,6 +757,18 @@ export class Desk extends Engine {
     const {project,folder,level,profile}=request,actor=this.actor,id=key(project);
     const idle=()=>guard(actor===this.actor && directAllowed(request,this) && !this.busy && !this.hub.runs.size,
       "Kiểm tra thư mục, mức quyền và đợi xong việc đang chạy.");
+    // Who presses changes nothing for the AIs at work, so that may change meanwhile.
+    if(["draft","auto"].includes(level) && this.level(project)==="draft" && actor===this.actor && directAllowed(request,this)){
+      const s=this.scope(actor);
+      // Nobody is there to press again after half an hour. The page shows the time and it can be changed.
+      if(level==="auto" && !this.auto(project)){
+        const kept=s.load("workload",{});
+        s.save("workload",{...kept,[id]:{...kept[id],mode:"long"}});
+      }
+      s.save("access-"+id,level);
+      this.hub.ping();
+      return {level};
+    }
     idle();
     const s=this.scope(actor);
     if(level!=="full"){
@@ -801,8 +822,7 @@ export class Desk extends Engine {
   pendingSaves=new Map();
   saveDraft(project,id,confirmed,anyway) {
     guard(this.directAt(project)!=="here" && this.level(project)!=="read","Chỉ đọc hoặc dự án đang bận.");
-    guard(!this.closed && this.actor && ![...this.jobs.values()].some(j=>j.project===key(project) && j.status==="running"),
-      "Dự án đang bận.");
+    guard(!this.closed && this.actor && !this.working(project),"Dự án đang bận.");
     this.names.set(key(project),project);
     const s=this.scope(this.actor), k=key(project);
     const d=drafts(s,k).find(x=>x.id===id);

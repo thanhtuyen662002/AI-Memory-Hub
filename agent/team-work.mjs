@@ -53,8 +53,8 @@ export class Build extends Run {
   accepted(state) {
     const { hub, project, task, run, plan, from } = this;
     this.source = state.agent;
-    if (!from) hub.log.add(task, { project, run, ...decision(plan.id, "granted") }, { id: stable("granted/" + plan.id) });
-    this.add("start", { type: "start", source: state.agent, ref: run, write: true, text: "Bắt đầu" });
+    if (!from) hub.log.add(task, { project, run, ...decision(plan.id, "granted", undefined, this.self) }, { id: stable("granted/" + plan.id) });
+    this.add("start", { type: "start", source: state.agent, ref: run, write: true, text: "Bắt đầu", ...(this.self && { self: this.self }) });
   }
   hear(state) {
     for (const [i, out] of (state.outputs || []).entries()) {
@@ -131,7 +131,7 @@ async function start(build) {
   build.unwatched = there === "late";
   if (!there) throw build.error || Error("Đã dừng trước khi bắt đầu.");
 }
-export async function grant(hub, task, id,box) {
+export async function grant(hub, task, id,box,self) {
   const { log } = hub;
   await settled(hub, task);
   if (log.events.has(stable("granted/" + id)) || hub.runs.get(task)?.run === id) return;
@@ -140,6 +140,7 @@ export async function grant(hub, task, id,box) {
   place(hub, task,plan.project);
   const build=new Build(hub,plan);
   build.box=box;
+  build.self=self;
   await start(build);
 }
 // "Nothing changed" is only true while nobody works on it, here or elsewhere.
@@ -175,29 +176,29 @@ function ended(hub, task, id, handle, missing) {
 }
 // A draft goes on or is dropped once. After that its newest end counts.
 const newest = (log, task, from) => !log.rows(task).some((e) => e.type === "finish" && e.at > from.at && [from.id, from.ref].includes(e.ref));
-export async function resume(hub, task, id) {
+export async function resume(hub, task, id, self) {
   const { log } = hub, from = ended(hub, task, id, "draft", "Không còn bản nháp để làm tiếp."), plan = log.events.get(from.ref);
   check(plan?.approval, "Không còn kế hoạch của bản nháp này.");
   await settled(hub, task);
   if (log.events.has(stable(id + ":start")) || hub.runs.get(task)?.run === id) return;
   check(newest(log, task, from) && !hub.runs.has(task), taken);
   place(hub, task,plan.project);
-  await start(new Build(hub, plan, from));
+  await start(Object.assign(new Build(hub, plan, from), { self }));
 }
-export async function saveDraft(hub,project,task,id,confirmed,anyway) {
+export async function saveDraft(hub,project,task,id,confirmed,anyway,self) {
   const {log}=hub, row=stable("stored/"+id);
   if (log.events.has(row)) return;
   const end=ended(hub,task,id,"draft","Không có bản nháp để lưu.");
   check(end.project===project && (end.ready || (anyway && end.savable)) && newest(log,task,end) && !hub.runs.has(task) && hub.connector.desk, taken);
   const saved=await hub.connector.desk.saveDraft(project,end.draft,confirmed,anyway), rows=log.rows(task), plan=log.events.get(end.ref);
   if(log.events.has(row))return;
-  const text="Đã lưu "+saved.length+" tệp.";
+  const text="Đã lưu "+saved.length+" tệp."+(self?" Hub tự lưu, bạn vẫn hoàn tác được.":"");
   log.addAll([
     // The other conversations and machines hear of it, as after every saved edit.
     [task,{project,run:end.run,type:"progress",cloud:true,text:"Yêu cầu · "+(plan ? requested(rows,plan) : "").slice(0,400)+"\n"+
       text+" "+saved.slice(0,20).join(", ")+(saved.length>20 ? " và "+(saved.length-20)+" tệp khác" : "")+(plan?.approval?.summary ? "\n"+plan.approval.summary.slice(0,800) : "")},
       {id:stable("stored-progress/"+id),kind:"checkpoint",base:rows.filter((e)=>e.kind==="checkpoint").length}],
-    [task,{project,run:end.run,ref:id,pc:end.pc,type:"finish",state:"done",save:end.draft,saved,text},{id:row}],
+    [task,{project,run:end.run,ref:id,pc:end.pc,type:"finish",state:"done",save:end.draft,saved,text,...(self && {self})},{id:row}],
   ]);
 }
 export async function dropDraft(hub, project, task, id) {

@@ -93,6 +93,7 @@ export const topics: Topic[] = [
       "Kiểm thử đã đạt nhưng AI soát vẫn chưa đồng ý: bấm **Xem và lưu**, đọc kỹ, rồi chọn **Vẫn lưu** nếu bạn thấy ổn.",
       "Hoàn tác ở đúng máy đã lưu.",
       "Codex và Claude Code sửa được bản nháp. Các AI khác có thể soát lại.",
+      "Không muốn ngồi bấm: ở Hub Windows mở **Cài đặt**, phần **Quyền AI trên máy này**, chọn **Tự làm**. Hub tự duyệt, làm tới khi xong và tự lưu. Bạn vẫn bấm **Dừng** và **Hoàn tác** được.",
     ],
   },
   {

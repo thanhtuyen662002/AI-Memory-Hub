@@ -132,6 +132,10 @@ export class Hub {
     this.call = call;
     this.peers = new Set();
     this.runs = new Map();
+    // Conversations that the owner set to work from this machine's own page.
+    this.mine = new Set();
+    // Presses of the Hub itself that are on their way. No update comes between.
+    this.pressing = 0;
     this.packets = new Map();
     this.token = secret(dir, "browser");
     this.clientToken = secret(dir, "client");
@@ -761,6 +765,9 @@ export class Hub {
       const why=accessProblem(desk.level?.(project) ?? "draft",a,desk.directAt?.(project) ?? !!desk.direct);
       check(!why,why);
     }
+    const self = !cli && !peer && ["grant","resume","save","replan"].includes(a.self) ? a.self : undefined;
+    // Work that another program or machine began never goes on alone.
+    if(task && ["run","say","grant","resume","saveDraft"].includes(a.op))this.mine[!cli && !peer?"add":"delete"](task);
     switch (a.op) {
       case "view":
         check(!rows.length || rows[0].project === project, "Không tìm thấy cuộc trò chuyện trong dự án này.");
@@ -1177,7 +1184,7 @@ export class Hub {
         check(!(a.box || a.download) || (!cli && !peer && a.box===true),"Chỉ chủ dự án duyệt chạy lệnh trên Hub Windows.");
         const r = this.runs.get(task);
         if (r?.approval?.id === a.id) r.confirm(true);
-        else await grant(this, task, a.id,a.box===true ? {download:a.download===true}:undefined);
+        else await grant(this, task, a.id,a.box===true ? {download:a.download===true}:undefined,self);
         break;
       }
       case "decline": {
@@ -1194,11 +1201,11 @@ export class Hub {
         break;
       case "resume":
         check(a.confirmed === true, "Hãy xác nhận trước khi làm tiếp.");
-        await resume(this, task, a.id);
+        await resume(this, task, a.id, self);
         break;
       case "saveDraft":
         check(!cli && !peer && a.confirmed===true,"Bấm Lưu trên Hub Windows.");
-        await saveDraft(this,project,task,a.id,a.masked===true,a.anyway===true);
+        await saveDraft(this,project,task,a.id,a.masked===true,a.anyway===true,self);
         break;
       case "dropDraft":
         await dropDraft(this, project, task, a.id);
@@ -1324,7 +1331,7 @@ export class Hub {
               (target !== "local" || a.folder === (cfg?.folder || "")),
             "Nơi chạy hoặc thư mục đã đổi. Kiểm tra lại trước khi gửi.",
           );
-        const id = peer?.request || a.id || uuid(), t = task || uuid(),
+        const id = peer?.request || a.id || uuid(), t = task || uuid(), 
           text = field(a.text || (a.attachments && "Xem tệp đính kèm."), 24000), alias = cfg?.alias || "Chính";
         let file=input(a.file);
         if (file && this.companion && target==="cloud" && !peer && !cli) checkInline(a.file);
@@ -1351,11 +1358,13 @@ export class Hub {
             check(!this.suspended && this.log===log && this.connector.target(project)===selectedAtStart,
               "Nơi chạy vừa đổi. Chọn lại tệp.");
           }
-          if (target === "cloud")
+          if (target === "cloud") {
+            if (!cli && !peer) this.mine.add(t);
             return await message(this, {
               project, task: t, id, text, members, file, alias,
-              agreed: a.paid === true, recall: a.context !== false,
+              agreed: a.paid === true, recall: a.context !== false, self,
             });
+          }
         } catch(error) {
           if (release && !log.events.has(id)) await release().catch(()=>{});
           throw error;

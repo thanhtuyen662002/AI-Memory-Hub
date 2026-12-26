@@ -107,6 +107,8 @@ Vẫn giữ: hai nơi trên giao diện, soát chéo trước khi lưu, VPS khô
 
 **Đổi ngày 25/12/2026.** Chủ dự án muốn mở hết khả năng của AI trên máy, gồm SQL Server và điều khiển máy tính. Q4 và Q5 theo mục "Phiên 5" của [NGHIEM-THU-CHANG](NGHIEM-THU-CHANG.vi.md). S1 tới S10 áp dụng đủ cho mức **Bản nháp**. Mức **Toàn quyền** bỏ S1, S2, S3, S6 và chỉ chủ dự án tự bật.
 
+**Thêm ngày 26/12/2026.** Chủ dự án không muốn ngồi bấm duyệt. Mức **Tự làm** giữ nguyên S1 tới S10 của Bản nháp, chỉ khác là Hub tự bấm Duyệt, Làm tiếp và Lưu. Chủ dự án tự bật cho từng dự án, trên chính máy đó.
+
 ## 4. Yêu cầu an toàn chung
 
 Áp dụng cho mọi đợt. Vi phạm một điều là không đạt, dù tính năng chạy tốt.

@@ -128,14 +128,15 @@ export function restrictedWriter(id){
 
 export function localAccess(record,active=false){
   if(active)return "full";
-  return record===undefined || record==="draft" ? "draft" : "read";
+  // "auto" gives the AIs no more than a draft. Only the presses are the Hub's.
+  return record===undefined || record==="draft" || record==="auto" ? "draft" : "read";
 }
 export function directAllowed(request,host){
   const {project,device,folder,level}=request;
   return !!(host.actor && !host.closed && !host.hub.suspended && device===host.hub.log.device &&
     typeof project==="string" && project.trim()===project && project.length>0 && project.length<=80 && host.hub.connector.here(project) &&
     folder && folder===host.hub.connector.binding(project) &&
-    ["read","draft","full"].includes(level) && (level!=="full" || request.warning===true));
+    ["read","draft","auto","full"].includes(level) && (level!=="full" || request.warning===true));
 }
 
 export function accessProblem(level,a,busy){

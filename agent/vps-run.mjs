@@ -4,6 +4,7 @@
 // that id, and every row of the run has an id made from it. So a second press,
 // a lost connection and a restart of this Hub all meet the same run: nothing is
 // started twice and nothing is written twice.
+import { alone, goOn } from "./autopilot.mjs";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { clean, stable } from "./log.mjs";
@@ -92,7 +93,7 @@ export class Run {
       await this.end(state, this.error).catch((e) => this.finish(trouble(e)));
       if(this.pc && hub.connector.desk?.notice){
         const last=hub.log.rows(task).findLast(x=>x.type==="finish" && x.run===run);
-        if(last)hub.connector.desk.notice(project,task,last.id,last.state==="approval");
+        if(last && !((last.state==="approval" || last.ready) && alone(hub,project,task)))hub.connector.desk.notice(project,task,last.id,last.state==="approval");
       }
       if (this.ticket)
         hub.log.add(task, { project, type: "unlease" }, { kind: "release", id: this.ticket.slice(0, 24) + randomUUID().slice(24) });
@@ -103,6 +104,7 @@ export class Run {
       this.know(false);
       this.close();
     }
+    void goOn(hub, this);
   }
   // A message into the run. `{ ended }` when it came too late for that.
   async say(text, to, id) {

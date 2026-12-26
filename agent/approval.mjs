@@ -25,7 +25,8 @@ const words = {
   declined: "Bạn chọn không làm theo kế hoạch.",
   superseded: "Kế hoạch được thay bằng tin nhắn mới.",
 };
-export const decision = (ref, state, by) => ({ type: "decision", source: "Hub", text: words[state], ref, state, ...(by && { by }) });
+// `self`: the Hub approved it, because the owner lets this project go on alone.
+export const decision = (ref, state, by, self) => ({ type: "decision", source: "Hub", text: self ? "Hub tự duyệt kế hoạch." : words[state], ref, state, ...(by && { by }), ...(self && { self }) });
 // Files of the plan changed meanwhile. It still waits, and its card says so.
 export const outdated = (ref, paths) => ({
   type: "step", ref, stale: paths, text: "Tệp đã đổi sau khi lập kế hoạch · " + paths.join(", "),

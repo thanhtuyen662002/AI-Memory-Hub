@@ -51,7 +51,7 @@ function chosen(rows, { profiles = [], routes = {} }) {
 
 // Stores the message at once. Everything slow comes after, and always ends
 // with a finish row.
-export async function message(hub, { project, task, id, text, members, agreed, file, recall, alias }) {
+export async function message(hub, { project, task, id, text, members, agreed, file, recall, alias, self }) {
   const { log } = hub, known = () => log.events.get(id);
   if (!known()) {
     const people = members.length ? named(await hub.connector.ai("info", { project }), members, agreed) : [];
@@ -65,7 +65,7 @@ export async function message(hub, { project, task, id, text, members, agreed, f
       try {
         [stored] = log.addAll([
         [task, {
-          project, type: "user", source: "Bạn", alias, text, title: text.replace(/\s+/g, " ").slice(0, 90), file: file?.name, ...(file?.refs && { attachments:file.refs }),
+          project, type: "user", source: "Bạn", alias, text, title: text.replace(/\s+/g, " ").slice(0, 90), ...(self && { self }), file: file?.name, ...(file?.refs && { attachments:file.refs }),
           ...(people.length > 0 && { people: labels.map((p) => p.tag), mentionLabels: labels }),
         }, { id }],
         ...(file && !file.refs ? [fileRow(project, task, id, file)] : []),

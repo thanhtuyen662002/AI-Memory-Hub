@@ -29,6 +29,12 @@ try {
         res.end(JSON.stringify(await hub.connector.desk.extensions(input,async()=>false)));
         return;
       }
+      if(input.op==="projectAccess"){
+        const done=await hub.connector.desk.selectAccess(input);
+        res.writeHead(200,{"Content-Type":"application/json"});
+        res.end(JSON.stringify(done));
+        return;
+      }
       if(input.op==="database" || input.op==="workload"){
         res.writeHead(200,{"Content-Type":"application/json"});
         res.end(JSON.stringify(input.op==="database"?hub.connector.desk.sql(input):hub.connector.desk.workload(input)));
@@ -69,6 +75,20 @@ try {
   }catch(e){console.error((await p.locator("body").innerText()).slice(-750));throw e;}
   await p.evaluate(()=>location.hash="#settings/files");
   await p.getByText("Quyền AI trên máy này").first().waitFor();
+  await choose(p,"Mức quyền","Tự làm");
+  await dialog.getByText(/Hub tự duyệt kế hoạch/).waitFor();
+  await tidy(p,"auto-ask");
+  await btn("Hủy",dialog).click();
+  assert.equal(hub.connector.desk.auto(project),false,"asked first");
+  await choose(p,"Mức quyền","Tự làm");
+  await btn("Cho tự làm",dialog).click();
+  await p.getByText(/Hub tự duyệt, tự làm tiếp và tự lưu/).waitFor();
+  assert.equal(hub.connector.desk.auto(project),true);
+  await tidy(p,"auto-on");
+  await choose(p,"Mức quyền","Bản nháp");
+  await p.getByText(/Hub tự duyệt, tự làm tiếp và tự lưu/).waitFor({state:"hidden"});
+  assert.equal(hub.connector.desk.auto(project),false);
+  console.log("PASS · the owner lets the Hub press, and takes it back");
   await choose(p,"Mức quyền","Toàn quyền");
   await p.getByText("AI có thể đọc và sửa mọi thứ trên máy này, kể cả ngoài dự án.").waitFor();
   assert.ok(await btn("Mở cửa sổ AI").isDisabled());

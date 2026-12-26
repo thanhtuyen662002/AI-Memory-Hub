@@ -404,6 +404,7 @@ function Said({ e, accounts, children }: { e: Row; accounts: Account[]; children
 }
 const decisions: Record<string, string> = {
   granted: "Bạn đã duyệt kế hoạch",
+  grant: "Hub tự duyệt kế hoạch",
   declined: "Bạn chọn không làm",
   superseded: "Kế hoạch được thay bằng tin nhắn mới",
 };
@@ -429,7 +430,7 @@ function Work({ x, live, accounts, hit }: { x: Exchange; live: boolean; accounts
         ) : e.type === "decision" ? (
           <li className="workRow said" key={e.id}>
             <ShieldCheck aria-hidden="true" />
-            <span>{decisions[e.state || ""]}</span>
+            <span>{decisions[e.self || e.state || ""]}</span>
           </li>
         ) : (
           <TalkRow key={e.id === inside?.id ? e.id + inside.at : e.id} open={e.id === inside?.id} e={e} accounts={accounts} />

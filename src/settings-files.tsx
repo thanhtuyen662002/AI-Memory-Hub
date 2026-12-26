@@ -52,7 +52,7 @@ export function Files({ room, vps, go }: { room: Room; vps: VpsState; go: (at: s
           {!hosted && room.data?.here && room.data.projectAccess && room.data.folder && (
             <div key={room.project+room.data.folder}>
               <ProjectAccess data={data} room={room} />
-              <WorkSettings project={room.project} folder={room.data.folder} data={data}/>
+              <WorkSettings key={String(room.data.projectAccess.auto)} project={room.project} folder={room.data.folder} data={data}/>
               <Pictures call={room.call} folder={room.data.folder} device={data.local.device}/>
               <ExtensionSettings locked={room.data.projectAccess.level!=="draft"} project={room.project} folder={room.data.folder} device={data.local.device}/>
               <SqlSettings project={room.project} folder={room.data.folder} device={data.local.device}/>
@@ -506,6 +506,7 @@ function ProjectAccess({data,room}:{data:Vps;room:Room}){
   function reset(){type("");enter("");warn(false);pick("");setFull(false);}
   async function change(level:string){
     if(level==="full" && !full){setFull(true);return;}
+    if(level==="auto" && !(await ask({title:"Cho AI tự làm trong "+room.project+"?",text:"Hub tự duyệt kế hoạch, làm tới khi xong (tối đa 8 giờ mỗi lượt) và tự lưu vào thư mục dự án, bạn không phải bấm. Tệp vẫn được kiểm thử và AI khác soát trước khi lưu, và bạn hoàn tác được 5 lần lưu gần nhất. Nếu Docker đang mở, AI được chạy lệnh và tải gói trong đó.",action:"Cho tự làm"})))return;
     const recovering=level==="recover",undo=level==="undo" || recovering;
     if(recovering && !(await ask({title:"Đã đóng cửa sổ AI?",text:"Mọi tệp thay đổi từ lúc lập mốc, kể cả tệp bạn tự sửa, sẽ được tính vào lần hoàn tác. Chỉ tiếp tục nếu AI đã dừng.",action:"So lại tệp"})))return;
     if(undo && !recovering && !(await ask({title:"Hoàn tác lần làm trực tiếp?",text:"Khôi phục các tệp thuộc mốc gần nhất trong thư mục này. Tệp mới thuộc mốc sẽ bị xóa.",action:"Hoàn tác",danger:true})))return;
@@ -537,8 +538,9 @@ function ProjectAccess({data,room}:{data:Vps;room:Room}){
     }catch(e){show(said(e));}finally{wait(false);}
   }
   return <Group title="Quyền AI trên máy này" hint={"Chỉ áp dụng cho "+room.project+" trên máy đang mở."}>
-    <Select label="Mức quyền" disabled={active} value={full?"full":state.level} onChange={v=>void change(v)}
-      options={[{value:"read",label:"Chỉ đọc"},{value:"draft",label:"Bản nháp"},{value:"full",label:"Toàn quyền"}]} />
+    <Select label="Mức quyền" disabled={active} value={full?"full":state.auto?"auto":state.level} onChange={v=>void change(v)}
+      options={[{value:"read",label:"Chỉ đọc"},{value:"draft",label:"Bản nháp"},{value:"auto",label:"Tự làm"},{value:"full",label:"Toàn quyền"}]} />
+    {state.auto && !full && <p>Hub tự duyệt, tự làm tiếp và tự lưu. Hub vẫn hỏi bạn khi dùng tài khoản tính phí, chạy câu lệnh SQL, đổi tệp có mật khẩu, hoặc khi AI soát chưa đồng ý.</p>}
     {full && <>
       <Notice tone="warn">AI có thể đọc và sửa mọi thứ trên máy này, kể cả ngoài dự án.</Notice>
       <p>Chỉ mở một phiên trong thư mục thật. Giao việc ở cửa sổ AI và đóng cửa sổ đó khi xong. Đồng bộ sẽ chờ.</p>

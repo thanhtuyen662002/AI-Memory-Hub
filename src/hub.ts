@@ -56,6 +56,8 @@ export type Row = {
   file?: string;
   attachments?: {id:string;name:string;size:number}[];
   ref?: string;
+  // The Hub did this by itself, as the owner allowed for the project.
+  self?: string;
   // On a message: who it was for. On an answer: the last word of a run, or one
   // that was stopped halfway, and what the Hub now remembers because of it.
   people?: string[] | number;
@@ -202,7 +204,7 @@ export type View = {
   selected?: string;
   alerts?: {id:string;project:string;task:string;review:boolean}[];
   workload?: {device:string;mode:string;notify:boolean;quietFrom:number;quietTo:number;list:{id:string;task:string;position?:number;used:number;limit?:number;since:number;remaining:(number|null)[]}[]};
-  projectAccess?: {level:"read"|"draft"|"full";undo:boolean;recover?:boolean;sql?:string};
+  projectAccess?: {level:"read"|"draft"|"full";auto?:boolean;undo:boolean;recover?:boolean;sql?:string};
   rights?: { level: "read"; blocked: string; canRevoke?: boolean };
   target?: string;
   // The AIs work on this very PC, with accounts of its own.

@@ -14,7 +14,7 @@ export async function fixture(t, sample) {
     old = process.env.LOCALAPPDATA;
   process.env.LOCALAPPDATA = local;
   const packed = process.env.HUB_DRAFT_PACKAGE;
-  const pair = await world(t, packed ? (await import(pathToFileURL(join(packed, "agent/hub.mjs")))).Hub : undefined);
+  const pair = await world(t, packed ? (await import(pathToFileURL(join(packed, "agent/hub.mjs")))).Hub : undefined, false, true);
   t.after(async () => {
     if (old === undefined) delete process.env.LOCALAPPDATA;
     else process.env.LOCALAPPDATA = old;
