@@ -356,10 +356,10 @@ async function places(browser) {
     });
     const empty = async () => {
       // Without the program only the background is there.
-      await p.route("**/app.js", (r) => r.abort());
+      await p.route(/\/app\.js/, (r) => r.abort());
       await p.reload();
-      const colour = await p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
-      await p.unroute("**/app.js");
+      const colour = await p.evaluate(() => getComputedStyle(document.getElementById("wait")).backgroundColor);
+      await p.unroute(/\/app\.js/);
       return colour.match(/\d+/g).slice(0, 3).reduce((n, x) => n + Number(x), 0) / 3;
     };
     assert.ok((await empty()) < 60);
@@ -533,6 +533,64 @@ async function places(browser) {
   }
 }
 
+/* A line that loses much: something to see at once, and the page comes anyway */
+
+async function weak(browser) {
+  const site = await portal(), who = people(browser, site, [pass]);
+  try {
+    // Watching requests would turn the store of the browser off, so nothing does here.
+    const context = await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: "dark" }),
+      p = await context.newPage(), problems = [], times = {};
+    p.on("pageerror", (e) => problems.push(e.message));
+    const count = (name) => site.files.filter((f) => f.startsWith("/" + name + "?v=")).length;
+    // The first try of each hangs, one in the middle and one before it begins.
+    site.stall = (url) => (count("app.js") === 1 && /^\/app\.js/.test(url) ? "half" : count("app.css") === 1 && /^\/app\.css/.test(url) ? "silent" : "");
+    const began = Date.now(), seen = (what) => (times[what] = Date.now() - began);
+    await p.goto(site.url, { waitUntil: "commit" });
+    const text = p.getByRole("status");
+    await text.getByText("Đang tải Memory Hub…").waitFor();
+    seen("told");
+    assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById("wait")).backgroundColor), "rgb(16, 16, 20)");
+    assert.equal(await button(p, "Tải lại trang").count(), 0, "no button before it takes long");
+    await text.getByText(/^Mạng đang yếu nên trang chưa tải xong/).waitFor();
+    await button(p, "Tải lại trang").waitFor();
+    seen("slow");
+    if (process.env.HUB_SHOTS) await p.screenshot({ path: process.env.HUB_SHOTS + "/weak-dark.png" });
+    await label(p, "Email").waitFor();
+    seen("there");
+    assert.equal(await p.locator("#wait").count(), 0);
+    assert.ok(times.told < 3000 && times.slow < 10000 && times.there < 16000, JSON.stringify(times));
+    assert.deepEqual([count("app.js"), count("app.css")], [2, 2], "each is asked for twice, and then used from the store");
+    // From now on only the page itself is asked for. A line that is dead for the files does not matter.
+    site.stall = (url) => (url.startsWith("/app") ? "silent" : "");
+    site.files.length = 0;
+    for (const again of [() => p.reload(), () => p.goto("about:blank").then(() => p.goto(site.url))]) {
+      await again();
+      await label(p, "Email").waitFor({ timeout: 4000 });
+    }
+    assert.deepEqual(site.files, ["/", "/"]);
+    // The button really loads again, and a chosen theme counts from the first moment.
+    await context.clearCookies();
+    await context.addCookies([{ name: "hub-theme", value: "light", url: site.url }]);
+    const cdp = await context.newCDPSession(p);
+    await cdp.send("Network.clearBrowserCache");
+    await p.goto(site.url, { waitUntil: "commit" });
+    await button(p, "Tải lại trang").waitFor();
+    assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById("wait")).backgroundColor), "rgb(245, 245, 248)");
+    if (process.env.HUB_SHOTS) await p.screenshot({ path: process.env.HUB_SHOTS + "/weak-light.png" });
+    site.stall = () => "";
+    await click(p, "Tải lại trang");
+    await label(p, "Email").waitFor();
+    assert.deepEqual(problems, []);
+    console.log("PASS a weak line: told at once, tried again, kept in the browser · " + JSON.stringify(times));
+  } catch (e) {
+    await tell(e, browser, who);
+    throw e;
+  } finally {
+    await site.close();
+  }
+}
+
 async function tell(e, browser, who) {
   console.log(e, who.problems);
   for (const p of browser.contexts().flatMap((x) => x.pages()))
@@ -541,7 +599,8 @@ async function tell(e, browser, who) {
 assert.ok(readFileSync(built + "/index.html", "utf8").includes('name="build"'), "Build the website first");
 const browser = await chromium.launch({ channel: "msedge" });
 try {
-  const ends = await Promise.allSettled([owner(browser), members(browser), places(browser)]);
+  const parts = { owner, members, places, weak };
+  const ends = await Promise.allSettled((process.argv[2] ? [parts[process.argv[2]]] : Object.values(parts)).map((part) => part(browser)));
   if (ends.some((x) => x.reason)) process.exitCode = 1;
 } finally {
   await browser.close();

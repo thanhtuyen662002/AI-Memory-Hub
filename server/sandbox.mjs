@@ -501,7 +501,9 @@ export async function perform(opts, job, prompt, launch = box) {
     // so after a normal end without a word it only counts when it names the account.
     const silent = code === 0 && !said && !problem && !["quota", "login", "model"].includes(warned?.kind);
     if (silent) console.warn("CLI notice", id, "ended without an answer.", clean(log).replace(/[\s\p{Cc}]+/gu, " ").slice(-300));
-    const error = /print.?timeout|deadline/i.test(problem) || (code === null && Date.now() - began >= TURN) ? late()
+    const error = /print.?timeout|deadline/i.test(problem) || (code === null && Date.now() - began >= TURN) ||
+      // Antigravity ends as usual when its time is over, and says so only in a file of its own.
+      (silent && id === "antigravity" && !opts.budget && Date.now() - began >= TURN - 5000) ? late()
       : silent ? empty() : failure(problem, { token }) || warned || wrong("lost", "AI dừng giữa chừng.");
     if (!job.whole || !said || !["lost", "busy"].includes(error.kind)) throw error;
   }

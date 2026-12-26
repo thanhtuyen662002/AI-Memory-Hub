@@ -34,6 +34,9 @@ export async function portal({ reply = async () => ({ text: "Đã nhận." }), m
   engine.login = () => {};
   const site = {
     dir, engine, refused,
+    // Every file that was asked for, and a line that stops: `stall(url)` says
+    // "half" or "silent" for an answer that never ends.
+    files: [], stall: () => "",
     // The website as a release: `root` is the page that it hands out.
     async up(root = built) {
       service = createPortal(dir, key, (d, k, db) =>
@@ -58,7 +61,12 @@ export async function portal({ reply = async () => ({ text: "Đã nhận." }), m
         }, undefined, undefined, undefined, { memoryOnly })),
       );
       server = web(service, root, origin);
-      server.prependListener("request", (req) => {
+      server.prependListener("request", (req, res) => {
+        if (req.method === "GET") {
+          site.files.push(req.url);
+          const how = site.stall(req.url);
+          if (how) res.end = (data) => how === "half" && res.write(data.subarray(0, data.length >> 1));
+        }
         if (req.headers.host === "127.0.0.1:" + port) req.headers.host = "127.0.0.1";
         if (req.headers.origin === site.url) req.headers.origin = origin;
       });

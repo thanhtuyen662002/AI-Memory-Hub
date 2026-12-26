@@ -83,7 +83,7 @@ test("an AI on the PC gets the passage that fits, and every document as a file i
   const task = await send(pc, "Hàng hỏng thì lập biên bản trong bao lâu?");
   assert.equal(pc.hub.log.rows(task).find((e) => e.type === "finish").state, "done");
   assert.match(asked[0].prompt, /“Nội quy\.txt”, trang 9:[^]*bốn giờ/);
-  assert.match(asked[0].prompt, /thư mục hub\/tai-lieu/);
+  assert.match(asked[0].prompt, /"Nội quy\.txt" là hub\/tai-lieu\/Nội quy-[0-9a-f]{8}\.md/);
   assert.equal(there.length, 1);
   assert.match(there[0][0], /^Nội quy-[0-9a-f]{8}\.md$/);
   assert.ok(there[0][1].includes("bốn giờ") && there[0][1].length > 60000);

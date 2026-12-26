@@ -43,6 +43,9 @@ export function web(portal, root, origin) {
   );
   // The page compares this with its own, and offers a reload when it changed.
   const build = /name="build" content="(\w+)"/.exec(assets.get("/index.html").data)?.[1];
+  // Only the scripts that the release put into the page may run in there.
+  const own = [...String(assets.get("/index.html").data).matchAll(/<script(?: data-[^>]*)?>([\s\S]*?)<\/script>/g)]
+    .map(([, text]) => " 'sha256-" + createHash("sha256").update(text).digest("base64") + "'").join("");
   return createServer(
     // An import can be 25 MB. A slow line needs a while for that.
     { requestTimeout: 60000, headersTimeout: 10000, maxHeaderSize: 8192 },
@@ -54,7 +57,7 @@ export function web(portal, root, origin) {
       for (const [name, value] of Object.entries({
         "Cache-Control": "private, no-store",
         "Content-Security-Policy":
-          "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:1455; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
+          "default-src 'none'; script-src 'self'" + own + "; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:1455; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
         "Strict-Transport-Security": "max-age=31536000",
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
@@ -66,7 +69,8 @@ export function web(portal, root, origin) {
         res.setHeader(name, value);
       const h = req.headers;
       if (h.host !== host) return reply(403, { error: refused });
-      const asset = assets.get(req.url === "/" ? "/index.html" : req.url);
+      const [path, version] = req.url.split(/\?v=(?=[0-9a-f]{24}$)/),
+        asset = assets.get(path === "/" ? "/index.html" : path);
       if (asset && ["GET", "HEAD"].includes(req.method)) {
         const br = asset.br && h["accept-encoding"]?.includes("br");
         res.setHeader("Content-Type", asset.mime);
@@ -74,7 +78,9 @@ export function web(portal, root, origin) {
         if (br) res.setHeader("Content-Encoding", "br");
         // The page itself is never stored. It says which release it belongs to.
         if (!asset.mime.startsWith("text/html")) {
-          res.setHeader("Cache-Control", "private, " + asset.keep);
+          // Asked for by its content it can never become old. During a release a
+          // page may still ask for the file before this one.
+          res.setHeader("Cache-Control", "private, " + (asset.tag === 'W/"' + version + '"' ? "max-age=31536000, immutable" : asset.keep));
           res.setHeader("ETag", asset.tag);
           if (h["if-none-match"]?.includes(asset.tag)) {
             res.writeHead(304);

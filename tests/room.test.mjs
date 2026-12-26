@@ -304,6 +304,36 @@ test("Antigravity is told to run no command, and finds the files of a small proj
   assert(!(await ask([]))[0].includes(pasted));
 });
 
+test("Every AI hears the exact path of a document, because Antigravity cannot look into a folder", async (t) => {
+  const ask = async (docs, prompt = "đọc AGENTS.md rồi lập kế hoạch", files = []) => {
+    const there = [], r = await engineRoom(t, ({ prompt, opts }) => {
+      there.push(...[...prompt.matchAll(/hub\/[^\s;,]+\.(?:md|txt)/g)].map(([path]) => readFileSync(join(opts.work, path), "utf8")));
+      return "ok";
+    }, {}, files);
+    const { scope } = r.engine;
+    r.engine.scope = (actor) => Object.assign(scope.call(r.engine, actor), { documents: () => docs });
+    for (const n of [3, 0]) assert.equal((await r.ask(prompt, { members: [r.profiles[n].id] })).status, "done");
+    return [...r.calls.map((c) => c.prompt), there];
+  };
+  const doc = (name, text) => ({ name, file: name.replace(/\..*/, "") + "-669e4f6b.md", text });
+  // A short one is in the message, so Antigravity has nothing to open.
+  const [small, codex] = await ask([doc("AGENTS.md", "Xuất bản đa nền tảng.")]);
+  assert(small.includes("=== hub/tai-lieu/AGENTS-669e4f6b.md\nXuất bản đa nền tảng."));
+  assert(codex.includes('"AGENTS.md" là hub/tai-lieu/AGENTS-669e4f6b.md') && !codex.includes("Xuất bản đa nền tảng."));
+  // A long one is opened, at the path that the message names.
+  const long = "Xuất bản đa nền tảng. ".repeat(3000), [large, , there] = await ask([doc("AGENTS.md", long)]);
+  assert(large.includes('"AGENTS.md" là hub/tai-lieu/AGENTS-669e4f6b.md') && large.includes("không đoán tên tệp") && !large.includes("Xuất bản đa nền tảng."));
+  assert(there.length > 1 && there.every((text) => text === long));
+  // With very many the one that is asked for is named, and the rest is counted.
+  const lots = Array.from({ length: 300 }, (_, i) => doc("Hợp đồng " + i + ".pdf", long.slice(0, 200))), [first] = await ask([...lots, doc("Agents.md", long)]);
+  assert(first.includes('Tên và đường dẫn: "Agents.md" là hub/tai-lieu/Agents-669e4f6b.md; ') && /; và 2\d\d tài liệu khác\./.test(first));
+  // The files of a large project are too many for the message. Their list is a file.
+  const code = Array.from({ length: 400 }, (_, i) => ({ path: "src/man-" + i + "/canh.mjs", text: "export const n = " + i + ";\n".repeat(60) }));
+  const [big, other, list] = await ask([], "sửa màn 7", code);
+  assert(big.includes("hub/danh-sach-tep.txt") && !other.includes("hub/danh-sach-tep.txt"));
+  assert.deepEqual(list[0].trim().split("\n"), code.map((f) => f.path).sort());
+});
+
 // The same engine with sessions that stay open.
 async function lasting(t, reply = ({ text }) => "Đáp: " + text.slice(-20), files) {
   const { apps, launch } = codexApp(reply), r = await engineRoom(t, () => "ok", { context: JSON.stringify({ memory: "# Quy tắc của chủ dự án\n- Trả lời ngắn" }) }, files);

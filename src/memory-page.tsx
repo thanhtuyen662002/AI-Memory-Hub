@@ -1,5 +1,6 @@
 // The website where the VPS only keeps the memory. Nobody talks to an AI here.
 // It shows what the AIs know about a project and what was done on each machine.
+import logo from "../public/hub.svg?inline";
 import { useEffect, useState } from "react";
 import { LogOut, Monitor, Moon, Settings2, Sun } from "lucide-react";
 import type { Me } from "./hub";
@@ -23,7 +24,7 @@ export function MemoryPage({ room, me, go }: { room: Room; me?: Me; go: (hash: s
     <main className="memoryPage">
       <header>
         <div>
-          <img src="/hub.svg" alt="" />
+          <img src={logo} alt="" />
           <strong>Memory Hub</strong>
           <div className="memoryPick">
             <Projects room={room} />

@@ -26,7 +26,11 @@ await build({
   },
   bundle: true, format: "cjs", platform: "node", jsx: "automatic", logLevel: "error",
   define: { "import.meta.env.MODE": '"finora"', "process.env.NODE_ENV": '"production"' },
-  plugins: [{ name: "logos", setup: (b) => b.onLoad({ filter: /catalog\.ts$/ }, () => ({ contents: 'export const logo = () => "";' })) }],
+  plugins: [{ name: "logos", setup: (b) => {
+    b.onLoad({ filter: /catalog\.ts$/ }, () => ({ contents: 'export const logo = () => "";' }));
+    b.onResolve({ filter: /\.svg\?inline$/ }, ({ path }) => ({ path, namespace: "picture" }));
+    b.onLoad({ filter: /./, namespace: "picture" }, () => ({ contents: 'export default "";' }));
+  } }],
 });
 const { Turn, Live, SyncLine, Threads, exchanges, facts, nobody, requestOf, when, bytesOf, textOf, syncState, gist, scanTags, decode, named, readdress, suggested, h, renderToStaticMarkup } =
   createRequire(import.meta.url)(outfile);

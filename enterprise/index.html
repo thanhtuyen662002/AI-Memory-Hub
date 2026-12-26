@@ -8,12 +8,25 @@
     <meta name="build" content="BUILD" />
     <title>AI Memory Hub 2.0 · Finora</title>
     <link rel="icon" href="/hub.svg" />
-    <script src="/theme.js"></script>
-    <link rel="stylesheet" href="/app.css" />
-    <script type="module" src="/app.js"></script>
+    <script>THEME</script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div
+        id="wait"
+        role="status"
+        style="position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;padding:24px;text-align:center;font:15px/1.5 system-ui,sans-serif;background:#f5f5f8;background:light-dark(#f5f5f8,#101014);color:#565668;color:light-dark(#565668,#b0b0bf)"
+      >
+        <span style="visibility:hidden">Đang tải Memory Hub…</span>
+        <button
+          type="button"
+          style="visibility:hidden;min-height:40px;padding:6px 16px;border:0;border-radius:10px;font:inherit;font-weight:550;cursor:pointer;background:#5b45d6;color:#fff"
+        >
+          Tải lại trang
+        </button>
+      </div>
+    </div>
+    <script data-app="/app.js" data-css="/app.css">BRING</script>
     <noscript>Hãy bật JavaScript cho trang này rồi tải lại.</noscript>
   </body>
 </html>

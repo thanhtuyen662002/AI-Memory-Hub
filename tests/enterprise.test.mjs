@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   mkdtempSync,
   rmSync,
@@ -276,7 +276,7 @@ test("public boundary requires exact host, origin and JSON and excludes Windows 
   const { db, dir, ctx, email, ticket, act } = fixture(t);
   for (const name of ["app.css", "app.js", "theme.js", "inter.woff2", "viet.woff2"])
     writeFileSync(join(dir, name), "test");
-  writeFileSync(join(dir, "index.html"), '<meta name="build" content="abc123" />');
+  writeFileSync(join(dir, "index.html"), '<meta name="build" content="abc123" /><script data-app="/app.js">let own = 1;</script>');
   const origin = "https://memory.finora.io.vn";
   const s = web(db, dir, origin);
   s.listen(0, "127.0.0.1");
@@ -335,6 +335,14 @@ test("public boundary requires exact host, origin and JSON and excludes Windows 
   assert.match(packed.headers.get("cache-control"), /no-cache/);
   assert.equal((await file("/app.js", { "if-none-match": tag })).status, 304);
   assert.equal((await file("/app.js", { "if-none-match": 'W/"old"' })).status, 200);
+  // Asked for by its content it is kept for good. Another release or another word gets no such answer.
+  const mark = tag.slice(3, -1), kept = async (query) => (await file("/app.js" + query)).headers.get("cache-control");
+  assert.match(await kept("?v=" + mark), /^private, max-age=31536000, immutable$/);
+  assert.match(await kept("?v=" + "0".repeat(24)), /no-cache/);
+  for (const query of ["?v=1", "?x=" + mark, "?v=" + mark + "&a=1"]) assert.equal((await file("/app.js" + query)).status, 404);
+  // Only the script that came with the page may run in it.
+  const rule = res.headers.get("content-security-policy").match(/script-src ([^;]*);/)[1];
+  assert.equal(rule, "'self' 'sha256-" + createHash("sha256").update("let own = 1;").digest("base64") + "'");
   assert.match((await file("/inter.woff2")).headers.get("cache-control"), /max-age/);
   // Every answer names the release, and none with private text is compressed.
   const answer = await post({ "accept-encoding": "br" });

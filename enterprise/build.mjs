@@ -84,8 +84,14 @@ for (const [to, from] of [
       "-wght-normal.woff2",
     out + "/public/" + to + ".woff2",
   );
+// The page brings its first two scripts along, so it shows something before
+// any other file is there.
+const page = readFileSync("enterprise/index.html", "utf8")
+  .replace("THEME", () => readFileSync("public/theme.js", "utf8"))
+  .replace("BRING", () => readFileSync("enterprise/bring.js", "utf8"))
+  // The browser reads line ends this way before it checks what the scripts are.
+  .replaceAll("\r\n", "\n")
+  // A file is asked for by what is in it, so the browser keeps it until it changes.
+  .replace(/"\/(app\.js|app\.css|hub\.svg)"/g, (_, file) => '"/' + file + "?v=" + createHash("sha256").update(readFileSync(out + "/public/" + file)).digest("hex").slice(0, 24) + '"');
 // The page knows its own release by this id and asks to reload after a newer one.
-const page = readFileSync("enterprise/index.html", "utf8"),
-  id = createHash("sha256").update(page);
-for (const file of ["app.js", "app.css", "theme.js"]) id.update(readFileSync(out + "/public/" + file));
-writeFileSync(out + "/public/index.html", page.replace("BUILD", id.digest("hex").slice(0, 12)));
+writeFileSync(out + "/public/index.html", page.replace("BUILD", createHash("sha256").update(page).digest("hex").slice(0, 12)));

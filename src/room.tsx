@@ -1,4 +1,5 @@
 // The room: conversations on the left, the open one in the middle, memory on the right.
+import logo from "../public/hub.svg?inline";
 import { Origin, type Asked } from "./origin";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -759,7 +760,7 @@ function Pending({
 function Welcome({ none, bare, go }: { none?: ReturnType<typeof nobody>; bare: boolean; go: (at: string) => void }) {
   return (
     <div className="welcome">
-      <img src="/hub.svg" alt="" />
+      <img src={logo} alt="" />
       <h2>Hôm nay mình làm gì?</h2>
       {none ? (
         <>

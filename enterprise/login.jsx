@@ -1,5 +1,6 @@
 // What stands before the room: signing in, a new account, coming back to a
 // remembered browser, and letting a PC in.
+import logo from "../public/hub.svg?inline";
 import { useEffect, useRef, useState } from "react";
 import { derive, createVault, unlock, keepOnDevice, openOnDevice } from "./crypto.mjs";
 import { api, Code, useForm } from "./api";
@@ -47,7 +48,7 @@ function Card({ title, late, children }) {
     <main className={"auth" + (slow ? " late" : "")}>
       <div className="authCard">
         <p className="authBrand">
-          <img src="/hub.svg" alt="" />
+          <img src={logo} alt="" />
           Memory Hub
         </p>
         <h1>{title}</h1>

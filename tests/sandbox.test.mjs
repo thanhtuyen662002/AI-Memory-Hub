@@ -79,6 +79,15 @@ test("Every failure gets the class that says what helps", async () => {
   assert.equal((await run("antigravity", [], { log: "please log in again" })).out.kind, "login");
   const late = await run("antigravity", problem("print timeout reached"), { code: 1 });
   assert.deepEqual([late.out.kind, late.out.late], ["lost", true]);
+  // Its own time limit looks like a usual end without a word. Only the clock tells.
+  const { now } = Date, step = [{ event: "step_update", step_update: { step_type: "tool" } }];
+  try {
+    const slow = await run("antigravity", step, { look: () => (Date.now = () => now() + 480000) });
+    assert.deepEqual([slow.out.kind, slow.out.late], ["lost", true]);
+  } finally {
+    Date.now = now;
+  }
+  assert.equal((await run("antigravity", step)).out.kind, "empty");
   // Words in an answer or a harmless warning decide nothing.
   assert.equal(failure("Đã đọc 12 tệp trong src"), undefined);
   assert.equal((await run("claudecode", [{ type: "result", result: "Lỗi 401 là do quota." }], { log: "rate limit warning" })).out.text, "Lỗi 401 là do quota.");

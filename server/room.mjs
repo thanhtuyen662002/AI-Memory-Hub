@@ -198,6 +198,18 @@ export function toolSeat(seat,call,crew,actor,extensions){
   };
   return seat;
 }
+// What each document is called and where it lies. The two names differ, and a
+// program that cannot list a folder would have to guess. Those that the message
+// names come first when there is no room for all.
+function shelved(docs, said, limit = 4000) {
+  const plain = (t) => t.normalize("NFC").toLowerCase(), text = plain(said), named = (d) => text.includes(plain(d.name));
+  const rows = docs.map((d) => [d, JSON.stringify(d.name) + " là " + d.path]), total = rows.reduce((n, [, r]) => n + r.length + 2, 0);
+  if (total > limit) rows.sort(([a], [b]) => named(b) - named(a));
+  const shown = [];
+  for (const [, r] of rows) if ((limit -= r.length + 2) >= 0) shown.push(r);
+    else break;
+  return "Tên và đường dẫn: " + shown.join("; ") + (shown.length < rows.length ? "; và " + (rows.length - shown.length) + " tài liệu khác" : "") + ".";
+}
 export async function runRoom(engine, s, a, j) {
   const project = j.project, { limit, auto, plans } = a.crew, context = read(a.crew.context), { memory, draft, file } = context;
   const accounts=engine.accounts(s,project).filter(p=>!j.available || j.available(p) || a.crew.members.includes(p.id) || p.method==="subscription")
@@ -212,8 +224,11 @@ export async function runRoom(engine, s, a, j) {
   const {folder,papers}=beside(context,files), map=local?.map || projectMap(files,withheld);
   // The documents of the project have a folder of their own there. They can be long,
   // so an AI that opens files looks things up in them.
-  const docs=s.documents?.(project) || [], shelf=folder+"/tai-lieu";
-  const size = [...papers, ...files].reduce((n, x) => n + x.text.length, 0), few = size > 0 && size <= 30000;
+  const shelf=folder+"/tai-lieu", docs=(s.documents?.(project) || []).map(({file:name,...d})=>({name:d.name,path:shelf+"/"+name,text:d.text}));
+  // Antigravity opens a file by its path and cannot look around in a folder. What
+  // the map leaves out of a large project it finds in a list.
+  const paths=[...files,...(local?.more || [])].map(f=>f.path).sort(), index=folder+"/danh-sach-tep.txt", many=paths.join(", ").length>2200;
+  const size = [...papers, ...docs, ...files].reduce((n, x) => n + x.text.length, 0), few = size > 0 && size <= 30000;
   // The rules and the team. An open session would go on with one that is gone.
   const {talks}=s, standing=s.standing?.(project) || [];
   const basis = [...standing, ...(seats.members.length > 1 ? seats.members : []), ...memory.split(/^(?=# )/m).filter((x) => /^# Quy tắc của chủ dự án/.test(x)).join("\n").split("\n").filter(Boolean)];
@@ -259,9 +274,10 @@ export async function runRoom(engine, s, a, j) {
       p.agent === "gemini" ? "Bạn không mở được thư mục của dự án. Nội dung tệp nằm ở cuối tin."
         : p.agent === "antigravity" && few ? "Nội dung tệp của dự án nằm ở cuối tin, không cần mở lại. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng."
         : "Đọc tệp liên quan trong thư mục hiện tại trước khi kết luận về dự án." + papers.map((x) => " " + x.use + ": " + x.path + ".").join("") +
-          (docs.length ? " Tài liệu của dự án: thư mục " + shelf + ". Tìm bằng từ khóa rồi đọc quanh chỗ tìm thấy." : "") +
+          (docs.length ? " Tài liệu của dự án: thư mục " + shelf + ". Tìm bằng từ khóa rồi đọc quanh chỗ tìm thấy. " + shelved(docs, clean(a.prompt)) : "") +
+          (many && p.agent === "antigravity" ? " Đường dẫn của mọi tệp nằm trong " + index + "." : "") +
           (s.reader && p.agent === "codex" ? " Dùng công cụ hub_list, hub_find và hub_read để xem tệp. Lệnh bị khóa ở đây." : "") +
-          (p.agent === "antigravity" ? " Chỉ dùng công cụ xem và tìm tệp. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng." : ""),
+          (p.agent === "antigravity" ? " Chỉ dùng công cụ xem và tìm tệp. Mở đúng đường dẫn đã nêu, không đoán tên tệp. Không có tệp cần tìm thì nói rõ rồi trả lời. Không chạy lệnh, vì lệnh bị chặn và lượt sẽ dừng." : ""),
       map,
     ],
     tune: (p, pick) => {
@@ -306,7 +322,7 @@ export async function runRoom(engine, s, a, j) {
       if (p.agent !== "codex" || !engine.live) return listed(single(engine, p, opts, actor, run, (pick) => crew.tune(p, pick), () => {
         // The attached file comes first, unless the message holds all of it.
         const heard = [...crew.said, ...actor.heard, papers.find((x) => x.text === file?.text)?.path].join("\n");
-        return paste([...papers.filter((x) => !heard.includes(quote(x.text))), ...files], heard);
+        return paste([...papers.filter((x) => !heard.includes(quote(x.text))), ...docs, ...files], heard);
       }, few, opts.keep && resumed(actor)));
       let kept = actor === crew.lead ? old : undefined;
       if (kept) { old = undefined; looked.add(actor); }
@@ -330,9 +346,10 @@ export async function runRoom(engine, s, a, j) {
       else materialize(work, files);
     }
     rmSync(join(work, folder), { recursive: true, force: true });
-    if (papers.length || docs.length) mkdirSync(join(work, folder));
+    if (papers.length || docs.length || many) mkdirSync(join(work, folder));
+    if (many) writeFileSync(join(work, index), paths.join("\n") + "\n", { mode: 0o600 });
     if (docs.length) mkdirSync(join(work, shelf));
-    for (const d of docs) writeFileSync(join(work, shelf, d.file), d.text, { mode: 0o600 });
+    for (const d of docs) writeFileSync(join(work, d.path), d.text, { mode: 0o600 });
     for (const { path, text } of papers) writeFileSync(join(work, path), text, { mode: 0o600 });
     Object.assign(j, { crew, events: crew.events, halt: () => {j.extensionStop?.abort();j.copyStop?.abort();s.stopSql?.(j.id);crew.stop();}, stage: "", step: "" });
     const summary = await crew.run(), { session, told } = crew.lead.session || {}, after = local ? revision(files) : now();

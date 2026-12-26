@@ -1,4 +1,5 @@
 // The first page of the Windows program: is this PC in sync, and what waits here.
+import logo from "../public/hub.svg?inline";
 import { useCallback, useState } from "react";
 import { ExternalLink, MessagesSquare, Settings2, ShieldCheck, Unplug } from "lucide-react";
 import { clock, type Approval, type Me, type View } from "./hub";
@@ -28,7 +29,7 @@ export function Home({ room, me, go }: { room: Room; me?: Me; go: (hash: string)
     <main className="home">
       <div>
         <header>
-          <img src="/hub.svg" alt="" />
+          <img src={logo} alt="" />
           <div>
             <b>Hub Windows</b>
             <small>{[data?.local.name, me?.email].filter(Boolean).join(" · ")}</small>

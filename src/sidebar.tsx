@@ -1,4 +1,5 @@
 // Projects, conversations and the way to settings.
+import logo from "../public/hub.svg?inline";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -78,7 +79,7 @@ export function Sidebar({ room, me, go, open, hide }: Props) {
   return (
     <>
       <div className="railHead">
-        <img src="/hub.svg" alt="" />
+        <img src={logo} alt="" />
         <strong>Memory Hub</strong>
         {data?.companion && (
           <IconButton size="s" label="Về trang chính" onClick={() => go("#home")}>
